@@ -51,7 +51,7 @@ jobs:
               if marker not in s:
                   raise SystemExit("No se encontró el cierre de lb config en build/auto/config")
               s = s.replace(marker,
-                  '  --bootappend-live "boot=live components quiet splash intel_iommu=off" \\\\n' + marker, 1)
+                  '  --bootappend-live "boot=live components quiet splash intel_iommu=off" ' + chr(92) + chr(10) + marker, 1)
           p.write_text(s)
           print("Configuración adaptada: ISO híbrida con arranque BIOS predeterminado y parámetro Intel Q35.")
           PY
