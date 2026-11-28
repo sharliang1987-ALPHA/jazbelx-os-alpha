@@ -93,7 +93,7 @@ jobs:
           p.write_text(text, encoding="utf-8")
           archives = Path("build/config/archives")
           archives.mkdir(parents=True, exist_ok=True)
-          security = "deb http://security.debian.org/debian-security trixie-security main contrib non-free\\n"
+          security = "deb http://security.debian.org/debian-security trixie-security main contrib non-free" + chr(10)
           (archives / "jazbelx-security.list.chroot").write_text(security, encoding="utf-8")
           (archives / "jazbelx-security.list.binary").write_text(security, encoding="utf-8")
           # Ubuntu's live-build package tries to download Contents-amd64.gz,
@@ -107,7 +107,7 @@ jobs:
               raise SystemExit("No existe la lista base de paquetes para instalar el kernel")
           packages = kernel_list.read_text(encoding="utf-8")
           if "linux-image-amd64" not in packages.split():
-              kernel_list.write_text(packages.rstrip() + "\\nlinux-image-amd64\\n", encoding="utf-8")
+              kernel_list.write_text(packages.rstrip() + chr(10) + "linux-image-amd64" + chr(10), encoding="utf-8")
           PY
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
           if grep -q -- '--mirror-chroot-updates' build/auto/config; then
