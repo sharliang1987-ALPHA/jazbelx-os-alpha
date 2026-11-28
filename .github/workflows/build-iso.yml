@@ -66,6 +66,13 @@ jobs:
           sh -n build/auto/clean
           bash tests/validate-project.sh
 
+      - name: Ensure live-build hooks are executable
+        working-directory: jazbelx-os-alpha
+        run: |
+          chmod +x build/auto/config build/auto/build build/auto/clean
+          ls -l build/auto/config build/auto/build build/auto/clean
+          head -n 1 build/auto/config
+
       - name: Build AMD64 live ISO
         working-directory: jazbelx-os-alpha
         run: sudo ./scripts/build-iso.sh
