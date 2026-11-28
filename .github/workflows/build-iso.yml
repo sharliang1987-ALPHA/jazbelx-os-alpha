@@ -36,6 +36,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap xorriso squashfs-tools
 
+      - name: Apply Intel Q35 compatibility boot parameters
+        working-directory: jazbelx-os-alpha
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("build/auto/config")
+          s = p.read_text()
+          if "intel_iommu=off" not in s:
+              anchor = '  --iso-volume "JAZBELX-OS-ALPHA-01" \\\n'
+              if anchor not in s:
+                  raise SystemExit("No se encontró el punto de inserción en build/auto/config")
+              s = s.replace(anchor, anchor +
+                  '  --bootappend-live "boot=live components quiet splash intel_iommu=off" \\\n'
+                  '  --bootappend-live-failsafe "intel_iommu=off" \\\n', 1)
+              p.write_text(s)
+          print("Parámetros de compatibilidad Intel Q35 verificados.")
+          PY
+
       - name: Validate project scripts
         working-directory: jazbelx-os-alpha
         run: |
