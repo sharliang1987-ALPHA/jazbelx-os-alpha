@@ -47,11 +47,11 @@ jobs:
           kept = [line for line in lines if not any(option in line for option in unsupported)]
           s = "\\n".join(kept) + "\\n"
           if "intel_iommu=off" not in s:
-              anchor = '  --iso-volume "JAZBELX-OS-ALPHA-01" \\\\n'
-              if anchor not in s:
-                  raise SystemExit("No se encontró el punto de inserción en build/auto/config")
-              s = s.replace(anchor, anchor +
-                  '  --bootappend-live "boot=live components quiet splash intel_iommu=off" \\\\n', 1)
+              marker = '  "$@"'
+              if marker not in s:
+                  raise SystemExit("No se encontró el cierre de lb config en build/auto/config")
+              s = s.replace(marker,
+                  '  --bootappend-live "boot=live components quiet splash intel_iommu=off" \\\\n' + marker, 1)
           p.write_text(s)
           print("Configuración adaptada: ISO híbrida con arranque BIOS predeterminado y parámetro Intel Q35.")
           PY
