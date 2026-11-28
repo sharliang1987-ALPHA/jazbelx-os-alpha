@@ -111,17 +111,19 @@ jobs:
               packages = package_file.read_text(encoding="utf-8")
               packages = chr(10).join(
                   line for line in packages.splitlines()
-                  if line.strip() not in ("initscripts", "sysvinit-core")
+                  if line.strip() not in ("initscripts", "sysvinit-core", "live-config-sysvinit")
               ) + chr(10)
               package_file.write_text(packages, encoding="utf-8")
           kernel_list = package_lists / "base.list.chroot"
           if not kernel_list.exists():
               raise SystemExit("No existe la lista base de paquetes para instalar el kernel")
           packages = kernel_list.read_text(encoding="utf-8")
-          if "linux-image-amd64" not in packages.split():
-              packages = packages.rstrip() + chr(10) + "linux-image-amd64"
+          required = ("linux-image-amd64", "live-config-systemd")
+          for package in required:
+              if package not in packages.split():
+                  packages = packages.rstrip() + chr(10) + package
           kernel_list.write_text(packages.rstrip() + chr(10), encoding="utf-8")
-          if any(line.strip() in ("initscripts", "sysvinit-core")
+          if any(line.strip() in ("initscripts", "sysvinit-core", "live-config-sysvinit")
                  for package_file in package_lists.glob("*.list.chroot")
                  for line in package_file.read_text(encoding="utf-8").splitlines()):
               raise SystemExit("Persisten paquetes SysV incompatibles con systemd-sysv")
