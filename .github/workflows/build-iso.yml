@@ -1,0 +1,72 @@
+name: Build JAZBELX OS Alpha ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'jazbelx-os-alpha-0.1.zip'
+      - '.github/workflows/build-iso.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify source archive
+        run: |
+          set -euo pipefail
+          test -s jazbelx-os-alpha-0.1.zip
+          unzip -t jazbelx-os-alpha-0.1.zip
+
+      - name: Extract project
+        run: |
+          unzip -q jazbelx-os-alpha-0.1.zip
+          test -f jazbelx-os-alpha/scripts/build-iso.sh
+          test -f jazbelx-os-alpha/build/auto/config
+
+      - name: Install Debian live-build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools
+
+      - name: Validate project scripts
+        working-directory: jazbelx-os-alpha
+        run: |
+          bash -n scripts/build-iso.sh
+          bash -n scripts/sync-desktop.sh
+          sh -n build/auto/config
+          sh -n build/auto/build
+          sh -n build/auto/clean
+          bash tests/validate-project.sh
+
+      - name: Build AMD64 live ISO
+        working-directory: jazbelx-os-alpha
+        run: sudo ./scripts/build-iso.sh
+
+      - name: Verify ISO and checksum
+        working-directory: jazbelx-os-alpha/build
+        run: |
+          set -euo pipefail
+          mapfile -t isos < <(find . -maxdepth 1 -type f -name 'live-image-*.hybrid.iso' -print)
+          test "${#isos[@]}" -eq 1
+          test -s "${isos[0]}"
+          sha256sum -c "${isos[0]}.sha256"
+          file "${isos[0]}"
+
+      - name: Upload ISO, checksum and build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: jazbelx-os-alpha-0.1-amd64
+          path: |
+            jazbelx-os-alpha/build/live-image-*.hybrid.iso
+            jazbelx-os-alpha/build/live-image-*.hybrid.iso.sha256
+            jazbelx-os-alpha/build/build.log
+          if-no-files-found: error
+          retention-days: 14
