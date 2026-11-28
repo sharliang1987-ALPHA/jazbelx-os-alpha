@@ -109,7 +109,10 @@ jobs:
           # Debian Trixie uses systemd-sysv; initscripts conflicts with it.
           packages = chr(10).join(line for line in packages.splitlines() if line.strip() != "initscripts") + chr(10)
           if "linux-image-amd64" not in packages.split():
-              kernel_list.write_text(packages.rstrip() + chr(10) + "linux-image-amd64" + chr(10), encoding="utf-8")
+              packages = packages.rstrip() + chr(10) + "linux-image-amd64"
+          # Persist the filtered list even when the kernel meta-package was
+          # already present; otherwise the conflicting initscripts entry survives.
+          kernel_list.write_text(packages.rstrip() + chr(10), encoding="utf-8")
           PY
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
           if grep -q -- '--mirror-chroot-updates' build/auto/config; then
