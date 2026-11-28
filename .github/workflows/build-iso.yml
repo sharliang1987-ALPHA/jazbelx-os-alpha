@@ -66,28 +66,52 @@ jobs:
           sh -n build/auto/clean
           bash tests/validate-project.sh
 
-      - name: Normalize and enable live-build hooks
+      - name: Normalize live-build hook files
         working-directory: jazbelx-os-alpha
         run: |
+          set -euo pipefail
+          for f in build/auto/config build/auto/build build/auto/clean; do
+            sed -i 's/\r$//' "$f"
+            if ! head -n 1 "$f" | grep -q '^#!'; then sed -i '1i#!/bin/sh' "$f"; fi
+            chmod 755 "$f"
+            test -x "$f"
+            /bin/sh -n "$f"
+          done
+          file build/auto/config
+          head -n 1 build/auto/config
+
+      - name: Adapt live-build options for Debian runner
+        working-directory: jazbelx-os-alpha
+        run: |
+          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          for name in ("config", "build", "clean"):
-              p = Path("build/auto") / name
-              data = p.read_bytes().replace(b"\\r\\n", b"\\n").replace(b"\\r", b"\\n")
-              if not data.startswith(b"#!"):
-                  data = b"#!/bin/sh\\n" + data
+          p = Path('build/auto/config')
+          lines = p.read_text().splitlines()
+          rejected = ('--bootloaders ', '--bootappend-live-failsafe ', '--updates ')
+          lines = [line for line in lines if not any(option in line for option in rejected)]
+          if not any('--bootappend-live ' in line for line in lines):
+              for i, line in enumerate(lines):
+                  if '--iso-volume ' in line:
+                      lines.insert(i + 1, '  --bootappend-live "boot=live components quiet splash intel_iommu=off" ' + chr(92))
+                      break
               else:
-                  first, sep, rest = data.partition(b"\\n")
-                  if first.startswith(b"#!") and b"\\r" in first:
-                      first = first.replace(b"\\r", b"")
-                  data = first + sep + rest
-              p.write_bytes(data)
+                  raise SystemExit('No se encontró --iso-volume en build/auto/config')
+          p.write_text(chr(10).join(lines) + chr(10))
           PY
-          chmod +x build/auto/config build/auto/build build/auto/clean
-          ls -l build/auto/config build/auto/build build/auto/clean
-          head -n 1 build/auto/config
           /bin/sh -n build/auto/config
+          grep -nE 'bootappend-live|bootloaders|updates|failsafe' build/auto/config || true
 
+      - name: Validate project scripts
+        working-directory: jazbelx-os-alpha
+        run: |
+          set -euo pipefail
+          bash -n scripts/build-iso.sh
+          bash -n scripts/sync-desktop.sh
+          /bin/sh -n build/auto/config
+          /bin/sh -n build/auto/build
+          /bin/sh -n build/auto/clean
+          bash tests/validate-project.sh
       - name: Build AMD64 live ISO
         working-directory: jazbelx-os-alpha
         run: sudo ./scripts/build-iso.sh
