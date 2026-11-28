@@ -93,9 +93,21 @@ jobs:
           p.write_text(text, encoding="utf-8")
           archives = Path("build/config/archives")
           archives.mkdir(parents=True, exist_ok=True)
-          security = "deb http://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware\\n"
+          security = "deb http://security.debian.org/debian-security trixie-security main contrib non-free\\n"
           (archives / "jazbelx-security.list.chroot").write_text(security, encoding="utf-8")
           (archives / "jazbelx-security.list.binary").write_text(security, encoding="utf-8")
+          # Ubuntu's live-build package tries to download Contents-amd64.gz,
+          # which Debian Trixie no longer publishes at that path. Disable its
+          # automatic kernel discovery and install the official kernel meta-package
+          # through the normal package-list stage instead.
+          text = text.replace("--security false", "--security false --linux-packages none")
+          p.write_text(text, encoding="utf-8")
+          kernel_list = Path("build/config/package-lists/base.list.chroot")
+          if not kernel_list.exists():
+              raise SystemExit("No existe la lista base de paquetes para instalar el kernel")
+          packages = kernel_list.read_text(encoding="utf-8")
+          if "linux-image-amd64" not in packages.split():
+              kernel_list.write_text(packages.rstrip() + "\\nlinux-image-amd64\\n", encoding="utf-8")
           PY
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
           if grep -q -- '--mirror-chroot-updates' build/auto/config; then
