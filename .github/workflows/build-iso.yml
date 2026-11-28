@@ -66,12 +66,27 @@ jobs:
           sh -n build/auto/clean
           bash tests/validate-project.sh
 
-      - name: Ensure live-build hooks are executable
+      - name: Normalize and enable live-build hooks
         working-directory: jazbelx-os-alpha
         run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ("config", "build", "clean"):
+              p = Path("build/auto") / name
+              data = p.read_bytes().replace(b"\\r\\n", b"\\n").replace(b"\\r", b"\\n")
+              if not data.startswith(b"#!"):
+                  data = b"#!/bin/sh\\n" + data
+              else:
+                  first, sep, rest = data.partition(b"\\n")
+                  if first.startswith(b"#!") and b"\\r" in first:
+                      first = first.replace(b"\\r", b"")
+                  data = first + sep + rest
+              p.write_bytes(data)
+          PY
           chmod +x build/auto/config build/auto/build build/auto/clean
           ls -l build/auto/config build/auto/build build/auto/clean
           head -n 1 build/auto/config
+          /bin/sh -n build/auto/config
 
       - name: Build AMD64 live ISO
         working-directory: jazbelx-os-alpha
