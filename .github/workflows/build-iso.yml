@@ -86,7 +86,16 @@ jobs:
           )
           if "--mirror-bootstrap" not in text:
               text = text.replace(marker, marker + mirrors, 1)
+          # live-build 3.0~a57 emits the obsolete trixie/updates suite when
+          # --security is enabled. Disable that generated entry and provide
+          # the current Debian 13 security suite explicitly for chroot + live image.
+          text = text.replace("--security true", "--security false")
           p.write_text(text, encoding="utf-8")
+          archives = Path("build/config/archives")
+          archives.mkdir(parents=True, exist_ok=True)
+          security = "deb http://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware\\n"
+          (archives / "jazbelx-security.list.chroot").write_text(security, encoding="utf-8")
+          (archives / "jazbelx-security.list.binary").write_text(security, encoding="utf-8")
           PY
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
           if grep -q -- '--mirror-chroot-updates' build/auto/config; then
