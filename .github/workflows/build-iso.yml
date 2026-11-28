@@ -98,8 +98,9 @@ jobs:
             echo "Build attempt $attempt/$max_attempts"
             if sudo ./scripts/build-iso.sh; then
               exit 0
+            else
+              status=$?
             fi
-            status=$?
             echo "Build failed on attempt $attempt (exit $status)"
             if (( attempt == max_attempts )); then
               exit "$status"
