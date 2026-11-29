@@ -172,14 +172,32 @@ jobs:
           status=$?
           if [[ "${1:-}" == "config" ]]; then
             echo "===== JAZBELX LIVE-BUILD CONFIG DIAGNOSTIC ====="
-            for f in build/config/common build/config/bootstrap build/config/chroot build/config/binary; do
-              if [[ -f "$f" ]]; then
-                echo "--- $f ---"
-                grep -nE 'LB_(INITSYSTEM|SYSTEM|MODE)=' "$f" || true
+            echo "Working directory: $(pwd)"
+            CONFIG_ROOT=""
+            for candidate in build/config config; do
+              if [[ -d "$candidate" ]]; then
+                CONFIG_ROOT="$candidate"
+                break
               fi
             done
-            echo "--- Package-list references ---"
-            grep -RnsE 'live-config-(sysvinit|systemd)|sysvinit-core|initscripts|systemd-sysv' build/config/package-lists build/config 2>/dev/null || true
+            if [[ -z "$CONFIG_ROOT" ]]; then
+              echo "ERROR: no se encontró build/config ni config desde $(pwd)"
+            else
+              echo "Config root: $CONFIG_ROOT"
+              for name in common bootstrap chroot binary; do
+                f="$CONFIG_ROOT/$name"
+                if [[ -f "$f" ]]; then
+                  echo "--- $f ---"
+                  grep -nE 'LB_(INITSYSTEM|SYSTEM|MODE)=' "$f" || true
+                fi
+              done
+              echo "--- Package-list references ---"
+              if [[ -d "$CONFIG_ROOT/package-lists" ]]; then
+                grep -RnsE 'live-config-(sysvinit|systemd)|sysvinit-core|initscripts|systemd-sysv' "$CONFIG_ROOT/package-lists" "$CONFIG_ROOT" 2>/dev/null || true
+              else
+                echo "No existe $CONFIG_ROOT/package-lists"
+              fi
+            fi
             echo "===== END DIAGNOSTIC; ISO BUILD INTENTIONALLY STOPPED ====="
             exit 86
           fi
