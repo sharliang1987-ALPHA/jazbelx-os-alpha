@@ -107,6 +107,16 @@ jobs:
           # automatic kernel discovery and install the official kernel meta-package
           # through the normal package-list stage instead.
           text = text.replace("--security false", "--security false --linux-packages none")
+          # Force the live-config backend explicitly; live-build 3.0~a57 otherwise
+          # generates LB_INITSYSTEM="sysvinit" for this Debian live configuration.
+          if "--initsystem" not in text:
+              text = text.replace(
+                  "--linux-packages none",
+                  "--linux-packages none \\\n  --initsystem systemd",
+                  1,
+              )
+          if "--initsystem systemd" not in text:
+              raise SystemExit("No se pudo establecer --initsystem systemd")
           p.write_text(text, encoding="utf-8")
           package_lists = Path("build/config/package-lists")
           if not package_lists.exists():
