@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       diagnostic_only:
-        description: 'Solo diagnosticar live-build; no compilar la ISO'
+        description: 'Modo diagnóstico solamente (true = no compilar; false = compilar ISO)'
         required: true
         type: boolean
-        default: true
+        default: false
   push:
     branches: [main]
     paths:
