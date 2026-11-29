@@ -2,6 +2,12 @@ name: Build JAZBELX OS Alpha ISO
 
 on:
   workflow_dispatch:
+    inputs:
+      diagnostic_only:
+        description: 'Solo diagnosticar live-build; no compilar la ISO'
+        required: true
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths:
@@ -148,11 +154,55 @@ jobs:
           /bin/sh -n build/auto/clean
           bash tests/validate-project.sh
 
+      - name: Instrument live-build configuration (diagnostic only)
+        if: ${{ inputs.diagnostic_only == true }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          LB_PATH="$(command -v lb)"
+          if [[ "$LB_PATH" != "/usr/bin/lb" ]]; then
+            echo "Ruta inesperada de lb: $LB_PATH" >&2
+            exit 1
+          fi
+          sudo cp -a "$LB_PATH" /usr/bin/lb.jazbelx-real
+          sudo tee /usr/bin/lb >/dev/null <<'WRAPPER'
+          #!/bin/bash
+          set +e
+          /usr/bin/lb.jazbelx-real "$@"
+          status=$?
+          if [[ "${1:-}" == "config" ]]; then
+            echo "===== JAZBELX LIVE-BUILD CONFIG DIAGNOSTIC ====="
+            for f in build/config/common build/config/bootstrap build/config/chroot build/config/binary; do
+              if [[ -f "$f" ]]; then
+                echo "--- $f ---"
+                grep -nE 'LB_(INITSYSTEM|SYSTEM|MODE)=' "$f" || true
+              fi
+            done
+            echo "--- Package-list references ---"
+            grep -RnsE 'live-config-(sysvinit|systemd)|sysvinit-core|initscripts|systemd-sysv' build/config/package-lists build/config 2>/dev/null || true
+            echo "===== END DIAGNOSTIC; ISO BUILD INTENTIONALLY STOPPED ====="
+            exit 86
+          fi
+          exit "$status"
+          WRAPPER
+          sudo chmod 755 /usr/bin/lb
+          echo "Instrumentación instalada; la ejecución se detendrá después de lb config."
       - name: Build AMD64 live ISO (retry transient failures)
         shell: bash
         working-directory: jazbelx-os-alpha
         run: |
           set -uo pipefail
+          if [[ "${{ inputs.diagnostic_only }}" == "true" ]]; then
+            set +e
+            sudo ./scripts/build-iso.sh
+            status=$?
+            if [[ $status -eq 86 ]]; then
+              echo "Diagnóstico completado; no se compiló ninguna ISO."
+              exit 0
+            fi
+            echo "El diagnóstico terminó inesperadamente (código $status)." >&2
+            exit $status
+          fi
           attempt=1
           max_attempts=2
           while (( attempt <= max_attempts )); do
@@ -173,6 +223,7 @@ jobs:
           done
 
       - name: Verify ISO and checksum
+        if: ${{ inputs.diagnostic_only != true }}
         shell: bash
         working-directory: jazbelx-os-alpha/build
         run: |
