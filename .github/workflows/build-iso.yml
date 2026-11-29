@@ -138,7 +138,9 @@ jobs:
           if not kernel_list.exists():
               raise SystemExit("No existe la lista base de paquetes para instalar el kernel")
           packages = kernel_list.read_text(encoding="utf-8")
-          required = ("linux-image-amd64", "live-config-systemd")
+          # Debian Trixie splits the BIOS El Torito image into the isolinux package;
+          # syslinux + syslinux-common alone do not provide /usr/lib/ISOLINUX/isolinux.bin.
+          required = ("linux-image-amd64", "live-config-systemd", "isolinux")
           for package in required:
               if package not in packages.split():
                   packages = packages.rstrip() + chr(10) + package
