@@ -79,6 +79,10 @@ jobs:
           p.write_text("\n".join(kept) + "\n", encoding="utf-8")
           # Override Ubuntu runner defaults: this image must bootstrap Debian Trixie.
           text = p.read_text(encoding="utf-8")
+          # Ubuntu 24.04 ships live-build 3.0~a57, whose debian-installer
+          # parser accepts false (not the newer Debian value none).
+          text = text.replace("--debian-installer none", "--debian-installer false")
+          p.write_text(text, encoding="utf-8")
           marker = "lb config noauto \\\n"
           if marker not in text:
               raise SystemExit("No se encontró la invocación lb config noauto")
