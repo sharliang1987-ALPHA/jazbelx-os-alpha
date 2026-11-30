@@ -58,6 +58,25 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common
+          # Ubuntu's live-build 3.0~a57 still invokes the removed legacy
+          # "rsvg" CLI. Debian Trixie ships rsvg-convert; provide a syntax adapter.
+          sudo apt-get install -y librsvg2-bin
+          sudo tee /usr/local/bin/rsvg >/dev/null <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          if (( $# < 2 )); then
+            echo "Uso heredado de rsvg incompleto" >&2
+            exit 2
+          fi
+          args=("$@")
+          output="${args[-1]}"
+          unset 'args[-1]'
+          exec /usr/bin/rsvg-convert "${args[@]}" -o "$output"
+          SH
+          sudo chmod 755 /usr/local/bin/rsvg
+          command -v rsvg
+          rsvg-convert --version
+          test -x /usr/local/bin/rsvg
           # Ubuntu's packaged live-build requests Contents-amd64.gz one directory
           # too high (dists/trixie/), but Debian publishes it under the archive area
           # (dists/trixie/main/). Patch the installed helper, preserving kernel staging.
