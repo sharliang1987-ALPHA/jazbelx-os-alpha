@@ -311,5 +311,6 @@ jobs:
             jazbelx-os-alpha/build/live-image-*.hybrid.iso.sha256
             jazbelx-os-alpha/build/build.log
             jazbelx-os-alpha/build-attempt-*.log
+            jazbelx-os-alpha/build/qemu-logs/*.serial.log
           if-no-files-found: warn
           retention-days: 14
