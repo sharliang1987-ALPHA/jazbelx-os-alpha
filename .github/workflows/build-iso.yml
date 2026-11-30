@@ -58,6 +58,35 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common
+          # Ubuntu's packaged live-build requests Contents-amd64.gz one directory
+          # too high (dists/trixie/), but Debian publishes it under the archive area
+          # (dists/trixie/main/). Patch the installed helper, preserving kernel staging.
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          root = Path("/usr/lib/live/build")
+          candidates = [p for p in root.rglob("*") if p.is_file()]
+          changed = []
+          replacements = (
+              ("/dists/${LB_PARENT_DISTRIBUTION}/Contents-", "/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-"),
+              ("/dists/${LB_DISTRIBUTION}/Contents-", "/dists/${LB_DISTRIBUTION}/main/Contents-"),
+              ("/dists/${LB_PARENT_DISTRIBUTION_CHROOT}/Contents-", "/dists/${LB_PARENT_DISTRIBUTION_CHROOT}/main/Contents-"),
+          )
+          for path in candidates:
+              try:
+                  content = path.read_text(encoding="utf-8")
+              except (UnicodeDecodeError, OSError):
+                  continue
+              updated = content
+              for before, after in replacements:
+                  updated = updated.replace(before, after)
+              if updated != content:
+                  path.write_text(updated, encoding="utf-8")
+                  changed.append(str(path))
+          if not changed:
+              raise SystemExit("No se encontró en live-build la URL Contents sin componente main; se detiene para evitar un parche ciego.")
+          print("Helpers live-build corregidos:", ", ".join(changed))
+          PY
+          grep -R -nE '/dists/\$\{LB_(PARENT_)?DISTRIBUTION[^}]?\}/Contents-' /usr/lib/live/build || true
 
       - name: Prepare Syslinux BIOS theme and adapt live-build configuration
         shell: bash
