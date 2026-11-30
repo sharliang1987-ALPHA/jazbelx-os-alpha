@@ -209,7 +209,7 @@ jobs:
           if not kernel_list.exists():
               raise SystemExit("No existe la lista base de paquetes para instalar el kernel")
           packages = kernel_list.read_text(encoding="utf-8")
-          required = ("linux-image-amd64", "live-config-systemd")
+          required = ("linux-image-amd64", "live-config-systemd", "librsvg2-bin")
           for package in required:
               if package not in packages.split():
                   packages = packages.rstrip() + chr(10) + package
@@ -219,6 +219,40 @@ jobs:
                  for line in package_file.read_text(encoding="utf-8").splitlines()):
               raise SystemExit("Persisten paquetes SysV incompatibles con systemd-sysv")
           PY
+          # live-build executes the legacy "rsvg" command inside the target chroot,
+          # not on the Ubuntu runner. Install a compatibility shim in that chroot
+          # during the normal hook stage, before lb_binary_syslinux runs.
+          mkdir -p build/config/hooks/normal
+          cat > build/config/hooks/normal/999-rsvg-compat.hook.chroot <<'HOOK'
+          #!/bin/sh
+          set -eu
+          test -x /usr/bin/rsvg-convert
+          cat > /usr/local/bin/rsvg <<'RSVG'
+          #!/bin/sh
+          set -eu
+          if [ "$#" -lt 2 ]; then
+            echo "Uso heredado de rsvg incompleto" >&2
+            exit 2
+          fi
+          output=""
+          previous=""
+          for argument in "$@"; do
+            if [ "$previous" = "-o" ]; then
+              output="$argument"
+              break
+            fi
+            previous="$argument"
+          done
+          if [ -z "$output" ]; then
+            output="${!#}"
+            set -- "${@:1:$(($# - 1))}" -o "$output"
+          fi
+          exec /usr/bin/rsvg-convert "$@"
+          RSVG
+          chmod 755 /usr/local/bin/rsvg
+          command -v rsvg
+          HOOK
+          chmod 755 build/config/hooks/normal/999-rsvg-compat.hook.chroot
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
           if grep -q -- '--mirror-chroot-updates' build/auto/config; then
             echo "Opción no soportada detectada: --mirror-chroot-updates" >&2
