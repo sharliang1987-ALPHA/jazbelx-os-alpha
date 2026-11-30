@@ -38,6 +38,8 @@ jobs:
           test -f jazbelx-os-alpha/scripts/build-iso.sh
           test -f jazbelx-os-alpha/build/auto/config
           cd jazbelx-os-alpha
+          echo "Verificando integridad SHA-256 de la fuente original"
+          sha256sum --strict -c FILE-MANIFEST.sha256
           find build/auto scripts tests -type f \( -name '*.sh' -o -path 'build/auto/*' \) -print0 |
             while IFS= read -r -d '' f; do
               sed -i 's/\r$//' "$f"
@@ -266,7 +268,10 @@ jobs:
             if (( attempt == max_attempts )); then
               exit "$status"
             fi
-            echo "Cleaning incomplete live-build state before retry"
+            echo "Preserving diagnostics before cleaning incomplete live-build state"
+            if [[ -s build/build.log ]]; then
+              cp build/build.log "build-attempt-${attempt}.log"
+            fi
             (cd build && sudo lb clean noauto)
             sleep 10
             ((attempt+=1))
@@ -292,5 +297,6 @@ jobs:
             jazbelx-os-alpha/build/live-image-*.hybrid.iso
             jazbelx-os-alpha/build/live-image-*.hybrid.iso.sha256
             jazbelx-os-alpha/build/build.log
+            jazbelx-os-alpha/build-attempt-*.log
           if-no-files-found: warn
           retention-days: 14
