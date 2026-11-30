@@ -110,7 +110,7 @@ jobs:
           text = text.replace("--security false", "--security false --linux-packages linux-image")
           if "--initsystem" not in text:
               text = text.replace(
-                  "--linux-packages none",
+                  "--linux-packages linux-image",
                   "--linux-packages none \\\n  --initsystem systemd",
                   1,
               )
