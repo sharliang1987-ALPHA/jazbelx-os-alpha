@@ -228,26 +228,16 @@ jobs:
           set -eu
           test -x /usr/bin/rsvg-convert
           cat > /usr/local/bin/rsvg <<'RSVG'
-          #!/bin/sh
-          set -eu
-          if [ "$#" -lt 2 ]; then
+          #!/usr/bin/env bash
+          set -euo pipefail
+          if (( $# < 2 )); then
             echo "Uso heredado de rsvg incompleto" >&2
             exit 2
           fi
-          output=""
-          previous=""
-          for argument in "$@"; do
-            if [ "$previous" = "-o" ]; then
-              output="$argument"
-              break
-            fi
-            previous="$argument"
-          done
-          if [ -z "$output" ]; then
-            output="${!#}"
-            set -- "${@:1:$(($# - 1))}" -o "$output"
-          fi
-          exec /usr/bin/rsvg-convert "$@"
+          args=("$@")
+          output="${args[-1]}"
+          unset 'args[-1]'
+          exec /usr/bin/rsvg-convert "${args[@]}" -o "$output"
           RSVG
           chmod 755 /usr/local/bin/rsvg
           command -v rsvg
