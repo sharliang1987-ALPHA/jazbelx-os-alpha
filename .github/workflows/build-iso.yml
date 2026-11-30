@@ -1,5 +1,5 @@
 name: Build JAZBELX OS Alpha ISO
-run-name: "JAZBELX OS Alpha 0.1 — automatic ISO build"
+# Automatic build trigger: push to main after verified configuration diagnostics.
 
 on:
   workflow_dispatch:
