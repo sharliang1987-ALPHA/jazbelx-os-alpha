@@ -227,7 +227,9 @@ jobs:
           #!/bin/sh
           set -eu
           test -x /usr/bin/rsvg-convert
-          cat > /usr/local/bin/rsvg <<'RSVG'
+          # live-build 3.0~a57 invokes rsvg through chroot's /usr/bin PATH.
+          # Install at /usr/bin/rsvg (not /usr/local/bin) to satisfy that lookup.
+          cat > /usr/bin/rsvg <<'RSVG'
           #!/usr/bin/env bash
           set -euo pipefail
           if (( $# < 2 )); then
@@ -239,7 +241,8 @@ jobs:
           unset 'args[-1]'
           exec /usr/bin/rsvg-convert "${args[@]}" -o "$output"
           RSVG
-          chmod 755 /usr/local/bin/rsvg
+          chmod 755 /usr/bin/rsvg
+          test -x /usr/bin/rsvg
           command -v rsvg
           HOOK
           chmod 755 build/config/hooks/normal/999-rsvg-compat.hook.chroot
