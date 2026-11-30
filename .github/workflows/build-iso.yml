@@ -58,25 +58,33 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common
-          # Ubuntu's live-build 3.0~a57 still invokes the removed legacy
-          # "rsvg" CLI. Debian Trixie ships rsvg-convert; provide a syntax adapter.
+          # Ubuntu live-build 3.0~a57 still calls the removed "rsvg" CLI
+          # from lb_binary_syslinux. Patch that exact helper to use Trixie's
+          # supported rsvg-convert binary and output option.
           sudo apt-get install -y librsvg2-bin
-          sudo tee /usr/local/bin/rsvg >/dev/null <<'SH'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          if (( $# < 2 )); then
-            echo "Uso heredado de rsvg incompleto" >&2
-            exit 2
-          fi
-          args=("$@")
-          output="${args[-1]}"
-          unset 'args[-1]'
-          exec /usr/bin/rsvg-convert "${args[@]}" -o "$output"
-          SH
-          sudo chmod 755 /usr/local/bin/rsvg
-          command -v rsvg
-          rsvg-convert --version
-          test -x /usr/local/bin/rsvg
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          helper = Path("/usr/lib/live/build/lb_binary_syslinux")
+          source = helper.read_text(encoding="utf-8")
+          old_check = "Check_package chroot/usr/bin/rsvg librsvg2-bin"
+          new_check = "Check_package chroot/usr/bin/rsvg-convert librsvg2-bin"
+          old_chroot = 'Chroot chroot "rsvg --format png --height 480 --width 640 splash.svg splash.png"'
+          new_chroot = 'Chroot chroot "rsvg-convert --format=png --height 480 --width 640 splash.svg -o splash.png"'
+          old_host = 'rsvg --format png --height 480 --width 640 "${_TARGET}/splash.svg" "${_TARGET}/splash.png"'
+          new_host = 'rsvg-convert --format=png --height 480 --width 640 "${_TARGET}/splash.svg" -o "${_TARGET}/splash.png"'
+          for before, after in ((old_check, new_check), (old_chroot, new_chroot), (old_host, new_host)):
+              count = source.count(before)
+              if count != 1:
+                  raise SystemExit(f"Patch live-build detenido: se esperaba 1 coincidencia para {before!r}, se encontraron {count}")
+              source = source.replace(before, after, 1)
+          helper.write_text(source, encoding="utf-8")
+          check = helper.read_text(encoding="utf-8")
+          assert "chroot/usr/bin/rsvg-convert" in check
+          assert "rsvg-convert --format=png --height 480 --width 640" in check
+          assert "Chroot chroot \"rsvg " not in check
+          print("lb_binary_syslinux parcheado y validado:", helper)
+          PY
+          grep -nE 'rsvg(-convert)?' /usr/lib/live/build/lb_binary_syslinux
           # Ubuntu's packaged live-build requests Contents-amd64.gz one directory
           # too high (dists/trixie/), but Debian publishes it under the archive area
           # (dists/trixie/main/). Patch the installed helper, preserving kernel staging.
@@ -219,33 +227,7 @@ jobs:
                  for line in package_file.read_text(encoding="utf-8").splitlines()):
               raise SystemExit("Persisten paquetes SysV incompatibles con systemd-sysv")
           PY
-          # live-build executes the legacy "rsvg" command inside the target chroot,
-          # not on the Ubuntu runner. Install a compatibility shim in that chroot
-          # during the normal hook stage, before lb_binary_syslinux runs.
-          mkdir -p build/config/hooks/normal
-          cat > build/config/hooks/normal/999-rsvg-compat.hook.chroot <<'HOOK'
-          #!/bin/sh
-          set -eu
-          test -x /usr/bin/rsvg-convert
-          # live-build 3.0~a57 invokes rsvg through chroot's /usr/bin PATH.
-          # Install at /usr/bin/rsvg (not /usr/local/bin) to satisfy that lookup.
-          cat > /usr/bin/rsvg <<'RSVG'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          if (( $# < 2 )); then
-            echo "Uso heredado de rsvg incompleto" >&2
-            exit 2
-          fi
-          args=("$@")
-          output="${args[-1]}"
-          unset 'args[-1]'
-          exec /usr/bin/rsvg-convert "${args[@]}" -o "$output"
-          RSVG
-          chmod 755 /usr/bin/rsvg
-          test -x /usr/bin/rsvg
-          command -v rsvg
-          HOOK
-          chmod 755 build/config/hooks/normal/999-rsvg-compat.hook.chroot
+          # No legacy rsvg shim is needed: lb_binary_syslinux now calls rsvg-convert directly.
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
           if grep -q -- '--mirror-chroot-updates' build/auto/config; then
             echo "Opción no soportada detectada: --mirror-chroot-updates" >&2
