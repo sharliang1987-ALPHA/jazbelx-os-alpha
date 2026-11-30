@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common
+          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common qemu-system-x86 ovmf
           # Ubuntu live-build 3.0~a57 still calls the removed "rsvg" CLI
           # from lb_binary_syslinux. Patch that exact helper to use Trixie's
           # supported rsvg-convert binary and output option.
@@ -230,6 +230,7 @@ jobs:
               raise SystemExit("Persisten paquetes SysV incompatibles con systemd-sysv")
           PY
           # No legacy rsvg shim is needed: lb_binary_syslinux now calls rsvg-convert directly.
+          bash "$GITHUB_WORKSPACE/ci/prepare-serial-console.sh" "$GITHUB_WORKSPACE/jazbelx-os-alpha"
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
           if grep -q -- '--mirror-chroot-updates' build/auto/config; then
             echo "Opción no soportada detectada: --mirror-chroot-updates" >&2
@@ -289,6 +290,16 @@ jobs:
           sha256sum -c "${isos[0]}.sha256"
           file "${isos[0]}"
           bash "$GITHUB_WORKSPACE/ci/validate-iso-boot-media.sh" "${isos[0]}"
+
+      - name: Test BIOS and UEFI boot in QEMU
+        shell: bash
+        working-directory: jazbelx-os-alpha/build
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          mapfile -t isos < <(find . -maxdepth 1 -type f -name 'live-image-*.hybrid.iso' -print)
+          test "${#isos[@]}" -eq 1
+          bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
 
       - name: Upload ISO, checksum and diagnostics
         if: always()
