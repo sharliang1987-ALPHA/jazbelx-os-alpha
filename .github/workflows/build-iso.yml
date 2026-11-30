@@ -59,7 +59,15 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file
+          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common
+          # Compatibility shim for Ubuntu's live-build 3.0~a57: its binary
+          # Syslinux stage expects these BIOS files under /root/isolinux,
+          # while Ubuntu/Debian packages install them under /usr/lib.
+          sudo install -d -m 0755 /root/isolinux
+          sudo install -m 0644 /usr/lib/ISOLINUX/isolinux.bin /root/isolinux/isolinux.bin
+          sudo install -m 0644 /usr/lib/syslinux/modules/bios/vesamenu.c32 /root/isolinux/vesamenu.c32
+          test -s /root/isolinux/isolinux.bin
+          test -s /root/isolinux/vesamenu.c32
 
       - name: Adapt live-build configuration
         shell: bash
@@ -140,7 +148,7 @@ jobs:
           packages = kernel_list.read_text(encoding="utf-8")
           # Debian Trixie splits the BIOS El Torito image into the isolinux package;
           # syslinux + syslinux-common alone do not provide /usr/lib/ISOLINUX/isolinux.bin.
-          required = ("linux-image-amd64", "live-config-systemd", "isolinux")
+          required = ("linux-image-amd64", "live-config-systemd")
           for package in required:
               if package not in packages.split():
                   packages = packages.rstrip() + chr(10) + package
