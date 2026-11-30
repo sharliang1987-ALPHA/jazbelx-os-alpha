@@ -249,7 +249,7 @@ jobs:
           /bin/sh -n build/auto/build
           /bin/sh -n build/auto/clean
           bash tests/validate-project.sh
-          bash ci/validate-project-runtime.sh "$GITHUB_WORKSPACE/jazbelx-os-alpha"
+          bash "$GITHUB_WORKSPACE/ci/validate-project-runtime.sh" "$GITHUB_WORKSPACE/jazbelx-os-alpha"
 
       - name: Build AMD64 live ISO (retry transient failures)
         shell: bash
