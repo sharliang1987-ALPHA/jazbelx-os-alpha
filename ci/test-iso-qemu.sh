@@ -11,7 +11,7 @@ run_boot() {
   local mode="$1"; shift
   local log="$LOG_DIR/$mode.serial.log"
   local status=0
-  echo "[INFO] Iniciando prueba QEMU $mode (hasta 75 segundos)"
+  echo "[INFO] Iniciando prueba QEMU $mode (hasta 120 segundos)"
   timeout --signal=TERM 120s qemu-system-x86_64 \
     -machine accel=tcg \
     -m 2048 \
