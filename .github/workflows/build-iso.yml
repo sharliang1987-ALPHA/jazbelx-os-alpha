@@ -58,14 +58,6 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common
-          # Compatibility for Ubuntu live-build 3.0~a57 BIOS Syslinux lookup.
-          ISOLINUX_BIN="$(dpkg -L isolinux | grep -E '/isolinux\.bin$' | head -n 1)"
-          VESAMENU="$(dpkg -L syslinux-common | grep -E '/vesamenu\.c32$' | head -n 1)"
-          test -n "$ISOLINUX_BIN" && test -s "$ISOLINUX_BIN"
-          test -n "$VESAMENU" && test -s "$VESAMENU"
-          sudo install -d -m 0755 /root/isolinux
-          sudo install -m 0644 "$ISOLINUX_BIN" /root/isolinux/isolinux.bin
-          sudo install -m 0644 "$VESAMENU" /root/isolinux/vesamenu.c32
 
       - name: Adapt live-build configuration
         shell: bash
@@ -124,6 +116,34 @@ jobs:
           if "--initsystem systemd" not in text:
               raise SystemExit("No se pudo establecer --initsystem systemd")
           p.write_text(text, encoding="utf-8")
+          # Ubuntu live-build 3.0~a57 has absolute Syslinux links. Override
+          # them with real files in a local theme copied into the target chroot.
+          import shutil
+          import subprocess
+          source_theme = Path("/usr/share/live/build/bootloaders/isolinux")
+          target_theme = Path("build/config/bootloaders/isolinux")
+          if not source_theme.is_dir():
+              raise SystemExit(f"No existe el tema Syslinux del host: {source_theme}")
+          target_theme.parent.mkdir(parents=True, exist_ok=True)
+          shutil.copytree(source_theme, target_theme, symlinks=True, dirs_exist_ok=True)
+          def package_file(package, suffix):
+              paths = subprocess.check_output(["dpkg", "-L", package], text=True).splitlines()
+              for item in paths:
+                  candidate = Path(item)
+                  if item.endswith(suffix) and candidate.is_file():
+                      return candidate
+              raise SystemExit(f"No se encontró {suffix} en el paquete {package}")
+          boot_files = (
+              (package_file("isolinux", "/isolinux.bin"), target_theme / "isolinux.bin"),
+              (package_file("syslinux-common", "/vesamenu.c32"), target_theme / "vesamenu.c32"),
+          )
+          for source, destination in boot_files:
+              if destination.exists() or destination.is_symlink():
+                  destination.unlink()
+              shutil.copy2(source, destination)
+              if not destination.is_file() or destination.stat().st_size == 0:
+                  raise SystemExit(f"Archivo BIOS inválido: {destination}")
+          print("Tema ISOLINUX local preparado con binarios reales.")
           package_lists = Path("build/config/package-lists")
           if not package_lists.exists():
               raise SystemExit("No existe el directorio de listas de paquetes")
