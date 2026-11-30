@@ -8,6 +8,10 @@ on:
       - 'jazbelx-os-alpha-0.1.zip'
       - '.github/workflows/build-iso.yml'
 
+concurrency:
+  group: jazbelx-os-alpha-iso-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
