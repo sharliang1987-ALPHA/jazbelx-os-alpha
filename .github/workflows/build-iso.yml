@@ -1,4 +1,5 @@
 name: Build JAZBELX OS Alpha ISO
+run-name: "JAZBELX OS Alpha 0.1 — automatic ISO build"
 
 on:
   workflow_dispatch:
