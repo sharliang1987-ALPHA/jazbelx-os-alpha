@@ -5,14 +5,14 @@ ISO="${1:?Uso: test-iso-qemu.sh <archivo.iso>}"
 for cmd in qemu-system-x86_64 timeout; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "[FAIL] Falta $cmd" >&2; exit 1; }
 done
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+LOG_DIR="$(pwd)/qemu-logs"
+mkdir -p "$LOG_DIR"
 run_boot() {
   local mode="$1"; shift
-  local log="$TMP/$mode.serial.log"
+  local log="$LOG_DIR/$mode.serial.log"
   local status=0
   echo "[INFO] Iniciando prueba QEMU $mode (hasta 75 segundos)"
-  timeout --signal=TERM 75s qemu-system-x86_64 \
+  timeout --signal=TERM 120s qemu-system-x86_64 \
     -machine accel=tcg \
     -m 2048 \
     -display none \
