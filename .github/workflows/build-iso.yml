@@ -59,7 +59,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common
 
-      - name: Adapt live-build configuration
+      - name: Prepare Syslinux BIOS theme and adapt live-build configuration
         shell: bash
         working-directory: jazbelx-os-alpha
         run: |
