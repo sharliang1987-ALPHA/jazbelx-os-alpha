@@ -102,11 +102,12 @@ jobs:
           security = "deb http://security.debian.org/debian-security trixie-security main contrib non-free" + chr(10)
           (archives / "jazbelx-security.list.chroot").write_text(security, encoding="utf-8")
           (archives / "jazbelx-security.list.binary").write_text(security, encoding="utf-8")
-          # Ubuntu's live-build package tries to download Contents-amd64.gz,
-          # which Debian Trixie no longer publishes at that path. Disable its
-          # automatic kernel discovery and install the official kernel meta-package
-          # through the normal package-list stage instead.
-          text = text.replace("--security false", "--security false --linux-packages none")
+          # Keep live-build's kernel binary stage enabled. Setting
+          # --linux-packages none suppresses copying chroot/boot/vmlinuz-* and
+          # initrd.img-* into binary/live, which leaves Syslinux without a kernel.
+          # The official linux-image-amd64 package is installed by base.list.chroot;
+          # live-build must still run its binary kernel-copy stage.
+          text = text.replace("--security false", "--security false --linux-packages linux-image")
           if "--initsystem" not in text:
               text = text.replace(
                   "--linux-packages none",
