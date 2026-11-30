@@ -111,7 +111,7 @@ jobs:
           if "--initsystem" not in text:
               text = text.replace(
                   "--linux-packages linux-image",
-                  "--linux-packages none \\\n  --initsystem systemd",
+                  "--linux-packages linux-image \\\n  --initsystem systemd",
                   1,
               )
           if "--initsystem systemd" not in text:
