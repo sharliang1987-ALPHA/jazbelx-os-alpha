@@ -249,6 +249,7 @@ jobs:
           /bin/sh -n build/auto/build
           /bin/sh -n build/auto/clean
           bash tests/validate-project.sh
+          bash ci/validate-project-runtime.sh "$GITHUB_WORKSPACE/jazbelx-os-alpha"
 
       - name: Build AMD64 live ISO (retry transient failures)
         shell: bash
@@ -287,6 +288,7 @@ jobs:
           test -s "${isos[0]}"
           sha256sum -c "${isos[0]}.sha256"
           file "${isos[0]}"
+          bash "$GITHUB_WORKSPACE/ci/validate-iso-boot-media.sh" "${isos[0]}"
 
       - name: Upload ISO, checksum and diagnostics
         if: always()
