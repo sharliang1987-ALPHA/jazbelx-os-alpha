@@ -269,6 +269,30 @@ jobs:
               raise SystemExit("Persisten paquetes SysV incompatibles con systemd-sysv")
           PY
           # No legacy rsvg shim is needed: lb_binary_syslinux now calls rsvg-convert directly.
+          # Debian live-build may leave the generated ISO under a different basename or
+          # a nested output directory. Normalize the one real ISO before project validation.
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("scripts/build-iso.sh")
+          source = script.read_text(encoding="utf-8")
+          old = 'mapfile -t isos < <(find . -maxdepth 1 -type f -name \'live-image-*.hybrid.iso\' -print)\n[[ "${#isos[@]}" -eq 1 ]] || { echo "Se esperaba exactamente una ISO; encontradas: ${#isos[@]}" >&2; exit 1; }'
+          new = '''mapfile -t isos < <(find . -type f -name '*.iso' -not -path './chroot/*' -print)
+          if [[ "${#isos[@]}" -ne 1 ]]; then
+            echo "Se esperaba exactamente una ISO generada; encontradas: ${#isos[@]}" >&2
+            printf 'ISO detectada: %s\\n' "${isos[@]}"
+            find . -maxdepth 4 -type f -printf '%p (%s bytes)\\n' | sort | tail -80
+            exit 1
+          fi
+          expected="./live-image-amd64.hybrid.iso"
+          if [[ "${isos[0]}" != "$expected" ]]; then
+            echo "Normalizando salida live-build: ${isos[0]} -> $expected"
+            mv -- "${isos[0]}" "$expected"
+          fi'''
+          if source.count(old) != 1:
+              raise SystemExit("No coincide exactamente el bloque de detección de ISO del script; no se modifica.")
+          script.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Detección de ISO ampliada: busca cualquier *.iso y normaliza el nombre.")
+          PY
           bash "$GITHUB_WORKSPACE/ci/prepare-serial-console.sh" "$GITHUB_WORKSPACE/jazbelx-os-alpha"
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
           if grep -q -- '--mirror-chroot-updates' build/auto/config; then
@@ -346,8 +370,8 @@ jobs:
         with:
           name: jazbelx-os-alpha-0.1-build-diagnostics
           path: |
-            jazbelx-os-alpha/build/live-image-*.hybrid.iso
-            jazbelx-os-alpha/build/live-image-*.hybrid.iso.sha256
+            jazbelx-os-alpha/build/**/*.iso
+            jazbelx-os-alpha/build/**/*.iso.sha256
             jazbelx-os-alpha/build/build.log
             jazbelx-os-alpha/build-attempt-*.log
             jazbelx-os-alpha/build/qemu-logs/*.serial.log
