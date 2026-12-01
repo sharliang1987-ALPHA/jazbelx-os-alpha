@@ -59,7 +59,14 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils grub-efi-amd64-bin grub-common qemu-system-x86 ovmf
+          # Ubuntu 24.04 ships live-build 3.0~a57, which lacks the modern
+          # dual BIOS/EFI bootloader selection used by this project.
+          # Install Debian Trixie's live-build while retaining Ubuntu host tools.
+          echo "deb [trusted=yes] http://deb.debian.org/debian trixie main" | sudo tee /etc/apt/sources.list.d/debian-trixie-live-build.list
+          sudo apt-get update
+          sudo apt-get install -y live-build/trixie debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils grub-efi-amd64-bin grub-common qemu-system-x86 ovmf
+          lb --version
+          lb config --help | grep -F -- '--bootloaders'
           command -v isohybrid
           dpkg -S "$(command -v isohybrid)"
           # Ubuntu live-build 3.0~a57 still calls the removed "rsvg" CLI
@@ -128,7 +135,7 @@ jobs:
           from pathlib import Path
           p = Path("build/auto/config")
           lines = p.read_text(encoding="utf-8").splitlines()
-          rejected = ("--bootloaders", "--bootappend-live-failsafe", "--updates")
+          rejected = ("--bootappend-live-failsafe", "--updates")
           kept = []
           for line in lines:
               if any(option in line for option in rejected):
@@ -176,19 +183,19 @@ jobs:
               )
           if "--initsystem systemd" not in text:
               raise SystemExit("No se pudo establecer --initsystem systemd")
-          # The installed live-build accepts bootloader selection through LB_BOOTLOADERS.
-          # Apply it to the actual lb config invocation in build/auto/config (not to the ISO stage).
+          # Pass both firmware bootloaders through the supported live-build CLI.
+          # iso-hybrid is required so the generated image carries BIOS + EFI entries.
           p.write_text(text, encoding="utf-8")
           auto_config = Path("build/auto/config")
           config_text = auto_config.read_text(encoding="utf-8")
           invocation = "lb config noauto \\\n"
-          selected = 'LB_BOOTLOADERS="syslinux grub-efi" lb config noauto \\\n'
+          selected = 'lb config noauto --bootloaders "syslinux grub-efi" \\\n'
           if config_text.count(invocation) != 1:
               raise SystemExit("No se encontró exactamente una invocación lb config noauto")
           config_text = config_text.replace(invocation, selected, 1)
           auto_config.write_text(config_text, encoding="utf-8")
-          if 'LB_BOOTLOADERS="syslinux grub-efi" lb config noauto' not in config_text:
-              raise SystemExit("No se pudo activar el arranque BIOS+UEFI en live-build")
+          if '--bootloaders "syslinux grub-efi"' not in config_text:
+              raise SystemExit("No se pudo configurar BIOS+UEFI mediante live-build")
           # Ubuntu live-build 3.0~a57 has absolute Syslinux links. Override
           # them with real files in a local theme copied into the target chroot.
           import shutil
