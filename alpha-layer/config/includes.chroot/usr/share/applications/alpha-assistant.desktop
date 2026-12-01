@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ALPHA ASSISTANT
+Comment=Tu asistente inteligente de JAZBELX
+Exec=alpha-assistant
+Icon=alpha-assistant
+Terminal=false
+Categories=Utility;Chat;
+StartupNotify=true
