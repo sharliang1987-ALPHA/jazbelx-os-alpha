@@ -202,7 +202,19 @@ jobs:
               shutil.copy2(source, destination)
               if not destination.is_file() or destination.stat().st_size == 0:
                   raise SystemExit(f"Archivo BIOS inválido: {destination}")
-          print("Tema ISOLINUX local preparado con binarios reales.")
+          # Debian mode does not create bootlogo, but lb_binary_syslinux
+          # unconditionally extracts it with cpio. Provide a valid empty
+          # newc archive; live-build repacks the theme assets afterward.
+          import subprocess
+          bootlogo = target_theme / "bootlogo"
+          archive = subprocess.run(
+              ["cpio", "-o", "-H", "newc"], input=b"",
+              stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+          )
+          bootlogo.write_bytes(archive.stdout)
+          if not bootlogo.is_file() or not bootlogo.read_bytes().startswith(b"070701"):
+              raise SystemExit("No se pudo crear un archivo cpio newc válido para bootlogo")
+          print("Tema ISOLINUX local preparado: binarios reales y bootlogo cpio válido.")
           package_lists = Path("build/config/package-lists")
           if not package_lists.exists():
               raise SystemExit("No existe el directorio de listas de paquetes")
