@@ -61,14 +61,17 @@ jobs:
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
           echo "Capa de producto Alpha aplicada al árbol de construcción."
 
-      - name: Install Ubuntu-hosted live-build toolchain
+      - name: Install Debian Trixie live-build without replacing host boot packages
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          # Keep the runner's native live-build and GRUB toolchain together.
-          # live-build runs on Ubuntu but bootstraps the target Debian Trixie rootfs.
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf grub-efi-amd64-bin cpio librsvg2-bin
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf grub-efi-amd64-bin cpio librsvg2-bin wget
+          # live-build is a shell/Perl tool. Install the Debian Trixie .deb directly
+          # after satisfying its small dependency set; do not let apt replace Ubuntu GRUB.
+          wget -q https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb -O /tmp/live-build-trixie.deb
+          echo "1aad324e433d6cb6d038193252b74fd0ed1c1e1d7e1c6cf410c8fb09c5225b9e  /tmp/live-build-trixie.deb" | sha256sum -c -
+          sudo dpkg -i /tmp/live-build-trixie.deb
           lb --version
           lb config --help | grep -F -- '--bootloaders'
           command -v grub-mkstandalone
