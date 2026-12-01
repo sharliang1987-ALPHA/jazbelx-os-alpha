@@ -1,0 +1,14 @@
+plymouth
+plymouth-themes
+lightdm
+openbox
+ tint2
+rofi
+network-manager
+network-manager-gnome
+pipewire
+pipewire-pulse
+wireplumber
+fonts-dejavu-core
+fonts-noto-core
+xdg-utils
