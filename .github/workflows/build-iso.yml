@@ -184,7 +184,11 @@ jobs:
           if not source_theme.is_dir():
               raise SystemExit(f"No existe el tema Syslinux del host: {source_theme}")
           target_theme.parent.mkdir(parents=True, exist_ok=True)
-          shutil.copytree(source_theme, target_theme, symlinks=True, dirs_exist_ok=True)
+          shutil.copytree(source_theme, target_theme, symlinks=False, dirs_exist_ok=True)
+          dangling = [str(p) for p in target_theme.rglob('*') if p.is_symlink() and not p.exists()]
+          if dangling:
+              raise SystemExit('El tema ISOLINUX contiene enlaces simbólicos rotos: ' + ', '.join(dangling))
+          print('Tema ISOLINUX copiado dereferenciando sus enlaces simbólicos.')
           def package_file(package, suffix):
               paths = subprocess.check_output(["dpkg", "-L", package], text=True).splitlines()
               for item in paths:
