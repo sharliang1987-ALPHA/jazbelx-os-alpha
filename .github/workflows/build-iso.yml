@@ -59,72 +59,20 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          # Ubuntu 24.04 ships live-build 3.0~a57, which lacks the modern
-          # dual BIOS/EFI bootloader selection used by this project.
-          # Install Debian Trixie's live-build while retaining Ubuntu host tools.
+          # Keep Ubuntu's signed GRUB packages at their matched versions.
+          # Debian live-build is installed from Trixie; host firmware tools remain Ubuntu.
+          for package in grub-efi-amd64-bin grub-efi-amd64-signed; do
+            if dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed'; then
+              sudo apt-mark hold "$package"
+            fi
+          done
           echo "deb [trusted=yes] http://deb.debian.org/debian trixie main" | sudo tee /etc/apt/sources.list.d/debian-trixie-live-build.list
           sudo apt-get update
-          sudo apt-get install -y live-build/trixie debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils grub-efi-amd64-bin grub-common qemu-system-x86 ovmf
+          sudo apt-get install -y live-build/trixie debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf
           lb --version
           lb config --help | grep -F -- '--bootloaders'
+          command -v grub-mkstandalone
           command -v isohybrid
-          dpkg -S "$(command -v isohybrid)"
-          # Ubuntu live-build 3.0~a57 still calls the removed "rsvg" CLI
-          # from lb_binary_syslinux. Patch that exact helper to use Trixie's
-          # supported rsvg-convert binary and output option.
-          sudo apt-get install -y librsvg2-bin
-          sudo python3 - <<'PY'
-          from pathlib import Path
-          helper = Path("/usr/lib/live/build/lb_binary_syslinux")
-          source = helper.read_text(encoding="utf-8")
-          old_check = "Check_package chroot/usr/bin/rsvg librsvg2-bin"
-          new_check = "Check_package chroot/usr/bin/rsvg-convert librsvg2-bin"
-          old_chroot = 'Chroot chroot "rsvg --format png --height 480 --width 640 splash.svg splash.png"'
-          new_chroot = 'Chroot chroot "rsvg-convert --format=png --height 480 --width 640 splash.svg -o splash.png"'
-          old_host = 'rsvg --format png --height 480 --width 640 "${_TARGET}/splash.svg" "${_TARGET}/splash.png"'
-          new_host = 'rsvg-convert --format=png --height 480 --width 640 "${_TARGET}/splash.svg" -o "${_TARGET}/splash.png"'
-          for before, after in ((old_check, new_check), (old_chroot, new_chroot), (old_host, new_host)):
-              count = source.count(before)
-              if count != 1:
-                  raise SystemExit(f"Patch live-build detenido: se esperaba 1 coincidencia para {before!r}, se encontraron {count}")
-              source = source.replace(before, after, 1)
-          helper.write_text(source, encoding="utf-8")
-          check = helper.read_text(encoding="utf-8")
-          assert "chroot/usr/bin/rsvg-convert" in check
-          assert "rsvg-convert --format=png --height 480 --width 640" in check
-          assert "Chroot chroot \"rsvg " not in check
-          print("lb_binary_syslinux parcheado y validado:", helper)
-          PY
-          grep -nE 'rsvg(-convert)?' /usr/lib/live/build/lb_binary_syslinux
-          # Ubuntu's packaged live-build requests Contents-amd64.gz one directory
-          # too high (dists/trixie/), but Debian publishes it under the archive area
-          # (dists/trixie/main/). Patch the installed helper, preserving kernel staging.
-          sudo python3 - <<'PY'
-          from pathlib import Path
-          root = Path("/usr/lib/live/build")
-          candidates = [p for p in root.rglob("*") if p.is_file()]
-          changed = []
-          replacements = (
-              ("/dists/${LB_PARENT_DISTRIBUTION}/Contents-", "/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-"),
-              ("/dists/${LB_DISTRIBUTION}/Contents-", "/dists/${LB_DISTRIBUTION}/main/Contents-"),
-              ("/dists/${LB_PARENT_DISTRIBUTION_CHROOT}/Contents-", "/dists/${LB_PARENT_DISTRIBUTION_CHROOT}/main/Contents-"),
-          )
-          for path in candidates:
-              try:
-                  content = path.read_text(encoding="utf-8")
-              except (UnicodeDecodeError, OSError):
-                  continue
-              updated = content
-              for before, after in replacements:
-                  updated = updated.replace(before, after)
-              if updated != content:
-                  path.write_text(updated, encoding="utf-8")
-                  changed.append(str(path))
-          if not changed:
-              raise SystemExit("No se encontró en live-build la URL Contents sin componente main; se detiene para evitar un parche ciego.")
-          print("Helpers live-build corregidos:", ", ".join(changed))
-          PY
-          grep -R -nE '/dists/\$\{LB_(PARENT_)?DISTRIBUTION[^}]?\}/Contents-' /usr/lib/live/build || true
 
       - name: Prepare Syslinux BIOS theme and adapt live-build configuration
         shell: bash
