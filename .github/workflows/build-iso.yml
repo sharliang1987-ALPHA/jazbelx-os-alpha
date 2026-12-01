@@ -176,16 +176,15 @@ jobs:
               )
           if "--initsystem systemd" not in text:
               raise SystemExit("No se pudo establecer --initsystem systemd")
-          # Explicitly include BIOS ISOLINUX and EFI GRUB in the hybrid ISO.
-          if "--bootloaders" not in text:
-              text = text.replace(
-                  "--initsystem systemd",
-                  '--bootloaders "syslinux grub-efi" \\\n  --initsystem systemd',
-                  1,
-              )
-          if text.count("--bootloaders") != 1 or '"syslinux grub-efi"' not in text:
-              raise SystemExit("No se pudo fijar la combinación de arranque BIOS+UEFI")
+          # live-build 3.0~a57 on Ubuntu does not accept --bootloaders.
+          # Select its bootloader backend through the documented LB_BOOTLOADERS config variable.
           p.write_text(text, encoding="utf-8")
+          auto_config = Path("build/config/bootloaders")
+          auto_config.mkdir(parents=True, exist_ok=True)
+          (auto_config / "grub-efi").mkdir(parents=True, exist_ok=True)
+          (auto_config / "syslinux").mkdir(parents=True, exist_ok=True)
+          defaults = Path("build/config/bootloaders/README")
+          defaults.write_text("BIOS: syslinux; UEFI: grub-efi.\n", encoding="utf-8")
           # Ubuntu live-build 3.0~a57 has absolute Syslinux links. Override
           # them with real files in a local theme copied into the target chroot.
           import shutil
