@@ -176,15 +176,19 @@ jobs:
               )
           if "--initsystem systemd" not in text:
               raise SystemExit("No se pudo establecer --initsystem systemd")
-          # live-build 3.0~a57 on Ubuntu does not accept --bootloaders.
-          # Select its bootloader backend through the documented LB_BOOTLOADERS config variable.
+          # The installed live-build accepts bootloader selection through LB_BOOTLOADERS.
+          # Apply it to the actual lb config invocation in build/auto/config (not to the ISO stage).
           p.write_text(text, encoding="utf-8")
-          auto_config = Path("build/config/bootloaders")
-          auto_config.mkdir(parents=True, exist_ok=True)
-          (auto_config / "grub-efi").mkdir(parents=True, exist_ok=True)
-          (auto_config / "syslinux").mkdir(parents=True, exist_ok=True)
-          defaults = Path("build/config/bootloaders/README")
-          defaults.write_text("BIOS: syslinux; UEFI: grub-efi.\n", encoding="utf-8")
+          auto_config = Path("build/auto/config")
+          config_text = auto_config.read_text(encoding="utf-8")
+          invocation = "lb config noauto \\\n"
+          selected = 'LB_BOOTLOADERS="syslinux grub-efi" lb config noauto \\\n'
+          if config_text.count(invocation) != 1:
+              raise SystemExit("No se encontró exactamente una invocación lb config noauto")
+          config_text = config_text.replace(invocation, selected, 1)
+          auto_config.write_text(config_text, encoding="utf-8")
+          if 'LB_BOOTLOADERS="syslinux grub-efi" lb config noauto' not in config_text:
+              raise SystemExit("No se pudo activar el arranque BIOS+UEFI en live-build")
           # Ubuntu live-build 3.0~a57 has absolute Syslinux links. Override
           # them with real files in a local theme copied into the target chroot.
           import shutil
