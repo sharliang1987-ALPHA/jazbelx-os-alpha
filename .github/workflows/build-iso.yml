@@ -18,16 +18,8 @@ permissions:
 jobs:
   build-amd64:
     runs-on: ubuntu-24.04
-    container:
-      image: debian:trixie
     timeout-minutes: 180
     steps:
-      - name: Prepare Debian build container
-        shell: bash
-        run: |
-          set -euo pipefail
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y git sudo ca-certificates curl python3 unzip xz-utils
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -69,11 +61,13 @@ jobs:
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
           echo "Capa de producto Alpha aplicada al árbol de construcción."
 
-      - name: Install Debian live-build tools
+      - name: Install Ubuntu-hosted live-build toolchain
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
+          # Keep the runner's native live-build and GRUB toolchain together.
+          # live-build runs on Ubuntu but bootstraps the target Debian Trixie rootfs.
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf grub-efi-amd64-bin cpio librsvg2-bin
           lb --version
           lb config --help | grep -F -- '--bootloaders'
