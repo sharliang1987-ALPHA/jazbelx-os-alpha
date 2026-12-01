@@ -59,7 +59,9 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common qemu-system-x86 ovmf
+          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf
+          command -v isohybrid
+          dpkg -S "$(command -v isohybrid)"
           # Ubuntu live-build 3.0~a57 still calls the removed "rsvg" CLI
           # from lb_binary_syslinux. Patch that exact helper to use Trixie's
           # supported rsvg-convert binary and output option.
