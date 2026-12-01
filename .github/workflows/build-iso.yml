@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf
+          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils grub-efi-amd64-bin grub-common qemu-system-x86 ovmf
           command -v isohybrid
           dpkg -S "$(command -v isohybrid)"
           # Ubuntu live-build 3.0~a57 still calls the removed "rsvg" CLI
@@ -176,6 +176,15 @@ jobs:
               )
           if "--initsystem systemd" not in text:
               raise SystemExit("No se pudo establecer --initsystem systemd")
+          # Explicitly include BIOS ISOLINUX and EFI GRUB in the hybrid ISO.
+          if "--bootloaders" not in text:
+              text = text.replace(
+                  "--initsystem systemd",
+                  '--bootloaders "syslinux grub-efi" \\\n  --initsystem systemd',
+                  1,
+              )
+          if text.count("--bootloaders") != 1 or '"syslinux grub-efi"' not in text:
+              raise SystemExit("No se pudo fijar la combinación de arranque BIOS+UEFI")
           p.write_text(text, encoding="utf-8")
           # Ubuntu live-build 3.0~a57 has absolute Syslinux links. Override
           # them with real files in a local theme copied into the target chroot.
@@ -356,7 +365,7 @@ jobs:
         timeout-minutes: 5
         run: |
           set -euo pipefail
-          mapfile -t isos < <(find . -maxdepth 1 -type f -name 'live-image-*.hybrid.iso' -print)
+          mapfile -t isos < <(find . -maxdepth 1 -type f \\( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \\) -print)
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
 
