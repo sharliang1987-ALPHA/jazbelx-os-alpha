@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=ALPHA ASSISTANT
-Comment=Asistente personal de Alpha
-Exec=alpha-assistant --background
-Icon=alpha-assistant
-Terminal=false
-X-GNOME-Autostart-enabled=true
