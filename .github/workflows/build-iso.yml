@@ -18,8 +18,16 @@ permissions:
 jobs:
   build-amd64:
     runs-on: ubuntu-24.04
+    container:
+      image: debian:trixie
     timeout-minutes: 180
     steps:
+      - name: Prepare Debian build container
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y git sudo ca-certificates curl python3 unzip xz-utils
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -53,22 +61,20 @@ jobs:
             /bin/sh -n "$f"
           done
           chmod 755 scripts/build-iso.sh scripts/sync-desktop.sh
+          # Apply the versioned Alpha product layer over the immutable source archive.
+          install -d build/config/package-lists build/config/includes.chroot
+          install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-core.list.chroot" build/config/package-lists/alpha-core.list.chroot
+          cp -a "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/." build/config/includes.chroot/
+          install -d build/config/includes.chroot/usr/share/pixmaps
+          install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
+          echo "Capa de producto Alpha aplicada al árbol de construcción."
 
       - name: Install Debian live-build tools
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          # Keep Ubuntu's signed GRUB packages at their matched versions.
-          # Debian live-build is installed from Trixie; host firmware tools remain Ubuntu.
-          for package in grub-efi-amd64-bin grub-efi-amd64-signed; do
-            if dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed'; then
-              sudo apt-mark hold "$package"
-            fi
-          done
-          echo "deb [trusted=yes] http://deb.debian.org/debian trixie main" | sudo tee /etc/apt/sources.list.d/debian-trixie-live-build.list
-          sudo apt-get update
-          sudo apt-get install -y live-build/trixie debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y live-build debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf grub-efi-amd64-bin cpio librsvg2-bin
           lb --version
           lb config --help | grep -F -- '--bootloaders'
           command -v grub-mkstandalone
