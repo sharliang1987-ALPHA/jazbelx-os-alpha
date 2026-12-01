@@ -258,7 +258,7 @@ jobs:
           if not kernel_list.exists():
               raise SystemExit("No existe la lista base de paquetes para instalar el kernel")
           packages = kernel_list.read_text(encoding="utf-8")
-          required = ("linux-image-amd64", "live-config-systemd", "librsvg2-bin")
+          required = ("linux-image-amd64", "live-config-systemd", "librsvg2-bin", "syslinux-utils")
           for package in required:
               if package not in packages.split():
                   packages = packages.rstrip() + chr(10) + package
