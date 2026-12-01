@@ -184,11 +184,8 @@ jobs:
           if not source_theme.is_dir():
               raise SystemExit(f"No existe el tema Syslinux del host: {source_theme}")
           target_theme.parent.mkdir(parents=True, exist_ok=True)
-          shutil.copytree(source_theme, target_theme, symlinks=False, dirs_exist_ok=True)
-          dangling = [str(p) for p in target_theme.rglob('*') if p.is_symlink() and not p.exists()]
-          if dangling:
-              raise SystemExit('El tema ISOLINUX contiene enlaces simbólicos rotos: ' + ', '.join(dangling))
-          print('Tema ISOLINUX copiado dereferenciando sus enlaces simbólicos.')
+          shutil.copytree(source_theme, target_theme, symlinks=True, dirs_exist_ok=True)
+          print('Tema ISOLINUX copiado preservando enlaces; los binarios BIOS se reemplazan desde sus paquetes.')
           def package_file(package, suffix):
               paths = subprocess.check_output(["dpkg", "-L", package], text=True).splitlines()
               for item in paths:
@@ -206,19 +203,20 @@ jobs:
               shutil.copy2(source, destination)
               if not destination.is_file() or destination.stat().st_size == 0:
                   raise SystemExit(f"Archivo BIOS inválido: {destination}")
-          # Debian mode does not create bootlogo, but lb_binary_syslinux
-          # unconditionally extracts it with cpio. Provide a valid empty
-          # newc archive; live-build repacks the theme assets afterward.
-          import subprocess
+          # Debian mode does not generate bootlogo. lb_binary_syslinux extracts this CPIO
+          # archive into binary/isolinux and then copies the theme assets by extension.
+          # Include the actual regular files; an empty archive leaves those globs unmatched.
           bootlogo = target_theme / "bootlogo"
           archive = subprocess.run(
-              ["cpio", "-o", "-H", "newc"], input=b"",
-              stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+              ["bash", "-lc", "find . -type f ! -name bootlogo -print0 | cpio --null -o -H newc"],
+              cwd=target_theme, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
           )
           bootlogo.write_bytes(archive.stdout)
           if not bootlogo.is_file() or not bootlogo.read_bytes().startswith(b"070701"):
               raise SystemExit("No se pudo crear un archivo cpio newc válido para bootlogo")
-          print("Tema ISOLINUX local preparado: binarios reales y bootlogo cpio válido.")
+          if len(archive.stdout) <= 110:
+              raise SystemExit("El archivo bootlogo no contiene los recursos del tema ISOLINUX")
+          print("Tema ISOLINUX local preparado con recursos reales en bootlogo CPIO.")
           package_lists = Path("build/config/package-lists")
           if not package_lists.exists():
               raise SystemExit("No existe el directorio de listas de paquetes")
