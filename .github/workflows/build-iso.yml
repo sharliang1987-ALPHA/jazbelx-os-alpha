@@ -203,9 +203,32 @@ jobs:
               shutil.copy2(source, destination)
               if not destination.is_file() or destination.stat().st_size == 0:
                   raise SystemExit(f"Archivo BIOS inválido: {destination}")
+          # Resolve theme symlinks before archiving: cpio must carry the actual
+          # .fnt/.hlp/.jpg/.pcx/.tr/langlist resources, not symlink entries.
+          resolved_links = []
+          dangling_links = []
+          for link in list(target_theme.rglob('*')):
+              if not link.is_symlink():
+                  continue
+              try:
+                  resolved = link.resolve(strict=True)
+              except FileNotFoundError:
+                  dangling_links.append(str(link.relative_to(target_theme)))
+                  link.unlink()
+                  continue
+              if not resolved.is_file():
+                  dangling_links.append(str(link.relative_to(target_theme)))
+                  link.unlink()
+                  continue
+              data = resolved.read_bytes()
+              link.unlink()
+              link.write_bytes(data)
+              shutil.copystat(resolved, link)
+              resolved_links.append(str(link.relative_to(target_theme)))
+          print('Enlaces Syslinux convertidos a archivos:', len(resolved_links))
+          print('Enlaces Syslinux sin destino retirados:', ', '.join(dangling_links) if dangling_links else 'ninguno')
           # Debian mode does not generate bootlogo. lb_binary_syslinux extracts this CPIO
           # archive into binary/isolinux and then copies the theme assets by extension.
-          # Include the actual regular files; an empty archive leaves those globs unmatched.
           bootlogo = target_theme / "bootlogo"
           archive = subprocess.run(
               ["bash", "-lc", "find . -type f ! -name bootlogo -print0 | cpio --null -o -H newc"],
