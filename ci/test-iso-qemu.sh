@@ -2,24 +2,56 @@
 set -Eeuo pipefail
 ISO="${1:?Uso: test-iso-qemu.sh <archivo.iso>}"
 [[ -s "$ISO" ]] || { echo "[FAIL] ISO inexistente o vacía" >&2; exit 1; }
-for cmd in qemu-system-x86_64 timeout; do
+for cmd in qemu-system-x86_64 timeout python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "[FAIL] Falta $cmd" >&2; exit 1; }
 done
 LOG_DIR="$(pwd)/qemu-logs"
 mkdir -p "$LOG_DIR"
+capture_screen() {
+  local socket="$1" output="$2"
+  python3 - "$socket" "$output" <<'PY'
+import socket, sys, time, os
+sock_path, output = sys.argv[1:3]
+deadline = time.time() + 8
+while time.time() < deadline:
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(2)
+        s.connect(sock_path)
+        time.sleep(0.2)
+        try: s.recv(4096)
+        except socket.timeout: pass
+        s.sendall(("screendump " + output + "\n").encode())
+        time.sleep(0.5)
+        try: response = s.recv(4096).decode(errors="replace")
+        except socket.timeout: response = ""
+        s.close()
+        if os.path.isfile(output) and os.path.getsize(output) > 1000:
+            print("[PASS] Captura de pantalla: " + output)
+            sys.exit(0)
+        if "Error" in response:
+            print("[WARN] QEMU screendump: " + response.strip())
+        time.sleep(1)
+    except (OSError, TimeoutError):
+        time.sleep(1)
+print("[WARN] No se pudo capturar pantalla desde el monitor QEMU")
+sys.exit(0)
+PY
+}
 run_boot() {
   local mode="$1"; shift
   local log="$LOG_DIR/$mode.serial.log"
   local debug="$LOG_DIR/$mode.debugcon.log"
   local trace="$LOG_DIR/$mode.qemu-trace.log"
+  local monitor="$LOG_DIR/$mode.monitor.sock"
   local status=0
-  rm -f "$log" "$debug" "$trace"
+  rm -f "$log" "$debug" "$trace" "$monitor" "$LOG_DIR/$mode-"*.png
   echo "[INFO] Iniciando prueba QEMU $mode (hasta 120 segundos)"
   timeout --signal=TERM 120s qemu-system-x86_64 \
     -machine accel=tcg \
     -m 2048 \
     -display none \
-    -monitor none \
+    -monitor "unix:$monitor,server,nowait" \
     -serial "file:$log" \
     -debugcon "file:$debug" \
     -global isa-debugcon.iobase=0xe9 \
@@ -28,13 +60,18 @@ run_boot() {
     -no-reboot \
     -cdrom "$ISO" \
     -boot order=d \
-    "$@" || status=$?
+    "$@" &
+  local qemu_pid=$!
+  for delay in 15 30 45; do
+    sleep "$delay"
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    capture_screen "$monitor" "$LOG_DIR/$mode-${delay}s.png"
+  done
+  wait "$qemu_pid" || status=$?
   echo "[INFO] QEMU $mode terminó con código $status (124/137 = límite de tiempo alcanzado)"
-  for item in "$log" "$debug" "$trace"; do
+  for item in "$log" "$debug" "$trace" "$LOG_DIR/$mode-"*.png; do
     if [[ -f "$item" ]]; then
       echo "[INFO] $(basename "$item"): $(wc -c < "$item") bytes"
-    else
-      echo "[WARN] No se generó $(basename "$item")"
     fi
   done
   if grep -Eiq 'Started .*Light Display Manager|Started lightdm\.service|Reached target .*Graphical Interface' "$log"; then
