@@ -135,10 +135,10 @@ def send(key):
 for key in ("u", "s", "e", "r", "ret", "l", "i", "v", "e", "ret"):
     send(key)
 PYMON
-  # Confirm PAM opened the live user's graphical session before comparing frames.
+  # Confirm LightDM PAM opened the graphical session. Do not accept a serial-getty login: it is unrelated to the display manager.
   login_ready=0
   for attempt in $(seq 1 60); do
-    if grep -Eiq 'pam_unix\(lightdm:session\): session opened for user=user|New session .* of user user|JAZBELX_OPENBOX_SESSION_READY' "$log"; then
+    if grep -Eiq 'pam_unix\(lightdm:session\): session opened for user=user|ALPHA_OS_OPENBOX_SESSION_READY|JAZBELX_OPENBOX_SESSION_READY' "$log"; then
       login_ready=1
       break
     fi
