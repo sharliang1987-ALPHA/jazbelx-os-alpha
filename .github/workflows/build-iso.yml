@@ -7,6 +7,7 @@ on:
     paths:
       - 'jazbelx-os-alpha-0.1.zip'
       - '.github/workflows/build-iso.yml'
+      - 'ci/**'
 
 concurrency:
   group: jazbelx-os-alpha-iso-${{ github.ref }}
@@ -340,6 +341,6 @@ jobs:
             jazbelx-os-alpha/build/*.iso.sha256
             jazbelx-os-alpha/build/build.log
             jazbelx-os-alpha/build-attempt-*.log
-            jazbelx-os-alpha/build/qemu-logs/*.serial.log
+            jazbelx-os-alpha/build/qemu-logs/*.log
           if-no-files-found: warn
           retention-days: 14
