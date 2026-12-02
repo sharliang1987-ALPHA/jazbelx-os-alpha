@@ -8,3 +8,6 @@ fi
 if command -v tint2 >/dev/null 2>&1; then
   tint2 &
 fi
+
+# CI evidence: Openbox actually executed its desktop autostart.
+logger -t jazbelx-openbox "JAZBELX_OPENBOX_SESSION_READY"
