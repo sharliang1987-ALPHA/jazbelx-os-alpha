@@ -27,7 +27,19 @@ while time.time() < deadline:
         except socket.timeout: response = ""
         s.close()
         if os.path.isfile(output) and os.path.getsize(output) > 1000:
-            print("[PASS] Captura de pantalla: " + output)
+            data = open(output, "rb").read()
+            import re
+            match = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
+            if not match:
+                print("[FAIL] Captura no es un PPM P6 válido: " + output)
+                sys.exit(1)
+            pixels = data[match.end():]
+            stride = max(1, len(pixels) // 50000)
+            nonblack = sum(value != 0 for value in pixels[::stride])
+            if nonblack < 20:
+                print("[FAIL] Captura negra; no hay salida gráfica visible: " + output)
+                sys.exit(1)
+            print("[PASS] Captura gráfica no negra: " + output)
             sys.exit(0)
         if "Error" in response:
             print("[WARN] QEMU screendump: " + response.strip())
@@ -47,10 +59,10 @@ run_boot() {
   local status=0
   rm -f "$log" "$debug" "$trace" "$monitor" "$LOG_DIR/$mode-"*.ppm
   echo "[INFO] Iniciando prueba QEMU $mode (hasta 120 segundos)"
-  timeout --signal=TERM 240s qemu-system-x86_64 \
+  timeout --signal=TERM 240s xvfb-run -a qemu-system-x86_64 \
     -machine accel=tcg \
     -m 2048 \
-    -display none \
+    -display sdl \
     -monitor "unix:$monitor,server,nowait" \
     -serial "file:$log" \
     -debugcon "file:$debug" \
