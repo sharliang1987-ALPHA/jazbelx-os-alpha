@@ -93,7 +93,7 @@ except socket.timeout: pass
 s.close()
 PYMON
   fi
-  # Detect the greeter from the actual virtual display. PAM and logger messages
+  echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."\n  # Detect the greeter from the actual virtual display. PAM and logger messages
   # are written to the guest journal, not necessarily to the serial console.
   greeter_ready=0
   for attempt in $(seq 1 48); do
