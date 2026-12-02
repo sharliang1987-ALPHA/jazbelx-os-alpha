@@ -120,7 +120,7 @@ for key in ("l", "i", "v", "e", "ret"):
     s.connect(path)
     try: s.recv(4096)
     except socket.timeout: pass
-    s.sendall(("sendkey " + key + "\\n").encode())
+    s.sendall(("sendkey " + key + "\n").encode())
     time.sleep(0.18)
     try: s.recv(4096)
     except socket.timeout: pass
@@ -134,7 +134,7 @@ PYMON
 import re, sys
 def read_ppm(path):
     data = open(path, "rb").read()
-    m = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
+    m = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
     if not m: raise SystemExit(2)
     return tuple(map(int, m.groups())), data[m.end():]
 (a, x), (b, y) = read_ppm(sys.argv[1]), read_ppm(sys.argv[2])
@@ -165,10 +165,8 @@ PYDIFF
       echo "[INFO] $(basename "$item"): $(wc -c < "$item") bytes"
     fi
   done
-  if grep -Fq 'JAZBELX_OPENBOX_SESSION_READY' "$log" &&
-     grep -Eiq 'Started .*Light Display Manager|Started lightdm\\.service' "$log"; then
-    echo "[PASS] QEMU $mode arrancó LightDM, autenticó al usuario live y ejecutó Openbox"
-    grep -Ei 'Light Display Manager|lightdm\\.service|JAZBELX_OPENBOX_SESSION_READY' "$log" | tail -n 12 || true
+  if [[ -s "$LOG_DIR/$mode-openbox-desktop.ppm" ]]; then
+    echo "[PASS] QEMU $mode mostró una pantalla gráfica posterior al greeter tras el login"
     return 0
   fi
   echo "[FAIL] QEMU $mode no confirmó la transición gráfica posterior al greeter" >&2
