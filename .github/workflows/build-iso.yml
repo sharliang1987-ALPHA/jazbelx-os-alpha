@@ -326,7 +326,7 @@ jobs:
         timeout-minutes: 5
         run: |
           set -euo pipefail
-          mapfile -t isos < <(find . -maxdepth 1 -type f \\( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \\) -print)
+          mapfile -t isos < <(find . -maxdepth 1 -type f \( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \) -print)
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
 
