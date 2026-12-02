@@ -84,9 +84,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds
-          rsvg-convert -o jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/jazbelx-alpha.png alpha-layer/branding/jazbelx-alpha-wallpaper.svg
-          test -s jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/jazbelx-alpha.png
-          file jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/jazbelx-alpha.png
+          rsvg-convert -o jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/alpha-os-wallpaper.png alpha-layer/branding/jazbelx-alpha-wallpaper.svg
+          test -s jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/alpha-os-wallpaper.png
+          file jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/alpha-os-wallpaper.png
           grep -qx 'feh' alpha-layer/config/package-lists/alpha-core.list.chroot
           echo "[PASS] Wallpaper Alpha generado y feh declarado para el escritorio"
 

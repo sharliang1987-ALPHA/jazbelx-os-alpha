@@ -23,7 +23,7 @@ def load_endpoint() -> str:
 class AlphaAssistant:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("ALPHA ASSISTANT — JAZBELX")
+        self.root.title("ALPHA ASSISTANT — ALPHA OS")
         self.root.geometry("820x620")
         self.root.minsize(600, 440)
         self.root.configure(bg="#101522")

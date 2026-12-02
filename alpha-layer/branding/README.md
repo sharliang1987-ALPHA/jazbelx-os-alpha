@@ -1,5 +1,9 @@
-# Alpha visual identity layer
+# ALPHA OS — identidad visual oficial
 
-Approved reference: dark navy/black canvas, electric cyan/blue, violet/magenta orbit and lime accent. The SVG is a scalable system mark for boot, login and desktop surfaces. The two user-provided 1280x720 MP4 intros are source media, not yet committed into this repository: binary media must be uploaded as files before the boot splash can reference them. Do not convert a 10-second intro into a mandatory boot delay; use a short boot splash and reserve the full animation for first-run welcome/about.
+Marca principal: **ALPHA OS**. Firma de autoría y desarrollo: **by Jazbelx Labs**.
 
-Asset paths after installation: /usr/share/pixmaps/alpha-mark.svg and /usr/share/backgrounds/alpha/.
+La referencia visual oficial entregada por el propietario del proyecto es el logotipo ALPHA OS con la A luminosa, órbita multicolor y wordmark blanco/verde sobre fondo azul marino. Jazbelx Labs nunca debe aparecer como nombre principal del sistema ni sustituir el nombre ALPHA OS.
+
+La capa gráfica de esta versión aplica el nombre ALPHA OS y la firma by Jazbelx Labs en el wallpaper, pantalla de acceso, escritorio y aplicación asistente. El archivo de referencia original debe conservarse como activo maestro; no sustituirlo por marcas genéricas.
+
+Rutas de instalación: /usr/share/pixmaps/alpha-mark.svg y /usr/share/backgrounds/alpha-os-wallpaper.png.
