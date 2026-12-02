@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring
           # live-build is a shell/Perl tool. Install the Debian Trixie .deb directly
           # after satisfying its small dependency set; do not let apt replace Ubuntu GRUB.
           wget -q https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb -O /tmp/live-build-trixie.deb
