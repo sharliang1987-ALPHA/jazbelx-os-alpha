@@ -93,39 +93,65 @@ except socket.timeout: pass
 s.close()
 PYMON
   fi
-  echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."\n  # Detect the greeter from the actual virtual display. PAM and logger messages
-  # are written to the guest journal, not necessarily to the serial console.
-  greeter_ready=0
-  for attempt in $(seq 1 48); do
-    if capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
-      greeter_ready=1
+  echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."\n  # Wait for LightDM's actual systemd start marker on the guest serial log.
+  # A non-black frame alone can still be the GRUB menu or kernel loading screen.
+  greeter_started=0
+  for attempt in $(seq 1 90); do
+    if grep -Eiq 'Started lightdm\\.service|Started Light Display Manager' "$log"; then
+      greeter_started=1
       break
     fi
     if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
-    sleep 5
+    sleep 2
   done
-  if (( greeter_ready == 0 )); then
-    echo "[FAIL] QEMU $mode no mostró una pantalla gráfica visible de LightDM" >&2
+  if (( greeter_started == 0 )); then
+    echo "[FAIL] QEMU $mode no registró el inicio real de lightdm.service" >&2
     kill "$qemu_pid" 2>/dev/null || true
     wait "$qemu_pid" 2>/dev/null || true
     return 1
   fi
-  echo "[INFO] Pantalla gráfica visible; enviando usuario live al greeter"
+  sleep 3
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
+    echo "[FAIL] QEMU $mode inició LightDM pero no mostró un greeter gráfico visible" >&2
+    kill "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null || true
+    return 1
+  fi
+  echo "[INFO] LightDM confirmado por serial; introduciendo credenciales Debian Live user/live"
   python3 - "$monitor" <<'PYMON'
 import socket, sys, time
 path = sys.argv[1]
-for key in ("l", "i", "v", "e", "ret"):
+def send(key):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(2)
     s.connect(path)
     try: s.recv(4096)
     except socket.timeout: pass
     s.sendall(("sendkey " + key + "\n").encode())
-    time.sleep(0.18)
+    time.sleep(0.22)
     try: s.recv(4096)
     except socket.timeout: pass
     s.close()
+for key in ("u", "s", "e", "r", "ret", "l", "i", "v", "e", "ret"):
+    send(key)
 PYMON
+  # Confirm PAM opened the live user's graphical session before comparing frames.
+  login_ready=0
+  for attempt in $(seq 1 60); do
+    if grep -Eiq 'pam_unix\\(lightdm:session\\): session opened for user=user|New session .* of user user|JAZBELX_OPENBOX_SESSION_READY' "$log"; then
+      login_ready=1
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( login_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó la sesión gráfica del usuario Debian Live 'user'" >&2
+    tail -n 80 "$log" >&2 || true
+    kill "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null || true
+    return 1
+  fi
   # The desktop must render a different visible frame after authentication.
   desktop_ready=0
   for attempt in $(seq 1 60); do
