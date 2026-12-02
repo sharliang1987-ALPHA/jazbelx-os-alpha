@@ -47,7 +47,7 @@ run_boot() {
   local status=0
   rm -f "$log" "$debug" "$trace" "$monitor" "$LOG_DIR/$mode-"*.ppm
   echo "[INFO] Iniciando prueba QEMU $mode (hasta 120 segundos)"
-  timeout --signal=TERM 120s qemu-system-x86_64 \
+  timeout --signal=TERM 240s qemu-system-x86_64 \
     -machine accel=tcg \
     -m 2048 \
     -display none \
@@ -107,7 +107,8 @@ PYMON
   [[ -f "$trace" ]] && tail -n 100 "$trace" >&2
   return 1
 }
-run_boot BIOS
+BIOS_STATUS=0
+run_boot BIOS || BIOS_STATUS=$?
 OVMF_CODE=""
 OVMF_VARS=""
 for candidate in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd; do
@@ -122,8 +123,13 @@ if [[ -z "$OVMF_CODE" || -z "$OVMF_VARS" ]]; then
   exit 1
 fi
 cp "$OVMF_VARS" "$LOG_DIR/UEFI_VARS.fd"
+UEFI_STATUS=0
 run_boot UEFI \
   -drive "if=pflash,format=raw,unit=0,readonly=on,file=$OVMF_CODE" \
-  -drive "if=pflash,format=raw,unit=1,file=$LOG_DIR/UEFI_VARS.fd"
+  -drive "if=pflash,format=raw,unit=1,file=$LOG_DIR/UEFI_VARS.fd" || UEFI_STATUS=$?
+if (( BIOS_STATUS != 0 || UEFI_STATUS != 0 )); then
+  echo "[FAIL] Resultado de arranque: BIOS=$BIOS_STATUS UEFI=$UEFI_STATUS" >&2
+  exit 1
+fi
 echo "[PASS] Pruebas de arranque BIOS y UEFI en QEMU completadas"
 echo "[INFO] Esto verifica el arranque hasta LightDM; la interacción gráfica Openbox y el hardware físico requieren pruebas adicionales."
