@@ -59,7 +59,7 @@ run_boot() {
   local status=0
   rm -f "$log" "$debug" "$trace" "$monitor" "$LOG_DIR/$mode-"*.ppm
   echo "[INFO] Iniciando prueba QEMU $mode (hasta 120 segundos)"
-  timeout --signal=TERM 240s xvfb-run -a qemu-system-x86_64 \
+  timeout --signal=TERM 300s xvfb-run -a qemu-system-x86_64 \
     -machine accel=tcg \
     -m 2048 \
     -display sdl \
@@ -93,18 +93,50 @@ except socket.timeout: pass
 s.close()
 PYMON
   fi
-  for delay in 15 30 45; do
-    sleep 15
+  # Wait for the actual LightDM greeter; UEFI takes longer than BIOS under TCG.
+  greeter_ready=0
+  for attempt in $(seq 1 48); do
+    if grep -Fq 'pam_unix(lightdm-greeter:session): session opened' "$log"; then
+      greeter_ready=1
+      break
+    fi
     if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
-    capture_screen "$monitor" "$LOG_DIR/$mode-after-enter-${delay}s.ppm"
+    sleep 5
   done
-  # live-config and LightDM need roughly two minutes on the emulated runner.
-  sleep 75
-  if kill -0 "$qemu_pid" 2>/dev/null; then
-    capture_screen "$monitor" "$LOG_DIR/$mode-desktop-135s.ppm"
-    sleep 30
-    capture_screen "$monitor" "$LOG_DIR/$mode-desktop-165s.ppm"
+  if (( greeter_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no presentó el greeter de LightDM dentro del tiempo esperado" >&2
+    return 1
   fi
+  capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"
+  echo "[INFO] Greeter LightDM visible; autenticando usuario live para probar Openbox"
+  python3 - "$monitor" <<'PYMON'
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(3)
+s.connect(sys.argv[1])
+try: s.recv(4096)
+except socket.timeout: pass
+s.sendall(b"sendkey l-i-v-e-ret\\n")
+time.sleep(0.3)
+try: print(s.recv(4096).decode(errors="replace").strip())
+except socket.timeout: pass
+s.close()
+PYMON
+  # Openbox's autostart emits a journal marker only after the desktop session starts.
+  openbox_ready=0
+  for attempt in $(seq 1 60); do
+    if grep -Fq 'JAZBELX_OPENBOX_SESSION_READY' "$log"; then
+      openbox_ready=1
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 3
+  done
+  if (( openbox_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó la ejecución del autostart de Openbox" >&2
+    return 1
+  fi
+  capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm"
   wait "$qemu_pid" || status=$?
   echo "[INFO] QEMU $mode terminó con código $status (124/137 = límite de tiempo alcanzado)"
   for item in "$log" "$debug" "$trace" "$LOG_DIR/$mode-"*.ppm; do
@@ -112,13 +144,13 @@ PYMON
       echo "[INFO] $(basename "$item"): $(wc -c < "$item") bytes"
     fi
   done
-  if grep -Eiq 'Started .*Light Display Manager|Started lightdm\.service|Reached target .*Graphical Interface' "$log" &&
-     grep -Eiq 'session opened for user user\(uid=1000\)' "$log"; then
-    echo "[PASS] QEMU $mode creó el usuario live y abrió su sesión gráfica"
-    grep -Ei 'Light Display Manager|lightdm\.service|Graphical Interface' "$log" | tail -n 10 || true
+  if grep -Fq 'JAZBELX_OPENBOX_SESSION_READY' "$log" &&
+     grep -Eiq 'Started .*Light Display Manager|Started lightdm\\.service' "$log"; then
+    echo "[PASS] QEMU $mode arrancó LightDM, autenticó al usuario live y ejecutó Openbox"
+    grep -Ei 'Light Display Manager|lightdm\\.service|JAZBELX_OPENBOX_SESSION_READY' "$log" | tail -n 12 || true
     return 0
   fi
-  echo "[FAIL] QEMU $mode no confirmó el inicio gráfico" >&2
+  echo "[FAIL] QEMU $mode no confirmó el escritorio Openbox" >&2
   echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
   [[ -f "$log" ]] && tail -n 160 "$log" >&2
   echo "----- ÚLTIMAS 100 LÍNEAS DEBUGCON -----" >&2
@@ -152,4 +184,4 @@ if (( BIOS_STATUS != 0 || UEFI_STATUS != 0 )); then
   exit 1
 fi
 echo "[PASS] Pruebas de arranque BIOS y UEFI en QEMU completadas"
-echo "[INFO] Esto verifica el arranque hasta LightDM; la interacción gráfica Openbox y el hardware físico requieren pruebas adicionales."
+echo "[INFO] Esto verifica el escritorio Openbox en QEMU; el hardware físico requiere pruebas adicionales."
