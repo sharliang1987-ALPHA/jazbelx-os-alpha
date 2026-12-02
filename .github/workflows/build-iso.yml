@@ -349,7 +349,7 @@ jobs:
           name: jazbelx-os-alpha-0.1-boot-diagnostics
           path: |
             jazbelx-os-alpha/build/qemu-logs/*.log
-            jazbelx-os-alpha/build/qemu-logs/*.png
+            jazbelx-os-alpha/build/qemu-logs/*.ppm
             jazbelx-os-alpha/build/build.log
             jazbelx-os-alpha/build-attempt-*.log
           if-no-files-found: warn
