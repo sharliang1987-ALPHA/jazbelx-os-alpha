@@ -293,6 +293,7 @@ jobs:
           /bin/sh -n build/auto/clean
           bash tests/validate-project.sh
           bash "$GITHUB_WORKSPACE/ci/validate-project-runtime.sh" "$GITHUB_WORKSPACE/jazbelx-os-alpha"
+          python3 "$GITHUB_WORKSPACE/ci/test-cloud-adapter.py"
 
       - name: Build AMD64 live ISO (retry transient failures)
         shell: bash
