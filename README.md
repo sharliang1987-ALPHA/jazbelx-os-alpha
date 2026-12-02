@@ -9,6 +9,7 @@ Estado: infraestructura de compilación preparada; ISO pendiente de ejecutar y v
 ## Arquitectura y contratos
 
 - [Arquitectura de plataforma Alpha](docs/ALPHA-PLATFORM-ARCHITECTURE.md)
+- [Mapa maestro de integración y hoja de ruta](docs/ALPHA-INTEGRATION-ROADMAP.md)
 - [Contrato de ALPHA ASSISTANT](alpha-layer/contracts/assistant-platform.md)
 - [Integración ALPHA ↔ JAZBELX CLOUD](alpha-layer/contracts/jazbelx-cloud-integration.md)
 
