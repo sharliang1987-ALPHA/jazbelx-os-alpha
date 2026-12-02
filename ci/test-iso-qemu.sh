@@ -86,6 +86,13 @@ PYMON
     if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
     capture_screen "$monitor" "$LOG_DIR/$mode-after-enter-${delay}s.ppm"
   done
+  # live-config and LightDM need roughly two minutes on the emulated runner.
+  sleep 75
+  if kill -0 "$qemu_pid" 2>/dev/null; then
+    capture_screen "$monitor" "$LOG_DIR/$mode-desktop-135s.ppm"
+    sleep 30
+    capture_screen "$monitor" "$LOG_DIR/$mode-desktop-165s.ppm"
+  fi
   wait "$qemu_pid" || status=$?
   echo "[INFO] QEMU $mode terminó con código $status (124/137 = límite de tiempo alcanzado)"
   for item in "$log" "$debug" "$trace" "$LOG_DIR/$mode-"*.ppm; do
@@ -93,8 +100,9 @@ PYMON
       echo "[INFO] $(basename "$item"): $(wc -c < "$item") bytes"
     fi
   done
-  if grep -Eiq 'Started .*Light Display Manager|Started lightdm\.service|Reached target .*Graphical Interface' "$log"; then
-    echo "[PASS] QEMU $mode alcanzó el inicio del gestor gráfico"
+  if grep -Eiq 'Started .*Light Display Manager|Started lightdm\.service|Reached target .*Graphical Interface' "$log" &&
+     grep -Eiq 'session opened for user user\(uid=1000\)' "$log"; then
+    echo "[PASS] QEMU $mode creó el usuario live y abrió su sesión gráfica"
     grep -Ei 'Light Display Manager|lightdm\.service|Graphical Interface' "$log" | tail -n 10 || true
     return 0
   fi
