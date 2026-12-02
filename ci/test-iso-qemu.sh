@@ -97,7 +97,7 @@ PYMON
   # A non-black frame alone can still be the GRUB menu or kernel loading screen.
   greeter_started=0
   for attempt in $(seq 1 90); do
-    if grep -Eiq 'Started lightdm\\.service|Started Light Display Manager' "$log"; then
+    if grep -Eiq 'Started lightdm\.service|Started Light Display Manager' "$log"; then
       greeter_started=1
       break
     fi
@@ -138,7 +138,7 @@ PYMON
   # Confirm PAM opened the live user's graphical session before comparing frames.
   login_ready=0
   for attempt in $(seq 1 60); do
-    if grep -Eiq 'pam_unix\\(lightdm:session\\): session opened for user=user|New session .* of user user|JAZBELX_OPENBOX_SESSION_READY' "$log"; then
+    if grep -Eiq 'pam_unix\(lightdm:session\): session opened for user=user|New session .* of user user|JAZBELX_OPENBOX_SESSION_READY' "$log"; then
       login_ready=1
       break
     fi
