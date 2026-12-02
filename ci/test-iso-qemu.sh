@@ -162,14 +162,29 @@ def read_ppm(path):
     data = open(path, "rb").read()
     m = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
     if not m: raise SystemExit(2)
-    return tuple(map(int, m.groups())), data[m.end():]
-(a, x), (b, y) = read_ppm(sys.argv[1]), read_ppm(sys.argv[2])
-if a != b or len(x) != len(y): raise SystemExit(2)
-step = max(3, len(x) // 20000)
-changed = sum(x[i] != y[i] for i in range(0, len(x), step))
+    w, h, maximum = map(int, m.groups())
+    if maximum != 255: raise SystemExit(2)
+    pixels = data[m.end():]
+    if len(pixels) != w * h * 3: raise SystemExit(2)
+    return w, h, pixels
+aw, ah, a = read_ppm(sys.argv[1])
+bw, bh, b = read_ppm(sys.argv[2])
+# The greeter and the user's X session can select different display modes.
+# Compare both frames on the same normalized 64x64 sampling grid.
+changed = 0
+samples = 64 * 64
+for gy in range(64):
+    ay = round(gy * (ah - 1) / 63)
+    by = round(gy * (bh - 1) / 63)
+    for gx in range(64):
+        ax = round(gx * (aw - 1) / 63)
+        bx = round(gx * (bw - 1) / 63)
+        pa = a[(ay * aw + ax) * 3:(ay * aw + ax) * 3 + 3]
+        pb = b[(by * bw + bx) * 3:(by * bw + bx) * 3 + 3]
+        if pa != pb: changed += 1
 if changed < 100:
     raise SystemExit(1)
-print(f"[PASS] La pantalla cambió tras el login ({changed} muestras distintas)")
+print(f"[PASS] La pantalla cambió tras el login ({changed}/{samples} muestras distintas; {aw}x{ah} -> {bw}x{bh})")
 PYDIFF
     then
       desktop_ready=1
