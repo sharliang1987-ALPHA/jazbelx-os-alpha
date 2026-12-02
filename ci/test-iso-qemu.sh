@@ -29,7 +29,7 @@ while time.time() < deadline:
         if os.path.isfile(output) and os.path.getsize(output) > 1000:
             data = open(output, "rb").read()
             import re
-            match = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
+            match = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
             if not match:
                 print("[FAIL] Captura no es un PPM P6 válido: " + output)
                 sys.exit(1)
@@ -113,16 +113,19 @@ PYMON
   echo "[INFO] Greeter LightDM visible; autenticando usuario live para probar Openbox"
   python3 - "$monitor" <<'PYMON'
 import socket, sys, time
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.settimeout(3)
-s.connect(sys.argv[1])
-try: s.recv(4096)
-except socket.timeout: pass
-s.sendall(b"sendkey l-i-v-e-ret\n")
-time.sleep(0.3)
-try: print(s.recv(4096).decode(errors="replace").strip())
-except socket.timeout: pass
-s.close()
+path = sys.argv[1]
+# QEMU's hyphen-separated sendkey syntax presses a chord; type sequentially.
+for key in ("l", "i", "v", "e", "ret"):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(2)
+    s.connect(path)
+    try: s.recv(4096)
+    except socket.timeout: pass
+    s.sendall(("sendkey " + key + "\\n").encode())
+    time.sleep(0.18)
+    try: s.recv(4096)
+    except socket.timeout: pass
+    s.close()
 PYMON
   # Openbox's autostart emits a journal marker only after the desktop session starts.
   openbox_ready=0
