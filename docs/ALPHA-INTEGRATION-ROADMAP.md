@@ -20,7 +20,7 @@
 |---|---|---|---|
 | Alpha OS Base | Debian 13, arranque, sesión, paquetes y hardware | ISO pipeline y capa inicial; CI en ejecución en la referencia actual | ISO reproducible, instalación y pruebas en hardware físico |
 | Alpha Experience | Identidad, login, escritorio, paneles, aplicaciones y ajustes | Branding vectorial, LightDM/Openbox, Tint2/Rofi y wallpaper inicial | Shell coherente, menú, explorador, ajustes, bienvenida e instalador |
-| ALPHA ASSISTANT UI | Chat persistente, voz, proyectos, actividad y configuración | Solo acceso .desktop y contrato; no hay aplicación ejecutable | Aplicación mínima funcional con streaming y estado visible |
+| ALPHA ASSISTANT UI | Chat persistente, voz, proyectos, actividad y configuración | Primera aplicación Tkinter y cliente Jan API local implementados; CI pendiente. Sin voz, memoria ni herramientas | Validar build/paquetes, probar Jan real y añadir streaming/cancelación |
 | Model Router | Seleccionar motor local/remoto y administrar fallos | Contrato documentado; no implementado | Interfaz de proveedor y pruebas con backend simulado |
 | Jan Engine | Motor opcional para modelos locales y API compatible | Decisión arquitectónica; no instalado ni integrado | Evaluación de versión/paquete, dependencias, huella y API en perfil opcional |
 | Tool Broker | Ejecutar herramientas aisladas (archivos, terminal, navegador, Git) | Contrato conceptual; no hay broker funcional | Registro de herramientas, esquema de entrada/salida y sandbox |
@@ -110,7 +110,9 @@ Los requisitos mínimos y recomendados se publicarán después de pruebas reales
 **Puerta:** sesión gráfica real y tareas esenciales verificadas en QEMU y hardware físico.
 
 ### Etapa 2 — Núcleo ejecutable de ALPHA ASSISTANT
-- Implementar UI propia, Session Gateway local y Model Router.
+- Primera UI propia y cliente HTTP local Jan API añadidos al overlay; paquete Tkinter y pruebas de cliente incluidos en el pipeline.
+- Pendiente: confirmar CI, validar instalación real y conversar con un modelo Jan cargado.
+- Completar Session Gateway y Model Router; añadir streaming, cancelación y selección de proveedores.
 - Incorporar Jan como backend opcional después de fijar versión y verificar paquete, dependencias y consumo.
 - No instalar ni descargar modelos automáticamente.
 
