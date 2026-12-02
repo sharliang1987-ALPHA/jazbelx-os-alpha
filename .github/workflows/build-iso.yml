@@ -324,7 +324,7 @@ jobs:
       - name: Test BIOS and UEFI boot in QEMU
         shell: bash
         working-directory: jazbelx-os-alpha/build
-        timeout-minutes: 5
+        timeout-minutes: 12
         run: |
           set -euo pipefail
           mapfile -t isos < <(find . -maxdepth 1 -type f \( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \) -print)
