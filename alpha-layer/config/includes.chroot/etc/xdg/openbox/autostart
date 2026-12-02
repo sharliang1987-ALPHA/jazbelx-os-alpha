@@ -1,0 +1,10 @@
+# JAZBELX OS Alpha desktop session
+if command -v feh >/dev/null 2>&1; then
+  feh --no-fehbg --bg-fill /usr/share/backgrounds/jazbelx-alpha.png &
+fi
+if command -v nm-applet >/dev/null 2>&1; then
+  nm-applet &
+fi
+if command -v tint2 >/dev/null 2>&1; then
+  tint2 &
+fi
