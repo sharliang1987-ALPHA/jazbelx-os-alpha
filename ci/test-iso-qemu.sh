@@ -121,7 +121,7 @@ for key in ("l", "i", "v", "e", "ret"):
     s.connect(path)
     try: s.recv(4096)
     except socket.timeout: pass
-    s.sendall(("sendkey " + key + "\\n").encode())
+    s.sendall(("sendkey " + key + "\n").encode())
     time.sleep(0.18)
     try: s.recv(4096)
     except socket.timeout: pass
