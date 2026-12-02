@@ -70,7 +70,7 @@ jobs:
           # live-build is a shell/Perl tool. Install the Debian Trixie .deb directly
           # after satisfying its small dependency set; do not let apt replace Ubuntu GRUB.
           wget -q https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb -O /tmp/live-build-trixie.deb
-          echo "1aad324e433d6cb6d038193252b74fd0ed1c1e1d7e1c6cf410c8fb09c5225b9e  /tmp/live-build-trixie.deb" | sha256sum -c -
+          echo "58e09779881cbcc631c49ceb703413e0247a87db01823e597b2a1c40a2afd8f4  /tmp/live-build-trixie.deb" | sha256sum -c -
           sudo dpkg -i /tmp/live-build-trixie.deb
           lb --version
           lb config --help | grep -F -- '--bootloaders'
