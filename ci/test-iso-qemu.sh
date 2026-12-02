@@ -109,10 +109,21 @@ PYMON
 }
 run_boot BIOS
 OVMF_CODE=""
-for candidate in /usr/share/OVMF/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+OVMF_VARS=""
+for candidate in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd; do
   if [[ -s "$candidate" ]]; then OVMF_CODE="$candidate"; break; fi
 done
-[[ -n "$OVMF_CODE" ]] || { echo "[FAIL] No se encontró firmware OVMF para UEFI" >&2; exit 1; }
-run_boot UEFI -bios "$OVMF_CODE"
+for candidate in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_VARS_4M.fd; do
+  if [[ -s "$candidate" ]]; then OVMF_VARS="$candidate"; break; fi
+done
+if [[ -z "$OVMF_CODE" || -z "$OVMF_VARS" ]]; then
+  echo "[FAIL] No se encontraron ambos archivos OVMF CODE/VARS" >&2
+  find /usr/share -type f -iname '*OVMF*' -print >&2 || true
+  exit 1
+fi
+cp "$OVMF_VARS" "$LOG_DIR/UEFI_VARS.fd"
+run_boot UEFI \
+  -drive "if=pflash,format=raw,unit=0,readonly=on,file=$OVMF_CODE" \
+  -drive "if=pflash,format=raw,unit=1,file=$LOG_DIR/UEFI_VARS.fd"
 echo "[PASS] Pruebas de arranque BIOS y UEFI en QEMU completadas"
 echo "[INFO] Esto verifica el arranque hasta LightDM; la interacción gráfica Openbox y el hardware físico requieren pruebas adicionales."
