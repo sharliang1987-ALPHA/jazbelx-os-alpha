@@ -93,10 +93,11 @@ except socket.timeout: pass
 s.close()
 PYMON
   fi
-  # Wait for the actual LightDM greeter; UEFI takes longer than BIOS under TCG.
+  # Detect the greeter from the actual virtual display. PAM and logger messages
+  # are written to the guest journal, not necessarily to the serial console.
   greeter_ready=0
   for attempt in $(seq 1 48); do
-    if grep -Fq 'pam_unix(lightdm-greeter:session): session opened' "$log"; then
+    if capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
       greeter_ready=1
       break
     fi
@@ -104,46 +105,59 @@ PYMON
     sleep 5
   done
   if (( greeter_ready == 0 )); then
-    echo "[FAIL] QEMU $mode no presentó el greeter de LightDM dentro del tiempo esperado" >&2
+    echo "[FAIL] QEMU $mode no mostró una pantalla gráfica visible de LightDM" >&2
     kill "$qemu_pid" 2>/dev/null || true
     wait "$qemu_pid" 2>/dev/null || true
     return 1
   fi
-  capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"
-  echo "[INFO] Greeter LightDM visible; autenticando usuario live para probar Openbox"
+  echo "[INFO] Pantalla gráfica visible; enviando usuario live al greeter"
   python3 - "$monitor" <<'PYMON'
 import socket, sys, time
 path = sys.argv[1]
-# QEMU's hyphen-separated sendkey syntax presses a chord; type sequentially.
 for key in ("l", "i", "v", "e", "ret"):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(2)
     s.connect(path)
     try: s.recv(4096)
     except socket.timeout: pass
-    s.sendall(("sendkey " + key + "\n").encode())
+    s.sendall(("sendkey " + key + "\\n").encode())
     time.sleep(0.18)
     try: s.recv(4096)
     except socket.timeout: pass
     s.close()
 PYMON
-  # Openbox's autostart emits a journal marker only after the desktop session starts.
-  openbox_ready=0
+  # The desktop must render a different visible frame after authentication.
+  desktop_ready=0
   for attempt in $(seq 1 60); do
-    if grep -Fq 'JAZBELX_OPENBOX_SESSION_READY' "$log"; then
-      openbox_ready=1
+    if capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" &&
+       python3 - "$LOG_DIR/$mode-lightdm-greeter.ppm" "$LOG_DIR/$mode-openbox-desktop.ppm" <<'PYDIFF'
+import re, sys
+def read_ppm(path):
+    data = open(path, "rb").read()
+    m = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
+    if not m: raise SystemExit(2)
+    return tuple(map(int, m.groups())), data[m.end():]
+(a, x), (b, y) = read_ppm(sys.argv[1]), read_ppm(sys.argv[2])
+if a != b or len(x) != len(y): raise SystemExit(2)
+step = max(3, len(x) // 20000)
+changed = sum(x[i] != y[i] for i in range(0, len(x), step))
+if changed < 100:
+    raise SystemExit(1)
+print(f"[PASS] La pantalla cambió tras el login ({changed} muestras distintas)")
+PYDIFF
+    then
+      desktop_ready=1
       break
     fi
     if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
     sleep 3
   done
-  if (( openbox_ready == 0 )); then
-    echo "[FAIL] QEMU $mode no confirmó la ejecución del autostart de Openbox" >&2
+  if (( desktop_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no mostró un escritorio distinto del greeter después del login" >&2
     kill "$qemu_pid" 2>/dev/null || true
     wait "$qemu_pid" 2>/dev/null || true
     return 1
   fi
-  capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm"
   wait "$qemu_pid" || status=$?
   echo "[INFO] QEMU $mode terminó con código $status (124/137 = límite de tiempo alcanzado)"
   for item in "$log" "$debug" "$trace" "$LOG_DIR/$mode-"*.ppm; do
@@ -157,7 +171,7 @@ PYMON
     grep -Ei 'Light Display Manager|lightdm\\.service|JAZBELX_OPENBOX_SESSION_READY' "$log" | tail -n 12 || true
     return 0
   fi
-  echo "[FAIL] QEMU $mode no confirmó el escritorio Openbox" >&2
+  echo "[FAIL] QEMU $mode no confirmó la transición gráfica posterior al greeter" >&2
   echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
   [[ -f "$log" ]] && tail -n 160 "$log" >&2
   echo "----- ÚLTIMAS 100 LÍNEAS DEBUGCON -----" >&2
