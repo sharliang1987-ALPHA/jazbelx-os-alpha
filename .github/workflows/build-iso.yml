@@ -8,6 +8,7 @@ on:
       - 'jazbelx-os-alpha-0.1.zip'
       - '.github/workflows/build-iso.yml'
       - 'ci/**'
+      - 'alpha-layer/**'
 
 concurrency:
   group: jazbelx-os-alpha-iso-${{ github.ref }}
@@ -77,6 +78,17 @@ jobs:
           lb config --help | grep -F -- '--bootloaders'
           command -v grub-mkstandalone
           command -v isohybrid
+
+      - name: Generate Alpha desktop wallpaper
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds
+          rsvg-convert -o jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/jazbelx-alpha.png alpha-layer/branding/jazbelx-alpha-wallpaper.svg
+          test -s jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/jazbelx-alpha.png
+          file jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/jazbelx-alpha.png
+          grep -qx 'feh' alpha-layer/config/package-lists/alpha-core.list.chroot
+          echo "[PASS] Wallpaper Alpha generado y feh declarado para el escritorio"
 
       - name: Prepare Syslinux BIOS theme and adapt live-build configuration
         shell: bash
