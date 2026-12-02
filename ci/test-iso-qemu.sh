@@ -45,7 +45,7 @@ run_boot() {
   local trace="$LOG_DIR/$mode.qemu-trace.log"
   local monitor="$LOG_DIR/$mode.monitor.sock"
   local status=0
-  rm -f "$log" "$debug" "$trace" "$monitor" "$LOG_DIR/$mode-"*.png
+  rm -f "$log" "$debug" "$trace" "$monitor" "$LOG_DIR/$mode-"*.ppm
   echo "[INFO] Iniciando prueba QEMU $mode (hasta 120 segundos)"
   timeout --signal=TERM 120s qemu-system-x86_64 \
     -machine accel=tcg \
@@ -62,14 +62,33 @@ run_boot() {
     -boot order=d \
     "$@" &
   local qemu_pid=$!
+  sleep 15
+  if kill -0 "$qemu_pid" 2>/dev/null; then
+    capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm"
+    echo "[INFO] Enviando ENTER al menú de arranque $mode"
+    python3 - "$monitor" <<'PYMON'
+import socket, sys, time
+path = sys.argv[1]
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(3)
+s.connect(path)
+try: s.recv(4096)
+except socket.timeout: pass
+s.sendall(b"sendkey ret\\n")
+time.sleep(0.2)
+try: print(s.recv(4096).decode(errors="replace").strip())
+except socket.timeout: pass
+s.close()
+PYMON
+  fi
   for delay in 15 30 45; do
-    sleep "$delay"
+    sleep 15
     if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
-    capture_screen "$monitor" "$LOG_DIR/$mode-${delay}s.png"
+    capture_screen "$monitor" "$LOG_DIR/$mode-after-enter-${delay}s.ppm"
   done
   wait "$qemu_pid" || status=$?
   echo "[INFO] QEMU $mode terminó con código $status (124/137 = límite de tiempo alcanzado)"
-  for item in "$log" "$debug" "$trace" "$LOG_DIR/$mode-"*.png; do
+  for item in "$log" "$debug" "$trace" "$LOG_DIR/$mode-"*.ppm; do
     if [[ -f "$item" ]]; then
       echo "[INFO] $(basename "$item"): $(wc -c < "$item") bytes"
     fi
