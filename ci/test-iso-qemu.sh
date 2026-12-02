@@ -46,8 +46,8 @@ while time.time() < deadline:
         time.sleep(1)
     except (OSError, TimeoutError):
         time.sleep(1)
-print("[WARN] No se pudo capturar pantalla desde el monitor QEMU")
-sys.exit(0)
+print("[FAIL] No se pudo capturar pantalla desde el monitor QEMU")
+sys.exit(1)
 PY
 }
 run_boot() {
@@ -105,6 +105,8 @@ PYMON
   done
   if (( greeter_ready == 0 )); then
     echo "[FAIL] QEMU $mode no presentó el greeter de LightDM dentro del tiempo esperado" >&2
+    kill "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null || true
     return 1
   fi
   capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"
@@ -116,7 +118,7 @@ s.settimeout(3)
 s.connect(sys.argv[1])
 try: s.recv(4096)
 except socket.timeout: pass
-s.sendall(b"sendkey l-i-v-e-ret\\n")
+s.sendall(b"sendkey l-i-v-e-ret\n")
 time.sleep(0.3)
 try: print(s.recv(4096).decode(errors="replace").strip())
 except socket.timeout: pass
@@ -134,6 +136,8 @@ PYMON
   done
   if (( openbox_ready == 0 )); then
     echo "[FAIL] QEMU $mode no confirmó la ejecución del autostart de Openbox" >&2
+    kill "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null || true
     return 1
   fi
   capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm"
