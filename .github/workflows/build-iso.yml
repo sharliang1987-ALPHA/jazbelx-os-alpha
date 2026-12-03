@@ -346,19 +346,22 @@ jobs:
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
 
-      - name: Upload ISO and checksum
-        if: always()
+      # Keep the large ISO only when build, media validation, and BIOS/UEFI
+      # QEMU boot checks all pass. Failed attempts must not consume gigabytes.
+      - name: Upload validated ISO and checksum
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: jazbelx-os-alpha-0.1-iso
           path: |
             jazbelx-os-alpha/build/*.iso
             jazbelx-os-alpha/build/*.iso.sha256
-          if-no-files-found: warn
-          retention-days: 14
+          if-no-files-found: error
+          retention-days: 7
 
+      # On failures, retain only compact evidence needed to diagnose the boot.
       - name: Upload compact boot diagnostics
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: jazbelx-os-alpha-0.1-boot-diagnostics
@@ -368,4 +371,4 @@ jobs:
             jazbelx-os-alpha/build/build.log
             jazbelx-os-alpha/build-attempt-*.log
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
