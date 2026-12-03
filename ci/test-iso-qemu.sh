@@ -114,6 +114,16 @@ PYMON
   # Keep the guest alive long enough for alpha-boot-diagnostics.service to
   # export /var/log/lightdm and Xorg.0.log over the serial console.
   sleep 35
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
+    echo "[FAIL] QEMU $mode inició LightDM pero no mostró un greeter gráfico visible" >&2
+    echo "----- LIGHTDM/XORG GUEST DIAGNOSTICS (SERIAL) -----" >&2
+    grep -n -A 260 -B 3 "ALPHA BOOT DIAGNOSTICS" "$log" >&2 || true
+    echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
+    tail -n 160 "$log" >&2 || true
+    kill "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null || true
+    return 1
+  fi
   # Wait for the CI-only independent Tk/X11 client and capture its visible window.
   probe_ready=0
   for attempt in $(seq 1 25); do
@@ -154,16 +164,6 @@ print(f"[INFO] ALPHA X11 probe magenta pixels={pink}/{total} ({ratio:.3%})")
 if ratio<0.005: raise SystemExit("[FAIL] No se detectó el área magenta de la ventana X independiente")
 print("[PASS] Cliente X independiente dibujó una ventana visible")
 PYPROBE
-  if ! capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
-    echo "[FAIL] QEMU $mode inició LightDM pero no mostró un greeter gráfico visible" >&2
-    echo "----- LIGHTDM/XORG GUEST DIAGNOSTICS (SERIAL) -----" >&2
-    grep -n -A 260 -B 3 "ALPHA BOOT DIAGNOSTICS" "$log" >&2 || true
-    echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
-    tail -n 160 "$log" >&2 || true
-    kill "$qemu_pid" 2>/dev/null || true
-    wait "$qemu_pid" 2>/dev/null || true
-    return 1
-  fi
   echo "[INFO] LightDM confirmado por serial; introduciendo credenciales Debian Live user/live"
   python3 - "$monitor" <<'PYMON'
 import socket, sys, time
