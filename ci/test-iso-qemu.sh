@@ -114,14 +114,31 @@ PYMON
   done
   if (( greeter_started == 0 )); then
     echo "[FAIL] QEMU $mode no registró el inicio real de lightdm.service" >&2
+    echo "----- ÚLTIMAS 200 LÍNEAS SERIAL -----" >&2
+    tail -n 200 "$log" >&2 || true
     stop_qemu
-    
     return 1
   fi
-  # LightDM may need >20s to start its greeter on slow TCG emulation.
-  # Keep the guest alive long enough for alpha-boot-diagnostics.service to
-  # export /var/log/lightdm and Xorg.0.log over the serial console.
-  sleep 12
+  # Service activation is not the same as a visible GTK greeter. Wait for PAM
+  # to confirm that LightDM opened the greeter session before taking a frame.
+  greeter_session=0
+  for attempt in $(seq 1 90); do
+    if grep -Eiq 'pam_unix\(lightdm-greeter:session\): session opened for user lightdm|Greeter connected version=' "$log"; then
+      greeter_session=1
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( greeter_session == 0 )); then
+    echo "[FAIL] QEMU $mode inició LightDM pero no abrió la sesión gráfica del greeter" >&2
+    grep -n -A 220 -B 3 "ALPHA BOOT DIAGNOSTICS" "$log" >&2 || true
+    tail -n 200 "$log" >&2 || true
+    stop_qemu
+    return 1
+  fi
+  # Give the greeter a short paint interval after its session is confirmed.
+  sleep 8
   if ! capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
     echo "[FAIL] QEMU $mode inició LightDM pero no mostró un greeter gráfico visible" >&2
     echo "----- LIGHTDM/XORG GUEST DIAGNOSTICS (SERIAL) -----" >&2
