@@ -9,7 +9,7 @@ LOG_DIR="$(pwd)/qemu-logs"
 mkdir -p "$LOG_DIR"
 capture_screen() {
   local socket="$1" output="$2"
-  python3 - "$socket" "$output" <<'PY'
+  python3 - "$socket" "$output" "$@" <<'PY'
 import socket, sys, time, os
 sock_path, output = sys.argv[1:3]
 deadline = time.time() + 20
