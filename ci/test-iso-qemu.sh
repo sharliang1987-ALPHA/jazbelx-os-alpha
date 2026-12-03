@@ -150,7 +150,7 @@ PYMON
   python3 - "$LOG_DIR/$mode-x11-independent-probe.ppm" <<'PYPROBE'
 import re,sys
 data=open(sys.argv[1],"rb").read()
-m=re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s",data)
+m = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
 if not m: raise SystemExit("[FAIL] PPM inválido en prueba X11")
 w,h,mx=map(int,m.groups()); p=data[m.end():]
 if mx!=255 or len(p)!=w*h*3: raise SystemExit("[FAIL] PPM incompleto")
