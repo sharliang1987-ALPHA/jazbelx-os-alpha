@@ -6,7 +6,7 @@ ConditionPathExists=/usr/local/sbin/alpha-x-probe
 
 [Service]
 Type=oneshot
-ExecStartPre=/bin/sleep 35
+ExecStartPre=/bin/sleep 55
 ExecStart=/usr/local/sbin/alpha-x-probe
 TimeoutStartSec=60
 StandardOutput=journal
