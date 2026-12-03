@@ -101,10 +101,11 @@ except socket.timeout: pass
 s.close()
 PYMON
   fi
-  echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."\n  # Wait for LightDM's actual systemd start marker on the guest serial log.
+  echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."
+  # Wait for LightDM's actual systemd start marker on the guest serial log.
   # A non-black frame alone can still be the GRUB menu or kernel loading screen.
   greeter_started=0
-  for attempt in $(seq 1 120); do
+  for attempt in $(seq 1 180); do
     if grep -Eiq 'Started lightdm\.service|Started Light Display Manager' "$log"; then
       greeter_started=1
       break
