@@ -65,12 +65,12 @@ jobs:
           s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(3); s.connect(path)
           try: s.recv(4096)
           except socket.timeout: pass
-          s.sendall(("screendump "+out+"\\n").encode()); time.sleep(2)
+          s.sendall(("screendump "+out+"\n").encode()); time.sleep(2)
           try: s.recv(4096)
           except socket.timeout: pass
           s.close()
           data=open(out,"rb").read()
-          m=re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s",data)
+          m=re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s",data)
           if not m: raise SystemExit("FAIL: QEMU no produjo PPM P6")
           w,h,mx=map(int,m.groups()); pixels=data[m.end():]
           if mx!=255 or len(pixels)!=w*h*3: raise SystemExit("FAIL: captura PPM inválida")
