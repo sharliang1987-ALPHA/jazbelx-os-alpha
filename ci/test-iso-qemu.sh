@@ -164,6 +164,23 @@ print(f"[INFO] ALPHA X11 probe magenta pixels={pink}/{total} ({ratio:.3%})")
 if ratio<0.005: raise SystemExit("[FAIL] No se detectó el área magenta de la ventana X independiente")
 print("[PASS] Cliente X independiente dibujó una ventana visible")
 PYPROBE
+  # The temporary X11 probe window can take keyboard focus. Wait until it closes before typing credentials into LightDM.
+  probe_closed=0
+  for attempt in $(seq 1 15); do
+    if grep -q 'ALPHA_X_PROBE_WINDOW_CLOSED=1' "$log"; then
+      probe_closed=1
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  if (( probe_closed == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó el cierre de la ventana temporal X11 antes del login" >&2
+    grep -n -A 30 -B 3 "ALPHA X PROBE" "$log" >&2 || true
+    kill "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null || true
+    return 1
+  fi
   echo "[INFO] LightDM confirmado por serial; introduciendo credenciales Debian Live user/live"
   python3 - "$monitor" <<'PYMON'
 import socket, sys, time
