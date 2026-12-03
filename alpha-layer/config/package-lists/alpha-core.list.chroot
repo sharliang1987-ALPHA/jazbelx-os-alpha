@@ -17,3 +17,4 @@ user-setup
 python3
 python3-tk
 accountsservice
+polkitd
