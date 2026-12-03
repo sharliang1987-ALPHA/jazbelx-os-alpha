@@ -59,6 +59,8 @@ jobs:
           install -d build/config/package-lists build/config/includes.chroot
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-core.list.chroot" build/config/package-lists/alpha-core.list.chroot
           cp -a "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/." build/config/includes.chroot/
+          # Inject the independent X11 probe only into CI test images, never the product source layer.
+          bash "$GITHUB_WORKSPACE/ci/prepare-alpha-x-probe.sh" build/config/includes.chroot
           # Enable a one-shot guest-side diagnostic that sends LightDM/Xorg logs to ttyS0.
           install -d build/config/includes.chroot/etc/systemd/system/multi-user.target.wants
           chmod 0755 build/config/includes.chroot/usr/local/sbin/alpha-boot-diagnostics
