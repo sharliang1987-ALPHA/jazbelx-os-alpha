@@ -37,8 +37,10 @@ while time.time() < deadline:
             stride = max(1, len(pixels) // 50000)
             nonblack = sum(value != 0 for value in pixels[::stride])
             if nonblack < 20:
-                print("[FAIL] Captura negra; no hay salida gráfica visible: " + output)
-                sys.exit(1)
+                print("[WARN] Captura negra; se conserva para diagnóstico: " + output)
+                if len(sys.argv) < 4 or sys.argv[3] != "allow-black":
+                    sys.exit(1)
+                sys.exit(0)
             print("[PASS] Captura gráfica no negra: " + output)
             sys.exit(0)
         if "Error" in response:
@@ -140,15 +142,14 @@ PYMON
   fi
   # Give the greeter a short paint interval after its session is confirmed.
   sleep 8
-  if ! capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
-    echo "[FAIL] QEMU $mode inició LightDM pero no mostró un greeter gráfico visible" >&2
-    echo "----- LIGHTDM/XORG GUEST DIAGNOSTICS (SERIAL) -----" >&2
-    grep -n -A 260 -B 3 "ALPHA BOOT DIAGNOSTICS" "$log" >&2 || true
-    echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
-    tail -n 160 "$log" >&2 || true
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm" allow-black 2>&1 | tee "$LOG_DIR/$mode-greeter-capture.log"; then
+    echo "[FAIL] QEMU $mode no pudo guardar la captura del greeter" >&2
     stop_qemu
-    
     return 1
+  fi
+  greeter_frame_black=0
+  if grep -q "Captura negra; se conserva" "$LOG_DIR/$mode-greeter-capture.log"; then
+    greeter_frame_black=1
   fi
   # Wait for the CI-only independent Tk/X11 client and capture its visible window.
   probe_ready=0
@@ -190,6 +191,14 @@ print(f"[INFO] ALPHA X11 probe magenta pixels={pink}/{total} ({ratio:.3%})")
 if ratio<0.005: raise SystemExit("[FAIL] No se detectó el área magenta de la ventana X independiente")
 print("[PASS] Cliente X independiente dibujó una ventana visible")
 PYPROBE
+  if (( greeter_frame_black == 1 )); then
+    echo "[FAIL] QEMU $mode: X11 independiente funciona, pero el frame del greeter GTK permanece negro" >&2
+    echo "----- DIAGNÓSTICOS COMPLETOS DEL INVITADO -----" >&2
+    grep -n -A 320 -B 3 "ALPHA BOOT DIAGNOSTICS" "$log" >&2 || true
+    tail -n 240 "$log" >&2 || true
+    stop_qemu
+    return 1
+  fi
   # The temporary X11 probe window can take keyboard focus. Wait until it closes before typing credentials into LightDM.
   probe_closed=0
   for attempt in $(seq 1 30); do
