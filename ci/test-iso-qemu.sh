@@ -59,7 +59,7 @@ run_boot() {
   local status=0
   rm -f "$log" "$debug" "$trace" "$monitor" "$LOG_DIR/$mode-"*.ppm
   echo "[INFO] Iniciando prueba QEMU $mode (hasta 120 segundos)"
-  timeout --signal=TERM 300s xvfb-run -a qemu-system-x86_64 \
+  setsid timeout --signal=TERM --kill-after=5s 240s xvfb-run -a qemu-system-x86_64 \
     -machine accel=tcg \
     -m 2048 \
     -display sdl \
@@ -74,7 +74,11 @@ run_boot() {
     -boot order=d \
     "$@" &
   local qemu_pid=$!
-  sleep 15
+  stop_qemu() {
+    kill -- "-$qemu_pid" 2>/dev/null || kill "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null || true
+  }
+  sleep 8
   if kill -0 "$qemu_pid" 2>/dev/null; then
     capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm"
     echo "[INFO] Enviando ENTER al menú de arranque $mode"
@@ -96,7 +100,7 @@ PYMON
   echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."\n  # Wait for LightDM's actual systemd start marker on the guest serial log.
   # A non-black frame alone can still be the GRUB menu or kernel loading screen.
   greeter_started=0
-  for attempt in $(seq 1 90); do
+  for attempt in $(seq 1 35); do
     if grep -Eiq 'Started lightdm\.service|Started Light Display Manager' "$log"; then
       greeter_started=1
       break
@@ -106,27 +110,27 @@ PYMON
   done
   if (( greeter_started == 0 )); then
     echo "[FAIL] QEMU $mode no registró el inicio real de lightdm.service" >&2
-    kill "$qemu_pid" 2>/dev/null || true
-    wait "$qemu_pid" 2>/dev/null || true
+    stop_qemu
+    
     return 1
   fi
   # LightDM may need >20s to start its greeter on slow TCG emulation.
   # Keep the guest alive long enough for alpha-boot-diagnostics.service to
   # export /var/log/lightdm and Xorg.0.log over the serial console.
-  sleep 35
+  sleep 12
   if ! capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
     echo "[FAIL] QEMU $mode inició LightDM pero no mostró un greeter gráfico visible" >&2
     echo "----- LIGHTDM/XORG GUEST DIAGNOSTICS (SERIAL) -----" >&2
     grep -n -A 260 -B 3 "ALPHA BOOT DIAGNOSTICS" "$log" >&2 || true
     echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
     tail -n 160 "$log" >&2 || true
-    kill "$qemu_pid" 2>/dev/null || true
-    wait "$qemu_pid" 2>/dev/null || true
+    stop_qemu
+    
     return 1
   fi
   # Wait for the CI-only independent Tk/X11 client and capture its visible window.
   probe_ready=0
-  for attempt in $(seq 1 25); do
+  for attempt in $(seq 1 10); do
     if grep -q 'ALPHA_X_PROBE_WINDOW_MAPPED=1' "$log"; then
       probe_ready=1
       break
@@ -137,14 +141,14 @@ PYMON
   if (( probe_ready == 0 )); then
     echo "[FAIL] QEMU $mode no confirmó que un cliente X independiente pudiera mapear una ventana" >&2
     grep -n -A 30 -B 3 "ALPHA X PROBE" "$log" >&2 || true
-    kill "$qemu_pid" 2>/dev/null || true
-    wait "$qemu_pid" 2>/dev/null || true
+    stop_qemu
+    
     return 1
   fi
   if ! capture_screen "$monitor" "$LOG_DIR/$mode-x11-independent-probe.ppm"; then
     echo "[FAIL] QEMU $mode no pudo capturar la ventana X independiente" >&2
-    kill "$qemu_pid" 2>/dev/null || true
-    wait "$qemu_pid" 2>/dev/null || true
+    stop_qemu
+    
     return 1
   fi
   python3 - "$LOG_DIR/$mode-x11-independent-probe.ppm" <<'PYPROBE'
@@ -177,8 +181,8 @@ PYPROBE
   if (( probe_closed == 0 )); then
     echo "[FAIL] QEMU $mode no confirmó el cierre de la ventana temporal X11 antes del login" >&2
     grep -n -A 30 -B 3 "ALPHA X PROBE" "$log" >&2 || true
-    kill "$qemu_pid" 2>/dev/null || true
-    wait "$qemu_pid" 2>/dev/null || true
+    stop_qemu
+    
     return 1
   fi
   echo "[INFO] LightDM confirmado por serial; introduciendo credenciales Debian Live user/live"
@@ -201,7 +205,7 @@ for key in ("u", "s", "e", "r", "ret", "l", "i", "v", "e", "ret"):
 PYMON
   # Confirm LightDM PAM opened the graphical session. Do not accept a serial-getty login: it is unrelated to the display manager.
   login_ready=0
-  for attempt in $(seq 1 60); do
+  for attempt in $(seq 1 25); do
     if grep -Eiq 'pam_unix\(lightdm:session\): session opened for user=user|ALPHA_OS_OPENBOX_SESSION_READY|JAZBELX_OPENBOX_SESSION_READY' "$log"; then
       login_ready=1
       break
@@ -212,13 +216,13 @@ PYMON
   if (( login_ready == 0 )); then
     echo "[FAIL] QEMU $mode no confirmó la sesión gráfica del usuario Debian Live 'user'" >&2
     tail -n 80 "$log" >&2 || true
-    kill "$qemu_pid" 2>/dev/null || true
-    wait "$qemu_pid" 2>/dev/null || true
+    stop_qemu
+    
     return 1
   fi
   # The desktop must render a different visible frame after authentication.
   desktop_ready=0
-  for attempt in $(seq 1 60); do
+  for attempt in $(seq 1 20); do
     if capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" &&
        python3 - "$LOG_DIR/$mode-lightdm-greeter.ppm" "$LOG_DIR/$mode-openbox-desktop.ppm" <<'PYDIFF'
 import re, sys
@@ -259,8 +263,8 @@ PYDIFF
   done
   if (( desktop_ready == 0 )); then
     echo "[FAIL] QEMU $mode no mostró un escritorio distinto del greeter después del login" >&2
-    kill "$qemu_pid" 2>/dev/null || true
-    wait "$qemu_pid" 2>/dev/null || true
+    stop_qemu
+    
     return 1
   fi
   wait "$qemu_pid" || status=$?
