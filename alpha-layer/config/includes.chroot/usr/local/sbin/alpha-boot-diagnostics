@@ -1,0 +1,25 @@
+#!/bin/bash
+set -u
+PORT=/dev/ttyS0
+exec 3>"$PORT" || exit 0
+emit() { printf '\r\n===== ALPHA BOOT DIAGNOSTICS: %s =====\r\n' "$1" >&3; }
+dump_file() {
+  local f="$1"
+  if [[ -r "$f" ]]; then
+    emit "$f"
+    sed -n '1,260p' "$f" >&3
+  fi
+}
+emit "LightDM/Xorg diagnostic snapshot"
+sleep 8
+dump_file /var/log/lightdm/lightdm.log
+dump_file /var/log/lightdm/seat0-greeter.log
+dump_file /var/log/Xorg.0.log
+dump_file /var/lib/lightdm/.local/share/xorg/Xorg.0.log
+emit "journal: lightdm"
+journalctl -b -u lightdm --no-pager -n 160 >&3 2>&1 || true
+emit "processes"
+ps -eo pid,ppid,user,stat,comm,args | grep -E '(^|/)(Xorg|X|lightdm|lightdm-gtk-greeter|openbox)( |$)' >&3 || true
+emit "display sockets"
+ls -la /tmp/.X11-unix /var/run/lightdm 2>&1 >&3 || true
+emit "end"
