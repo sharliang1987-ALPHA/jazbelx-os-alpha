@@ -114,6 +114,46 @@ PYMON
   # Keep the guest alive long enough for alpha-boot-diagnostics.service to
   # export /var/log/lightdm and Xorg.0.log over the serial console.
   sleep 35
+  # Wait for the CI-only independent Tk/X11 client and capture its visible window.
+  probe_ready=0
+  for attempt in $(seq 1 25); do
+    if grep -q 'ALPHA_X_PROBE_WINDOW_MAPPED=1' "$log"; then
+      probe_ready=1
+      break
+    fi
+    if grep -q 'ALPHA_X_PROBE_FAILED=' "$log"; then break; fi
+    sleep 1
+  done
+  if (( probe_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó que un cliente X independiente pudiera mapear una ventana" >&2
+    grep -n -A 30 -B 3 "ALPHA X PROBE" "$log" >&2 || true
+    kill "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null || true
+    return 1
+  fi
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-x11-independent-probe.ppm"; then
+    echo "[FAIL] QEMU $mode no pudo capturar la ventana X independiente" >&2
+    kill "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null || true
+    return 1
+  fi
+  python3 - "$LOG_DIR/$mode-x11-independent-probe.ppm" <<'PYPROBE'
+import re,sys
+data=open(sys.argv[1],"rb").read()
+m=re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s",data)
+if not m: raise SystemExit("[FAIL] PPM inválido en prueba X11")
+w,h,mx=map(int,m.groups()); p=data[m.end():]
+if mx!=255 or len(p)!=w*h*3: raise SystemExit("[FAIL] PPM incompleto")
+stride=max(1,(w*h)//100000)
+pink=0; total=0
+for i in range(0,len(p)-2,3*stride):
+    r,g,b=p[i:i+3]; total+=1
+    if r>220 and g<45 and 120<b<220: pink+=1
+ratio=pink/max(total,1)
+print(f"[INFO] ALPHA X11 probe magenta pixels={pink}/{total} ({ratio:.3%})")
+if ratio<0.005: raise SystemExit("[FAIL] No se detectó el área magenta de la ventana X independiente")
+print("[PASS] Cliente X independiente dibujó una ventana visible")
+PYPROBE
   if ! capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
     echo "[FAIL] QEMU $mode inició LightDM pero no mostró un greeter gráfico visible" >&2
     echo "----- LIGHTDM/XORG GUEST DIAGNOSTICS (SERIAL) -----" >&2
