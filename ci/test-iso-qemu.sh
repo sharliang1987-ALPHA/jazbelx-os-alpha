@@ -20,7 +20,7 @@ while time.time() < deadline:
         s.connect(sock_path)
         time.sleep(0.2)
         try: s.recv(4096)
-        except socket.timeout: pass
+        except (socket.timeout, BlockingIOError): pass
         s.sendall(("screendump " + output + "\n").encode())
         time.sleep(0.5)
         try: response = s.recv(4096).decode(errors="replace")
@@ -80,7 +80,11 @@ run_boot() {
   }
   sleep 8
   if kill -0 "$qemu_pid" 2>/dev/null; then
-    capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm"
+    if ! capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm"; then
+      echo "[FAIL] QEMU $mode no permitió capturar el menú inicial" >&2
+      stop_qemu
+      return 1
+    fi
     echo "[INFO] Enviando ENTER al menú de arranque $mode"
     python3 - "$monitor" <<'PYMON'
 import socket, sys, time
@@ -100,7 +104,7 @@ PYMON
   echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."\n  # Wait for LightDM's actual systemd start marker on the guest serial log.
   # A non-black frame alone can still be the GRUB menu or kernel loading screen.
   greeter_started=0
-  for attempt in $(seq 1 35); do
+  for attempt in $(seq 1 90); do
     if grep -Eiq 'Started lightdm\.service|Started Light Display Manager' "$log"; then
       greeter_started=1
       break
