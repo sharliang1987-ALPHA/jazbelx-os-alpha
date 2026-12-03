@@ -110,9 +110,16 @@ PYMON
     wait "$qemu_pid" 2>/dev/null || true
     return 1
   fi
-  sleep 3
+  # LightDM may need >20s to start its greeter on slow TCG emulation.
+  # Keep the guest alive long enough for alpha-boot-diagnostics.service to
+  # export /var/log/lightdm and Xorg.0.log over the serial console.
+  sleep 35
   if ! capture_screen "$monitor" "$LOG_DIR/$mode-lightdm-greeter.ppm"; then
     echo "[FAIL] QEMU $mode inició LightDM pero no mostró un greeter gráfico visible" >&2
+    echo "----- LIGHTDM/XORG GUEST DIAGNOSTICS (SERIAL) -----" >&2
+    grep -n -A 260 -B 3 "ALPHA BOOT DIAGNOSTICS" "$log" >&2 || true
+    echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
+    tail -n 160 "$log" >&2 || true
     kill "$qemu_pid" 2>/dev/null || true
     wait "$qemu_pid" 2>/dev/null || true
     return 1
