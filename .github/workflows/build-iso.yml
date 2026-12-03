@@ -61,6 +61,7 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/." build/config/includes.chroot/
           # Inject the independent X11 probe only into CI test images, never the product source layer.
           bash "$GITHUB_WORKSPACE/ci/prepare-alpha-x-probe.sh" build/config/includes.chroot
+          echo "ALPHA_DIAGNOSTIC_BUILD=1" >> "$GITHUB_ENV"
           # Enable a one-shot guest-side diagnostic that sends LightDM/Xorg logs to ttyS0.
           install -d build/config/includes.chroot/etc/systemd/system/multi-user.target.wants
           chmod 0755 build/config/includes.chroot/usr/local/sbin/alpha-boot-diagnostics
@@ -357,7 +358,7 @@ jobs:
       # Keep the large ISO only when build, media validation, and BIOS/UEFI
       # QEMU boot checks all pass. Failed attempts must not consume gigabytes.
       - name: Upload validated ISO and checksum
-        if: success()
+        if: success() && env.ALPHA_DIAGNOSTIC_BUILD != '1'
         uses: actions/upload-artifact@v4
         with:
           name: jazbelx-os-alpha-0.1-iso
@@ -370,6 +371,7 @@ jobs:
       # On failures, retain only compact evidence needed to diagnose the boot.
       - name: Upload compact boot diagnostics
         if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: jazbelx-os-alpha-0.1-boot-diagnostics
