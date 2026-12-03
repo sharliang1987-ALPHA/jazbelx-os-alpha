@@ -23,8 +23,9 @@ try:
     root.update_idletasks()
     root.update()
     print("ALPHA_X_PROBE_WINDOW_MAPPED=1", flush=True)
-    time.sleep(12)
+    time.sleep(5)
     root.destroy()
+    print("ALPHA_X_PROBE_WINDOW_CLOSED=1", flush=True)
 except Exception as exc:
     print("ALPHA_X_PROBE_FAILED=" + repr(exc), flush=True)
     sys.exit(1)
