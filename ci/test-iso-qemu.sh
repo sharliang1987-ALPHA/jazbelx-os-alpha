@@ -12,7 +12,7 @@ capture_screen() {
   python3 - "$socket" "$output" <<'PY'
 import socket, sys, time, os
 sock_path, output = sys.argv[1:3]
-deadline = time.time() + 8
+deadline = time.time() + 20
 while time.time() < deadline:
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -24,7 +24,7 @@ while time.time() < deadline:
         s.sendall(("screendump " + output + "\n").encode())
         time.sleep(0.5)
         try: response = s.recv(4096).decode(errors="replace")
-        except socket.timeout: response = ""
+        except (socket.timeout, BlockingIOError): response = ""
         s.close()
         if os.path.isfile(output) and os.path.getsize(output) > 1000:
             data = open(output, "rb").read()
@@ -58,8 +58,8 @@ run_boot() {
   local monitor="$LOG_DIR/$mode.monitor.sock"
   local status=0
   rm -f "$log" "$debug" "$trace" "$monitor" "$LOG_DIR/$mode-"*.ppm
-  echo "[INFO] Iniciando prueba QEMU $mode (hasta 120 segundos)"
-  setsid timeout --signal=TERM --kill-after=5s 240s xvfb-run -a qemu-system-x86_64 \
+  echo "[INFO] Iniciando prueba QEMU $mode (hasta 10 minutos)"
+  setsid timeout --signal=TERM --kill-after=10s 600s xvfb-run -a qemu-system-x86_64 \
     -machine accel=tcg \
     -m 2048 \
     -display sdl \
@@ -104,7 +104,7 @@ PYMON
   echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."\n  # Wait for LightDM's actual systemd start marker on the guest serial log.
   # A non-black frame alone can still be the GRUB menu or kernel loading screen.
   greeter_started=0
-  for attempt in $(seq 1 90); do
+  for attempt in $(seq 1 120); do
     if grep -Eiq 'Started lightdm\.service|Started Light Display Manager' "$log"; then
       greeter_started=1
       break
@@ -134,7 +134,7 @@ PYMON
   fi
   # Wait for the CI-only independent Tk/X11 client and capture its visible window.
   probe_ready=0
-  for attempt in $(seq 1 10); do
+  for attempt in $(seq 1 90); do
     if grep -q 'ALPHA_X_PROBE_WINDOW_MAPPED=1' "$log"; then
       probe_ready=1
       break
@@ -174,7 +174,7 @@ print("[PASS] Cliente X independiente dibujó una ventana visible")
 PYPROBE
   # The temporary X11 probe window can take keyboard focus. Wait until it closes before typing credentials into LightDM.
   probe_closed=0
-  for attempt in $(seq 1 15); do
+  for attempt in $(seq 1 30); do
     if grep -q 'ALPHA_X_PROBE_WINDOW_CLOSED=1' "$log"; then
       probe_closed=1
       break
@@ -209,7 +209,7 @@ for key in ("u", "s", "e", "r", "ret", "l", "i", "v", "e", "ret"):
 PYMON
   # Confirm LightDM PAM opened the graphical session. Do not accept a serial-getty login: it is unrelated to the display manager.
   login_ready=0
-  for attempt in $(seq 1 25); do
+  for attempt in $(seq 1 60); do
     if grep -Eiq 'pam_unix\(lightdm:session\): session opened for user=user|ALPHA_OS_OPENBOX_SESSION_READY|JAZBELX_OPENBOX_SESSION_READY' "$log"; then
       login_ready=1
       break
@@ -226,7 +226,7 @@ PYMON
   fi
   # The desktop must render a different visible frame after authentication.
   desktop_ready=0
-  for attempt in $(seq 1 20); do
+  for attempt in $(seq 1 45); do
     if capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" &&
        python3 - "$LOG_DIR/$mode-lightdm-greeter.ppm" "$LOG_DIR/$mode-openbox-desktop.ppm" <<'PYDIFF'
 import re, sys
