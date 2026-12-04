@@ -161,10 +161,10 @@ pub fn is_sensitive_path(path: &Path) -> bool {
     if parts.iter().any(|part| {
         matches!(
             part.as_str(),
-            ".ssh" | ".aws" | ".azure" | ".gnupg" | ".kube" | ".docker" | ".config/gcloud"
+            ".ssh" | ".aws" | ".azure" | ".gnupg" | ".kube" | ".docker"
                 | "secrets" | "secret" | "credentials" | "credential" | "private"
         )
-    }) {
+    }) || parts.windows(2).any(|pair| pair[0] == ".config" && pair[1] == "gcloud") {
         return true;
     }
     let Some(name) = parts.last() else { return true };
@@ -181,7 +181,7 @@ pub fn is_sensitive_path(path: &Path) -> bool {
         "service-account.json",
         "credentials.json",
     ];
-    if blocked_names.contains(&name.as_str())
+    blocked_names.contains(&name.as_str())
         || name.starts_with(".env")
         || name.contains("secret")
         || name.contains("credential")
@@ -193,10 +193,6 @@ pub fn is_sensitive_path(path: &Path) -> bool {
         || name.ends_with(".jks")
         || name.ends_with(".keystore")
         || name.ends_with(".der")
-    {
-        return true;
-    }
-    false
 }
 
 /// Content guard to run before persistence. It is intentionally conservative;
@@ -311,6 +307,7 @@ mod tests {
             "/home/test/project/token.pem",
             "/home/test/project/client.key",
             "/home/test/project/.npmrc",
+            "/home/test/project/.config/gcloud/application_default_credentials.json",
         ] {
             assert!(is_sensitive_path(Path::new(path)), "{path}");
         }
