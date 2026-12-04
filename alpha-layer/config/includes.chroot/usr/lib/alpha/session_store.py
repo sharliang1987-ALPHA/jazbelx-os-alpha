@@ -248,6 +248,18 @@ class SessionStore:
                     "device_id": row["device_id"],
                     "refresh_expires_at": now + 30 * 24 * 3600}
 
+    def is_session_active(self, user_id: str, session_id: str,
+                          device_id: str, now: int | None = None) -> bool:
+        now = int(time.time()) if now is None else int(now)
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT s.id FROM sessions s JOIN devices d ON d.id=s.device_id "
+                "WHERE s.id=? AND s.user_id=? AND s.device_id=? "
+                "AND s.status='active' AND d.status='active'",
+                (session_id, user_id, device_id),
+            ).fetchone()
+            return row is not None
+
     def revoke_device(self, user_id: str, device_id: str, now: int | None = None):
         now = int(time.time()) if now is None else int(now)
         with self._connect() as db:
