@@ -3,6 +3,11 @@
 import sys
 import unittest
 import tempfile
+import base64
+import hashlib
+import hmac
+import json
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] /
@@ -12,6 +17,7 @@ from gateway_identity import (
     AuthorizationError, require_scope, require_project_access,
 )
 from session_store import SessionStore
+from jwt_hs256 import HS256IdentityVerifier
 
 
 class FakeVerifier:
@@ -43,6 +49,19 @@ def identity(**changes):
                   scopes=frozenset({"projects:read"}))
     values.update(changes)
     return VerifiedIdentity(**values)
+
+
+
+def signed_hs256_token(key, claims):
+    def segment(value):
+        raw = json.dumps(value, separators=(",", ":")).encode("utf-8")
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+    header = segment({"alg": "HS256", "typ": "JWT"})
+    payload = segment(claims)
+    signing_input = (header + "." + payload).encode("ascii")
+    signature = hmac.new(key, signing_input, hashlib.sha256).digest()
+    encoded_signature = base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii")
+    return header + "." + payload + "." + encoded_signature
 
 
 class GatewayIdentityTests(unittest.TestCase):
@@ -108,6 +127,48 @@ class GatewayIdentityTests(unittest.TestCase):
                 "https://identity.example", "alpha-gateway"
             ).authenticate("Bearer signed-token", now=1003)
             self.assertEqual(accepted.session_id, paired["session_id"])
+
+
+    def test_gateway_end_to_end_with_hs256_verifier_and_real_session_store(self):
+        key = b"alpha-integration-test-key-at-least-32-bytes"
+        now = int(time.time())
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SessionStore(Path(tmp) / "gateway-hs256.sqlite3")
+            import sqlite3
+            with sqlite3.connect(store.database) as db:
+                db.execute(
+                    "INSERT INTO devices(id,user_id,platform,status,created_at) "
+                    "VALUES('trusted-hs','user-1','alpha-desktop','active',?)",
+                    (now - 10,),
+                )
+            issued = store.issue_pairing_code("user-1", "alpha-mobile", now=now)
+            store.consume_pairing_code(
+                issued["pairing_code"], "mobile-hs", "alpha-mobile", now=now + 1
+            )
+            paired = store.confirm_pending_device(
+                "user-1", "trusted-hs", "mobile-hs", now=now + 2
+            )
+            claims = {
+                "iss": "https://identity.example", "aud": "alpha-gateway",
+                "sub": "user-1", "sid": paired["session_id"],
+                "did": paired["device_id"], "exp": now + 300,
+                "nbf": now, "scope": ["projects:read"],
+            }
+            bearer = "Bearer " + signed_hs256_token(key, claims)
+            verifier = HS256IdentityVerifier(
+                key, "https://identity.example", "alpha-gateway"
+            )
+            auth = GatewayAuthenticator(
+                verifier, store, "https://identity.example", "alpha-gateway"
+            )
+            result = auth.authenticate(bearer, now=now + 3)
+            self.assertEqual(result.subject, "user-1")
+            self.assertEqual(result.scopes, frozenset({"projects:read"}))
+
+            claims["scope"] = ["projects:read", "approvals:decide"]
+            elevated = "Bearer " + signed_hs256_token(key, claims)
+            with self.assertRaises(AuthenticationError):
+                auth.authenticate(elevated, now=now + 3)
 
     def test_wrong_audience_rejected(self):
         auth = GatewayAuthenticator(FakeVerifier(identity(audience="other")),
