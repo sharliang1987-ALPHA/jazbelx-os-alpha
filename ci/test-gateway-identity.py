@@ -2,6 +2,7 @@
 """Tests for ALPHA fail-closed authentication and scope authorization."""
 import sys
 import unittest
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] /
@@ -10,6 +11,7 @@ from gateway_identity import (
     GatewayAuthenticator, VerifiedIdentity, AuthenticationError,
     AuthorizationError, require_scope, require_project_access,
 )
+from session_store import SessionStore
 
 
 class FakeVerifier:
@@ -69,6 +71,43 @@ class GatewayIdentityTests(unittest.TestCase):
             "alpha-gateway")
         with self.assertRaises(AuthenticationError):
             auth.authenticate("Bearer signed-token", now=1000)
+
+
+    def test_gateway_uses_real_session_store_persisted_scopes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SessionStore(Path(tmp) / "gateway-integration.sqlite3")
+            import sqlite3
+            with sqlite3.connect(store.database) as db:
+                db.execute(
+                    "INSERT INTO devices(id,user_id,platform,status,created_at) "
+                    "VALUES('trusted-device','user-1','alpha-desktop','active',900)"
+                )
+            issued = store.issue_pairing_code("user-1", "alpha-mobile", now=1000)
+            store.consume_pairing_code(
+                issued["pairing_code"], "mobile-device", "alpha-mobile", now=1001
+            )
+            paired = store.confirm_pending_device(
+                "user-1", "trusted-device", "mobile-device", now=1002
+            )
+            elevated = identity(
+                session_id=paired["session_id"], device_id=paired["device_id"],
+                scopes=frozenset({"projects:read", "approvals:decide"}),
+            )
+            auth = GatewayAuthenticator(
+                FakeVerifier(elevated), store,
+                "https://identity.example", "alpha-gateway"
+            )
+            with self.assertRaises(AuthenticationError):
+                auth.authenticate("Bearer signed-token", now=1003)
+            limited = identity(
+                session_id=paired["session_id"], device_id=paired["device_id"],
+                scopes=frozenset({"projects:read"}),
+            )
+            accepted = GatewayAuthenticator(
+                FakeVerifier(limited), store,
+                "https://identity.example", "alpha-gateway"
+            ).authenticate("Bearer signed-token", now=1003)
+            self.assertEqual(accepted.session_id, paired["session_id"])
 
     def test_wrong_audience_rejected(self):
         auth = GatewayAuthenticator(FakeVerifier(identity(audience="other")),
