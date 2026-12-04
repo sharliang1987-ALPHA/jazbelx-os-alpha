@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS approved_roots (
     root_id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
     canonical_path TEXT NOT NULL UNIQUE,
+    root_identity TEXT NOT NULL,
     permission_state TEXT NOT NULL DEFAULT 'active'
         CHECK (permission_state IN ('active', 'revoked')),
     approved_at TEXT NOT NULL,
