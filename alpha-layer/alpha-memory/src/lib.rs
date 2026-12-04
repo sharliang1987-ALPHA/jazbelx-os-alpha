@@ -8,11 +8,49 @@
 use std::error::Error;
 use std::fmt;
 use std::fs::{self, OpenOptions};
-use std::io::Read;
+use std::io::{self, BufRead, Read};
 use std::path::{Component, Path, PathBuf};
 
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 512 * 1024;
 pub const MAX_MCP_MESSAGE_BYTES: usize = 1024 * 1024;
+
+/// Read one newline-delimited MCP frame without ever buffering beyond `limit`.
+/// Returns `Ok(None)` only when EOF is reached before any bytes are read.
+pub fn read_bounded_line<R: BufRead>(
+    reader: &mut R,
+    limit: usize,
+) -> io::Result<Option<String>> {
+    let mut bytes = Vec::with_capacity(limit.min(4096));
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            if bytes.is_empty() {
+                return Ok(None);
+            }
+            break;
+        }
+        let newline = available.iter().position(|byte| *byte == b'\\n');
+        let take = newline.unwrap_or(available.len());
+        if bytes.len().saturating_add(take) > limit {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "MCP frame exceeds configured byte limit",
+            ));
+        }
+        bytes.extend_from_slice(&available[..take]);
+        let consumed = take + usize::from(newline.is_some());
+        reader.consume(consumed);
+        if newline.is_some() {
+            break;
+        }
+    }
+    if bytes.last() == Some(&b'\\r') {
+        bytes.pop();
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "MCP frame is not valid UTF-8"))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PolicyError {
@@ -349,6 +387,31 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+
+    #[test]
+    fn reads_bounded_mcp_lines_and_accepts_crlf() {
+        let mut input = std::io::Cursor::new(b"{\\"jsonrpc\\":\\"2.0\\"}\\r\\n".to_vec());
+        assert_eq!(
+            read_bounded_line(&mut input, 64).unwrap(),
+            Some("{\\"jsonrpc\\":\\"2.0\\"}".to_string())
+        );
+        assert_eq!(read_bounded_line(&mut input, 64).unwrap(), None);
+    }
+
+    #[test]
+    fn rejects_oversized_mcp_frames_before_unbounded_buffering() {
+        let mut input = std::io::Cursor::new(vec![b'x'; 1024]);
+        let error = read_bounded_line(&mut input, 32).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn rejects_invalid_utf8_mcp_frames() {
+        let mut input = std::io::Cursor::new(vec![0xff, b'\\n']);
+        let error = read_bounded_line(&mut input, 32).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
     }
 
     #[test]
