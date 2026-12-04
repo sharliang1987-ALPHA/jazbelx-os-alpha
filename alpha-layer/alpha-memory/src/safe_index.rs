@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn secret_files_are_rejected_and_never_reported() {
-        let root = temp_dir("secret");
+        let root = temp_dir("guard");
         fs::write(root.join("safe.rs"), "fn safe() {}").unwrap();
         fs::write(root.join(".env"), "TOKEN=private").unwrap();
         let mut policy = ConsentPolicy::new();
