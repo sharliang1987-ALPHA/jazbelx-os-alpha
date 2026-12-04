@@ -191,6 +191,43 @@ print(f"[INFO] ALPHA X11 probe magenta pixels={pink}/{total} ({ratio:.3%})")
 if ratio<0.005: raise SystemExit("[FAIL] No se detectó el área magenta de la ventana X independiente")
 print("[PASS] Cliente X independiente dibujó una ventana visible")
 PYPROBE
+  # The second probe uses GTK3 directly, isolating GTK rendering from greeter-specific behavior.
+  gtk_probe_ready=0
+  for attempt in $(seq 1 30); do
+    if grep -q 'ALPHA_GTK_PROBE_WINDOW_MAPPED=1' "$log"; then
+      gtk_probe_ready=1
+      break
+    fi
+    if grep -q 'ALPHA_GTK_PROBE_FAILED=' "$log"; then break; fi
+    sleep 1
+  done
+  if (( gtk_probe_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó que una aplicación GTK3 independiente pudiera mapear una ventana" >&2
+    grep -n -A 40 -B 3 "ALPHA X PROBE" "$log" >&2 || true
+    stop_qemu
+    return 1
+  fi
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-gtk3-independent-probe.ppm"; then
+    echo "[FAIL] QEMU $mode no pudo capturar la ventana GTK3 independiente" >&2
+    stop_qemu
+    return 1
+  fi
+  python3 - "$LOG_DIR/$mode-gtk3-independent-probe.ppm" <<'PYGTK'
+import re,sys
+data=open(sys.argv[1],"rb").read()
+m=re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s",data)
+if not m: raise SystemExit("[FAIL] PPM inválido en prueba GTK3")
+w,h,mx=map(int,m.groups()); p=data[m.end():]
+if mx!=255 or len(p)!=w*h*3: raise SystemExit("[FAIL] PPM incompleto en prueba GTK3")
+stride=max(1,(w*h)//100000); pink=total=0
+for i in range(0,len(p)-2,3*stride):
+    r,g,b=p[i:i+3]; total+=1
+    if r>220 and g<45 and 120<b<230: pink+=1
+ratio=pink/max(total,1)
+print(f"[INFO] ALPHA GTK3 probe magenta pixels={pink}/{total} ({ratio:.3%})")
+if ratio<0.005: raise SystemExit("[FAIL] GTK3 independiente no produjo un frame magenta visible")
+print("[PASS] Aplicación GTK3 independiente dibujó una ventana visible")
+PYGTK
   if (( greeter_frame_black == 1 )); then
     echo "[FAIL] QEMU $mode: X11 independiente funciona, pero el frame del greeter GTK permanece negro" >&2
     echo "----- DIAGNÓSTICOS COMPLETOS DEL INVITADO -----" >&2
