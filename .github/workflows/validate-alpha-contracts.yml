@@ -24,6 +24,8 @@ on:
       - 'ci/test-gateway-identity.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/jwt_hs256.py'
       - 'ci/test-jwt-hs256.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/token_issuer.py'
+      - 'ci/test-token-issuer.py'
       - '.github/workflows/validate-alpha-contracts.yml'
   workflow_dispatch:
 
