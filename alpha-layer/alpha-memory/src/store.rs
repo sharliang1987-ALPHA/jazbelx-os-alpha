@@ -193,6 +193,18 @@ impl MemoryStore {
         Ok(true)
     }
 
+    /// Return identifiers for currently active roots so live workers can be
+    /// registered for cancellation before policy rehydration and traversal.
+    pub(crate) fn active_root_ids(&self) -> Result<Vec<String>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT root_id FROM approved_roots WHERE permission_state='active' ORDER BY root_id",
+        )?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let mut ids = Vec::new();
+        for row in rows { ids.push(row?); }
+        Ok(ids)
+    }
+
     /// Rebuild an in-memory policy from persisted grants. Missing, symlinked,
     /// moved, or replaced folders fail closed and require fresh user approval.
     pub fn active_policy(&self) -> Result<ConsentPolicy, StoreError> {
