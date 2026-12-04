@@ -11,6 +11,8 @@ on:
       - 'ci/test-gateway-identity.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/jwt_hs256.py'
       - 'ci/test-jwt-hs256.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/token_issuer.py'
+      - 'ci/test-token-issuer.py'
       - '.github/workflows/validate-alpha-contracts.yml'
   push:
     branches: [feature/alpha-mobile-v0.1]
@@ -85,6 +87,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 ci/test-jwt-hs256.py
+
+      - name: Test server-derived HS256 access-token issuer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/test-token-issuer.py
 
       - name: Test Gateway identity and authorization boundary
         shell: bash
