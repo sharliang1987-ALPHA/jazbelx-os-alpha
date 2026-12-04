@@ -6,12 +6,13 @@
 
 use std::error::Error;
 use std::fmt;
-use std::fs::{self, OpenOptions};
+use std::fs::{self};
 use std::io::{self, BufRead, Read};
 use std::path::{Component, Path, PathBuf};
 
 pub mod store;
 pub mod safe_index;
+mod secure_open;
 
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 512 * 1024;
 pub const MAX_MCP_MESSAGE_BYTES: usize = 1024 * 1024;
@@ -173,19 +174,15 @@ impl ConsentPolicy {
         candidate: impl AsRef<Path>,
     ) -> Result<Vec<u8>, PolicyError> {
         let approved = self.authorize_file(candidate.as_ref())?;
-        let mut options = OpenOptions::new();
-        options.read(true);
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            // O_NOFOLLOW: refuse a final-component symlink even if it appears
-            // between path validation and open. Parent components are checked
-            // again below; production sandboxing should additionally use
-            // openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS) where available.
-            options.custom_flags(0x20000);
-        }
-        let file = options.open(&approved.canonical_path)
-            .map_err(|_| PolicyError::FileChanged)?;
+        let file = secure_open::open_beneath(
+            self.approved_roots
+                .iter()
+                .filter(|root| approved.canonical_path.starts_with(root))
+                .max_by_key(|root| root.components().count())
+                .ok_or(PolicyError::OutsideApprovedRoots)?,
+            &approved.canonical_path,
+        )
+        .map_err(|_| PolicyError::FileChanged)?;
         let opened = file.metadata().map_err(|_| PolicyError::FileChanged)?;
         let path_meta = fs::metadata(&approved.canonical_path)
             .map_err(|_| PolicyError::FileChanged)?;
