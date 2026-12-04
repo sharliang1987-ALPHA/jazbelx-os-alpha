@@ -10,6 +10,8 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, Read};
 use std::path::{Component, Path, PathBuf};
 
+pub mod store;
+
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 512 * 1024;
 pub const MAX_MCP_MESSAGE_BYTES: usize = 1024 * 1024;
 
