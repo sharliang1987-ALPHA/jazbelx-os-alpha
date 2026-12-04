@@ -317,8 +317,8 @@ class SessionStore:
             self._audit(db, row["user_id"], row["device_id"], row["session_id"],
                         "refresh_token.rotated", "success", row["family_id"])
             db.commit()
-            return {"refresh_token": next_token, "session_id": row["session_id"],
-                    "device_id": row["device_id"],
+            return {"refresh_token": next_token, "user_id": row["user_id"],
+                    "session_id": row["session_id"], "device_id": row["device_id"],
                     "refresh_expires_at": now + 30 * 24 * 3600}
 
     def is_session_active(self, user_id: str, session_id: str,
