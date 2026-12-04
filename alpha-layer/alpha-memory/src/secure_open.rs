@@ -1,16 +1,14 @@
 //! Race-resistant file opening constrained beneath an approved directory.
-//! Linux uses openat2; unsupported kernels fail closed rather than silently
-//! falling back to a path-based open.
+//! Linux uses openat2 for both root acquisition and candidate opening. Kernels
+//! without openat2 fail closed; there is no path-based fallback.
 use std::fs::File;
 use std::io;
 use std::path::Path;
 
 #[cfg(target_os = "linux")]
-pub fn open_beneath(root: &Path, candidate: &Path) -> io::Result<File> {
-    use std::ffi::CString;
+fn openat2(dirfd: libc::c_int, path: &std::ffi::CStr, flags: u64) -> io::Result<File> {
     use std::mem::size_of;
-    use std::os::fd::{AsRawFd, FromRawFd};
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::fd::FromRawFd;
 
     #[repr(C)]
     struct OpenHow {
@@ -19,46 +17,19 @@ pub fn open_beneath(root: &Path, candidate: &Path) -> io::Result<File> {
         resolve: u64,
     }
 
-    let relative = candidate.strip_prefix(root)
-        .map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "path escapes approved root"))?;
-    if relative.as_os_str().is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "candidate is not a file"));
-    }
-    let root_c = CString::new(root.as_os_str().as_bytes())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid root path"))?;
-    let relative_c = CString::new(relative.as_os_str().as_bytes())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid relative path"))?;
-
-    let root_before = std::fs::metadata(root)?;
-    let root_fd = unsafe {
-        libc::open(root_c.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC | libc::O_NOFOLLOW)
-    };
-    if root_fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let root_file = unsafe { File::from_raw_fd(root_fd) };
-    let root_opened = root_file.metadata()?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if root_before.dev() != root_opened.dev() || root_before.ino() != root_opened.ino() {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "approved root changed"));
-        }
-    }
-
     const RESOLVE_NO_MAGICLINKS: u64 = 0x02;
     const RESOLVE_NO_SYMLINKS: u64 = 0x04;
     const RESOLVE_BENEATH: u64 = 0x08;
     let how = OpenHow {
-        flags: (libc::O_RDONLY | libc::O_CLOEXEC) as u64,
+        flags,
         mode: 0,
         resolve: RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS,
     };
     let fd = unsafe {
         libc::syscall(
             libc::SYS_openat2,
-            root_file.as_raw_fd(),
-            relative_c.as_ptr(),
+            dirfd,
+            path.as_ptr(),
             &how as *const OpenHow,
             size_of::<OpenHow>(),
         ) as libc::c_int
@@ -69,6 +40,58 @@ pub fn open_beneath(root: &Path, candidate: &Path) -> io::Result<File> {
     Ok(unsafe { File::from_raw_fd(fd) })
 }
 
+#[cfg(target_os = "linux")]
+pub fn open_beneath(root: &Path, candidate: &Path) -> io::Result<File> {
+    use std::ffi::CString;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::ffi::OsStrExt;
+
+    let root_relative = root.strip_prefix("/")
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "approved root must be absolute"))?;
+    let candidate_relative = candidate.strip_prefix(root)
+        .map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "path escapes approved root"))?;
+    if root_relative.as_os_str().is_empty() || candidate_relative.as_os_str().is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "root and candidate must be distinct"));
+    }
+
+    let root_c = CString::new(root_relative.as_os_str().as_bytes())
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid root path"))?;
+    let candidate_c = CString::new(candidate_relative.as_os_str().as_bytes())
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid relative path"))?;
+
+    // Anchor traversal at the filesystem root, refusing symlinks in every
+    // component while acquiring the approved directory descriptor.
+    let filesystem_root = unsafe {
+        libc::open(
+            b"/\\0".as_ptr().cast(),
+            libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC | libc::O_NOFOLLOW,
+        )
+    };
+    if filesystem_root < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let filesystem_root = unsafe { std::fs::File::from_raw_fd(filesystem_root) };
+    let root_before = std::fs::metadata(root)?;
+    let root_fd = openat2(
+        filesystem_root.as_raw_fd(),
+        &root_c,
+        (libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) as u64,
+    )?;
+    let root_opened = root_fd.metadata()?;
+    {
+        use std::os::unix::fs::MetadataExt;
+        if root_before.dev() != root_opened.dev() || root_before.ino() != root_opened.ino() {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "approved root changed"));
+        }
+    }
+
+    openat2(
+        root_fd.as_raw_fd(),
+        &candidate_c,
+        (libc::O_RDONLY | libc::O_CLOEXEC) as u64,
+    )
+}
+
 #[cfg(not(target_os = "linux"))]
 pub fn open_beneath(_root: &Path, _candidate: &Path) -> io::Result<File> {
     Err(io::Error::new(
@@ -76,7 +99,6 @@ pub fn open_beneath(_root: &Path, _candidate: &Path) -> io::Result<File> {
         "race-resistant beneath-root opening is currently supported only on Linux",
     ))
 }
-
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
