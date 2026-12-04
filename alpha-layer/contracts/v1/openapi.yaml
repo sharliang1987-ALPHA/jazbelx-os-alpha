@@ -32,6 +32,115 @@ paths:
                 $ref: '#/components/schemas/DeviceStatus'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/devices/pairing-codes:
+    post:
+      tags: [Pairing]
+      summary: Emitir código de emparejamiento desde un dispositivo confiable
+      description: >
+        Requiere sesión autenticada y permiso devices:pair. Genera código
+        aleatorio de un solo uso con al menos 128 bits de entropía efectiva,
+        vigencia máxima de 5 minutos y límite de intentos. El código se muestra
+        una sola vez y nunca se registra en logs.
+      operationId: createPairingCode
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target_platform]
+              properties:
+                target_platform: { type: string, enum: [alpha-desktop, alpha-mobile] }
+                display_name: { type: string, maxLength: 80 }
+      responses:
+        '201':
+          description: Código temporal emitido; mostrarlo una sola vez
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [pairing_id, pairing_code, expires_at]
+                properties:
+                  pairing_id: { type: string, format: uuid }
+                  pairing_code: { type: string, minLength: 22, maxLength: 128, writeOnly: true }
+                  expires_at: { type: string, format: date-time }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sessions/refresh:
+    post:
+      tags: [Device]
+      summary: Renovar sesión mediante refresh token rotatorio
+      description: >
+        Endpoint sin bearer token. El refresh token opaco se rota en cada uso;
+        el token anterior queda invalidado. Reutilizar uno ya rotado revoca la
+        familia de tokens. No amplía scopes ni permisos.
+      operationId: refreshSession
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refresh_token, device_id]
+              properties:
+                refresh_token: { type: string, minLength: 32, writeOnly: true }
+                device_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Sesión renovada y refresh token rotado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTokens'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sessions/revoke:
+    post:
+      tags: [Device]
+      summary: Cerrar la sesión actual
+      operationId: revokeCurrentSession
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Sesión actual revocada; repetir la operación no cambia el resultado
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/devices/{device_id}/revoke:
+    post:
+      tags: [Device]
+      summary: Revocar un dispositivo y todas sus sesiones
+      description: Requiere devices:revoke y autorización sobre el dispositivo. La revocación es inmediata.
+      operationId: revokeDevice
+      parameters:
+        - in: path
+          name: device_id
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Dispositivo y sesiones revocados
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/projects:
     get:
       tags: [Projects]
@@ -265,8 +374,8 @@ paths:
               properties:
                 pairing_code:
                   type: string
-                  minLength: 6
-                  maxLength: 32
+                  minLength: 22
+                  maxLength: 128
                 device:
                   type: object
                   additionalProperties: false
@@ -283,13 +392,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required: [device_id, access_token, expires_at]
-                properties:
-                  device_id: { type: string, format: uuid }
-                  access_token: { type: string, writeOnly: true }
-                  expires_at: { type: string, format: date-time }
+                $ref: '#/components/schemas/SessionTokens'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -323,6 +426,16 @@ components:
     Conflict:
       description: Revisión obsoleta, clave idempotente reutilizada o estado incompatible
   schemas:
+    SessionTokens:
+      type: object
+      additionalProperties: false
+      required: [device_id, session_id, access_token, refresh_token, access_expires_at]
+      properties:
+        device_id: { type: string, format: uuid }
+        session_id: { type: string, format: uuid }
+        access_token: { type: string, writeOnly: true, minLength: 32 }
+        refresh_token: { type: string, writeOnly: true, minLength: 32 }
+        access_expires_at: { type: string, format: date-time }
     DeviceStatus:
       type: object
       additionalProperties: false
