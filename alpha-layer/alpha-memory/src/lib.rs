@@ -11,6 +11,7 @@ use std::io::{self, BufRead, Read};
 use std::path::{Component, Path, PathBuf};
 
 pub mod store;
+pub mod safe_index;
 
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 512 * 1024;
 pub const MAX_MCP_MESSAGE_BYTES: usize = 1024 * 1024;
