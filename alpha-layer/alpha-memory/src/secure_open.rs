@@ -63,7 +63,7 @@ pub fn open_beneath(root: &Path, candidate: &Path) -> io::Result<File> {
     // component while acquiring the approved directory descriptor.
     let filesystem_root = unsafe {
         libc::open(
-            b"/\\0".as_ptr().cast(),
+            b"/\0".as_ptr().cast(),
             libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC | libc::O_NOFOLLOW,
         )
     };
