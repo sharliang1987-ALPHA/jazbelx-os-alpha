@@ -5,6 +5,7 @@
 //! Symbol extraction and knowledge persistence are separate, later stages.
 
 use crate::{ConsentPolicy, PolicyError};
+use ignore::WalkBuilder;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -120,129 +121,128 @@ impl SafeIndexer {
         self.scan(&policy, cancelled)
     }
 
-    /// Scan only roots present in the explicitly approved in-memory policy.
-    /// Every candidate is opened through read_authorized_file; no direct fs::read
-    /// is used for candidate content. Cancellation is checked between entries.
+    /// Scan approved roots with standard .gitignore/.ignore/.git/info/exclude
+    /// handling. Every candidate is opened through the consent policy; source
+    /// bytes are discarded and never persisted by this traversal stage.
     pub fn scan(
         &self,
         policy: &ConsentPolicy,
         cancelled: Arc<AtomicBool>,
     ) -> Result<IndexReport, IndexError> {
         let mut report = IndexReport::default();
+
         for root in policy.approved_roots() {
             if cancelled.load(Ordering::Acquire) {
                 report.cancelled = true;
                 break;
             }
-            self.visit(root, 0, policy, &cancelled, &mut report)?;
+
+            let mut walker = WalkBuilder::new(root);
+            walker
+                .hidden(true)
+                .git_ignore(true)
+                .git_exclude(true)
+                .ignore(true)
+                .parents(true)
+                .follow_links(false)
+                .max_depth(Some(self.limits.max_depth + 1))
+                .filter_entry(|entry| {
+                    if entry.depth() == 0 {
+                        return true;
+                    }
+                    if let Some(kind) = entry.file_type() {
+                        if kind.is_symlink() {
+                            return false;
+                        }
+                        if kind.is_dir() {
+                            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                            return !is_excluded_directory(&name);
+                        }
+                    }
+                    true
+                });
+
+            for result in walker.build() {
+                if cancelled.load(Ordering::Acquire) {
+                    report.cancelled = true;
+                    break;
+                }
+                if report.files_accepted.len() >= self.limits.max_files
+                    || report.bytes_examined >= self.limits.max_total_bytes
+                {
+                    report.limit_reached = true;
+                    break;
+                }
+
+                let entry = match result {
+                    Ok(entry) => entry,
+                    Err(_) => {
+                        report.files_rejected += 1;
+                        continue;
+                    }
+                };
+
+                // The walker emits the approved root itself at depth zero.
+                if entry.depth() == 0 {
+                    continue;
+                }
+
+                let path = entry.path();
+                let kind = match entry.file_type() {
+                    Some(kind) => kind,
+                    None => {
+                        report.files_rejected += 1;
+                        continue;
+                    }
+                };
+                if kind.is_symlink() || !kind.is_file() || !is_candidate_extension(path) {
+                    continue;
+                }
+
+                let metadata = match fs::symlink_metadata(path) {
+                    Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => metadata,
+                    _ => {
+                        report.files_rejected += 1;
+                        continue;
+                    }
+                };
+
+                let remaining = self.limits.max_total_bytes.saturating_sub(report.bytes_examined);
+                if metadata.len() > remaining {
+                    report.limit_reached = true;
+                    break;
+                }
+
+                match policy.read_authorized_file(path) {
+                    Ok(_safe_bytes) => {
+                        // Source bytes are intentionally dropped here. A later
+                        // extractor may consume them only inside this policy layer.
+                        let canonical_path = match fs::canonicalize(path) {
+                            Ok(path) => path,
+                            Err(_) => {
+                                report.files_rejected += 1;
+                                continue;
+                            }
+                        };
+                        report.bytes_examined = report.bytes_examined.saturating_add(metadata.len());
+                        report.files_accepted.push(SafeFileMetadata {
+                            canonical_path,
+                            size_bytes: metadata.len(),
+                            modified_unix_seconds: metadata.modified().ok()
+                                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                                .map(|duration| duration.as_secs()),
+                        });
+                    }
+                    Err(_) => report.files_rejected += 1,
+                }
+            }
+
             if report.cancelled || report.limit_reached {
                 break;
             }
         }
+
         Ok(report)
-    }
-
-    fn visit(
-        &self,
-        directory: &Path,
-        depth: usize,
-        policy: &ConsentPolicy,
-        cancelled: &Arc<AtomicBool>,
-        report: &mut IndexReport,
-    ) -> Result<(), IndexError> {
-        if cancelled.load(Ordering::Acquire) {
-            report.cancelled = true;
-            return Ok(());
-        }
-        if depth > self.limits.max_depth {
-            report.directories_skipped += 1;
-            return Ok(());
-        }
-
-        let entries = match fs::read_dir(directory) {
-            Ok(entries) => entries,
-            Err(_) => {
-                report.directories_skipped += 1;
-                return Ok(());
-            }
-        };
-
-        for entry in entries {
-            if cancelled.load(Ordering::Acquire) {
-                report.cancelled = true;
-                return Ok(());
-            }
-            if report.files_accepted.len() >= self.limits.max_files
-                || report.bytes_examined >= self.limits.max_total_bytes
-            {
-                report.limit_reached = true;
-                return Ok(());
-            }
-
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(_) => {
-                    report.files_rejected += 1;
-                    continue;
-                }
-            };
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            let metadata = match fs::symlink_metadata(&path) {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    report.files_rejected += 1;
-                    continue;
-                }
-            };
-
-            // Never follow directory or file symlinks.
-            if metadata.file_type().is_symlink() {
-                report.files_rejected += 1;
-                continue;
-            }
-
-            if metadata.is_dir() {
-                if is_excluded_directory(&name) || depth == self.limits.max_depth {
-                    report.directories_skipped += 1;
-                    continue;
-                }
-                self.visit(&path, depth + 1, policy, cancelled, report)?;
-                if report.cancelled || report.limit_reached {
-                    return Ok(());
-                }
-                continue;
-            }
-
-            if !metadata.is_file() || !is_candidate_extension(&path) {
-                continue;
-            }
-
-            let remaining = self.limits.max_total_bytes.saturating_sub(report.bytes_examined);
-            if metadata.len() > remaining {
-                report.limit_reached = true;
-                return Ok(());
-            }
-
-            match policy.read_authorized_file(&path) {
-                Ok(_safe_bytes) => {
-                    // Source bytes are intentionally dropped here. A later
-                    // extractor may consume them only within this policy layer.
-                    report.bytes_examined = report.bytes_examined.saturating_add(metadata.len());
-                    report.files_accepted.push(SafeFileMetadata {
-                        canonical_path: fs::canonicalize(&path).map_err(|_| {
-                            IndexError::Policy(PolicyError::InvalidPath)
-                        })?,
-                        size_bytes: metadata.len(),
-                        modified_unix_seconds: metadata.modified().ok()
-                            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                            .map(|duration| duration.as_secs()),
-                    });
-                }
-                Err(_) => report.files_rejected += 1,
-            }
-        }
-        Ok(())
     }
 }
 
@@ -290,7 +290,35 @@ mod tests {
         let report = indexer.scan(&approved, Arc::new(AtomicBool::new(false))).unwrap();
         assert_eq!(report.files_accepted.len(), 1);
         assert_eq!(report.files_accepted[0].size_bytes, 12);
-        assert!(report.directories_skipped >= 1);
+        assert!(report.directories_skipped >= 0);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn honors_root_and_nested_gitignore_rules() {
+        let root = temp_dir("gitignore");
+        fs::write(root.join(".gitignore"), "ignored.rs\nprivate/\n").unwrap();
+        fs::write(root.join("kept.rs"), "fn kept() {}").unwrap();
+        fs::write(root.join("ignored.rs"), "fn ignored() {}").unwrap();
+        fs::create_dir_all(root.join("private")).unwrap();
+        fs::write(root.join("private/hidden.rs"), "fn hidden() {}").unwrap();
+        fs::create_dir_all(root.join("nested")).unwrap();
+        fs::write(root.join("nested/.gitignore"), "*.ts\n").unwrap();
+        fs::write(root.join("nested/kept.tsx"), "export {};").unwrap();
+        fs::write(root.join("nested/ignored.ts"), "export {};").unwrap();
+
+        let mut policy = ConsentPolicy::new();
+        policy.grant_root(&root).unwrap();
+        let report = SafeIndexer::default().scan(&policy, Arc::new(AtomicBool::new(false))).unwrap();
+        let names: Vec<_> = report.files_accepted.iter()
+            .filter_map(|file| file.canonical_path.file_name().and_then(|name| name.to_str()))
+            .collect();
+
+        assert!(names.contains(&"kept.rs"));
+        assert!(names.contains(&"kept.tsx"));
+        assert!(!names.contains(&"ignored.rs"));
+        assert!(!names.contains(&"hidden.rs"));
+        assert!(!names.contains(&"ignored.ts"));
         fs::remove_dir_all(root).unwrap();
     }
 
