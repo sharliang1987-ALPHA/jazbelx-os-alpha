@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - 'alpha-layer/contracts/**'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/session_store.py'
+      - 'ci/test-session-store.py'
       - '.github/workflows/validate-alpha-contracts.yml'
   push:
     branches: [feature/alpha-mobile-v0.1]
     paths:
       - 'alpha-layer/contracts/**'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/session_store.py'
+      - 'ci/test-session-store.py'
       - '.github/workflows/validate-alpha-contracts.yml'
   workflow_dispatch:
 
@@ -60,3 +64,9 @@ jobs:
           assert "request_revision" in str(paths["/v1/approvals/{approval_id}/decision"]), "Approval must bind to request revision"
           print("OpenAPI required routes and security invariants: OK")
           PY
+
+      - name: Test SessionStore prototype
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/test-session-store.py
