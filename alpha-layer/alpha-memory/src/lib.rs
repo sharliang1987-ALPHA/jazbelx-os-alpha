@@ -102,6 +102,16 @@ pub struct ApprovedFile {
     pub size_bytes: u64,
 }
 
+/// Bytes and metadata captured from one verified open-file descriptor.
+/// The bytes are transient; callers must apply their own retention policy.
+#[derive(Debug)]
+pub struct AuthorizedFileSnapshot {
+    pub bytes: Vec<u8>,
+    pub canonical_path: PathBuf,
+    pub size_bytes: u64,
+    pub modified_unix_seconds: Option<u64>,
+}
+
 /// Explicit consent registry. Empty means deny all.
 #[derive(Debug, Clone, Default)]
 pub struct ConsentPolicy {
@@ -163,45 +173,43 @@ impl ConsentPolicy {
         self.approved_roots.iter().any(|r| r == &path)
     }
 
-    /// Validate and read one file only after explicit consent.
-    ///
-    /// This function rechecks canonical path and file identity around the read,
-    /// enforces the byte limit while streaming, and rejects secret-like content
-    /// before returning bytes to a caller. Callers must not persist bytes unless
-    /// their own retention and provenance policy explicitly permits it.
-    pub fn read_authorized_file(
+    /// Read one authorized file and return bytes plus metadata from the same
+    /// descriptor-verified snapshot. The descriptor remains open throughout
+    /// the bounded read; both descriptor and pathname are revalidated after it.
+    pub fn read_authorized_file_snapshot(
         &self,
         candidate: impl AsRef<Path>,
-    ) -> Result<Vec<u8>, PolicyError> {
+    ) -> Result<AuthorizedFileSnapshot, PolicyError> {
         let approved = self.authorize_file(candidate.as_ref())?;
-        let file = secure_open::open_beneath(
-            self.approved_roots
-                .iter()
-                .filter(|root| approved.canonical_path.starts_with(root))
-                .max_by_key(|root| root.components().count())
-                .ok_or(PolicyError::OutsideApprovedRoots)?,
-            &approved.canonical_path,
-        )
-        .map_err(|_| PolicyError::FileChanged)?;
+        let root = self.approved_roots
+            .iter()
+            .filter(|root| approved.canonical_path.starts_with(root))
+            .max_by_key(|root| root.components().count())
+            .ok_or(PolicyError::OutsideApprovedRoots)?;
+        let file = secure_open::open_beneath(root, &approved.canonical_path)
+            .map_err(|_| PolicyError::FileChanged)?;
+
         let opened = file.metadata().map_err(|_| PolicyError::FileChanged)?;
-        let path_meta = fs::metadata(&approved.canonical_path)
+        let path_before = fs::symlink_metadata(&approved.canonical_path)
             .map_err(|_| PolicyError::FileChanged)?;
         if !opened.is_file()
             || opened.len() > self.max_file_bytes
-            || !same_file_identity(&opened, &path_meta)
+            || path_before.file_type().is_symlink()
+            || !same_file_identity(&opened, &path_before)
         {
             return Err(PolicyError::FileChanged);
         }
-        let current = fs::canonicalize(&approved.canonical_path)
+        let canonical_before = fs::canonicalize(&approved.canonical_path)
             .map_err(|_| PolicyError::FileChanged)?;
-        if current != approved.canonical_path
-            || !self.approved_roots.iter().any(|root| current.starts_with(root))
-            || is_sensitive_path(&current)
+        if canonical_before != approved.canonical_path
+            || !self.approved_roots.iter().any(|root| canonical_before.starts_with(root))
+            || is_sensitive_path(&canonical_before)
         {
             return Err(PolicyError::FileChanged);
         }
+
         let mut bytes = Vec::with_capacity(opened.len() as usize);
-        file.take(self.max_file_bytes.saturating_add(1))
+        (&file).take(self.max_file_bytes.saturating_add(1))
             .read_to_end(&mut bytes)
             .map_err(|_| PolicyError::FileChanged)?;
         if bytes.len() as u64 > self.max_file_bytes {
@@ -210,14 +218,45 @@ impl ConsentPolicy {
                 limit: self.max_file_bytes,
             });
         }
-        let after = file_metadata_for_path(&approved.canonical_path)?;
-        if !same_file_identity(&opened, &after) {
+
+        // Compare the open descriptor itself to detect in-place mutation, then
+        // compare the pathname to detect replacement/unlink races.
+        let descriptor_after = file.metadata().map_err(|_| PolicyError::FileChanged)?;
+        let path_after = fs::symlink_metadata(&approved.canonical_path)
+            .map_err(|_| PolicyError::FileChanged)?;
+        let canonical_after = fs::canonicalize(&approved.canonical_path)
+            .map_err(|_| PolicyError::FileChanged)?;
+        if !same_file_identity(&opened, &descriptor_after)
+            || !same_file_identity(&opened, &path_after)
+            || path_after.file_type().is_symlink()
+            || canonical_after != approved.canonical_path
+            || is_sensitive_path(&canonical_after)
+            || !self.approved_roots.iter().any(|root| canonical_after.starts_with(root))
+            || descriptor_after.len() != bytes.len() as u64
+        {
             return Err(PolicyError::FileChanged);
         }
         if contains_secret_marker(&bytes) {
             return Err(PolicyError::SensitiveContent);
         }
-        Ok(bytes)
+
+        let modified_unix_seconds = opened.modified().ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_secs());
+        Ok(AuthorizedFileSnapshot {
+            size_bytes: opened.len(),
+            canonical_path: canonical_after,
+            modified_unix_seconds,
+            bytes,
+        })
+    }
+
+    /// Compatibility reader. New indexing code should consume the snapshot API.
+    pub fn read_authorized_file(
+        &self,
+        candidate: impl AsRef<Path>,
+    ) -> Result<Vec<u8>, PolicyError> {
+        self.read_authorized_file_snapshot(candidate).map(|snapshot| snapshot.bytes)
     }
 
     /// Validate a candidate without opening or reading its contents.
