@@ -120,6 +120,46 @@ paths:
           description: Sesión actual revocada; repetir la operación no cambia el resultado
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/devices/{device_id}/confirm:
+    post:
+      tags: [Pairing]
+      summary: Confirmar emparejamiento desde un dispositivo confiable
+      description: >
+        Requiere sesión activa de un dispositivo distinto, del mismo usuario,
+        y scope devices:pair. Solo después de esta confirmación se activa el
+        nuevo dispositivo y se emite una sesión limitada a él.
+      operationId: confirmPendingDevice
+      parameters:
+        - in: path
+          name: device_id
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirmation]
+              properties:
+                confirmation: { const: approve }
+      responses:
+        '200':
+          description: Dispositivo activado y sesión emitida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTokens'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/devices/{device_id}/revoke:
     post:
       tags: [Device]
@@ -387,12 +427,17 @@ paths:
                     app_version: { type: string, maxLength: 64 }
                     display_name: { type: string, maxLength: 80 }
       responses:
-        '201':
-          description: Dispositivo emparejado; tokens limitados a este dispositivo
+        '202':
+          description: Dispositivo registrado como pendiente; no se emiten tokens hasta confirmación desde otro dispositivo confiable
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SessionTokens'
+                type: object
+                additionalProperties: false
+                required: [device_id, status]
+                properties:
+                  device_id: { type: string, format: uuid }
+                  status: { const: pending_trusted_confirmation }
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
