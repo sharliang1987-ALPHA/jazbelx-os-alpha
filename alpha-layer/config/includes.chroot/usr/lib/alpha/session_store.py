@@ -60,7 +60,8 @@ class SessionStore:
                     platform TEXT NOT NULL CHECK(platform IN ('alpha-desktop','alpha-mobile')),
                     status TEXT NOT NULL CHECK(status IN ('pending','active','revoked')),
                     created_at INTEGER NOT NULL,
-                    revoked_at INTEGER
+                    revoked_at INTEGER,
+                    pending_expires_at INTEGER
                 );
                 CREATE TABLE IF NOT EXISTS pairing_codes (
                     id TEXT PRIMARY KEY,
@@ -104,6 +105,9 @@ class SessionStore:
                     correlation_id TEXT NOT NULL
                 );
             """)
+            device_columns = {row["name"] for row in db.execute("PRAGMA table_info(devices)").fetchall()}
+            if "pending_expires_at" not in device_columns:
+                db.execute("ALTER TABLE devices ADD COLUMN pending_expires_at INTEGER")
             # Idempotent migration for databases created before scopes were persisted.
             session_columns = {
                 row["name"] for row in db.execute("PRAGMA table_info(sessions)").fetchall()
@@ -174,9 +178,9 @@ class SessionStore:
             db.execute("UPDATE pairing_codes SET consumed_at=? WHERE id=?",
                        (now, row["id"]))
             db.execute(
-                "INSERT INTO devices(id,user_id,platform,status,created_at) VALUES(?,?,?,'pending',?) "
-                "ON CONFLICT(id) DO UPDATE SET platform=excluded.platform,status='pending',revoked_at=NULL",
-                (device_id, row["owner_user_id"], platform, now),
+                "INSERT INTO devices(id,user_id,platform,status,created_at,pending_expires_at) VALUES(?,?,?,'pending',?,?) "
+                "ON CONFLICT(id) DO UPDATE SET platform=excluded.platform,status='pending',revoked_at=NULL,pending_expires_at=excluded.pending_expires_at",
+                (device_id, row["owner_user_id"], platform, now, now + 600),
             )
             self._audit(db, row["owner_user_id"], device_id, None,
                         "device.pairing_requested", "pending_trusted_confirmation", row["id"])
@@ -196,13 +200,20 @@ class SessionStore:
                 (trusted_device_id, authenticated_user_id),
             ).fetchone()
             pending = db.execute(
-                "SELECT id,platform FROM devices WHERE id=? AND user_id=? AND status='pending'",
+                "SELECT id,platform,pending_expires_at FROM devices WHERE id=? AND user_id=? AND status='pending'",
                 (pending_device_id, authenticated_user_id),
             ).fetchone()
             if not trusted or not pending or trusted_device_id == pending_device_id:
                 db.rollback()
                 raise SessionStoreError("Trusted confirmation is not authorized")
-            db.execute("UPDATE devices SET status='active' WHERE id=? AND status='pending'",
+            if pending["pending_expires_at"] is None or pending["pending_expires_at"] <= now:
+                db.execute("UPDATE devices SET status='revoked',revoked_at=? WHERE id=? AND status='pending'",
+                           (now, pending_device_id))
+                self._audit(db, authenticated_user_id, pending_device_id, None,
+                            "device.pairing_expired", "revoked", pending_device_id)
+                db.commit()
+                raise SessionStoreError("Pending device confirmation expired")
+            db.execute("UPDATE devices SET status='active',pending_expires_at=NULL WHERE id=? AND status='pending'",
                        (pending_device_id,))
             session_id = str(uuid.uuid4())
             family_id = str(uuid.uuid4())
@@ -224,6 +235,50 @@ class SessionStore:
                     "session_id": session_id, "refresh_token": refresh,
                     "refresh_expires_at": now + 30 * 24 * 3600}
 
+
+    def cancel_pending_device(self, authenticated_user_id: str, pending_device_id: str,
+                              now: int | None = None) -> bool:
+        """Cancel only a pending device owned by the authenticated user."""
+        now = int(time.time()) if now is None else int(now)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT id FROM devices WHERE id=? AND user_id=? AND status='pending'",
+                (pending_device_id, authenticated_user_id),
+            ).fetchone()
+            if row is None:
+                db.rollback()
+                return False
+            db.execute(
+                "UPDATE devices SET status='revoked',revoked_at=?,pending_expires_at=NULL "
+                "WHERE id=? AND status='pending'",
+                (now, pending_device_id),
+            )
+            self._audit(db, authenticated_user_id, pending_device_id, None,
+                        "device.pairing_cancelled", "success", pending_device_id)
+            db.commit()
+            return True
+
+    def expire_pending_devices(self, now: int | None = None) -> int:
+        """Revoke expired pending devices; safe to run repeatedly."""
+        now = int(time.time()) if now is None else int(now)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT id,user_id FROM devices WHERE status='pending' "
+                "AND pending_expires_at IS NOT NULL AND pending_expires_at<=?",
+                (now,),
+            ).fetchall()
+            for row in rows:
+                db.execute(
+                    "UPDATE devices SET status='revoked',revoked_at=?,pending_expires_at=NULL "
+                    "WHERE id=? AND status='pending'",
+                    (now, row["id"]),
+                )
+                self._audit(db, row["user_id"], row["id"], None,
+                            "device.pairing_expired", "revoked", row["id"])
+            db.commit()
+            return len(rows)
 
     def rotate_refresh_token(self, refresh_token: str, now: int | None = None):
         now = int(time.time()) if now is None else int(now)
