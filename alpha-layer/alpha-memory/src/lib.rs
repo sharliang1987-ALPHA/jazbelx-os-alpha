@@ -7,7 +7,7 @@
 
 use std::error::Error;
 use std::fmt;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
@@ -127,7 +127,7 @@ impl ConsentPolicy {
         let approved = self.authorize_file(candidate.as_ref())?;
         let mut options = OpenOptions::new();
         options.read(true);
-        #[cfg(unix)]
+        #[cfg(target_os = "linux")]
         {
             use std::os::unix::fs::OpenOptionsExt;
             // O_NOFOLLOW: refuse a final-component symlink even if it appears
