@@ -290,7 +290,6 @@ mod tests {
         let report = indexer.scan(&approved, Arc::new(AtomicBool::new(false))).unwrap();
         assert_eq!(report.files_accepted.len(), 1);
         assert_eq!(report.files_accepted[0].size_bytes, 12);
-        assert!(report.directories_skipped >= 0);
         fs::remove_dir_all(root).unwrap();
     }
 
