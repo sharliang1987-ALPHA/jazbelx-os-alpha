@@ -116,6 +116,15 @@ impl SafeIndexer {
         store: &crate::store::MemoryStore,
         cancelled: Arc<AtomicBool>,
     ) -> Result<IndexReport, IndexError> {
+        // Register the cancellation signal before rehydrating policy. If a
+        // revocation races this registration, active_policy() will observe the
+        // revoked grant; if it happens later, revoke_root() signals this worker.
+        let root_ids = store.active_root_ids()
+            .map_err(|error| IndexError::Store(error.to_string()))?;
+        for root_id in root_ids {
+            store.register_cancellation(&root_id, &cancelled)
+                .map_err(|error| IndexError::Store(error.to_string()))?;
+        }
         let policy = store.active_policy()
             .map_err(|error| IndexError::Store(error.to_string()))?;
         self.scan(&policy, cancelled)
@@ -215,6 +224,12 @@ impl SafeIndexer {
 
                 match policy.read_authorized_file(path) {
                     Ok(_safe_bytes) => {
+                        // Revocation may occur while a file is being opened/read.
+                        // Never accept metadata after the worker has been signalled.
+                        if cancelled.load(Ordering::Acquire) {
+                            report.cancelled = true;
+                            break;
+                        }
                         // Source bytes are intentionally dropped here. A later
                         // extractor may consume them only inside this policy layer.
                         let canonical_path = match fs::canonicalize(path) {
