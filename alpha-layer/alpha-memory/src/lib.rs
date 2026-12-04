@@ -6,7 +6,7 @@
 
 use std::error::Error;
 use std::fmt;
-use std::fs::{self};
+use std::fs;
 use std::io::{self, BufRead, Read};
 use std::path::{Component, Path, PathBuf};
 
