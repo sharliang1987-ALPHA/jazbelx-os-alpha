@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""ALPHA Session Gateway persistence prototype.
+
+This module is deliberately not wired to a network listener or desktop/mobile UI.
+It stores only hashes of pairing and refresh tokens. It is not production auth.
+"""
+from __future__ import annotations
+
+import hashlib
+import secrets
+import sqlite3
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+
+class SessionStoreError(Exception):
+    pass
+
+
+class InvalidPairingCode(SessionStoreError):
+    pass
+
+
+class InvalidRefreshToken(SessionStoreError):
+    pass
+
+
+class SessionStore:
+    def __init__(self, database: str | Path):
+        self.database = str(database)
+        self._initialize()
+
+    @contextmanager
+    def _connect(self):
+        conn = sqlite3.connect(self.database, timeout=10, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA busy_timeout = 10000")
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _hash(value: str) -> str:
+        return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+    def _initialize(self):
+        with self._connect() as db:
+            db.executescript("""
+                PRAGMA journal_mode = WAL;
+                CREATE TABLE IF NOT EXISTS devices (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    platform TEXT NOT NULL CHECK(platform IN ('alpha-desktop','alpha-mobile')),
+                    status TEXT NOT NULL CHECK(status IN ('active','revoked')),
+                    created_at INTEGER NOT NULL,
+                    revoked_at INTEGER
+                );
+                CREATE TABLE IF NOT EXISTS pairing_codes (
+                    id TEXT PRIMARY KEY,
+                    code_hash TEXT NOT NULL UNIQUE,
+                    owner_user_id TEXT NOT NULL,
+                    target_platform TEXT NOT NULL CHECK(target_platform IN ('alpha-desktop','alpha-mobile')),
+                    expires_at INTEGER NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL DEFAULT 5,
+                    consumed_at INTEGER
+                );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    device_id TEXT NOT NULL REFERENCES devices(id),
+                    status TEXT NOT NULL CHECK(status IN ('active','revoked')),
+                    created_at INTEGER NOT NULL,
+                    revoked_at INTEGER
+                );
+                CREATE TABLE IF NOT EXISTS refresh_tokens (
+                    id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL REFERENCES sessions(id),
+                    family_id TEXT NOT NULL,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    issued_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    consumed_at INTEGER,
+                    revoked_at INTEGER
+                );
+                CREATE INDEX IF NOT EXISTS idx_refresh_family ON refresh_tokens(family_id);
+                CREATE INDEX IF NOT EXISTS idx_sessions_device ON sessions(device_id, status);
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id TEXT PRIMARY KEY,
+                    occurred_at INTEGER NOT NULL,
+                    actor_user_id TEXT,
+                    device_id TEXT,
+                    session_id TEXT,
+                    event_type TEXT NOT NULL,
+                    result TEXT NOT NULL,
+                    correlation_id TEXT NOT NULL
+                );
+            """)
+
+    def _audit(self, db, actor, device, session, event, result, correlation):
+        db.execute(
+            "INSERT INTO audit_events VALUES (?,?,?,?,?,?,?,?)",
+            (str(uuid.uuid4()), int(time.time()), actor, device, session,
+             event, result, correlation or str(uuid.uuid4())),
+        )
+
+    def issue_pairing_code(self, owner_user_id: str, target_platform: str,
+                           ttl_seconds: int = 300, now: int | None = None):
+        if target_platform not in ("alpha-desktop", "alpha-mobile"):
+            raise ValueError("Unsupported platform")
+        if not 1 <= ttl_seconds <= 300:
+            raise ValueError("Pairing TTL must be between 1 and 300 seconds")
+        now = int(time.time()) if now is None else int(now)
+        code = secrets.token_urlsafe(24)  # 192 bits before URL-safe encoding
+        pairing_id = str(uuid.uuid4())
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "INSERT INTO pairing_codes VALUES (?,?,?,?,?,?,?,NULL)",
+                (pairing_id, self._hash(code), owner_user_id, target_platform,
+                 now + ttl_seconds, 0, 5),
+            )
+            self._audit(db, owner_user_id, None, None, "pairing_code.issued",
+                        "success", pairing_id)
+            db.commit()
+        return {"pairing_id": pairing_id, "pairing_code": code,
+                "expires_at": now + ttl_seconds}
+
+    def consume_pairing_code(self, code: str, device_id: str, platform: str,
+                             now: int | None = None):
+        now = int(time.time()) if now is None else int(now)
+        if platform not in ("alpha-desktop", "alpha-mobile"):
+            raise ValueError("Unsupported platform")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM pairing_codes WHERE code_hash=?",
+                (self._hash(code),),
+            ).fetchone()
+            if (row is None or row["consumed_at"] is not None or
+                    row["expires_at"] <= now or row["attempts"] >= row["max_attempts"] or
+                    row["target_platform"] != platform):
+                if row is not None and row["consumed_at"] is None:
+                    db.execute("UPDATE pairing_codes SET attempts=attempts+1 WHERE id=?",
+                               (row["id"],))
+                db.commit()
+                raise InvalidPairingCode("Pairing code is invalid or expired")
+            # A device identifier is immutable once assigned to another owner.
+            existing = db.execute("SELECT user_id FROM devices WHERE id=?",
+                                  (device_id,)).fetchone()
+            if existing and existing["user_id"] != row["owner_user_id"]:
+                db.rollback()
+                raise SessionStoreError("Device belongs to another user")
+            db.execute("UPDATE pairing_codes SET consumed_at=? WHERE id=?",
+                       (now, row["id"]))
+            db.execute(
+                "INSERT INTO devices(id,user_id,platform,status,created_at) VALUES(?,?,?,'active',?) "
+                "ON CONFLICT(id) DO UPDATE SET platform=excluded.platform,status='active',revoked_at=NULL",
+                (device_id, row["owner_user_id"], platform, now),
+            )
+            session_id = str(uuid.uuid4())
+            family_id = str(uuid.uuid4())
+            refresh = secrets.token_urlsafe(48)
+            db.execute("INSERT INTO sessions VALUES(?,?,?,'active',?,NULL)",
+                       (session_id, row["owner_user_id"], device_id, now))
+            db.execute("INSERT INTO refresh_tokens VALUES(?,?,?,?,?,?,NULL,NULL)",
+                       (str(uuid.uuid4()), session_id, family_id,
+                        self._hash(refresh), now, now + 30 * 24 * 3600))
+            self._audit(db, row["owner_user_id"], device_id, session_id,
+                        "device.paired", "success", row["id"])
+            db.commit()
+            return {"user_id": row["owner_user_id"], "device_id": device_id,
+                    "session_id": session_id, "refresh_token": refresh,
+                    "refresh_expires_at": now + 30 * 24 * 3600}
+
+    def rotate_refresh_token(self, refresh_token: str, now: int | None = None):
+        now = int(time.time()) if now is None else int(now)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT r.*,s.user_id,s.device_id,s.status AS session_status,d.status AS device_status "
+                "FROM refresh_tokens r JOIN sessions s ON s.id=r.session_id "
+                "JOIN devices d ON d.id=s.device_id WHERE r.token_hash=?",
+                (self._hash(refresh_token),),
+            ).fetchone()
+            if row is None or row["revoked_at"] is not None:
+                db.rollback()
+                raise InvalidRefreshToken("Refresh token is invalid")
+            if row["consumed_at"] is not None:
+                db.execute("UPDATE refresh_tokens SET revoked_at=? WHERE family_id=?",
+                           (now, row["family_id"]))
+                db.execute("UPDATE sessions SET status='revoked',revoked_at=? WHERE id=?",
+                           (now, row["session_id"]))
+                db.execute("UPDATE devices SET status='revoked',revoked_at=? WHERE id=?",
+                           (now, row["device_id"]))
+                self._audit(db, row["user_id"], row["device_id"], row["session_id"],
+                            "refresh_token.reuse_detected", "family_revoked", row["family_id"])
+                db.commit()
+                raise InvalidRefreshToken("Refresh token reuse detected; family revoked")
+            if (row["expires_at"] <= now or row["session_status"] != "active"
+                    or row["device_status"] != "active"):
+                db.rollback()
+                raise InvalidRefreshToken("Refresh token expired or session revoked")
+            next_token = secrets.token_urlsafe(48)
+            next_id = str(uuid.uuid4())
+            db.execute("UPDATE refresh_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL",
+                       (now, row["id"]))
+            db.execute("INSERT INTO refresh_tokens VALUES(?,?,?,?,?,?,NULL,NULL)",
+                       (next_id, row["session_id"], row["family_id"],
+                        self._hash(next_token), now, now + 30 * 24 * 3600))
+            self._audit(db, row["user_id"], row["device_id"], row["session_id"],
+                        "refresh_token.rotated", "success", row["family_id"])
+            db.commit()
+            return {"refresh_token": next_token, "session_id": row["session_id"],
+                    "device_id": row["device_id"],
+                    "refresh_expires_at": now + 30 * 24 * 3600}
+
+    def revoke_device(self, user_id: str, device_id: str, now: int | None = None):
+        now = int(time.time()) if now is None else int(now)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT id FROM devices WHERE id=? AND user_id=?",
+                             (device_id, user_id)).fetchone()
+            if row is None:
+                db.rollback()
+                return False
+            db.execute("UPDATE devices SET status='revoked',revoked_at=? WHERE id=?",
+                       (now, device_id))
+            db.execute("UPDATE sessions SET status='revoked',revoked_at=? WHERE device_id=?",
+                       (now, device_id))
+            db.execute(
+                "UPDATE refresh_tokens SET revoked_at=? WHERE session_id IN "
+                "(SELECT id FROM sessions WHERE device_id=?)",
+                (now, device_id),
+            )
+            self._audit(db, user_id, device_id, None, "device.revoked",
+                        "success", str(uuid.uuid4()))
+            db.commit()
+            return True
