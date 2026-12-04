@@ -27,6 +27,9 @@ class InvalidRefreshToken(SessionStoreError):
     pass
 
 
+DEFAULT_SESSION_SCOPES = ("device:read", "projects:read", "conversations:read", "events:read")
+
+
 class SessionStore:
     def __init__(self, database: str | Path):
         self.database = str(database)
@@ -75,7 +78,8 @@ class SessionStore:
                     device_id TEXT NOT NULL REFERENCES devices(id),
                     status TEXT NOT NULL CHECK(status IN ('active','revoked')),
                     created_at INTEGER NOT NULL,
-                    revoked_at INTEGER
+                    revoked_at INTEGER,
+                    scopes_json TEXT NOT NULL DEFAULT '["device:read","projects:read","conversations:read","events:read"]'
                 );
                 CREATE TABLE IF NOT EXISTS refresh_tokens (
                     id TEXT PRIMARY KEY,
@@ -194,8 +198,13 @@ class SessionStore:
             session_id = str(uuid.uuid4())
             family_id = str(uuid.uuid4())
             refresh = secrets.token_urlsafe(48)
-            db.execute("INSERT INTO sessions VALUES(?,?,?,'active',?,NULL)",
-                       (session_id, authenticated_user_id, pending_device_id, now))
+            import json
+            db.execute(
+                "INSERT INTO sessions(id,user_id,device_id,status,created_at,revoked_at,scopes_json) "
+                "VALUES(?,?,?,'active',?,NULL,?)",
+                (session_id, authenticated_user_id, pending_device_id, now,
+                 json.dumps(DEFAULT_SESSION_SCOPES)),
+            )
             db.execute("INSERT INTO refresh_tokens VALUES(?,?,?,?,?,?,NULL,NULL)",
                        (str(uuid.uuid4()), session_id, family_id,
                         self._hash(refresh), now, now + 30 * 24 * 3600))
@@ -259,6 +268,29 @@ class SessionStore:
                 (session_id, user_id, device_id),
             ).fetchone()
             return row is not None
+
+    def get_session_scopes(self, user_id: str, session_id: str,
+                           device_id: str) -> frozenset[str]:
+        """Return server-persisted scopes only for an active session and device."""
+        import json
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT s.scopes_json FROM sessions s JOIN devices d ON d.id=s.device_id "
+                "WHERE s.id=? AND s.user_id=? AND s.device_id=? "
+                "AND s.status='active' AND d.status='active'",
+                (session_id, user_id, device_id),
+            ).fetchone()
+            if row is None:
+                return frozenset()
+            try:
+                scopes = json.loads(row["scopes_json"])
+            except (TypeError, ValueError):
+                return frozenset()
+            if not isinstance(scopes, list) or not all(
+                isinstance(scope, str) and scope for scope in scopes
+            ):
+                return frozenset()
+            return frozenset(scopes)
 
     def revoke_device(self, user_id: str, device_id: str, now: int | None = None):
         now = int(time.time()) if now is None else int(now)
