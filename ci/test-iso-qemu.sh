@@ -215,7 +215,7 @@ PYPROBE
   python3 - "$LOG_DIR/$mode-gtk3-independent-probe.ppm" <<'PYGTK'
 import re,sys
 data=open(sys.argv[1],"rb").read()
-m=re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s",data)
+m=re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s",data)
 if not m: raise SystemExit("[FAIL] PPM inválido en prueba GTK3")
 w,h,mx=map(int,m.groups()); p=data[m.end():]
 if mx!=255 or len(p)!=w*h*3: raise SystemExit("[FAIL] PPM incompleto en prueba GTK3")
@@ -229,7 +229,7 @@ if ratio<0.005: raise SystemExit("[FAIL] GTK3 independiente no produjo un frame 
 print("[PASS] Aplicación GTK3 independiente dibujó una ventana visible")
 PYGTK
   if (( greeter_frame_black == 1 )); then
-    echo "[FAIL] QEMU $mode: X11 independiente funciona, pero el frame del greeter GTK permanece negro" >&2
+    echo "[FAIL] QEMU $mode: X11 y GTK3 independientes funcionan, pero el frame de LightDM GTK Greeter permanece negro" >&2
     echo "----- DIAGNÓSTICOS COMPLETOS DEL INVITADO -----" >&2
     grep -n -A 320 -B 3 "ALPHA BOOT DIAGNOSTICS" "$log" >&2 || true
     tail -n 240 "$log" >&2 || true
