@@ -23,11 +23,15 @@ class FakeVerifier:
 
 
 class FakeSessions:
-    def __init__(self, active=True):
+    def __init__(self, active=True, scopes=None):
         self.active = active
+        self.scopes = frozenset(scopes or {"projects:read"})
 
     def is_session_active(self, user_id, session_id, device_id, now=None):
         return self.active
+
+    def get_session_scopes(self, user_id, session_id, device_id):
+        return self.scopes
 
 
 def identity(**changes):
@@ -57,6 +61,14 @@ class GatewayIdentityTests(unittest.TestCase):
                                     "https://identity.example", "alpha-gateway")
         result = auth.authenticate("Bearer signed-token", now=1000)
         self.assertEqual(result.subject, "user-1")
+
+    def test_token_cannot_expand_persisted_session_scopes(self):
+        auth = GatewayAuthenticator(
+            FakeVerifier(identity(scopes=frozenset({"projects:read", "approvals:decide"}))),
+            FakeSessions(scopes={"projects:read"}), "https://identity.example",
+            "alpha-gateway")
+        with self.assertRaises(AuthenticationError):
+            auth.authenticate("Bearer signed-token", now=1000)
 
     def test_wrong_audience_rejected(self):
         auth = GatewayAuthenticator(FakeVerifier(identity(audience="other")),
