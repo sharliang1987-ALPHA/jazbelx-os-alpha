@@ -7,6 +7,12 @@ export DISPLAY=:0
 for auth in /var/run/lightdm/root/:0 /var/lib/lightdm/.Xauthority /root/.Xauthority; do
   if [[ -r "$auth" ]]; then export XAUTHORITY="$auth"; break; fi
 done
+emit "LightDM GTK greeter process"
+pgrep -a -f 'lightdm-gtk-greeter' >&3 || true
+emit "X11 root and mapped windows"
+xwininfo -root -tree >&3 2>&1 || true
+emit "greeter log snapshot"
+tail -n 80 /var/log/lightdm/seat0-greeter.log >&3 2>&1 || true
 emit "starting independent Tk/X11 client"
 python3 - <<'PY' >&3 2>&1
 import sys, time
