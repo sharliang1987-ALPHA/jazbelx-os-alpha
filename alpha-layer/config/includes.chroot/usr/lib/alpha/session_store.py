@@ -195,8 +195,7 @@ class SessionStore:
                            (now, row["family_id"]))
                 db.execute("UPDATE sessions SET status='revoked',revoked_at=? WHERE id=?",
                            (now, row["session_id"]))
-                db.execute("UPDATE devices SET status='revoked',revoked_at=? WHERE id=?",
-                           (now, row["device_id"]))
+                
                 self._audit(db, row["user_id"], row["device_id"], row["session_id"],
                             "refresh_token.reuse_detected", "family_revoked", row["family_id"])
                 db.commit()
