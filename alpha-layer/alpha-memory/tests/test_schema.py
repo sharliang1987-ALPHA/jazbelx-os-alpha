@@ -59,9 +59,9 @@ class AlphaMemorySchemaTests(unittest.TestCase):
         )
         self.db.execute(
             """INSERT INTO approved_roots(
-                root_id,project_id,canonical_path,approved_at
-            ) VALUES(?,?,?,?)""",
-            ("root1", "p1", "/safe/project", "now"),
+                root_id,project_id,canonical_path,root_identity,approved_at
+            ) VALUES(?,?,?,?,?)""",
+            ("root1", "p1", "/safe/project", "1:2", "now"),
         )
         self.db.execute(
             """INSERT INTO knowledge_records(
