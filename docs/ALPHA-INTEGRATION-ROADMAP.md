@@ -26,7 +26,7 @@
 | Tool Broker | Ejecutar herramientas aisladas (archivos, terminal, navegador, Git) | Contrato conceptual; no hay broker funcional | Registro de herramientas, esquema de entrada/salida y sandbox |
 | Permission Broker | Autorizar acciones por alcance y riesgo | Contrato conceptual; no hay broker funcional | Matriz de permisos, aprobación, caducidad y auditoría |
 | Project Memory | Contexto e historial separados por proyecto | Diseñado; no implementado | Almacén local cifrado, exportación y límites de retención |
-| ALPHA MOBILE | Consola Android, emparejamiento y aprobaciones | Contrato API documentado; aplicación y servicio no implementados | API de sesión segura, pairing temporal y prototipo móvil |
+| ALPHA OS MOBILE | Sistema operativo móvil nativo que arranca directamente en teléfonos/tabletas; interfaz, servicios, seguridad, actualizaciones y Assistant integrados | Estrategia inicial documentada; perfil Motorola moto g05 XT2523-2 investigado; sin build ni arranque | Base AOSP móvil, BSP por dispositivo, build reproducible y validación no destructiva del primer hardware |
 | JAZBELX CLOUD Adapter | Lectura controlada de recursos Cloud Control | Scaffold Python read-only, desactivado por defecto; pruebas añadidas a CI | Ejecutar pruebas, validar contrato real y mantener feature flag apagado |
 | JAZBELX CLOUD | Plano de control de proyectos, entornos, bases y auditoría | Diseño/contrato en repositorio Cloud; API e infraestructura no disponibles | Implementar API/auth/RBAC/auditoría y pruebas antes de conectar Alpha |
 | Sync & Offline | Operación local y sincronización segura | Requisitos definidos; sin motor de sincronización | Cola local explícita, resolución de conflictos y política de no ejecutar acciones pendientes automáticamente |
@@ -35,10 +35,10 @@
 ## 3. Topología lógica
 
 ```text
-                         ALPHA MOBILE
-                   (pairing, status, approvals)
+                     ALPHA OS MOBILE (nativo)
+                  (teléfono / tableta, perfil BSP)
                               |
-                     API de sesión segura
+                 servicios y APIs locales de Alpha
                               |
 +----------------------------- ALPHA OS --------------------------------+
 |                                                                        |
@@ -75,7 +75,7 @@ El diagrama expresa límites y responsabilidades objetivo, no afirma que todos l
 - **Assistant ↔ Project Memory:** lectura/escritura del proyecto activo con aislamiento por usuario y proyecto.
 - **Assistant ↔ Tool Broker:** herramientas registradas con esquemas tipados; el modelo nunca recibe acceso directo al shell.
 - **Tool Broker ↔ Permission Broker:** toda operación con efectos laterales incluye acción, alcance, riesgo y recurso objetivo.
-- **Desktop ↔ Mobile:** API de sesión autenticada, pairing de un solo uso, revocación y permisos separados. El móvil no recibe credenciales de Cloud ni claves de proveedores.
+- **Desktop ↔ Mobile OS:** contratos de Assistant y proyectos compartidos, con identidad y permisos por dispositivo. ALPHA OS Mobile es un sistema operativo nativo, no una aplicación Android complementaria. El móvil no recibe credenciales de Cloud ni claves de proveedores.
 - **Alpha ↔ Cloud:** únicamente Cloud Control API versionada bajo `/api/v1`, a través del adaptador. No conexión directa a PostgreSQL ni acceso arbitrario a endpoints.
 - **Offline ↔ Sync:** datos locales disponibles; los cambios remotos se sincronizan con idempotencia y resolución explícita. Nunca ejecutar al reconectar comandos o despliegues que quedaron pendientes sin nueva autorización.
 
@@ -124,11 +124,15 @@ Los requisitos mínimos y recomendados se publicarán después de pruebas reales
 
 **Puerta:** pruebas negativas que demuestren que el modelo no puede saltarse permisos ni ejecutar comandos privilegiados por sí solo.
 
-### Etapa 4 — Memoria y ALPHA MOBILE
+### Etapa 4 — Memoria y ALPHA OS Mobile
 - Almacén local cifrado y aislamiento por proyecto.
-- Pairing temporal, API autenticada, revocación y aprobaciones desde móvil.
+- Construir base AOSP móvil con una capa de experiencia ALPHA independiente del fabricante.
+- Crear BSP/perfil para cada modelo: kernel, device tree, HAL, vendor interface, firmware y particiones.
+- Primer objetivo: Motorola moto g05 XT2523-2; segundo objetivo: una tableta Lenovo cuyo modelo exacto se identificará posteriormente.
+- Integrar Assistant, memoria, permisos, notificaciones y sincronización como servicios nativos del sistema.
+- Mantener una matriz de compatibilidad por modelo; no prometer una imagen universal ni flashear sin recuperación probada.
 
-**Puerta:** prueba de emparejamiento, revocación, pérdida de red y separación de sesiones/dispositivos.
+**Puerta:** build reproducible, arranque validado, funciones de hardware esenciales, actualizaciones firmadas y recuperación/rollback probados en cada perfil.
 
 ### Etapa 5 — JAZBELX CLOUD
 - Implementar Cloud Control API, identidad, RBAC, auditoría y recuperación.
