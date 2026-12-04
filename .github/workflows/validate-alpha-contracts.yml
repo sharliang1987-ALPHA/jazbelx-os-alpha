@@ -39,4 +39,24 @@ jobs:
           missing = required - actual
           assert not missing, f"Missing schema definitions: {sorted(missing)}"
           print("JSON Schema syntax and required definitions: OK")
+          openapi = __import__("yaml").safe_load(Path("alpha-layer/contracts/v1/openapi.yaml").read_text(encoding="utf-8"))
+          paths = openapi.get("paths", {})
+          required = {
+              "/v1/devices/pairing-codes": {"post"},
+              "/v1/devices/pair": {"post"},
+              "/v1/sessions/refresh": {"post"},
+              "/v1/sessions/revoke": {"post"},
+              "/v1/devices/{device_id}/revoke": {"post"},
+              "/v1/projects": {"get"},
+              "/v1/conversations": {"get", "post"},
+              "/v1/approvals/{approval_id}/decision": {"post"},
+          }
+          for route, methods in required.items():
+              assert route in paths, f"Missing API route: {route}"
+              missing_methods = methods - set(paths[route])
+              assert not missing_methods, f"Missing methods for {route}: {sorted(missing_methods)}"
+          assert paths["/v1/devices/pair"]["post"].get("security") == [], "Pairing exchange must remain explicitly unauthenticated"
+          assert paths["/v1/sessions/refresh"]["post"].get("security") == [], "Refresh endpoint must use refresh-token authentication, not bearer access token"
+          assert "request_revision" in str(paths["/v1/approvals/{approval_id}/decision"]), "Approval must bind to request revision"
+          print("OpenAPI required routes and security invariants: OK")
           PY
