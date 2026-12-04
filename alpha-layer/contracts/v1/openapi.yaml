@@ -1,0 +1,433 @@
+openapi: 3.1.0
+info:
+  title: ALPHA PLATFORM API
+  version: 1.0.0-draft
+  description: >
+    Contrato común para ALPHA OS Desktop y ALPHA OS Mobile. Especificación
+    documental; no implica que los servicios estén implementados.
+servers:
+  - url: https://alpha-gateway.example.invalid
+    description: Placeholder documental; reemplazar por el endpoint configurado.
+security:
+  - bearerAuth: []
+tags:
+  - name: Device
+  - name: Projects
+  - name: Conversations
+  - name: Events
+  - name: Approvals
+  - name: Pairing
+paths:
+  /v1/device/status:
+    get:
+      tags: [Device]
+      summary: Obtener estado del dispositivo y capacidades declaradas
+      operationId: getDeviceStatus
+      responses:
+        '200':
+          description: Estado actual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/projects:
+    get:
+      tags: [Projects]
+      summary: Listar proyectos accesibles por el usuario
+      operationId: listProjects
+      parameters:
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        '200':
+          description: Página de proyectos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/conversations:
+    get:
+      tags: [Conversations]
+      summary: Listar conversaciones autorizadas
+      operationId: listConversations
+      parameters:
+        - in: query
+          name: project_id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        '200':
+          description: Página de conversaciones
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Conversations]
+      summary: Crear conversación en un proyecto
+      operationId: createConversation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [project_id, title]
+              properties:
+                project_id: { type: string, format: uuid }
+                title: { type: string, minLength: 1, maxLength: 160 }
+                client_request_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Conversación creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/conversations/{conversation_id}/messages:
+    post:
+      tags: [Conversations]
+      summary: Enviar mensaje y recibir eventos de respuesta en streaming
+      description: >
+        El servidor valida acceso al proyecto, crea el mensaje de usuario y
+        transmite eventos SSE. La ejecución de herramientas no se autoriza
+        implícitamente por este endpoint.
+      operationId: sendMessage
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 50000 }
+                client_message_id: { type: string, format: uuid }
+                attachment_ids:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Flujo de eventos Server-Sent Events
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Eventos tipados conforme a PlatformEvent.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/events:
+    get:
+      tags: [Events]
+      summary: Suscribirse a eventos autorizados
+      description: >
+        Flujo SSE filtrado por identidad, dispositivos, proyectos y permisos.
+        No publicar secretos ni contenido fuera del alcance autorizado.
+      operationId: streamEvents
+      parameters:
+        - in: query
+          name: project_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: after
+          schema: { type: string, description: Cursor opaco del último evento recibido }
+      responses:
+        '200':
+          description: Flujo de eventos
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/approvals:
+    get:
+      tags: [Approvals]
+      summary: Listar solicitudes de aprobación visibles
+      operationId: listApprovals
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, approved, rejected, expired]
+            default: pending
+        - in: query
+          name: cursor
+          schema: { type: string }
+      responses:
+        '200':
+          description: Solicitudes de aprobación
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/approvals/{approval_id}/decision:
+    post:
+      tags: [Approvals]
+      summary: Registrar decisión humana explícita
+      operationId: decideApproval
+      parameters:
+        - in: path
+          name: approval_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, request_revision]
+              properties:
+                decision:
+                  type: string
+                  enum: [approve, reject]
+                request_revision:
+                  type: string
+                  description: Revisión exacta que el usuario inspeccionó y decidió.
+                reason: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: Decisión registrada; no afirma que la acción ya se ejecutó
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/devices/pair:
+    post:
+      tags: [Pairing]
+      summary: Emparejar dispositivo mediante código de un solo uso
+      description: >
+        Único endpoint sin bearer token. Requiere código temporal de un solo
+        uso, límite de intentos y comprobación del usuario que inició el
+        emparejamiento. Nunca devuelve credenciales de proveedores o Cloud.
+      operationId: pairDevice
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pairing_code, device]
+              properties:
+                pairing_code:
+                  type: string
+                  minLength: 6
+                  maxLength: 32
+                device:
+                  type: object
+                  additionalProperties: false
+                  required: [device_id, platform, os_version, app_version]
+                  properties:
+                    device_id: { type: string, format: uuid }
+                    platform: { type: string, enum: [alpha-desktop, alpha-mobile] }
+                    os_version: { type: string, maxLength: 64 }
+                    app_version: { type: string, maxLength: 64 }
+                    display_name: { type: string, maxLength: 80 }
+      responses:
+        '201':
+          description: Dispositivo emparejado; tokens limitados a este dispositivo
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [device_id, access_token, expires_at]
+                properties:
+                  device_id: { type: string, format: uuid }
+                  access_token: { type: string, writeOnly: true }
+                  expires_at: { type: string, format: date-time }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ConversationId:
+      in: path
+      name: conversation_id
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: { type: string, minLength: 16, maxLength: 128 }
+  responses:
+    BadRequest:
+      description: Solicitud inválida
+    Unauthorized:
+      description: Sesión ausente, inválida o revocada
+    Forbidden:
+      description: Identidad autenticada sin autorización para el recurso
+    NotFound:
+      description: Recurso inexistente o no visible para esta identidad
+    Conflict:
+      description: Revisión obsoleta, clave idempotente reutilizada o estado incompatible
+  schemas:
+    DeviceStatus:
+      type: object
+      additionalProperties: false
+      required: [schema_version, device_id, platform, connectivity, capabilities, observed_at]
+      properties:
+        schema_version: { const: '1.0' }
+        device_id: { type: string, format: uuid }
+        platform: { type: string, enum: [alpha-desktop, alpha-mobile] }
+        connectivity: { type: string, enum: [online, offline, degraded] }
+        capabilities:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum: [local-inference, remote-inference, voice-input, voice-output, notifications, file-access, git-access, offline-queue]
+        observed_at: { type: string, format: date-time }
+    Project:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, maxLength: 2000 }
+        status: { type: string, enum: [active, archived] }
+        updated_at: { type: string, format: date-time }
+    ProjectPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Project' }
+        next_cursor: { type: string }
+    Conversation:
+      type: object
+      additionalProperties: false
+      required: [id, project_id, title, status, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 160 }
+        status: { type: string, enum: [active, archived] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ConversationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Conversation' }
+        next_cursor: { type: string }
+    Message:
+      type: object
+      additionalProperties: false
+      required: [id, conversation_id, role, content, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+        role: { type: string, enum: [user, assistant, system, tool] }
+        content: { type: string, maxLength: 50000 }
+        created_at: { type: string, format: date-time }
+        correlation_id: { type: string, format: uuid }
+    PlatformEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, schema_version, type, occurred_at]
+      properties:
+        event_id: { type: string, format: uuid }
+        schema_version: { const: '1.0' }
+        type:
+          type: string
+          enum: [message.created, message.delta, message.completed, approval.created, approval.updated, device.status, project.updated, sync.conflict, operation.started, operation.completed, operation.failed]
+        occurred_at: { type: string, format: date-time }
+        project_id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+        correlation_id: { type: string, format: uuid }
+        payload:
+          type: object
+          description: Payload tipado por evento; nunca incluir secretos ni datos fuera del permiso.
+    Approval:
+      type: object
+      additionalProperties: false
+      required: [id, status, action, resource, risk, request_revision, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, approved, rejected, running, succeeded, failed, cancelled, expired] }
+        action: { type: string, minLength: 1, maxLength: 160 }
+        resource: { type: string, minLength: 1, maxLength: 500 }
+        environment: { type: string, enum: [local, development, staging, production] }
+        risk: { type: string, enum: [low, medium, high, critical] }
+        summary: { type: string, maxLength: 2000 }
+        consequences: { type: array, items: { type: string, maxLength: 500 } }
+        request_revision: { type: string, minLength: 1, maxLength: 128 }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time }
+        executed_at: { type: string, format: date-time }
+        result_summary: { type: string, maxLength: 2000 }
+    ApprovalPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Approval' }
+        next_cursor: { type: string }
