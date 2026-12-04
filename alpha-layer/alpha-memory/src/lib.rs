@@ -1,0 +1,366 @@
+//! Fail-closed access policy for ALPHA MEMORY.
+//!
+//! This crate deliberately does not index or read project files. It provides the
+//! consent and path-classification boundary that an indexer must call before
+//! opening a file. File opening still needs race-resistant OS primitives before
+//! this policy can be treated as a complete sandbox.
+
+use std::error::Error;
+use std::fmt;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+pub const DEFAULT_MAX_FILE_BYTES: u64 = 512 * 1024;
+pub const MAX_MCP_MESSAGE_BYTES: usize = 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PolicyError {
+    NoConsent,
+    RelativePath,
+    MissingPath,
+    NotDirectory,
+    NotFile,
+    Symlink,
+    OutsideApprovedRoots,
+    SensitivePath,
+    FileTooLarge { actual: u64, limit: u64 },
+    InvalidPath,
+}
+
+impl fmt::Display for PolicyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoConsent => write!(f, "no explicit folder consent has been granted"),
+            Self::RelativePath => write!(f, "only absolute paths are accepted"),
+            Self::MissingPath => write!(f, "path does not exist"),
+            Self::NotDirectory => write!(f, "approved root must be a directory"),
+            Self::NotFile => write!(f, "candidate must be a regular file"),
+            Self::Symlink => write!(f, "symbolic links are not permitted"),
+            Self::OutsideApprovedRoots => write!(f, "path is outside explicitly approved roots"),
+            Self::SensitivePath => write!(f, "path matches a protected or secret-bearing location"),
+            Self::FileTooLarge { actual, limit } => {
+                write!(f, "file size {actual} exceeds the {limit} byte limit")
+            }
+            Self::InvalidPath => write!(f, "path could not be safely canonicalized"),
+        }
+    }
+}
+
+impl Error for PolicyError {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovedFile {
+    pub canonical_path: PathBuf,
+    pub size_bytes: u64,
+}
+
+/// Explicit consent registry. Empty means deny all.
+#[derive(Debug, Clone, Default)]
+pub struct ConsentPolicy {
+    approved_roots: Vec<PathBuf>,
+    max_file_bytes: u64,
+}
+
+impl ConsentPolicy {
+    pub fn new() -> Self {
+        Self {
+            approved_roots: Vec::new(),
+            max_file_bytes: DEFAULT_MAX_FILE_BYTES,
+        }
+    }
+
+    pub fn with_max_file_bytes(mut self, limit: u64) -> Self {
+        self.max_file_bytes = limit;
+        self
+    }
+
+    pub fn approved_roots(&self) -> &[PathBuf] {
+        &self.approved_roots
+    }
+
+    /// Add one root only after an explicit user approval.
+    pub fn grant_root(&mut self, root: impl AsRef<Path>) -> Result<PathBuf, PolicyError> {
+        let requested = root.as_ref();
+        if !requested.is_absolute() {
+            return Err(PolicyError::RelativePath);
+        }
+        reject_symlink_components(requested)?;
+        let canonical = fs::canonicalize(requested).map_err(|_| PolicyError::MissingPath)?;
+        let metadata = fs::symlink_metadata(&canonical).map_err(|_| PolicyError::MissingPath)?;
+        if metadata.file_type().is_symlink() {
+            return Err(PolicyError::Symlink);
+        }
+        if !metadata.is_dir() {
+            return Err(PolicyError::NotDirectory);
+        }
+        if !self.approved_roots.iter().any(|r| r == &canonical) {
+            self.approved_roots.push(canonical.clone());
+        }
+        Ok(canonical)
+    }
+
+    /// Revoke every root. Callers must also stop index jobs and purge derived records.
+    pub fn revoke_all(&mut self) {
+        self.approved_roots.clear();
+    }
+
+    pub fn is_authorized_root(&self, root: impl AsRef<Path>) -> bool {
+        let Ok(path) = fs::canonicalize(root) else { return false };
+        self.approved_roots.iter().any(|r| r == &path)
+    }
+
+    /// Validate a candidate without opening or reading its contents.
+    pub fn authorize_file(&self, candidate: impl AsRef<Path>) -> Result<ApprovedFile, PolicyError> {
+        if self.approved_roots.is_empty() {
+            return Err(PolicyError::NoConsent);
+        }
+        let requested = candidate.as_ref();
+        if !requested.is_absolute() {
+            return Err(PolicyError::RelativePath);
+        }
+        reject_symlink_components(requested)?;
+        if is_sensitive_path(requested) {
+            return Err(PolicyError::SensitivePath);
+        }
+        let canonical = fs::canonicalize(requested).map_err(|_| PolicyError::MissingPath)?;
+        if is_sensitive_path(&canonical) {
+            return Err(PolicyError::SensitivePath);
+        }
+        if !self.approved_roots.iter().any(|root| canonical.starts_with(root)) {
+            return Err(PolicyError::OutsideApprovedRoots);
+        }
+        let metadata = fs::symlink_metadata(&canonical).map_err(|_| PolicyError::MissingPath)?;
+        if metadata.file_type().is_symlink() {
+            return Err(PolicyError::Symlink);
+        }
+        if !metadata.is_file() {
+            return Err(PolicyError::NotFile);
+        }
+        if metadata.len() > self.max_file_bytes {
+            return Err(PolicyError::FileTooLarge {
+                actual: metadata.len(),
+                limit: self.max_file_bytes,
+            });
+        }
+        Ok(ApprovedFile {
+            canonical_path: canonical,
+            size_bytes: metadata.len(),
+        })
+    }
+}
+
+/// Conservative path deny-list. This runs before any file content is read.
+pub fn is_sensitive_path(path: &Path) -> bool {
+    let parts: Vec<String> = path
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(v) => Some(v.to_string_lossy().to_ascii_lowercase()),
+            _ => None,
+        })
+        .collect();
+    if parts.iter().any(|part| {
+        matches!(
+            part.as_str(),
+            ".ssh" | ".aws" | ".azure" | ".gnupg" | ".kube" | ".docker" | ".config/gcloud"
+                | "secrets" | "secret" | "credentials" | "credential" | "private"
+        )
+    }) {
+        return true;
+    }
+    let Some(name) = parts.last() else { return true };
+    let blocked_names = [
+        ".netrc",
+        ".npmrc",
+        ".pypirc",
+        ".git-credentials",
+        "id_rsa",
+        "id_ed25519",
+        "id_ecdsa",
+        "authorized_keys",
+        "known_hosts",
+        "service-account.json",
+        "credentials.json",
+    ];
+    if blocked_names.contains(&name.as_str())
+        || name.starts_with(".env")
+        || name.contains("secret")
+        || name.contains("credential")
+        || name.ends_with(".pem")
+        || name.ends_with(".key")
+        || name.ends_with(".p12")
+        || name.ends_with(".pfx")
+        || name.ends_with(".p8")
+        || name.ends_with(".jks")
+        || name.ends_with(".keystore")
+        || name.ends_with(".der")
+    {
+        return true;
+    }
+    false
+}
+
+/// Content guard to run before persistence. It is intentionally conservative;
+/// a match means discard/quarantine, never silently index the content.
+pub fn contains_secret_marker(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes).to_ascii_lowercase();
+    let markers = [
+        "-----begin private key-----",
+        "-----begin rsa private key-----",
+        "-----begin openssh private key-----",
+        "ghp_",
+        "github_pat_",
+        "glpat-",
+        "xoxb-",
+        "akia",
+        "sk_live_",
+        "sk_test_",
+        "password=",
+        "passwd=",
+        "client_secret=",
+        "api_key=",
+        "apikey=",
+        "access_token=",
+        "refresh_token=",
+        "private_key=",
+    ];
+    markers.iter().any(|marker| text.contains(marker))
+}
+
+fn reject_symlink_components(path: &Path) -> Result<(), PolicyError> {
+    if !path.is_absolute() {
+        return Err(PolicyError::RelativePath);
+    }
+    let mut cursor = PathBuf::new();
+    for component in path.components() {
+        cursor.push(component.as_os_str());
+        if let Ok(metadata) = fs::symlink_metadata(&cursor) {
+            if metadata.file_type().is_symlink() {
+                return Err(PolicyError::Symlink);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::{self, File};
+    use std::io::Write;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "alpha-memory-policy-{}-{id}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn denies_everything_until_explicit_consent() {
+        let temp = TempDir::new();
+        let file = temp.0.join("main.rs");
+        File::create(&file).unwrap();
+        let policy = ConsentPolicy::new();
+        assert_eq!(policy.authorize_file(file), Err(PolicyError::NoConsent));
+    }
+
+    #[test]
+    fn allows_only_files_inside_the_approved_root() {
+        let temp = TempDir::new();
+        let approved = temp.0.join("approved");
+        let outside = temp.0.join("outside");
+        fs::create_dir_all(&approved).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let allowed_file = approved.join("main.rs");
+        let outside_file = outside.join("main.rs");
+        File::create(&allowed_file).unwrap();
+        File::create(&outside_file).unwrap();
+
+        let mut policy = ConsentPolicy::new();
+        policy.grant_root(&approved).unwrap();
+        assert!(policy.authorize_file(&allowed_file).is_ok());
+        assert_eq!(
+            policy.authorize_file(&outside_file),
+            Err(PolicyError::OutsideApprovedRoots)
+        );
+    }
+
+    #[test]
+    fn blocks_secret_paths_before_content_is_read() {
+        for path in [
+            "/home/test/project/.env",
+            "/home/test/project/.env.production",
+            "/home/test/project/.ssh/id_ed25519",
+            "/home/test/project/secrets/config.rs",
+            "/home/test/project/token.pem",
+            "/home/test/project/client.key",
+            "/home/test/project/.npmrc",
+        ] {
+            assert!(is_sensitive_path(Path::new(path)), "{path}");
+        }
+    }
+
+    #[test]
+    fn blocks_secret_markers_in_content() {
+        assert!(contains_secret_marker(b"API_KEY=abc123"));
+        assert!(contains_secret_marker(b"-----BEGIN PRIVATE KEY-----"));
+        assert!(contains_secret_marker(b"ghp_example"));
+        assert!(!contains_secret_marker(b"fn guardar_partida() {}"));
+    }
+
+    #[test]
+    fn enforces_file_size_limit() {
+        let temp = TempDir::new();
+        let file = temp.0.join("large.rs");
+        let mut f = File::create(&file).unwrap();
+        f.write_all(b"123456789").unwrap();
+
+        let mut policy = ConsentPolicy::new().with_max_file_bytes(4);
+        policy.grant_root(&temp.0).unwrap();
+        assert!(matches!(
+            policy.authorize_file(&file),
+            Err(PolicyError::FileTooLarge { actual: 9, limit: 4 })
+        ));
+    }
+
+    #[test]
+    fn revocation_clears_all_authorized_roots() {
+        let temp = TempDir::new();
+        let mut policy = ConsentPolicy::new();
+        policy.grant_root(&temp.0).unwrap();
+        assert_eq!(policy.approved_roots().len(), 1);
+        policy.revoke_all();
+        assert!(policy.approved_roots().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_candidate() {
+        use std::os::unix::fs::symlink;
+        let temp = TempDir::new();
+        let real = temp.0.join("real.rs");
+        let alias = temp.0.join("alias.rs");
+        File::create(&real).unwrap();
+        symlink(&real, &alias).unwrap();
+
+        let mut policy = ConsentPolicy::new();
+        policy.grant_root(&temp.0).unwrap();
+        assert_eq!(policy.authorize_file(&alias), Err(PolicyError::Symlink));
+    }
+}
