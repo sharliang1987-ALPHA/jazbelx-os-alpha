@@ -55,7 +55,7 @@ class SessionStore:
                     id TEXT PRIMARY KEY,
                     user_id TEXT NOT NULL,
                     platform TEXT NOT NULL CHECK(platform IN ('alpha-desktop','alpha-mobile')),
-                    status TEXT NOT NULL CHECK(status IN ('active','revoked')),
+                    status TEXT NOT NULL CHECK(status IN ('pending','active','revoked')),
                     created_at INTEGER NOT NULL,
                     revoked_at INTEGER
                 );
@@ -158,24 +158,51 @@ class SessionStore:
             db.execute("UPDATE pairing_codes SET consumed_at=? WHERE id=?",
                        (now, row["id"]))
             db.execute(
-                "INSERT INTO devices(id,user_id,platform,status,created_at) VALUES(?,?,?,'active',?) "
-                "ON CONFLICT(id) DO UPDATE SET platform=excluded.platform,status='active',revoked_at=NULL",
+                "INSERT INTO devices(id,user_id,platform,status,created_at) VALUES(?,?,?,'pending',?) "
+                "ON CONFLICT(id) DO UPDATE SET platform=excluded.platform,status='pending',revoked_at=NULL",
                 (device_id, row["owner_user_id"], platform, now),
             )
+            self._audit(db, row["owner_user_id"], device_id, None,
+                        "device.pairing_requested", "pending_trusted_confirmation", row["id"])
+            db.commit()
+            return {"user_id": row["owner_user_id"], "device_id": device_id,
+                    "status": "pending_trusted_confirmation"}
+
+    def confirm_pending_device(self, authenticated_user_id: str,
+                               trusted_device_id: str, pending_device_id: str,
+                               now: int | None = None):
+        """Confirm a pending device from a different, already-active device."""
+        now = int(time.time()) if now is None else int(now)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            trusted = db.execute(
+                "SELECT id FROM devices WHERE id=? AND user_id=? AND status='active'",
+                (trusted_device_id, authenticated_user_id),
+            ).fetchone()
+            pending = db.execute(
+                "SELECT id,platform FROM devices WHERE id=? AND user_id=? AND status='pending'",
+                (pending_device_id, authenticated_user_id),
+            ).fetchone()
+            if not trusted or not pending or trusted_device_id == pending_device_id:
+                db.rollback()
+                raise SessionStoreError("Trusted confirmation is not authorized")
+            db.execute("UPDATE devices SET status='active' WHERE id=? AND status='pending'",
+                       (pending_device_id,))
             session_id = str(uuid.uuid4())
             family_id = str(uuid.uuid4())
             refresh = secrets.token_urlsafe(48)
             db.execute("INSERT INTO sessions VALUES(?,?,?,'active',?,NULL)",
-                       (session_id, row["owner_user_id"], device_id, now))
+                       (session_id, authenticated_user_id, pending_device_id, now))
             db.execute("INSERT INTO refresh_tokens VALUES(?,?,?,?,?,?,NULL,NULL)",
                        (str(uuid.uuid4()), session_id, family_id,
                         self._hash(refresh), now, now + 30 * 24 * 3600))
-            self._audit(db, row["owner_user_id"], device_id, session_id,
-                        "device.paired", "success", row["id"])
+            self._audit(db, authenticated_user_id, pending_device_id, session_id,
+                        "device.paired", "success", trusted_device_id)
             db.commit()
-            return {"user_id": row["owner_user_id"], "device_id": device_id,
+            return {"user_id": authenticated_user_id, "device_id": pending_device_id,
                     "session_id": session_id, "refresh_token": refresh,
                     "refresh_expires_at": now + 30 * 24 * 3600}
+
 
     def rotate_refresh_token(self, refresh_token: str, now: int | None = None):
         now = int(time.time()) if now is None else int(now)
