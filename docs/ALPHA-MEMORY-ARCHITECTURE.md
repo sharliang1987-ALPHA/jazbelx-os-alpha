@@ -126,7 +126,11 @@ El cifrado de disco se apoyará inicialmente en las capacidades de Debian (por e
 - Presupuesto de recursos inicial: indexación por lotes, cancelable, CPU limitada, memoria acotada y prioridad baja.
 - Si el servicio falla, ALPHA ASSISTANT seguirá abriendo y funcionará sin memoria.
 
-## 10. Fases
+## 10. Estado de implementación al 2026-12-04
+
+La rama `feature/alpha-memory-foundation` contiene el primer núcleo funcional. La ejecución CI `47284809913` pasó: 16 pruebas Rust, Clippy y 5 pruebas SQLite. El servicio todavía no está conectado a un indexador, a ALPHA ASSISTANT ni a la ISO. El lector controlado es una frontera de seguridad inicial, no una sandbox completa; el cierre de carreras de rutas y el aislamiento del proceso siguen siendo requisitos antes de datos reales.
+
+## 11. Fases
 
 ### Fase 0 — Auditoría
 - [x] Identificar estructura y licencia.
@@ -135,11 +139,15 @@ El cifrado de disco se apoyará inicialmente en las capacidades de Debian (por e
 - [ ] Ejecutar compilación, pruebas, clippy, análisis de dependencias y pruebas dinámicas.
 
 ### Fase 1 — Núcleo seguro
-- [ ] Modelo de datos y migraciones.
-- [ ] Motor de permisos deny-by-default.
-- [ ] Canonicalización y validación de rutas.
-- [ ] Filtros de secretos y límites.
-- [ ] Pruebas de revocación y borrado.
+- [x] Modelo inicial de datos y migración SQLite/FTS5.
+- [x] Motor de permisos deny-by-default con consentimiento persistente.
+- [x] Canonicalización, contención y huella de identidad de carpetas autorizadas.
+- [x] Filtros iniciales de rutas/contenido sensible y límite de lectura de archivos.
+- [x] Revocación transaccional: cancelar trabajos registrados y purgar registros, versiones y FTS derivados.
+- [x] Lector MCP con límite de bytes por trama.
+- [x] CI Linux: 16 pruebas Rust, Clippy sin advertencias y 5 pruebas SQLite.
+- [ ] Endurecimiento final contra TOCTOU con primitivas OS específicas (openat2 en Linux), pruebas de estrés y fuzzing.
+- [ ] Conectar el motor de permisos con un indexador real; aún no se indexan proyectos.
 
 ### Fase 2 — Servicio y adaptadores
 - [ ] API local versionada y autenticada.
@@ -165,7 +173,7 @@ El cifrado de disco se apoyará inicialmente en las capacidades de Debian (por e
 - [ ] Sincronización incremental y conflicto explícito.
 - [ ] Sin sincronización de repositorios ni secretos.
 
-## 11. Criterios de aceptación
+## 12. Criterios de aceptación
 
 ALPHA MEMORY no se considera listo hasta que:
 - Ninguna fuente personal se lea antes de consentimiento explícito.
