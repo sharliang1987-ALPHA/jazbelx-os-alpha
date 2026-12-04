@@ -110,15 +110,16 @@ impl SafeIndexer {
         Ok(Self { limits })
     }
 
-    /// Rehydrate permissions from persistent storage before traversing anything.
-    pub fn scan_store(
+    /// Prepare a detached indexing session. Move the returned policy and
+    /// signal into a worker; the store borrow ends before scanning, so the
+    /// owner can revoke consent concurrently.
+    pub fn prepare_store_scan(
         &self,
         store: &crate::store::MemoryStore,
-        cancelled: Arc<AtomicBool>,
-    ) -> Result<IndexReport, IndexError> {
-        // Register the cancellation signal before rehydrating policy. If a
-        // revocation races this registration, active_policy() will observe the
-        // revoked grant; if it happens later, revoke_root() signals this worker.
+    ) -> Result<(ConsentPolicy, Arc<AtomicBool>), IndexError> {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        // Register before policy rehydration. A revoke before registration is
+        // observed by active_policy(); a revoke after it signals this worker.
         let root_ids = store.active_root_ids()
             .map_err(|error| IndexError::Store(error.to_string()))?;
         for root_id in root_ids {
@@ -127,6 +128,16 @@ impl SafeIndexer {
         }
         let policy = store.active_policy()
             .map_err(|error| IndexError::Store(error.to_string()))?;
+        Ok((policy, cancelled))
+    }
+
+    /// Convenience path for synchronous scans. Concurrent callers should use
+    /// prepare_store_scan(), then move the detached session into their worker.
+    pub fn scan_store(
+        &self,
+        store: &crate::store::MemoryStore,
+    ) -> Result<IndexReport, IndexError> {
+        let (policy, cancelled) = self.prepare_store_scan(store)?;
         self.scan(&policy, cancelled)
     }
 
@@ -335,6 +346,22 @@ mod tests {
         assert!(!names.contains(&"ignored.rs"));
         assert!(!names.contains(&"hidden.rs"));
         assert!(!names.contains(&"ignored.ts"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn prepared_store_session_is_signalled_when_consent_is_revoked() {
+        let root = temp_dir("revocation-session");
+        fs::write(root.join("main.rs"), "fn main() {}").unwrap();
+        let mut store = crate::store::MemoryStore::in_memory().unwrap();
+        store.register_project("p1", "Project", "now").unwrap();
+        store.grant_root("p1", "root1", &root, "now").unwrap();
+
+        let indexer = SafeIndexer::default();
+        let (_policy, cancelled) = indexer.prepare_store_scan(&store).unwrap();
+        assert!(!cancelled.load(Ordering::Acquire));
+        store.revoke_root("root1", "later").unwrap();
+        assert!(cancelled.load(Ordering::Acquire));
         fs::remove_dir_all(root).unwrap();
     }
 
