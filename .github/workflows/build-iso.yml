@@ -96,6 +96,8 @@ jobs:
           set -euo pipefail
           mkdir -p jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds
           rsvg-convert -o jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/alpha-os-wallpaper.png alpha-layer/branding/jazbelx-alpha-wallpaper.svg
+          rsvg-convert -w 256 -h 256 -o jazbelx-os-alpha/build/config/includes.chroot/usr/share/pixmaps/alpha-mark.png alpha-layer/branding/alpha-mark.svg
+          test -s jazbelx-os-alpha/build/config/includes.chroot/usr/share/pixmaps/alpha-mark.png
           test -s jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/alpha-os-wallpaper.png
           file jazbelx-os-alpha/build/config/includes.chroot/usr/share/backgrounds/alpha-os-wallpaper.png
           grep -qx 'feh' alpha-layer/config/package-lists/alpha-core.list.chroot
