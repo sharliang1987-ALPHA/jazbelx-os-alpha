@@ -103,11 +103,12 @@ impl MemoryStore {
         if exists.is_none() {
             return Err(StoreError::ProjectNotFound);
         }
+        let canonical_text = canonical.to_str().ok_or(StoreError::Policy(PolicyError::InvalidPath))?;
         tx.execute(
             "INSERT INTO approved_roots(
                 root_id,project_id,canonical_path,root_identity,permission_state,approved_at
              ) VALUES(?1,?2,?3,?4,'active',?5)",
-            params![root_id, project_id, canonical.to_string_lossy(), identity, approved_at],
+            params![root_id, project_id, canonical_text, identity, approved_at],
         )?;
         insert_audit(
             &tx, "permission_granted", project_id, root_id, approved_at,
@@ -189,9 +190,6 @@ impl MemoryStore {
         Ok(policy)
     }
 
-    pub fn connection(&self) -> &Connection {
-        &self.connection
-    }
 }
 
 fn directory_identity(path: &Path) -> Result<String, StoreError> {
