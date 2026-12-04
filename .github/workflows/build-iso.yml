@@ -62,7 +62,7 @@ jobs:
           # Inject the independent X11 probe only into CI test images, never the product source layer.
           bash "$GITHUB_WORKSPACE/ci/prepare-alpha-x-probe.sh" build/config/includes.chroot
           # GTK3 probe dependencies are injected only into this diagnostic CI image.
-          printf "python3-gi\\ngir1.2-gtk-3.0\\n" > build/config/package-lists/alpha-x-probe.list.chroot
+          printf "python3-gi\\ngir1.2-gtk-3.0\\nx11-utils\\n" > build/config/package-lists/alpha-x-probe.list.chroot
           echo "ALPHA_DIAGNOSTIC_BUILD=1" >> "$GITHUB_ENV"
           # Enable a one-shot guest-side diagnostic that sends LightDM/Xorg logs to ttyS0.
           install -d build/config/includes.chroot/etc/systemd/system/multi-user.target.wants
