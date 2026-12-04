@@ -87,7 +87,7 @@ class TokenIssuerTests(unittest.TestCase):
 
     def test_client_cannot_supply_or_expand_scopes(self):
         issued = self.issuer.issue_access_token(
-            self.store, "user-1", self.paired["session_id"], "mobile", now=100
+            self.store, "user-1", self.paired["session_id"], "mobile", now=self.test_now
         )
         identity = self.verifier.verify_access_token(issued["access_token"])
         self.assertNotIn("approvals:decide", identity.scopes)
