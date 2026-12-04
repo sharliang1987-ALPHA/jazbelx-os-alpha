@@ -16,6 +16,8 @@ on:
       - 'alpha-layer/contracts/**'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/session_store.py'
       - 'ci/test-session-store.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/gateway_identity.py'
+      - 'ci/test-gateway-identity.py'
       - '.github/workflows/validate-alpha-contracts.yml'
   workflow_dispatch:
 
