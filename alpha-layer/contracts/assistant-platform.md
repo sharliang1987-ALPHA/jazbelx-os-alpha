@@ -1,7 +1,7 @@
 # ALPHA ASSISTANT — contrato de plataforma
 
 ## Objetivo
-Aplicación propia persistente para escritorio, con panel lateral/flotante y continuidad con Alpha Mobile. La aplicación debe seguir funcionando aunque el proveedor de IA esté desconectado; debe indicar el estado de conectividad y del modelo.
+Experiencia propia persistente de ALPHA ASSISTANT integrada en ALPHA OS Desktop y ALPHA OS Mobile. En ambas plataformas debe seguir funcionando la interfaz y el historial local aunque el proveedor de IA esté desconectado; debe indicar el estado de conectividad y del modelo.
 
 ## Componentes
 - UI de escritorio: chat, voz, historial, proyectos, ajustes y panel de actividad.
@@ -11,7 +11,9 @@ Aplicación propia persistente para escritorio, con panel lateral/flotante y con
 - Tool Broker: adaptadores de archivos, terminal, navegador, Git y aplicaciones.
 - Permission Broker: permisos por herramienta y alcance; confirmación obligatoria para acciones destructivas, privilegiadas, publicación y despliegue.
 
-## API común Desktop/Mobile (v1)
+## API común Desktop / ALPHA OS Mobile (v1)
+
+Estas rutas son contratos de servicios del sistema para las dos plataformas nativas; no definen una aplicación Android complementaria.
 - GET /v1/device/status — estado de dispositivo, conectividad y capacidades autorizadas.
 - GET /v1/projects — proyectos visibles para el usuario.
 - GET /v1/conversations?project_id=... — conversaciones autorizadas.
@@ -25,7 +27,7 @@ Aplicación propia persistente para escritorio, con panel lateral/flotante y con
 - Nunca exponer el servidor local de modelos a 0.0.0.0 sin autenticación.
 - El agente corre sin privilegios; el broker valida cada herramienta y ruta.
 - No ejecutar salida del modelo como shell privilegiado.
-- Emparejamiento móvil con código temporal, TLS, revocación de dispositivo y permisos separados.
+- La comunicación entre dispositivos usa TLS, identidad de dispositivo, revocación y permisos separados. El teléfono ejecuta ALPHA OS Mobile de forma nativa; no se distribuyen credenciales de Cloud ni claves de proveedores al dispositivo.
 - Las claves de proveedores se guardan en almacén seguro; nunca en repositorio ni logs.
 
 ## Live voice
