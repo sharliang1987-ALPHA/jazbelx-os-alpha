@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ruby -e 'require "yaml"; doc = YAML.load_file("alpha-layer/contracts/v1/openapi.yaml"); abort "OpenAPI root must be a mapping" unless doc.is_a?(Hash); abort "OpenAPI version mismatch" unless doc["openapi"] == "3.1.0"; abort "paths missing" unless doc["paths"].is_a?(Hash); puts "OpenAPI YAML syntax: OK"'
+          ruby -e 'require "yaml"; require "json"; doc = YAML.safe_load_file("alpha-layer/contracts/v1/openapi.yaml"); abort "OpenAPI root must be a mapping" unless doc.is_a?(Hash); abort "OpenAPI version mismatch" unless doc["openapi"] == "3.1.0"; abort "paths missing" unless doc["paths"].is_a?(Hash); File.write("/tmp/alpha-openapi.json", JSON.generate(doc)); puts "OpenAPI YAML syntax: OK"'
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -39,7 +39,7 @@ jobs:
           missing = required - actual
           assert not missing, f"Missing schema definitions: {sorted(missing)}"
           print("JSON Schema syntax and required definitions: OK")
-          openapi = __import__("yaml").safe_load(Path("alpha-layer/contracts/v1/openapi.yaml").read_text(encoding="utf-8"))
+          openapi = json.loads(Path("/tmp/alpha-openapi.json").read_text(encoding="utf-8"))
           paths = openapi.get("paths", {})
           required = {
               "/v1/devices/pairing-codes": {"post"},
