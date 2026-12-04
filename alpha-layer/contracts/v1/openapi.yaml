@@ -160,6 +160,32 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /v1/devices/{device_id}/cancel-pairing:
+    post:
+      tags: [Pairing]
+      summary: Cancelar un emparejamiento pendiente
+      description: >
+        Requiere una sesión autenticada del mismo usuario y el scope
+        devices:cancel-pairing. Solo cancela dispositivos en estado pending;
+        no crea sesión ni refresh token. La operación es idempotente.
+      operationId: cancelPendingDevicePairing
+      parameters:
+        - in: path
+          name: device_id
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Emparejamiento pendiente cancelado
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/devices/{device_id}/revoke:
     post:
       tags: [Device]
