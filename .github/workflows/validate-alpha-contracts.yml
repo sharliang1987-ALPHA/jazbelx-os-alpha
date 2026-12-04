@@ -13,6 +13,8 @@ on:
       - 'ci/test-jwt-hs256.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/token_issuer.py'
       - 'ci/test-token-issuer.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/session_service.py'
+      - 'ci/test-session-service.py'
       - '.github/workflows/validate-alpha-contracts.yml'
   push:
     branches: [feature/alpha-mobile-v0.1]
@@ -95,6 +97,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 ci/test-token-issuer.py
+
+      - name: Test session refresh orchestration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/test-session-service.py
 
       - name: Test Gateway identity and authorization boundary
         shell: bash
