@@ -84,6 +84,44 @@ class SessionStoreTests(unittest.TestCase):
                 issued["pairing_code"], "trusted-a", "alpha-mobile", now=1001)
 
 
+
+    def test_pending_device_can_be_cancelled_only_by_its_owner(self):
+        _, pending = self.request_pairing()
+        self.assertFalse(self.store.cancel_pending_device(
+            "user-b", pending["device_id"], now=1003))
+        self.assertTrue(self.store.cancel_pending_device(
+            "user-a", pending["device_id"], now=1004))
+        with sqlite3.connect(self.store.database) as db:
+            row = db.execute(
+                "SELECT status,pending_expires_at FROM devices WHERE id=?",
+                (pending["device_id"],),
+            ).fetchone()
+        self.assertEqual(row, ("revoked", None))
+        with self.assertRaises(SessionStoreError):
+            self.confirm(pending, now=1005)
+
+    def test_pending_device_expiry_blocks_confirmation(self):
+        _, pending = self.request_pairing(now=1000)
+        with self.assertRaises(SessionStoreError):
+            self.confirm(pending, now=1601)
+        with sqlite3.connect(self.store.database) as db:
+            status = db.execute(
+                "SELECT status FROM devices WHERE id=?",
+                (pending["device_id"],),
+            ).fetchone()[0]
+        self.assertEqual(status, "revoked")
+
+    def test_expiry_cleanup_is_idempotent_and_does_not_create_session(self):
+        _, pending = self.request_pairing(now=1000)
+        self.assertEqual(self.store.expire_pending_devices(now=1601), 1)
+        self.assertEqual(self.store.expire_pending_devices(now=1602), 0)
+        with sqlite3.connect(self.store.database) as db:
+            sessions = db.execute(
+                "SELECT COUNT(*) FROM sessions WHERE device_id=?",
+                (pending["device_id"],),
+            ).fetchone()[0]
+        self.assertEqual(sessions, 0)
+
     def test_scopes_are_server_persisted_and_only_available_after_confirmation(self):
         _, pending = self.request_pairing()
         self.assertFalse(self.store.get_session_scopes(
