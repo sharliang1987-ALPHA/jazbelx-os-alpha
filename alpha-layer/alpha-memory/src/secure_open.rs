@@ -76,3 +76,50 @@ pub fn open_beneath(_root: &Path, _candidate: &Path) -> io::Result<File> {
         "race-resistant beneath-root opening is currently supported only on Linux",
     ))
 }
+
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::open_beneath;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    #[test]
+    fn refuses_symlinked_parent_components() {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let base = std::env::temp_dir().join(format!("alpha-openat2-{}-{id}", std::process::id()));
+        let root = base.join("approved");
+        let outside = base.join("outside");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("secret.rs"), "private").unwrap();
+        symlink(&outside, root.join("redirect")).unwrap();
+
+        let result = open_beneath(&root, &root.join("redirect/secret.rs"));
+        assert!(result.is_err(), "openat2 must reject a symlinked parent");
+
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn opens_regular_file_beneath_root() {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root: PathBuf = std::env::temp_dir()
+            .join(format!("alpha-openat2-safe-{}-{id}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let candidate = root.join("safe.rs");
+        fs::write(&candidate, "safe").unwrap();
+
+        let mut file = open_beneath(&root, &candidate).unwrap();
+        use std::io::Read;
+        let mut content = String::new();
+        file.read_to_string(&mut content).unwrap();
+        assert_eq!(content, "safe");
+
+        fs::remove_dir_all(root).unwrap();
+    }
+}
