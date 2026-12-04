@@ -104,6 +104,15 @@ class SessionStore:
                     correlation_id TEXT NOT NULL
                 );
             """)
+            # Idempotent migration for databases created before scopes were persisted.
+            session_columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(sessions)").fetchall()
+            }
+            if "scopes_json" not in session_columns:
+                db.execute(
+                    """ALTER TABLE sessions ADD COLUMN scopes_json TEXT NOT NULL
+                    DEFAULT '["device:read","projects:read","conversations:read","events:read"]'"""
+                )
 
     def _audit(self, db, actor, device, session, event, result, correlation):
         db.execute(
