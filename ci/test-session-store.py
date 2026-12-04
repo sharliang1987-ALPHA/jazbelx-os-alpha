@@ -84,5 +84,28 @@ class SessionStoreTests(unittest.TestCase):
                 issued["pairing_code"], "trusted-a", "alpha-mobile", now=1001)
 
 
+    def test_scopes_are_server_persisted_and_only_available_after_confirmation(self):
+        _, pending = self.request_pairing()
+        self.assertFalse(self.store.get_session_scopes(
+            "user-a", "not-a-session", pending["device_id"]))
+        paired = self.confirm(pending)
+        scopes = self.store.get_session_scopes(
+            "user-a", paired["session_id"], paired["device_id"])
+        self.assertEqual(scopes, frozenset({
+            "device:read", "projects:read", "conversations:read", "events:read"
+        }))
+        self.assertNotIn("approvals:decide", scopes)
+        self.store.revoke_device("user-a", paired["device_id"], now=1003)
+        self.assertFalse(self.store.get_session_scopes(
+            "user-a", paired["session_id"], paired["device_id"]))
+
+    def test_session_scope_lookup_rejects_wrong_owner_or_device(self):
+        _, pending = self.request_pairing()
+        paired = self.confirm(pending)
+        self.assertFalse(self.store.get_session_scopes(
+            "user-b", paired["session_id"], paired["device_id"]))
+        self.assertFalse(self.store.get_session_scopes(
+            "user-a", paired["session_id"], "other-device"))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
