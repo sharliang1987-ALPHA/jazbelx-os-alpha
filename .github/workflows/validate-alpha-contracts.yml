@@ -1,4 +1,5 @@
 name: Validate ALPHA Platform Contracts
+# Includes the isolated SessionStore prototype and its abuse-case tests.
 
 on:
   pull_request:
