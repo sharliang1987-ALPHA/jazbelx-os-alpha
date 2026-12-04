@@ -20,7 +20,7 @@
 5. El usuario confirma el nuevo dispositivo desde una sesión confiable. El emparejamiento no puede aprobarse desde el propio dispositivo pendiente.
 6. El servidor emite una sesión limitada al dispositivo. El cliente guarda el refresh token únicamente en almacenamiento seguro del sistema operativo.
 
-El endpoint de emparejamiento descrito en OpenAPI es el intercambio del código; todavía falta especificar e implementar la emisión del código y la confirmación desde el dispositivo confiable.
+OpenAPI define endpoints separados para emitir el código, intercambiarlo por un registro pendiente y confirmar desde otro dispositivo confiable. El prototipo de persistencia implementa el estado pendiente y la confirmación, pero todavía no existe servicio HTTP ni identidad autenticada que los invoque.
 
 ## 3. Tokens y renovación
 
