@@ -38,6 +38,7 @@ LineageOS se utilizará como referencia técnica y fuente de información del so
 | Pantalla | 720 × 1604 |
 | Android de fábrica reportado | Android 15 |
 | Canal de software reportado | `attmx` |
+| Número de compilación reportado | `WVTAS35.51-158-2` |
 | Batería indicada en etiqueta | 5100 mAh (valor mínimo indicado) |
 
 No registrar IMEI, número telefónico, MAC, seriales ni otros identificadores personales en Git.
