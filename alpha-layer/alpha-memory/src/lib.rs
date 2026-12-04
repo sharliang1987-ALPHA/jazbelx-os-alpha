@@ -321,10 +321,6 @@ fn same_file_identity(a: &fs::Metadata, b: &fs::Metadata) -> bool {
     }
 }
 
-fn file_metadata_for_path(path: &Path) -> Result<fs::Metadata, PolicyError> {
-    fs::symlink_metadata(path).map_err(|_| PolicyError::FileChanged)
-}
-
 /// Conservative path deny-list. This runs before any file content is read.
 pub fn is_sensitive_path(path: &Path) -> bool {
     let parts: Vec<String> = path
