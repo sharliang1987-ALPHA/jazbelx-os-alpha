@@ -13,6 +13,8 @@ Experiencia propia persistente de ALPHA ASSISTANT integrada en ALPHA OS Desktop 
 
 ## API común Desktop / ALPHA OS Mobile (v1)
 
+La especificación normativa, OpenAPI y JSON Schemas se mantienen en [ALPHA PLATFORM CONTRACTS v1](v1/README.md). Este contrato de plataforma está en borrador y aún no corresponde a un servicio implementado.
+
 Estas rutas son contratos de servicios del sistema para las dos plataformas nativas; no definen una aplicación Android complementaria.
 - GET /v1/device/status — estado de dispositivo, conectividad y capacidades autorizadas.
 - GET /v1/projects — proyectos visibles para el usuario.
