@@ -37,10 +37,10 @@ import sys
 try:
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk, GLib
+    from gi.repository import Gtk, GLib, Gdk
     window = Gtk.Window(title="ALPHA GTK3 INDEPENDENT PROBE")
     window.set_default_size(760, 260)
-    window.override_background_color(Gtk.StateFlags.NORMAL, __import__("gi").repository.Gdk.RGBA(1.0, 0.0, 0.67, 1.0))
+    window.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(1.0, 0.0, 0.67, 1.0))
     label = Gtk.Label(label="ALPHA GTK3 PROBE: RENDERING OK")
     label.override_color(Gtk.StateFlags.NORMAL, __import__("gi").repository.Gdk.RGBA(1.0, 1.0, 1.0, 1.0))
     label.set_margin_top(30); label.set_margin_bottom(30)
