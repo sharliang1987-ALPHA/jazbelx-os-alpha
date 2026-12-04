@@ -6,11 +6,9 @@
 
 use crate::{ConsentPolicy, PolicyError};
 use ignore::WalkBuilder;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
 
 pub const DEFAULT_MAX_FILES: usize = 5_000;
 pub const DEFAULT_MAX_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
@@ -219,45 +217,39 @@ impl SafeIndexer {
                     continue;
                 }
 
-                let metadata = match fs::symlink_metadata(path) {
-                    Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => metadata,
-                    _ => {
-                        report.files_rejected += 1;
-                        continue;
-                    }
-                };
-
-                let remaining = self.limits.max_total_bytes.saturating_sub(report.bytes_examined);
-                if metadata.len() > remaining {
-                    report.limit_reached = true;
-                    break;
-                }
-
-                match policy.read_authorized_file(path) {
-                    Ok(_safe_bytes) => {
-                        // Revocation may occur while a file is being opened/read.
-                        // Never accept metadata after the worker has been signalled.
+                match policy.read_authorized_file_snapshot(path) {
+                    Ok(snapshot) => {
+                        // Revocation may occur during the bounded read. Never
+                        // accept metadata after the worker has been signalled.
                         if cancelled.load(Ordering::Acquire) {
                             report.cancelled = true;
                             break;
                         }
-                        // Source bytes are intentionally dropped here. A later
-                        // extractor may consume them only inside this policy layer.
-                        let canonical_path = match fs::canonicalize(path) {
-                            Ok(path) => path,
-                            Err(_) => {
-                                report.files_rejected += 1;
-                                continue;
-                            }
+                        let remaining = self.limits.max_total_bytes
+                            .saturating_sub(report.bytes_examined);
+                        if snapshot.size_bytes > remaining {
+                            report.limit_reached = true;
+                            break;
+                        }
+
+                        // Source bytes are intentionally dropped here. Every
+                        // reported field comes from the descriptor-verified
+                        // snapshot, never from pre-read path metadata.
+                        let metadata = SafeFileMetadata {
+                            canonical_path: snapshot.canonical_path,
+                            size_bytes: snapshot.size_bytes,
+                            modified_unix_seconds: snapshot.modified_unix_seconds,
                         };
-                        report.bytes_examined = report.bytes_examined.saturating_add(metadata.len());
-                        report.files_accepted.push(SafeFileMetadata {
-                            canonical_path,
-                            size_bytes: metadata.len(),
-                            modified_unix_seconds: metadata.modified().ok()
-                                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                                .map(|duration| duration.as_secs()),
-                        });
+                        report.bytes_examined = report.bytes_examined
+                            .saturating_add(metadata.size_bytes);
+
+                        // Close the revocation window immediately before the
+                        // report mutation; no accepted entry after cancellation.
+                        if cancelled.load(Ordering::Acquire) {
+                            report.cancelled = true;
+                            break;
+                        }
+                        report.files_accepted.push(metadata);
                     }
                     Err(_) => report.files_rejected += 1,
                 }
