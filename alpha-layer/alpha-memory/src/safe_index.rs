@@ -335,7 +335,7 @@ mod tests {
         policy.grant_root(&root).unwrap();
         let report = SafeIndexer::default().scan(&policy, Arc::new(AtomicBool::new(false))).unwrap();
         assert_eq!(report.files_accepted.len(), 1);
-        assert!(report.files_rejected >= 1);
+        assert!(!report.files_accepted.iter().any(|file| file.canonical_path.file_name().is_some_and(|name| name == ".env")));
         fs::remove_dir_all(root).unwrap();
     }
 }
