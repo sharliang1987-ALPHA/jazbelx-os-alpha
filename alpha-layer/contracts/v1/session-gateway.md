@@ -84,3 +84,10 @@ Definir endpoints de emisión/confirmación de código, renovación, cierre de s
 - Un proceso interno puede ejecutar la limpieza de pendientes expirados de forma repetible. La limpieza no crea sesiones ni refresh tokens.
 - La consulta/cancelación de un dispositivo ajeno no debe revelar su existencia.
 - La persistencia SQLite actual es un prototipo local: la limpieza requiere un scheduler del servicio cuando exista, y aún no hay endpoint HTTP ejecutable.
+
+
+## Verificador criptográfico inicial (prototipo)
+
+Se añadió un verificador HS256 estricto basado en la biblioteca estándar de Python. Valida firma HMAC-SHA256 con comparación constante, algoritmo permitido, encabezados admitidos, issuer, audience, expiración, not-before, sujeto, sesión, dispositivo y scopes. La clave debe tener al menos 32 bytes y se inyecta desde el entorno del servicio; nunca debe incluirse en clientes ni repositorio.
+
+**Límites:** esta pieza verifica tokens, pero no los emite, no gestiona rotación de claves ni reemplaza un proveedor de identidad. HS256 exige proteger la clave compartida exclusivamente en el servidor. La elección final de algoritmo, gestión de claves y emisor debe revisarse en el threat model de ALPHA/JAZBELX CLOUD antes de habilitar HTTP o producción. Las pruebas usan claves ficticias y no demuestran despliegue seguro.
