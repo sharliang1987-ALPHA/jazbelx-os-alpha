@@ -296,6 +296,8 @@ mod tests {
     #[test]
     fn honors_root_and_nested_gitignore_rules() {
         let root = temp_dir("gitignore");
+        // Git exclude rules apply to untracked files inside a repository.
+        fs::create_dir_all(root.join(".git")).unwrap();
         fs::write(root.join(".gitignore"), "ignored.rs\nprivate/\n").unwrap();
         fs::write(root.join("kept.rs"), "fn kept() {}").unwrap();
         fs::write(root.join("ignored.rs"), "fn ignored() {}").unwrap();
