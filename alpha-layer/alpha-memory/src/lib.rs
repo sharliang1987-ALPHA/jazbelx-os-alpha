@@ -7,7 +7,8 @@
 
 use std::error::Error;
 use std::fmt;
-use std::fs;
+use std::fs::{self, File, OpenOptions};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 512 * 1024;
@@ -25,6 +26,8 @@ pub enum PolicyError {
     SensitivePath,
     FileTooLarge { actual: u64, limit: u64 },
     InvalidPath,
+    SensitiveContent,
+    FileChanged,
 }
 
 impl fmt::Display for PolicyError {
@@ -42,6 +45,8 @@ impl fmt::Display for PolicyError {
                 write!(f, "file size {actual} exceeds the {limit} byte limit")
             }
             Self::InvalidPath => write!(f, "path could not be safely canonicalized"),
+            Self::SensitiveContent => write!(f, "file content resembles a secret or credential"),
+            Self::FileChanged => write!(f, "file changed while it was being authorized or read"),
         }
     }
 }
@@ -109,6 +114,67 @@ impl ConsentPolicy {
         self.approved_roots.iter().any(|r| r == &path)
     }
 
+    /// Validate and read one file only after explicit consent.
+    ///
+    /// This function rechecks canonical path and file identity around the read,
+    /// enforces the byte limit while streaming, and rejects secret-like content
+    /// before returning bytes to a caller. Callers must not persist bytes unless
+    /// their own retention and provenance policy explicitly permits it.
+    pub fn read_authorized_file(
+        &self,
+        candidate: impl AsRef<Path>,
+    ) -> Result<Vec<u8>, PolicyError> {
+        let approved = self.authorize_file(candidate.as_ref())?;
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            // O_NOFOLLOW: refuse a final-component symlink even if it appears
+            // between path validation and open. Parent components are checked
+            // again below; production sandboxing should additionally use
+            // openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS) where available.
+            options.custom_flags(0x20000);
+        }
+        let mut file = options.open(&approved.canonical_path)
+            .map_err(|_| PolicyError::FileChanged)?;
+        let opened = file.metadata().map_err(|_| PolicyError::FileChanged)?;
+        let path_meta = fs::metadata(&approved.canonical_path)
+            .map_err(|_| PolicyError::FileChanged)?;
+        if !opened.is_file()
+            || opened.len() > self.max_file_bytes
+            || !same_file_identity(&opened, &path_meta)
+        {
+            return Err(PolicyError::FileChanged);
+        }
+        let current = fs::canonicalize(&approved.canonical_path)
+            .map_err(|_| PolicyError::FileChanged)?;
+        if current != approved.canonical_path
+            || !self.approved_roots.iter().any(|root| current.starts_with(root))
+            || is_sensitive_path(&current)
+        {
+            return Err(PolicyError::FileChanged);
+        }
+        let mut bytes = Vec::with_capacity(opened.len() as usize);
+        file.take(self.max_file_bytes.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|_| PolicyError::FileChanged)?;
+        if bytes.len() as u64 > self.max_file_bytes {
+            return Err(PolicyError::FileTooLarge {
+                actual: bytes.len() as u64,
+                limit: self.max_file_bytes,
+            });
+        }
+        let after = file_metadata_for_path(&approved.canonical_path)?;
+        if !same_file_identity(&opened, &after) {
+            return Err(PolicyError::FileChanged);
+        }
+        if contains_secret_marker(&bytes) {
+            return Err(PolicyError::SensitiveContent);
+        }
+        Ok(bytes)
+    }
+
     /// Validate a candidate without opening or reading its contents.
     pub fn authorize_file(&self, candidate: impl AsRef<Path>) -> Result<ApprovedFile, PolicyError> {
         if self.approved_roots.is_empty() {
@@ -147,6 +213,24 @@ impl ConsentPolicy {
             size_bytes: metadata.len(),
         })
     }
+}
+
+fn same_file_identity(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        a.dev() == b.dev() && a.ino() == b.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        a.len() == b.len()
+            && a.modified().ok() == b.modified().ok()
+            && a.is_file() == b.is_file()
+    }
+}
+
+fn file_metadata_for_path(path: &Path) -> Result<fs::Metadata, PolicyError> {
+    fs::symlink_metadata(path).map_err(|_| PolicyError::FileChanged)
 }
 
 /// Conservative path deny-list. This runs before any file content is read.
@@ -344,6 +428,28 @@ mod tests {
         assert_eq!(policy.approved_roots().len(), 1);
         policy.revoke_all();
         assert!(policy.approved_roots().is_empty());
+    }
+
+
+    #[test]
+    fn reads_only_after_explicit_consent_and_returns_safe_content() {
+        let temp = TempDir::new();
+        let file = temp.0.join("main.rs");
+        fs::write(&file, b"fn main() {}").unwrap();
+        let mut policy = ConsentPolicy::new();
+        assert_eq!(policy.read_authorized_file(&file), Err(PolicyError::NoConsent));
+        policy.grant_root(&temp.0).unwrap();
+        assert_eq!(policy.read_authorized_file(&file).unwrap(), b"fn main() {}");
+    }
+
+    #[test]
+    fn rejects_secret_like_content_before_returning_bytes() {
+        let temp = TempDir::new();
+        let file = temp.0.join("settings.rs");
+        fs::write(&file, b"const API_KEY: &str = \"API_KEY=example-secret\";").unwrap();
+        let mut policy = ConsentPolicy::new();
+        policy.grant_root(&temp.0).unwrap();
+        assert_eq!(policy.read_authorized_file(&file), Err(PolicyError::SensitiveContent));
     }
 
     #[cfg(unix)]
