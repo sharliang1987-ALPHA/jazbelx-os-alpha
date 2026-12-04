@@ -28,14 +28,17 @@ class SessionRefreshServiceTests(unittest.TestCase):
                 "INSERT INTO devices(id,user_id,platform,status,created_at) "
                 "VALUES('trusted','user-1','alpha-desktop','active',1)"
             )
-        pairing = self.store.issue_pairing_code("user-1", "alpha-mobile", now=10)
-        self.store.consume_pairing_code(pairing["pairing_code"], "mobile", "alpha-mobile", now=11)
-        self.paired = self.store.confirm_pending_device("user-1", "trusted", "mobile", now=12)
+        self.now = int(time.time())
+        pairing = self.store.issue_pairing_code("user-1", "alpha-mobile", now=self.now + 6)
+        self.store.consume_pairing_code(
+            pairing["pairing_code"], "mobile", "alpha-mobile", now=self.now + 1
+        )
+        self.paired = self.store.confirm_pending_device(
+            "user-1", "trusted", "mobile", now=self.now + 2
+        )
         self.issuer = HS256TokenIssuer(KEY, "https://identity.alpha.test", "alpha-gateway")
         self.verifier = HS256IdentityVerifier(KEY, "https://identity.alpha.test", "alpha-gateway")
         self.service = SessionRefreshService(self.store, self.issuer)
-        self.now = int(time.time())
-
     def test_refresh_rotates_token_and_returns_valid_access_token(self):
         result = self.service.refresh(self.paired["refresh_token"], now=self.now)
         self.assertTrue(result["refresh_token"])
@@ -44,7 +47,7 @@ class SessionRefreshServiceTests(unittest.TestCase):
             self.verifier, self.store,
             "https://identity.alpha.test", "alpha-gateway"
         )
-        identity = auth.authenticate("Bearer " + result["access_token"], now=self.now + 1)
+        identity = auth.authenticate("Bearer " + result["access_token"], now=self.now + 4)
         self.assertEqual(identity.session_id, self.paired["session_id"])
         self.assertEqual(identity.device_id, "mobile")
 
@@ -53,7 +56,7 @@ class SessionRefreshServiceTests(unittest.TestCase):
         with self.assertRaises(InvalidRefreshToken):
             self.service.refresh(self.paired["refresh_token"], now=self.now + 1)
         with self.assertRaises(InvalidRefreshToken):
-            self.service.refresh(result["refresh_token"], now=self.now + 2)
+            self.service.refresh(result["refresh_token"], now=self.now + 5)
 
     def test_revoked_device_cannot_refresh(self):
         self.store.revoke_device("user-1", "mobile", now=self.now)
