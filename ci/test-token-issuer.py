@@ -52,7 +52,7 @@ class TokenIssuerTests(unittest.TestCase):
             self.verifier, self.store,
             "https://identity.alpha.test", "alpha-gateway"
         )
-        identity = auth.authenticate("Bearer " + issued["access_token"], now=101)
+        identity = auth.authenticate("Bearer " + issued["access_token"], now=self.test_now + 1)
         self.assertEqual(identity.subject, "user-1")
         self.assertEqual(identity.device_id, "mobile")
         self.assertEqual(
