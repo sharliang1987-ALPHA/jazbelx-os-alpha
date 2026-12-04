@@ -181,7 +181,7 @@ impl ConsentPolicy {
             // openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS) where available.
             options.custom_flags(0x20000);
         }
-        let mut file = options.open(&approved.canonical_path)
+        let file = options.open(&approved.canonical_path)
             .map_err(|_| PolicyError::FileChanged)?;
         let opened = file.metadata().map_err(|_| PolicyError::FileChanged)?;
         let path_meta = fs::metadata(&approved.canonical_path)
