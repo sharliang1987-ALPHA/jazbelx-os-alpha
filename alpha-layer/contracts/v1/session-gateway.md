@@ -74,3 +74,13 @@ Registrar actor, device_id, session_id, acción, resultado, timestamp, correlati
 ## 8. Trabajo pendiente
 
 Definir endpoints de emisión/confirmación de código, renovación, cierre de sesión y revocación; implementar almacén de sesiones, firma/rotación de tokens, rate limiting, auditoría y pruebas de seguridad. Este documento no representa una implementación.
+
+
+## Ciclo de vida del emparejamiento pendiente
+
+- Al consumir un código válido, el dispositivo queda en estado `pending` durante un máximo de 10 minutos.
+- La confirmación debe proceder de otro dispositivo activo del mismo usuario; la confirmación posterior a la caducidad se rechaza y revoca el pendiente.
+- El usuario puede cancelar el pendiente desde una sesión confiable con scope `devices:cancel-pairing`; la cancelación no emite credenciales.
+- Un proceso interno puede ejecutar la limpieza de pendientes expirados de forma repetible. La limpieza no crea sesiones ni refresh tokens.
+- La consulta/cancelación de un dispositivo ajeno no debe revelar su existencia.
+- La persistencia SQLite actual es un prototipo local: la limpieza requiere un scheduler del servicio cuando exista, y aún no hay endpoint HTTP ejecutable.
