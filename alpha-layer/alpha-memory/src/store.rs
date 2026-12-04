@@ -9,6 +9,9 @@ use std::error::Error;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::collections::HashMap;
 
 #[derive(Debug)]
 pub enum StoreError {
@@ -17,6 +20,7 @@ pub enum StoreError {
     ProjectNotFound,
     RootNotFound,
     RootChanged,
+    CancellationRegistry,
 }
 
 impl fmt::Display for StoreError {
@@ -27,6 +31,7 @@ impl fmt::Display for StoreError {
             Self::ProjectNotFound => write!(f, "project does not exist"),
             Self::RootNotFound => write!(f, "approved root does not exist"),
             Self::RootChanged => write!(f, "approved folder identity changed; explicit approval is required again"),
+            Self::CancellationRegistry => write!(f, "worker cancellation registry is unavailable; operation failed closed"),
         }
     }
 }
@@ -47,6 +52,7 @@ impl From<PolicyError> for StoreError {
 
 pub struct MemoryStore {
     connection: Connection,
+    cancellations: Arc<Mutex<HashMap<String, Vec<Weak<AtomicBool>>>>>,
 }
 
 impl MemoryStore {
@@ -63,7 +69,7 @@ impl MemoryStore {
     fn initialize(connection: Connection) -> Result<Self, StoreError> {
         connection.execute_batch("PRAGMA foreign_keys = ON;")?;
         connection.execute_batch(include_str!("../migrations/0001_alpha_memory.sql"))?;
-        Ok(Self { connection })
+        Ok(Self { connection, cancellations: Arc::new(Mutex::new(HashMap::new())) })
     }
 
     pub fn register_project(
@@ -118,6 +124,21 @@ impl MemoryStore {
         Ok(canonical)
     }
 
+    /// Register a live worker's cancellation signal for this approved root.
+    /// The worker must check the signal between files and after every read.
+    pub(crate) fn register_cancellation(
+        &self,
+        root_id: &str,
+        signal: &Arc<AtomicBool>,
+    ) -> Result<(), StoreError> {
+        let mut registry = self.cancellations.lock().map_err(|_| StoreError::CancellationRegistry)?;
+        let signals = registry.entry(root_id.to_owned()).or_default();
+        signals.retain(|item| item.strong_count() > 0);
+        signals.push(Arc::downgrade(signal));
+        Ok(())
+    }
+
+    /// Signal active workers before changing persistent consent, then purge derived data.
     /// Revoke one root and purge all knowledge derived from it in one transaction.
     /// The redacted audit event remains; source content and FTS entries are deleted.
     pub fn revoke_root(
@@ -136,6 +157,19 @@ impl MemoryStore {
         };
         if state == "revoked" {
             return Ok(false);
+        }
+        {
+            let mut registry = self.cancellations.lock().map_err(|_| StoreError::CancellationRegistry)?;
+            if let Some(signals) = registry.get_mut(root_id) {
+                signals.retain(|weak| {
+                    if let Some(signal) = weak.upgrade() {
+                        signal.store(true, Ordering::Release);
+                        true
+                    } else {
+                        false
+                    }
+                });
+            }
         }
         tx.execute(
             "UPDATE approved_roots SET permission_state='revoked', revoked_at=?1
@@ -300,6 +334,21 @@ mod tests {
             [], |row| row.get::<_, i64>(0)
         ).unwrap(), 0);
         assert!(store.active_policy().unwrap().approved_roots().is_empty());
+    }
+
+    #[test]
+    fn revocation_signals_live_index_workers_before_returning() {
+        let temp = TempDir::new();
+        let project = temp.0.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let mut store = MemoryStore::in_memory().unwrap();
+        store.register_project("p1", "Proyecto Uno", "now").unwrap();
+        store.grant_root("p1", "root1", &project, "now").unwrap();
+        let signal = std::sync::Arc::new(AtomicBool::new(false));
+        store.register_cancellation("root1", &signal).unwrap();
+
+        assert!(store.revoke_root("root1", "later").unwrap());
+        assert!(signal.load(Ordering::Acquire), "active worker must be signalled on revocation");
     }
 
     #[test]
