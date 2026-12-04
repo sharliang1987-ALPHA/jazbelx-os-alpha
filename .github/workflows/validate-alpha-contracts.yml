@@ -1,0 +1,42 @@
+name: Validate ALPHA Platform Contracts
+
+on:
+  pull_request:
+    paths:
+      - 'alpha-layer/contracts/**'
+      - '.github/workflows/validate-alpha-contracts.yml'
+  push:
+    branches: [feature/alpha-mobile-v0.1]
+    paths:
+      - 'alpha-layer/contracts/**'
+      - '.github/workflows/validate-alpha-contracts.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate OpenAPI YAML and JSON Schema syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "yaml"; doc = YAML.load_file("alpha-layer/contracts/v1/openapi.yaml"); abort "OpenAPI root must be a mapping" unless doc.is_a?(Hash); abort "OpenAPI version mismatch" unless doc["openapi"] == "3.1.0"; abort "paths missing" unless doc["paths"].is_a?(Hash); puts "OpenAPI YAML syntax: OK"'
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("alpha-layer/contracts/v1/schemas/platform-v1.schema.json")
+          doc = json.loads(path.read_text(encoding="utf-8"))
+          assert doc.get("$schema") == "https://json-schema.org/draft/2020-12/schema"
+          required = {"DeviceStatus", "Project", "Conversation", "Message", "PlatformEvent", "Approval"}
+          actual = set(doc.get("$defs", {}))
+          missing = required - actual
+          assert not missing, f"Missing schema definitions: {sorted(missing)}"
+          print("JSON Schema syntax and required definitions: OK")
+          PY
