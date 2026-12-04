@@ -34,6 +34,7 @@ class TokenIssuerTests(unittest.TestCase):
         self.paired = self.store.confirm_pending_device(
             "user-1", "trusted", "mobile", now=12
         )
+        self.test_now = int(time.time())
         self.issuer = HS256TokenIssuer(
             KEY, "https://identity.alpha.test", "alpha-gateway"
         )
@@ -43,7 +44,7 @@ class TokenIssuerTests(unittest.TestCase):
 
     def test_issued_token_verifies_and_authenticates_with_real_store(self):
         issued = self.issuer.issue_access_token(
-            self.store, "user-1", self.paired["session_id"], "mobile", now=100
+            self.store, "user-1", self.paired["session_id"], "mobile", now=self.test_now
         )
         self.assertEqual(issued["token_type"], "Bearer")
         self.assertEqual(issued["expires_in"], 600)
@@ -71,7 +72,7 @@ class TokenIssuerTests(unittest.TestCase):
             with self.subTest(user=user, device=device):
                 with self.assertRaises(TokenIssuanceError):
                     self.issuer.issue_access_token(
-                        self.store, user, self.paired["session_id"], device, now=100
+                        self.store, user, self.paired["session_id"], device, now=self.test_now
                     )
 
     def test_lifetime_is_capped_at_ten_minutes(self):
