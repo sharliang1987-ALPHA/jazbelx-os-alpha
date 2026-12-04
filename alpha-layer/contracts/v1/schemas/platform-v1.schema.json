@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.jazbelxlabs.invalid/alpha/platform/v1",
+  "title": "ALPHA Platform v1",
+  "description": "Common cross-platform data contracts for ALPHA OS Desktop and ALPHA OS Mobile.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "DeviceStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "device_id",
+        "platform",
+        "connectivity",
+        "capabilities",
+        "observed_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "device_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "platform": {
+          "enum": [
+            "alpha-desktop",
+            "alpha-mobile"
+          ]
+        },
+        "connectivity": {
+          "enum": [
+            "online",
+            "offline",
+            "degraded"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "local-inference",
+              "remote-inference",
+              "voice-input",
+              "voice-output",
+              "notifications",
+              "file-access",
+              "git-access",
+              "offline-queue"
+            ]
+          }
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "Project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "status",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "status": {
+          "enum": [
+            "active",
+            "archived"
+          ]
+        },
+        "updated_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "Conversation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "project_id",
+        "title",
+        "status",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "project_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "enum": [
+            "active",
+            "archived"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "Message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "conversation_id",
+        "role",
+        "content",
+        "created_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant",
+            "system",
+            "tool"
+          ]
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "PlatformEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "schema_version",
+        "type",
+        "occurred_at"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "schema_version": {
+          "const": "1.0"
+        },
+        "type": {
+          "enum": [
+            "message.created",
+            "message.delta",
+            "message.completed",
+            "approval.created",
+            "approval.updated",
+            "device.status",
+            "project.updated",
+            "sync.conflict",
+            "operation.started",
+            "operation.completed",
+            "operation.failed"
+          ]
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "project_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "payload": {
+          "type": "object"
+        }
+      }
+    },
+    "Approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "action",
+        "resource",
+        "risk",
+        "request_revision",
+        "created_at",
+        "expires_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "approved",
+            "rejected",
+            "running",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "expired"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "environment": {
+          "enum": [
+            "local",
+            "development",
+            "staging",
+            "production"
+          ]
+        },
+        "risk": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "consequences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "request_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "decided_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "executed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "result_summary": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    }
+  }
+}
