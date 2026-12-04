@@ -1,0 +1,322 @@
+//! Persistent, fail-closed consent storage for ALPHA MEMORY.
+//!
+//! Permission records survive restarts. Rehydration checks the canonical path
+//! and the directory identity; a replaced/moved root is not silently trusted.
+
+use crate::{ConsentPolicy, PolicyError};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use std::error::Error;
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug)]
+pub enum StoreError {
+    Sql(rusqlite::Error),
+    Policy(PolicyError),
+    ProjectNotFound,
+    RootNotFound,
+    RootChanged,
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Sql(error) => write!(f, "SQLite error: {error}"),
+            Self::Policy(error) => write!(f, "consent policy error: {error}"),
+            Self::ProjectNotFound => write!(f, "project does not exist"),
+            Self::RootNotFound => write!(f, "approved root does not exist"),
+            Self::RootChanged => write!(f, "approved folder identity changed; explicit approval is required again"),
+        }
+    }
+}
+
+impl Error for StoreError {}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(value: rusqlite::Error) -> Self {
+        Self::Sql(value)
+    }
+}
+
+impl From<PolicyError> for StoreError {
+    fn from(value: PolicyError) -> Self {
+        Self::Policy(value)
+    }
+}
+
+pub struct MemoryStore {
+    connection: Connection,
+}
+
+impl MemoryStore {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
+        let connection = Connection::open(path)?;
+        Self::initialize(connection)
+    }
+
+    pub fn in_memory() -> Result<Self, StoreError> {
+        let connection = Connection::open_in_memory()?;
+        Self::initialize(connection)
+    }
+
+    fn initialize(connection: Connection) -> Result<Self, StoreError> {
+        connection.execute_batch("PRAGMA foreign_keys = ON;")?;
+        connection.execute_batch(include_str!("../migrations/0001_alpha_memory.sql"))?;
+        Ok(Self { connection })
+    }
+
+    pub fn register_project(
+        &mut self,
+        project_id: &str,
+        name: &str,
+        now: &str,
+    ) -> Result<(), StoreError> {
+        self.connection.execute(
+            "INSERT INTO projects(project_id,name,created_at,updated_at)
+             VALUES(?1,?2,?3,?3)
+             ON CONFLICT(project_id) DO UPDATE SET
+                name=excluded.name, updated_at=excluded.updated_at",
+            params![project_id, name, now],
+        )?;
+        Ok(())
+    }
+
+    /// Persist an explicit user grant. This method never grants a parent folder
+    /// implicitly and refuses sensitive roots or the filesystem root.
+    pub fn grant_root(
+        &mut self,
+        project_id: &str,
+        root_id: &str,
+        requested_path: impl AsRef<Path>,
+        approved_at: &str,
+    ) -> Result<PathBuf, StoreError> {
+        let mut policy = ConsentPolicy::new();
+        let canonical = policy.grant_root(requested_path)?;
+        let identity = directory_identity(&canonical)?;
+        let tx = self.connection.transaction()?;
+        let exists: Option<String> = tx.query_row(
+            "SELECT project_id FROM projects WHERE project_id=?1",
+            [project_id],
+            |row| row.get(0),
+        ).optional()?;
+        if exists.is_none() {
+            return Err(StoreError::ProjectNotFound);
+        }
+        tx.execute(
+            "INSERT INTO approved_roots(
+                root_id,project_id,canonical_path,root_identity,permission_state,approved_at
+             ) VALUES(?1,?2,?3,?4,'active',?5)",
+            params![root_id, project_id, canonical.to_string_lossy(), identity, approved_at],
+        )?;
+        insert_audit(
+            &tx, "permission_granted", project_id, root_id, approved_at,
+            "success", "explicit folder approval",
+        )?;
+        tx.commit()?;
+        Ok(canonical)
+    }
+
+    /// Revoke one root and purge all knowledge derived from it in one transaction.
+    /// The redacted audit event remains; source content and FTS entries are deleted.
+    pub fn revoke_root(
+        &mut self,
+        root_id: &str,
+        revoked_at: &str,
+    ) -> Result<bool, StoreError> {
+        let tx = self.connection.transaction()?;
+        let root: Option<(String, String)> = tx.query_row(
+            "SELECT project_id, permission_state FROM approved_roots WHERE root_id=?1",
+            [root_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional()?;
+        let Some((project_id, state)) = root else {
+            return Err(StoreError::RootNotFound);
+        };
+        if state == "revoked" {
+            return Ok(false);
+        }
+        tx.execute(
+            "UPDATE approved_roots SET permission_state='revoked', revoked_at=?1
+             WHERE root_id=?2 AND permission_state='active'",
+            params![revoked_at, root_id],
+        )?;
+        tx.execute(
+            "UPDATE index_jobs SET status='cancelled', completed_at=?1
+             WHERE root_id=?2 AND status IN ('queued','running')",
+            params![revoked_at, root_id],
+        )?;
+        tx.execute(
+            "DELETE FROM knowledge_records WHERE source_root_id=?1",
+            [root_id],
+        )?;
+        insert_audit(
+            &tx, "permission_revoked", &project_id, root_id, revoked_at,
+            "success", "permission revoked; derived knowledge purged",
+        )?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Rebuild an in-memory policy from persisted grants. Missing, symlinked,
+    /// moved, or replaced folders fail closed and require fresh user approval.
+    pub fn active_policy(&self) -> Result<ConsentPolicy, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT canonical_path, root_identity FROM approved_roots
+             WHERE permission_state='active' ORDER BY root_id",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut roots = Vec::new();
+        for row in rows {
+            roots.push(row?);
+        }
+        drop(statement);
+
+        let mut policy = ConsentPolicy::new();
+        for (path, expected_identity) in roots {
+            let canonical = PathBuf::from(path);
+            let actual = directory_identity(&canonical).map_err(|_| StoreError::RootChanged)?;
+            if actual != expected_identity {
+                return Err(StoreError::RootChanged);
+            }
+            let accepted = policy.grant_root(&canonical).map_err(|_| StoreError::RootChanged)?;
+            if accepted != canonical {
+                return Err(StoreError::RootChanged);
+            }
+        }
+        Ok(policy)
+    }
+
+    pub fn connection(&self) -> &Connection {
+        &self.connection
+    }
+}
+
+fn directory_identity(path: &Path) -> Result<String, StoreError> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|_| StoreError::RootChanged)?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(StoreError::RootChanged);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Ok(format!("{}:{}", metadata.dev(), metadata.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(format!("{}:{:?}", metadata.len(), metadata.modified().ok()))
+    }
+}
+
+fn insert_audit(
+    tx: &Transaction<'_>,
+    event_type: &str,
+    project_id: &str,
+    root_id: &str,
+    occurred_at: &str,
+    outcome: &str,
+    details_redacted: &str,
+) -> Result<(), rusqlite::Error> {
+    tx.execute(
+        "INSERT INTO audit_events(
+            event_id,event_type,actor,project_id,root_id,occurred_at,outcome,details_redacted
+         ) VALUES(lower(hex(randomblob(16))),?1,'user',?2,?3,?4,?5,?6)",
+        params![event_type, project_id, root_id, occurred_at, outcome, details_redacted],
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "alpha-memory-store-{}-{id}", std::process::id()
+            ));
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn explicit_permissions_survive_restart_and_rehydrate() {
+        let temp = TempDir::new();
+        let project = temp.0.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let db = temp.0.join("alpha-memory.sqlite");
+
+        {
+            let mut store = MemoryStore::open(&db).unwrap();
+            store.register_project("p1", "Proyecto Uno", "2026-12-04T00:00:00Z").unwrap();
+            store.grant_root("p1", "root1", &project, "2026-12-04T00:01:00Z").unwrap();
+            assert_eq!(store.active_policy().unwrap().approved_roots().len(), 1);
+        }
+
+        let reopened = MemoryStore::open(&db).unwrap();
+        let policy = reopened.active_policy().unwrap();
+        assert_eq!(policy.approved_roots(), &[fs::canonicalize(&project).unwrap()]);
+    }
+
+    #[test]
+    fn revocation_purges_derived_records_and_search_entries() {
+        let temp = TempDir::new();
+        let project = temp.0.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let mut store = MemoryStore::in_memory().unwrap();
+        store.register_project("p1", "Proyecto Uno", "now").unwrap();
+        store.grant_root("p1", "root1", &project, "now").unwrap();
+
+        store.connection.execute(
+            "INSERT INTO knowledge_records(
+                record_id,project_id,source_root_id,kind,title,content,recorded_at,updated_at
+             ) VALUES('r1','p1','root1','fact','Nota privada','dato indexado','now','now')",
+            [],
+        ).unwrap();
+
+        assert!(store.revoke_root("root1", "later").unwrap());
+        assert!(!store.revoke_root("root1", "later").unwrap());
+        assert_eq!(store.connection.query_row(
+            "SELECT count(*) FROM knowledge_records WHERE record_id='r1'",
+            [], |row| row.get::<_, i64>(0)
+        ).unwrap(), 0);
+        assert_eq!(store.connection.query_row(
+            "SELECT count(*) FROM knowledge_fts WHERE knowledge_fts MATCH 'privada'",
+            [], |row| row.get::<_, i64>(0)
+        ).unwrap(), 0);
+        assert!(store.active_policy().unwrap().approved_roots().is_empty());
+    }
+
+    #[test]
+    fn replaced_root_identity_requires_new_consent() {
+        let temp = TempDir::new();
+        let project = temp.0.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let mut store = MemoryStore::in_memory().unwrap();
+        store.register_project("p1", "Proyecto Uno", "now").unwrap();
+        store.grant_root("p1", "root1", &project, "now").unwrap();
+
+        let moved = temp.0.join("moved");
+        fs::rename(&project, &moved).unwrap();
+        fs::create_dir_all(&project).unwrap();
+
+        assert!(matches!(store.active_policy(), Err(StoreError::RootChanged)));
+    }
+}
