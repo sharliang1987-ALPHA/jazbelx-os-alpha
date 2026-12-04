@@ -43,7 +43,7 @@ fn openat2(dirfd: libc::c_int, path: &std::ffi::CStr, flags: u64) -> io::Result<
 #[cfg(target_os = "linux")]
 pub fn open_beneath(root: &Path, candidate: &Path) -> io::Result<File> {
     use std::ffi::CString;
-    use std::os::fd::AsRawFd;
+    use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::ffi::OsStrExt;
 
     let root_relative = root.strip_prefix("/")
