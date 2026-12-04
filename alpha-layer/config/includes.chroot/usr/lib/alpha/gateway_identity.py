@@ -43,6 +43,10 @@ class SessionState(Protocol):
                           device_id: str, now: int | None = None) -> bool:
         ...
 
+    def get_session_scopes(self, user_id: str, session_id: str,
+                           device_id: str) -> frozenset[str]:
+        ...
+
 
 class GatewayAuthenticator:
     def __init__(self, verifier: IdentityVerifier | None, sessions: SessionState,
@@ -78,6 +82,11 @@ class GatewayAuthenticator:
             identity.subject, identity.session_id, identity.device_id, now=now
         ):
             raise AuthenticationError("Session or device is revoked or inactive")
+        persisted_scopes = self.sessions.get_session_scopes(
+            identity.subject, identity.session_id, identity.device_id
+        )
+        if not identity.scopes.issubset(persisted_scopes):
+            raise AuthenticationError("Token scopes exceed persisted session permissions")
         return identity
 
 
