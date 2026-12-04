@@ -150,11 +150,14 @@ class SessionStore:
                 db.commit()
                 raise InvalidPairingCode("Pairing code is invalid or expired")
             # A device identifier is immutable once assigned to another owner.
-            existing = db.execute("SELECT user_id FROM devices WHERE id=?",
+            existing = db.execute("SELECT user_id,status FROM devices WHERE id=?",
                                   (device_id,)).fetchone()
             if existing and existing["user_id"] != row["owner_user_id"]:
                 db.rollback()
                 raise SessionStoreError("Device belongs to another user")
+            if existing and existing["status"] != "revoked":
+                db.rollback()
+                raise SessionStoreError("Device is already active or awaiting confirmation")
             db.execute("UPDATE pairing_codes SET consumed_at=? WHERE id=?",
                        (now, row["id"]))
             db.execute(
