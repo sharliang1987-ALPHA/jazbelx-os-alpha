@@ -9,4 +9,5 @@ description = "Fail-closed consent and file safety policy for ALPHA MEMORY"
 path = "src/lib.rs"
 
 [dependencies]
+ignore = "0.4"
 rusqlite = { version = "0.32", features = ["bundled"] }
