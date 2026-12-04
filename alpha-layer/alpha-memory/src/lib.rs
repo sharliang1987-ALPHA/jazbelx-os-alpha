@@ -28,7 +28,7 @@ pub fn read_bounded_line<R: BufRead>(
             }
             break;
         }
-        let newline = available.iter().position(|byte| *byte == b'\\n');
+        let newline = available.iter().position(|byte| *byte == b'\n');
         let take = newline.unwrap_or(available.len());
         if bytes.len().saturating_add(take) > limit {
             return Err(io::Error::new(
@@ -43,7 +43,7 @@ pub fn read_bounded_line<R: BufRead>(
             break;
         }
     }
-    if bytes.last() == Some(&b'\\r') {
+    if bytes.last() == Some(&b'\r') {
         bytes.pop();
     }
     String::from_utf8(bytes)
@@ -399,10 +399,10 @@ mod tests {
 
     #[test]
     fn reads_bounded_mcp_lines_and_accepts_crlf() {
-        let mut input = std::io::Cursor::new(b"{\\"jsonrpc\\":\\"2.0\\"}\\r\\n".to_vec());
+        let mut input = std::io::Cursor::new([br#"{"jsonrpc":"2.0"}"#.as_slice(), &[13, 10]].concat());
         assert_eq!(
             read_bounded_line(&mut input, 64).unwrap(),
-            Some("{\\"jsonrpc\\":\\"2.0\\"}".to_string())
+            Some(r#"{"jsonrpc":"2.0"}"#.to_string())
         );
         assert_eq!(read_bounded_line(&mut input, 64).unwrap(), None);
     }
@@ -416,7 +416,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_utf8_mcp_frames() {
-        let mut input = std::io::Cursor::new(vec![0xff, b'\\n']);
+        let mut input = std::io::Cursor::new(vec![0xff, 10]);
         let error = read_bounded_line(&mut input, 32).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
     }
