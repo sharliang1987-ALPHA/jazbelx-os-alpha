@@ -261,10 +261,18 @@ impl ConsentPolicy {
 }
 
 fn same_file_identity(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    // Identity alone is insufficient: an attacker can rewrite the same inode
+    // while a bounded read is in progress. Compare the file version as well.
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        a.dev() == b.dev() && a.ino() == b.ino()
+        a.dev() == b.dev()
+            && a.ino() == b.ino()
+            && a.len() == b.len()
+            && a.mtime() == b.mtime()
+            && a.mtime_nsec() == b.mtime_nsec()
+            && a.ctime() == b.ctime()
+            && a.ctime_nsec() == b.ctime_nsec()
     }
     #[cfg(not(unix))]
     {
@@ -396,6 +404,20 @@ mod tests {
         }
     }
 
+
+    #[cfg(unix)]
+    #[test]
+    fn detects_in_place_file_mutation_between_metadata_snapshots() {
+        let temp = TempDir::new();
+        let file = temp.0.join("mutable.rs");
+        fs::write(&file, b"before").unwrap();
+        let before = fs::metadata(&file).unwrap();
+        // A changed size guarantees a changed file version independent of
+        // filesystem timestamp resolution.
+        fs::write(&file, b"after-with-more-bytes").unwrap();
+        let after = fs::metadata(&file).unwrap();
+        assert!(!same_file_identity(&before, &after));
+    }
 
     #[test]
     fn reads_bounded_mcp_lines_and_accepts_crlf() {
