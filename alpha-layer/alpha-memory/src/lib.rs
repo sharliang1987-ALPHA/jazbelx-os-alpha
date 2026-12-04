@@ -1,9 +1,8 @@
 //! Fail-closed access policy for ALPHA MEMORY.
 //!
-//! This crate deliberately does not index or read project files. It provides the
-//! consent and path-classification boundary that an indexer must call before
-//! opening a file. File opening still needs race-resistant OS primitives before
-//! this policy can be treated as a complete sandbox.
+//! This crate does not index or persist project files. It provides an explicit
+//! consent and path-classification boundary, plus a bounded reader for files
+//! authorized by that boundary. It is defense in depth, not a complete OS sandbox.
 
 use std::error::Error;
 use std::fmt;
@@ -58,6 +57,7 @@ pub enum PolicyError {
     RelativePath,
     MissingPath,
     NotDirectory,
+    OverlyBroadRoot,
     NotFile,
     Symlink,
     OutsideApprovedRoots,
@@ -75,6 +75,7 @@ impl fmt::Display for PolicyError {
             Self::RelativePath => write!(f, "only absolute paths are accepted"),
             Self::MissingPath => write!(f, "path does not exist"),
             Self::NotDirectory => write!(f, "approved root must be a directory"),
+            Self::OverlyBroadRoot => write!(f, "filesystem root cannot be approved as a project folder"),
             Self::NotFile => write!(f, "candidate must be a regular file"),
             Self::Symlink => write!(f, "symbolic links are not permitted"),
             Self::OutsideApprovedRoots => write!(f, "path is outside explicitly approved roots"),
@@ -129,6 +130,12 @@ impl ConsentPolicy {
         }
         reject_symlink_components(requested)?;
         let canonical = fs::canonicalize(requested).map_err(|_| PolicyError::MissingPath)?;
+        if canonical.parent().is_none() {
+            return Err(PolicyError::OverlyBroadRoot);
+        }
+        if is_sensitive_path(&canonical) {
+            return Err(PolicyError::SensitivePath);
+        }
         let metadata = fs::symlink_metadata(&canonical).map_err(|_| PolicyError::MissingPath)?;
         if metadata.file_type().is_symlink() {
             return Err(PolicyError::Symlink);
@@ -412,6 +419,16 @@ mod tests {
         let mut input = std::io::Cursor::new(vec![0xff, b'\\n']);
         let error = read_bounded_line(&mut input, 32).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+
+    #[test]
+    fn rejects_filesystem_root_as_approval_scope() {
+        #[cfg(unix)]
+        {
+            let mut policy = ConsentPolicy::new();
+            assert_eq!(policy.grant_root("/"), Err(PolicyError::OverlyBroadRoot));
+        }
     }
 
     #[test]
