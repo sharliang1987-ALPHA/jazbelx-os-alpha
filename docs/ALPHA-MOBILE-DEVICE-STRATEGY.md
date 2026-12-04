@@ -2,7 +2,7 @@
 
 **Estado:** arquitectura inicial / investigación de hardware  
 **Primer dispositivo:** Motorola moto g05 XT2523-2  
-**Nombre interno de dispositivo:** `lamu`  
+**Nombre interno de dispositivo:** `lamul` (identificador de producto en README del árbol; el árbol compartido usa la ruta `device/motorola/lamu`; confirmar nomenclatura antes de fijar scripts)  
 **Rama de trabajo:** `feature/alpha-mobile-v0.1`
 
 ## 1. Definición del producto
@@ -31,7 +31,7 @@ LineageOS se utilizará como referencia técnica y fuente de información del so
 |---|---|
 | Fabricante / modelo comercial | Motorola moto g05 |
 | Número de modelo | XT2523-2 |
-| Codename de desarrollo | `lamu` |
+| Codename de producto indicado por el árbol | `lamul` (el árbol compartido y la ficha Wiki también usan `lamu`; tratar como alias/nomenclatura pendiente de reconciliación) |
 | SoC | MediaTek Helio G81 Extreme |
 | RAM | 4 GB |
 | Almacenamiento | 128 GB |
@@ -39,13 +39,13 @@ LineageOS se utilizará como referencia técnica y fuente de información del so
 | Android de fábrica reportado | Android 15 |
 | Canal de software reportado | `attmx` |
 | Número de compilación reportado | `WVTAS35.51-158-2` |
-| Batería indicada en etiqueta | 5100 mAh (valor mínimo indicado) |
+| Batería indicada en etiqueta | 5100 mAh (la ficha comunitaria indica 5200 mAh; prevalece la etiqueta física de esta unidad hasta verificar la discrepancia) |
 
 No registrar IMEI, número telefónico, MAC, seriales ni otros identificadores personales en Git.
 
 ### Referencia técnica externa verificada
 
-La ficha de dispositivo de LineageOS incluye expresamente XT2523-2 entre los modelos del moto g05 (`lamu`). La ficha declara arquitectura ARM64, kernel 6.6, particiones A/B, método de instalación fastboot personalizado, partición de recovery `vendor_boot` y requisito de firmware Android 15 específico antes de instalar. La ficha consultada indica LineageOS 23.2 / Android 16 como versión actual del dispositivo.
+La ficha de LineageOS incluye expresamente XT2523-2 en la variante 3 del moto g05. La ficha YAML usa `lamu`, mientras que el README del árbol de dispositivo distingue al moto g05 con el nombre `lamul` y al g15/g15 power como `lamu`; por ello, no fijar el codename en scripts hasta reconciliar el alias y el árbol compartido. La ficha declara arquitectura ARM64, kernel 6.6, particiones A/B, método de instalación fastboot personalizado, partición de recovery `vendor_boot` y requisito de firmware Android 15 específico antes de instalar. La ficha consultada indica LineageOS 23.2 / Android 16 como versión actual del dispositivo.
 
 Referencias:
 - https://wiki.lineageos.org/devices/lamu/variant3/
@@ -107,4 +107,4 @@ El moto g05 XT2523-2 se considera **perfil soportado por ALPHA OS** solo cuando:
 
 ## 7. Próximo dato necesario
 
-Antes de seleccionar firmware o planear cualquier instalación, obtener la versión completa de compilación de Android 15 (Ajustes → Sistema → Actualizaciones del sistema / Acerca del teléfono → Número de compilación, según la interfaz del operador). No compartir IMEI, número telefónico ni identificadores de SIM.
+La versión completa de compilación ya fue recibida: `WVTAS35.51-158-2`. Sigue pendiente comprobar en fuentes oficiales si corresponde al firmware requerido por la guía comunitaria para XT2523-2. La guía solo exige una versión específica de Android 15 y advierte que una versión incorrecta puede provocar fallos o daño; no asumir que cualquier Android 15 cumple. No compartir IMEI, número telefónico ni identificadores de SIM.
