@@ -24,8 +24,8 @@
 | Model Router | Seleccionar motor local/remoto y administrar fallos | Contrato documentado; no implementado | Interfaz de proveedor y pruebas con backend simulado |
 | Jan Engine | Motor opcional para modelos locales y API compatible | Decisión arquitectónica; no instalado ni integrado | Evaluación de versión/paquete, dependencias, huella y API en perfil opcional |
 | Tool Broker | Ejecutar herramientas aisladas (archivos, terminal, navegador, Git) | Contrato conceptual; no hay broker funcional | Registro de herramientas, esquema de entrada/salida y sandbox |
-| Permission Broker | Autorizar acciones por alcance y riesgo | Contrato conceptual; no hay broker funcional | Matriz de permisos, aprobación, caducidad y auditoría |
-| Project Memory | Contexto e historial separados por proyecto | Diseñado; no implementado | Almacén local cifrado, exportación y límites de retención |
+| Permission Broker | Autorizar acciones por alcance y riesgo | Contrato conceptual y modelos de aprobación v1 documentados; no hay broker funcional | Matriz de permisos ejecutable, aprobación, caducidad y auditoría |
+| Project Memory | Contexto e historial separados por proyecto | Diseñado; no implementado | Contrato de datos base v1 documentado; almacén cifrado pendiente |
 | ALPHA OS MOBILE | Sistema operativo móvil nativo que arranca directamente en teléfonos/tabletas; interfaz, servicios, seguridad, actualizaciones y Assistant integrados | Estrategia inicial documentada; perfil Motorola moto g05 XT2523-2 investigado; sin build ni arranque | Base AOSP móvil, BSP por dispositivo, build reproducible y validación no destructiva del primer hardware |
 | JAZBELX CLOUD Adapter | Lectura controlada de recursos Cloud Control | Scaffold Python read-only, desactivado por defecto; pruebas añadidas a CI | Ejecutar pruebas, validar contrato real y mantener feature flag apagado |
 | JAZBELX CLOUD | Plano de control de proyectos, entornos, bases y auditoría | Diseño/contrato en repositorio Cloud; API e infraestructura no disponibles | Implementar API/auth/RBAC/auditoría y pruebas antes de conectar Alpha |
@@ -147,7 +147,18 @@ Los requisitos mínimos y recomendados se publicarán después de pruebas reales
 
 **Puerta:** pruebas offline/online, voz, actualización fallida y recuperación.
 
-## 7. Registro de estado
+## 7. Contratos comunes v1
+
+- [x] Primer borrador OpenAPI 3.1 para estado de dispositivo, proyectos, conversaciones, mensajes en streaming, eventos, aprobaciones y emparejamiento.
+- [x] JSON Schema Draft 2020-12 para DeviceStatus, Project, Conversation, Message, PlatformEvent y Approval.
+- [x] Reglas de seguridad, idempotencia, revisión de aprobaciones y compatibilidad documentadas.
+- [ ] Validación automatizada OpenAPI/JSON Schema en CI.
+- [ ] Pruebas de contrato Desktop/Mobile.
+- [ ] Implementación de Session Gateway y Permission Broker.
+
+El borrador no implica endpoints desplegados ni autenticación operativa.
+
+## 8. Registro de estado
 
 Cada entrega debe etiquetarse como una de estas categorías:
 
@@ -160,7 +171,7 @@ Cada entrega debe etiquetarse como una de estas categorías:
 
 No se debe elevar un estado sin evidencia adjunta: commit, ejecución de CI, logs, checksum, prueba o acta de validación.
 
-## 8. Límites de seguridad permanentes
+## 9. Límites de seguridad permanentes
 
 - No exponer Jan API, Session Gateway ni servicios locales a la red sin autenticación.
 - No almacenar secretos en configuración versionada.
