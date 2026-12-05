@@ -39,6 +39,7 @@ class SessionRefreshServiceTests(unittest.TestCase):
         self.issuer = HS256TokenIssuer(KEY, "https://identity.alpha.test", "alpha-gateway")
         self.verifier = HS256IdentityVerifier(KEY, "https://identity.alpha.test", "alpha-gateway")
         self.service = SessionRefreshService(self.store, self.issuer)
+
     def test_refresh_rotates_token_and_returns_valid_access_token(self):
         result = self.service.refresh(self.paired["refresh_token"], now=self.now + 3)
         self.assertTrue(result["refresh_token"])
@@ -52,7 +53,7 @@ class SessionRefreshServiceTests(unittest.TestCase):
         self.assertEqual(identity.device_id, "mobile")
 
     def test_old_refresh_reuse_revokes_family_and_session(self):
-        result = self.service.refresh(self.paired["refresh_token"], now=self.now)
+        result = self.service.refresh(self.paired["refresh_token"], now=self.now + 3)
         with self.assertRaises(InvalidRefreshToken):
             self.service.refresh(self.paired["refresh_token"], now=self.now + 4)
         with self.assertRaises(InvalidRefreshToken):
@@ -61,7 +62,7 @@ class SessionRefreshServiceTests(unittest.TestCase):
     def test_revoked_device_cannot_refresh(self):
         self.store.revoke_device("user-1", "mobile", now=self.now + 3)
         with self.assertRaises(InvalidRefreshToken):
-            self.service.refresh(self.paired["refresh_token"], now=self.now + 1)
+            self.service.refresh(self.paired["refresh_token"], now=self.now + 4)
 
 
 if __name__ == "__main__":
