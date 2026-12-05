@@ -79,3 +79,26 @@ fn rejects_symbol_output_overflow_instead_of_silently_truncating() {
     let result = extract_rust_symbols(source.as_bytes(), provenance());
     assert!(matches!(result, Err(RustExtractError::TooManySymbols)));
 }
+#[test]
+fn normalizes_generic_impl_owners_to_named_type_paths() {
+    let source = br#"
+        struct Container<T>(T);
+        impl<T> Container<T> {
+            fn unwrap(self) {}
+        }
+    "#;
+
+    let symbols = extract_rust_symbols(source, provenance()).unwrap();
+    assert!(symbols.iter().any(|item| item.qualified_name == "Container::unwrap"));
+}
+
+#[test]
+fn skips_impl_blocks_with_non_path_self_types() {
+    let source = br#"
+        trait Marker {}
+        impl Marker for &'static str {}
+    "#;
+
+    let symbols = extract_rust_symbols(source, provenance()).unwrap();
+    assert!(!symbols.iter().any(|item| item.qualified_name.contains("::")));
+}
