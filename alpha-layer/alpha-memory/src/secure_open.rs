@@ -128,6 +128,29 @@ mod tests {
     }
 
     #[test]
+    fn open_descriptor_keeps_original_file_after_path_replacement() {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root: PathBuf = std::env::temp_dir()
+            .join(format!("alpha-openat2-replace-{}-{id}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let candidate = root.join("module.rs");
+        let displaced = root.join("module.original.rs");
+        fs::write(&candidate, "original").unwrap();
+
+        let mut opened = open_beneath(&root, &candidate).unwrap();
+        fs::rename(&candidate, &displaced).unwrap();
+        fs::write(&candidate, "replacement").unwrap();
+
+        use std::io::Read;
+        let mut content = String::new();
+        opened.read_to_string(&mut content).unwrap();
+        assert_eq!(content, "original");
+        assert_eq!(fs::read_to_string(&candidate).unwrap(), "replacement");
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn opens_regular_file_beneath_root() {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let root: PathBuf = std::env::temp_dir()
