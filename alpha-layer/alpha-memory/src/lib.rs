@@ -10,6 +10,7 @@ use std::fs;
 use std::io::{self, BufRead, Read};
 use std::path::{Component, Path, PathBuf};
 
+pub mod knowledge;
 pub mod store;
 pub mod safe_index;
 mod secure_open;
