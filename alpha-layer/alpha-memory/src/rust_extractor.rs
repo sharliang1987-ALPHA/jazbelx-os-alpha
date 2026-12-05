@@ -282,6 +282,7 @@ pub fn extract_rust_imports(
         return Err(RustExtractError::Parse("sensitive content marker".into()));
     }
     let source_text = std::str::from_utf8(source).map_err(|_| RustExtractError::InvalidUtf8)?;
+    check_syntax_depth(source)?;
     provenance.validate().map_err(RustExtractError::InvalidProvenance)?;
     let syntax = syn::parse_file(source_text)
         .map_err(|_| RustExtractError::Parse("syntax error".into()))?;
@@ -289,8 +290,12 @@ pub fn extract_rust_imports(
         provenance,
         scope: Vec::new(),
         relations: Vec::new(),
+        exceeded_limit: false,
     };
     visitor.visit_file(&syntax);
+    if visitor.exceeded_limit {
+        return Err(RustExtractError::TooManySymbols);
+    }
     visitor.relations.sort_by(|a, b| {
         (&a.source_qualified_name, &a.target_qualified_name)
             .cmp(&(&b.source_qualified_name, &b.target_qualified_name))
@@ -306,6 +311,7 @@ struct RustImportVisitor {
     provenance: SourceProvenance,
     scope: Vec<String>,
     relations: Vec<RelationCandidate>,
+    exceeded_limit: bool,
 }
 
 impl RustImportVisitor {
@@ -318,7 +324,11 @@ impl RustImportVisitor {
     }
 
     fn add_import(&mut self, target: String) {
-        if self.relations.len() >= MAX_RUST_SYMBOLS || target.is_empty() {
+        if target.is_empty() {
+            return;
+        }
+        if self.relations.len() >= MAX_RUST_SYMBOLS {
+            self.exceeded_limit = true;
             return;
         }
         let relation = RelationCandidate {
