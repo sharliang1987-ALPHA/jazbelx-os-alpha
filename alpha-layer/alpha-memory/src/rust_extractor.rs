@@ -78,8 +78,9 @@ struct RustSymbolVisitor {
 
 impl RustSymbolVisitor {
     fn qualified(&self, name: &str) -> String {
-        self.scope.iter().chain(std::iter::once(&name.to_owned()))
-            .cloned().collect::<Vec<_>>().join("::")
+        let mut parts = self.scope.clone();
+        parts.push(name.to_owned());
+        parts.join("::")
     }
 
     fn emit(&mut self, name: &str, kind: SymbolKind, visibility: Visibility, tokens: String, span: proc_macro2::Span) {
