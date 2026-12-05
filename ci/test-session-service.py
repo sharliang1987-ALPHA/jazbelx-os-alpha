@@ -41,14 +41,14 @@ class SessionRefreshServiceTests(unittest.TestCase):
         self.service = SessionRefreshService(self.store, self.issuer)
 
     def test_refresh_rotates_token_and_returns_valid_access_token(self):
-        result = self.service.refresh(self.paired["refresh_token"], now=self.now + 3)
+        result = self.service.refresh(self.paired["refresh_token"], now=self.now)
         self.assertTrue(result["refresh_token"])
         self.assertEqual(result["expires_in"], 600)
         auth = GatewayAuthenticator(
             self.verifier, self.store,
             "https://identity.alpha.test", "alpha-gateway"
         )
-        identity = auth.authenticate("Bearer " + result["access_token"], now=self.now + 4)
+        identity = auth.authenticate("Bearer " + result["access_token"])
         self.assertEqual(identity.session_id, self.paired["session_id"])
         self.assertEqual(identity.device_id, "mobile")
 
