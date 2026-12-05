@@ -3,7 +3,7 @@
 //! The adapter parses source bytes but emits only sanitized symbol metadata.
 //! It never executes project code and never returns source excerpts or ASTs.
 
-use crate::knowledge::{CandidateError, SourceProvenance, SymbolCandidate, SymbolKind, Visibility};
+use crate::knowledge::{CandidateError, RelationCandidate, RelationKind, SourceProvenance, SymbolCandidate, SymbolKind, Visibility};
 use crate::contains_secret_marker;
 use quote::ToTokens;
 use sha2::{Digest, Sha256};
@@ -265,5 +265,123 @@ impl<'ast> Visit<'ast> for RustSymbolVisitor {
             }
         }
         self.scope.pop();
+    }
+}
+
+
+/// Extract statically declared Rust imports. Wildcard imports are skipped because
+/// they do not identify a bounded target symbol.
+pub fn extract_rust_imports(
+    source: &[u8],
+    provenance: SourceProvenance,
+) -> Result<Vec<RelationCandidate>, RustExtractError> {
+    if source.len() > MAX_RUST_SOURCE_BYTES {
+        return Err(RustExtractError::SourceTooLarge);
+    }
+    if contains_secret_marker(source) {
+        return Err(RustExtractError::Parse("sensitive content marker".into()));
+    }
+    let source_text = std::str::from_utf8(source).map_err(|_| RustExtractError::InvalidUtf8)?;
+    provenance.validate().map_err(RustExtractError::InvalidProvenance)?;
+    let syntax = syn::parse_file(source_text)
+        .map_err(|_| RustExtractError::Parse("syntax error".into()))?;
+    let mut visitor = RustImportVisitor {
+        provenance,
+        scope: Vec::new(),
+        relations: Vec::new(),
+    };
+    visitor.visit_file(&syntax);
+    visitor.relations.sort_by(|a, b| {
+        (&a.source_qualified_name, &a.target_qualified_name)
+            .cmp(&(&b.source_qualified_name, &b.target_qualified_name))
+    });
+    visitor.relations.dedup_by(|a, b| {
+        a.source_qualified_name == b.source_qualified_name
+            && a.target_qualified_name == b.target_qualified_name
+    });
+    Ok(visitor.relations)
+}
+
+struct RustImportVisitor {
+    provenance: SourceProvenance,
+    scope: Vec<String>,
+    relations: Vec<RelationCandidate>,
+}
+
+impl RustImportVisitor {
+    fn source_name(&self) -> String {
+        if self.scope.is_empty() {
+            "crate".to_owned()
+        } else {
+            self.scope.join("::")
+        }
+    }
+
+    fn add_import(&mut self, target: String) {
+        if self.relations.len() >= MAX_RUST_SYMBOLS || target.is_empty() {
+            return;
+        }
+        let relation = RelationCandidate {
+            provenance: self.provenance.clone(),
+            kind: RelationKind::Imports,
+            source_qualified_name: self.source_name(),
+            target_qualified_name: target,
+            confidence: 1.0,
+        };
+        if relation.validate().is_ok() {
+            self.relations.push(relation);
+        }
+    }
+
+    fn visit_use_tree(&mut self, prefix: &str, tree: &syn::UseTree) {
+        match tree {
+            syn::UseTree::Path(path) => {
+                let next = if prefix.is_empty() {
+                    path.ident.to_string()
+                } else {
+                    format!("{prefix}::{}", path.ident)
+                };
+                self.visit_use_tree(&next, &path.tree);
+            }
+            syn::UseTree::Name(name) => {
+                let target = if prefix.is_empty() {
+                    name.ident.to_string()
+                } else {
+                    format!("{prefix}::{}", name.ident)
+                };
+                self.add_import(target);
+            }
+            syn::UseTree::Rename(rename) => {
+                let target = if prefix.is_empty() {
+                    rename.ident.to_string()
+                } else {
+                    format!("{prefix}::{}", rename.ident)
+                };
+                self.add_import(target);
+            }
+            syn::UseTree::Group(group) => {
+                for item in &group.items {
+                    self.visit_use_tree(prefix, item);
+                }
+            }
+            syn::UseTree::Glob(_) => {}
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for RustImportVisitor {
+    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+        if let Some((_, items)) = &node.content {
+            self.scope.push(node.ident.to_string());
+            for item in items {
+                self.visit_item(item);
+            }
+            self.scope.pop();
+        }
+    }
+
+    fn visit_item_use(&mut self, node: &'ast syn::ItemUse) {
+        let prefix = node.leading_colon.as_ref().map(|_| String::new()).unwrap_or_default();
+        self.visit_use_tree(&prefix, &node.tree);
     }
 }
