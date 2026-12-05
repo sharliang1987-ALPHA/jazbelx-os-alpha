@@ -62,9 +62,10 @@ pub fn extract_rust_symbols(
         provenance,
         scope: Vec::new(),
         symbols: Vec::new(),
+        exceeded_limit: false,
     };
     visitor.visit_file(&syntax);
-    if visitor.symbols.len() > MAX_RUST_SYMBOLS {
+    if visitor.exceeded_limit {
         return Err(RustExtractError::TooManySymbols);
     }
     visitor.symbols.sort_by(|a, b| {
@@ -150,6 +151,7 @@ struct RustSymbolVisitor {
     provenance: SourceProvenance,
     scope: Vec<String>,
     symbols: Vec<SymbolCandidate>,
+    exceeded_limit: bool,
 }
 
 impl RustSymbolVisitor {
@@ -161,6 +163,7 @@ impl RustSymbolVisitor {
 
     fn emit(&mut self, name: &str, kind: SymbolKind, visibility: Visibility, tokens: String, span: proc_macro2::Span) {
         if self.symbols.len() >= MAX_RUST_SYMBOLS {
+            self.exceeded_limit = true;
             return;
         }
         let start = span.start().line as u32;
