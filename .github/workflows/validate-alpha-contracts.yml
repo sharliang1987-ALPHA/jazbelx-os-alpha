@@ -17,6 +17,8 @@ on:
       - 'ci/test-token-issuer.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/session_service.py'
       - 'ci/test-session-service.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/idempotent_refresh.py'
+      - 'ci/test-idempotent-refresh.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/response_protector.py'
       - 'ci/test-response-protector.py'
       - 'gateway/requirements.txt'
@@ -131,6 +133,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 ci/test-session-service.py
+
+      - name: Test encrypted transactional refresh idempotency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/test-idempotent-refresh.py
 
       - name: Test AES-256-GCM response protection
         shell: bash
