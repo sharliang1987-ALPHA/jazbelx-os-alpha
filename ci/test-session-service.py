@@ -74,6 +74,70 @@ class SessionRefreshServiceTests(unittest.TestCase):
         self.assertTrue(recovered["access_token"])
         self.assertTrue(recovered["refresh_token"])
 
+
+    def test_two_concurrent_refreshes_allow_one_and_revoke_family_on_reuse(self):
+        import threading
+        original = self.paired["refresh_token"]
+        barrier = threading.Barrier(3)
+        successes = []
+        failures = []
+
+        def refresh():
+            barrier.wait()
+            try:
+                successes.append(self.service.refresh(original, now=self.now + 10))
+            except InvalidRefreshToken as exc:
+                failures.append(exc)
+
+        workers = [threading.Thread(target=refresh) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        barrier.wait()
+        for worker in workers:
+            worker.join(timeout=10)
+            self.assertFalse(worker.is_alive(), "Concurrent refresh worker timed out")
+
+        self.assertEqual(len(successes), 1)
+        self.assertEqual(len(failures), 1)
+        # The second presentation is treated as reuse and revokes the whole family.
+        with self.assertRaises(InvalidRefreshToken):
+            self.service.refresh(successes[0]["refresh_token"], now=self.now + 11)
+
+    def test_concurrent_refresh_and_device_revocation_leave_session_revoked(self):
+        import threading
+        original = self.paired["refresh_token"]
+        barrier = threading.Barrier(3)
+        refresh_results = []
+        refresh_errors = []
+
+        def refresh():
+            barrier.wait()
+            try:
+                refresh_results.append(self.service.refresh(original, now=self.now + 20))
+            except InvalidRefreshToken as exc:
+                refresh_errors.append(exc)
+
+        def revoke():
+            barrier.wait()
+            self.store.revoke_device("user-1", "mobile", now=self.now + 20)
+
+        workers = [threading.Thread(target=refresh), threading.Thread(target=revoke)]
+        for worker in workers:
+            worker.start()
+        barrier.wait()
+        for worker in workers:
+            worker.join(timeout=10)
+            self.assertFalse(worker.is_alive(), "Concurrent operation timed out")
+
+        self.assertLessEqual(len(refresh_results), 1)
+        self.assertLessEqual(len(refresh_errors), 1)
+        self.assertFalse(self.store.is_session_active(
+            "user-1", self.paired["session_id"], "mobile", now=self.now + 21
+        ))
+        if refresh_results:
+            with self.assertRaises(InvalidRefreshToken):
+                self.service.refresh(refresh_results[0]["refresh_token"], now=self.now + 22)
+
     def test_revoked_device_cannot_refresh(self):
         self.store.revoke_device("user-1", "mobile", now=self.now + 3)
         with self.assertRaises(InvalidRefreshToken):
