@@ -61,7 +61,7 @@ class HS256TokenIssuer:
             signing_key, kid = self._key, self.key_id
         else:
             kid, signing_key = self.key_ring.signing_material()
-        header = {"alg": "HS256", "typ": "JWT", "kid": kid}
+        header = {"alg": "HS256", "typ": "JWT"}\n        if self.key_ring is not None:\n            header["kid"] = kid
         signing_input = self._segment(header) + "." + self._segment(claims)
         signature = hmac.new(signing_key, signing_input.encode("ascii"), hashlib.sha256).digest()
         encoded_signature = base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii")
