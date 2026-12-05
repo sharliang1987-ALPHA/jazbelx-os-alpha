@@ -1,0 +1,3 @@
+# Server-only dependencies for the future ALPHA Session Gateway.
+# Never add this to the Desktop/Mobile OS package list.
+cryptography==51.0.1
