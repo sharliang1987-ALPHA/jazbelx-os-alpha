@@ -259,12 +259,33 @@ impl<'ast> Visit<'ast> for RustSymbolVisitor {
     }
 
     fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
-        let owner = node.self_ty.to_token_stream().to_string().replace(' ', "");
+        // Only named type paths can become stable owner identifiers. References,
+        // tuples, trait objects and other arbitrary type expressions are skipped.
+        // Generic arguments are intentionally omitted: Foo<T> is still owned by Foo.
+        let syn::Type::Path(owner_type) = node.self_ty.as_ref() else {
+            return;
+        };
+        if owner_type.qself.is_some() {
+            return;
+        }
+        let owner = owner_type.path.segments.iter()
+            .map(|segment| segment.ident.to_string())
+            .collect::<Vec<_>>()
+            .join("::");
+        if owner.is_empty() {
+            return;
+        }
+
         self.scope.push(owner);
         for item in &node.items {
             if let syn::ImplItem::Fn(method) = item {
-                let kind = SymbolKind::Method;
-                self.emit(&method.sig.ident.to_string(), kind, visibility(&method.vis), method.sig.to_token_stream().to_string(), method.span());
+                self.emit(
+                    &method.sig.ident.to_string(),
+                    SymbolKind::Method,
+                    visibility(&method.vis),
+                    method.sig.to_token_stream().to_string(),
+                    method.span(),
+                );
             }
         }
         self.scope.pop();
