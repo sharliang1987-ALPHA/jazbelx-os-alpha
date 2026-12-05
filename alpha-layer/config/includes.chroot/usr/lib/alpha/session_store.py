@@ -280,7 +280,14 @@ class SessionStore:
             db.commit()
             return len(rows)
 
-    def rotate_refresh_token(self, refresh_token: str, now: int | None = None):
+    def rotate_refresh_token(self, refresh_token: str, now: int | None = None,
+                             result_factory=None):
+        """Rotate atomically with optional local result creation before commit.
+
+        If result_factory raises, the transaction rolls back and the presented
+        refresh token remains usable. The callback must not perform I/O or
+        external side effects.
+        """
         now = int(time.time()) if now is None else int(now)
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -316,10 +323,13 @@ class SessionStore:
                         self._hash(next_token), now, now + 30 * 24 * 3600))
             self._audit(db, row["user_id"], row["device_id"], row["session_id"],
                         "refresh_token.rotated", "success", row["family_id"])
+            result = {"refresh_token": next_token, "user_id": row["user_id"],
+                      "session_id": row["session_id"], "device_id": row["device_id"],
+                      "refresh_expires_at": now + 30 * 24 * 3600}
+            if result_factory is not None:
+                result["issued_result"] = result_factory(result)
             db.commit()
-            return {"refresh_token": next_token, "user_id": row["user_id"],
-                    "session_id": row["session_id"], "device_id": row["device_id"],
-                    "refresh_expires_at": now + 30 * 24 * 3600}
+            return result
 
     def is_session_active(self, user_id: str, session_id: str,
                           device_id: str, now: int | None = None) -> bool:
