@@ -9,7 +9,9 @@ on:
       - 'ci/test-session-store.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/gateway_identity.py'
       - 'ci/test-gateway-identity.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/key_ring.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/jwt_hs256.py'
+      - 'ci/test-key-ring.py'
       - 'ci/test-jwt-hs256.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/token_issuer.py'
       - 'ci/test-token-issuer.py'
@@ -92,7 +94,7 @@ jobs:
           set -euo pipefail
           python3 ci/test-session-store.py
 
-      - name: Test HS256 JWT cryptographic verifier
+      - name: Test HS256 key rotation\n        shell: bash\n        run: |\n          set -euo pipefail\n          python3 ci/test-key-ring.py\n\n      - name: Test HS256 JWT cryptographic verifier
         shell: bash
         run: |
           set -euo pipefail
