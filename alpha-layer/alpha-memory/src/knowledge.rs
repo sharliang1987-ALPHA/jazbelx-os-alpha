@@ -181,7 +181,7 @@ fn bounded_nonempty(value: &str, field: &'static str, max: usize) -> Result<(), 
     if value.len() > max {
         return Err(CandidateError::FieldTooLong(field));
     }
-    if value.contains(['\n', '\r', '\0']) {
+    if value.chars().any(|character| matches!(character, '\n' | '\r' | '\0')) {
         return Err(CandidateError::SecretLikeMetadata);
     }
     Ok(())
@@ -196,11 +196,12 @@ fn validate_identifier(value: &str) -> Result<(), CandidateError> {
     }
     // Only identifier segments and language namespace separators are accepted.
     // This excludes signatures, generic arguments, comments, literals and snippets.
-    let valid = value.split([':', '.']).all(|segment| {
+    let normalized = value.replace("::", ".");
+    let valid = !normalized.contains(':') && normalized.split('.').all(|segment| {
         !segment.is_empty()
             && segment.chars().all(|character| character == '_' || character.is_alphanumeric())
     });
-    if !valid || value.contains("::") && value.split("::").any(str::is_empty) {
+    if !valid {
         return Err(CandidateError::InvalidIdentifier);
     }
     Ok(())
