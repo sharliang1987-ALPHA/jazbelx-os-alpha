@@ -50,3 +50,19 @@ fn rejects_unsafe_provenance_for_import_extraction() {
     source.relative_path = "../private.rs".into();
     assert!(extract_rust_imports(b"use std::fmt;", source).is_err());
 }
+
+#[test]
+fn rejects_import_source_exceeding_syntax_depth_limit() {
+    let source = format!("{}0{}", "(".repeat(129), ")".repeat(129));
+    assert!(extract_rust_imports(source.as_bytes(), provenance()).is_err());
+}
+
+#[test]
+fn rejects_import_output_overflow_instead_of_silently_truncating() {
+    let mut source = String::new();
+    for index in 0..10_001 {
+        source.push_str(&format!("use crate::module_{index}::Item;\\n"));
+    }
+    let result = extract_rust_imports(source.as_bytes(), provenance());
+    assert!(matches!(result, Err(alpha_memory_policy::rust_extractor::RustExtractError::TooManySymbols)));
+}
