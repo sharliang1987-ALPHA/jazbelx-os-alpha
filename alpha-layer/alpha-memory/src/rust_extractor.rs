@@ -1,0 +1,198 @@
+//! Bounded, in-memory Rust syntax extraction.
+//!
+//! The adapter parses source bytes but emits only sanitized symbol metadata.
+//! It never executes project code and never returns source excerpts or ASTs.
+
+use crate::knowledge::{CandidateError, SourceProvenance, SymbolCandidate, SymbolKind, Visibility};
+use crate::contains_secret_marker;
+use quote::ToTokens;
+use sha2::{Digest, Sha256};
+use std::fmt;
+use syn::spanned::Spanned;
+use syn::visit::{self, Visit};
+
+pub const MAX_RUST_SOURCE_BYTES: usize = 512 * 1024;
+pub const MAX_RUST_SYMBOLS: usize = 10_000;
+
+#[derive(Debug)]
+pub enum RustExtractError {
+    SourceTooLarge,
+    InvalidUtf8,
+    Parse(String),
+    InvalidProvenance(CandidateError),
+    TooManySymbols,
+}
+
+impl fmt::Display for RustExtractError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SourceTooLarge => write!(f, "Rust source exceeds parser byte limit"),
+            Self::InvalidUtf8 => write!(f, "Rust source is not valid UTF-8"),
+            Self::Parse(_) => write!(f, "Rust source could not be parsed"),
+            Self::InvalidProvenance(error) => write!(f, "invalid source provenance: {error}"),
+            Self::TooManySymbols => write!(f, "Rust source exceeds symbol output limit"),
+        }
+    }
+}
+
+impl std::error::Error for RustExtractError {}
+
+/// Parse one bounded Rust source snapshot and emit validated structural symbols.
+pub fn extract_rust_symbols(
+    source: &[u8],
+    provenance: SourceProvenance,
+) -> Result<Vec<SymbolCandidate>, RustExtractError> {
+    if source.len() > MAX_RUST_SOURCE_BYTES {
+        return Err(RustExtractError::SourceTooLarge);
+    }
+    if contains_secret_marker(source) {
+        return Err(RustExtractError::Parse("sensitive content marker".into()));
+    }
+    std::str::from_utf8(source).map_err(|_| RustExtractError::InvalidUtf8)?;
+    provenance.validate().map_err(RustExtractError::InvalidProvenance)?;
+
+    let syntax = syn::parse_file(std::str::from_utf8(source).expect("UTF-8 validated"))
+        .map_err(|_| RustExtractError::Parse("syntax error".into()))?;
+
+    let mut visitor = RustSymbolVisitor {
+        provenance,
+        scope: Vec::new(),
+        symbols: Vec::new(),
+    };
+    visitor.visit_file(&syntax);
+    if visitor.symbols.len() > MAX_RUST_SYMBOLS {
+        return Err(RustExtractError::TooManySymbols);
+    }
+    visitor.symbols.sort_by(|a, b| {
+        (a.line_start, &a.qualified_name, a.kind as u8)
+            .cmp(&(b.line_start, &b.qualified_name, b.kind as u8))
+    });
+    Ok(visitor.symbols)
+}
+
+struct RustSymbolVisitor {
+    provenance: SourceProvenance,
+    scope: Vec<String>,
+    symbols: Vec<SymbolCandidate>,
+}
+
+impl RustSymbolVisitor {
+    fn qualified(&self, name: &str) -> String {
+        self.scope.iter().chain(std::iter::once(&name.to_owned()))
+            .cloned().collect::<Vec<_>>().join("::")
+    }
+
+    fn emit(&mut self, name: &str, kind: SymbolKind, visibility: Visibility, tokens: String, span: proc_macro2::Span) {
+        if self.symbols.len() >= MAX_RUST_SYMBOLS {
+            return;
+        }
+        let start = span.start().line as u32;
+        let end = span.end().line as u32;
+        let qualified_name = self.qualified(name);
+        let mut digest = Sha256::new();
+        digest.update(kind_label(kind).as_bytes());
+        digest.update([0]);
+        digest.update(tokens.as_bytes());
+        let declaration_fingerprint = format!("{:x}", digest.finalize());
+        let candidate = SymbolCandidate {
+            provenance: self.provenance.clone(),
+            kind,
+            qualified_name,
+            line_start: start.max(1),
+            line_end: end.max(start).max(1),
+            visibility,
+            declaration_fingerprint,
+        };
+        if candidate.validate().is_ok() {
+            self.symbols.push(candidate);
+        }
+    }
+}
+
+fn visibility(value: &syn::Visibility) -> Visibility {
+    match value {
+        syn::Visibility::Public(_) => Visibility::Public,
+        syn::Visibility::Restricted(_) => Visibility::Restricted,
+        syn::Visibility::Inherited => Visibility::Private,
+    }
+}
+
+fn kind_label(kind: SymbolKind) -> &'static str {
+    match kind {
+        SymbolKind::Module => "module",
+        SymbolKind::Type => "type",
+        SymbolKind::Trait => "trait",
+        SymbolKind::Enum => "enum",
+        SymbolKind::Function => "function",
+        SymbolKind::Method => "method",
+        SymbolKind::Constructor => "constructor",
+        SymbolKind::Constant => "constant",
+        SymbolKind::Static => "static",
+        _ => "other",
+    }
+}
+
+impl<'ast> Visit<'ast> for RustSymbolVisitor {
+    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+        self.emit(&node.ident.to_string(), SymbolKind::Module, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+        if let Some((_, items)) = &node.content {
+            self.scope.push(node.ident.to_string());
+            for item in items { self.visit_item(item); }
+            self.scope.pop();
+        }
+    }
+
+    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+        self.emit(&node.sig.ident.to_string(), SymbolKind::Function, visibility(&node.vis), node.sig.to_token_stream().to_string(), node.span());
+        visit::visit_item_fn(self, node);
+    }
+
+    fn visit_item_struct(&mut self, node: &'ast syn::ItemStruct) {
+        self.emit(&node.ident.to_string(), SymbolKind::Type, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+    }
+
+    fn visit_item_enum(&mut self, node: &'ast syn::ItemEnum) {
+        self.emit(&node.ident.to_string(), SymbolKind::Enum, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+    }
+
+    fn visit_item_trait(&mut self, node: &'ast syn::ItemTrait) {
+        self.emit(&node.ident.to_string(), SymbolKind::Trait, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+        self.scope.push(node.ident.to_string());
+        for item in &node.items {
+            if let syn::TraitItem::Fn(method) = item {
+                self.emit(&method.sig.ident.to_string(), SymbolKind::Method, Visibility::Unknown, method.sig.to_token_stream().to_string(), method.span());
+            }
+        }
+        self.scope.pop();
+    }
+
+    fn visit_item_type(&mut self, node: &'ast syn::ItemType) {
+        self.emit(&node.ident.to_string(), SymbolKind::Type, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+    }
+
+    fn visit_item_const(&mut self, node: &'ast syn::ItemConst) {
+        self.emit(&node.ident.to_string(), SymbolKind::Constant, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+    }
+
+    fn visit_item_static(&mut self, node: &'ast syn::ItemStatic) {
+        self.emit(&node.ident.to_string(), SymbolKind::Static, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+    }
+
+    fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
+        let owner = node.self_ty.to_token_stream().to_string().replace(' ', "");
+        self.scope.push(owner);
+        for item in &node.items {
+            if let syn::ImplItem::Fn(method) = item {
+                let kind = if method.sig.asyncness.is_some() || method.sig.ident == "new" {
+                    SymbolKind::Method
+                } else if method.sig.ident == "default" {
+                    SymbolKind::Method
+                } else {
+                    SymbolKind::Method
+                };
+                self.emit(&method.sig.ident.to_string(), kind, visibility(&method.vis), method.sig.to_token_stream().to_string(), method.span());
+            }
+        }
+        self.scope.pop();
+    }
+}
