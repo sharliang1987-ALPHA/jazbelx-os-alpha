@@ -59,6 +59,21 @@ class SessionRefreshServiceTests(unittest.TestCase):
         with self.assertRaises(InvalidRefreshToken):
             self.service.refresh(result["refresh_token"], now=self.now + 5)
 
+    def test_issuer_failure_rolls_back_refresh_rotation(self):
+        class FailingIssuer:
+            def issue_access_token(self, *args, **kwargs):
+                raise RuntimeError("simulated signing failure")
+
+        failing_service = SessionRefreshService(self.store, FailingIssuer())
+        original = self.paired["refresh_token"]
+        with self.assertRaisesRegex(RuntimeError, "simulated signing failure"):
+            failing_service.refresh(original, now=self.now + 3)
+
+        # Failed issuance must not consume the original refresh token.
+        recovered = self.service.refresh(original, now=self.now + 4)
+        self.assertTrue(recovered["access_token"])
+        self.assertTrue(recovered["refresh_token"])
+
     def test_revoked_device_cannot_refresh(self):
         self.store.revoke_device("user-1", "mobile", now=self.now + 3)
         with self.assertRaises(InvalidRefreshToken):
