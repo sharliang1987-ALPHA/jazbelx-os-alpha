@@ -137,5 +137,66 @@ class IdempotentRefreshTests(unittest.TestCase):
                                             now=self.now + 3)
 
 
-if __name__ == "__main__":
+
+    def test_issuer_failure_rolls_back_and_same_request_can_retry(self):
+        original = self.service._issue_access
+        self.service._issue_access = lambda *args: (_ for _ in ()).throw(RuntimeError("issuer unavailable"))
+        try:
+            with self.assertRaises(RuntimeError):
+                self.service.refresh_idempotent(self.paired["refresh_token"], self.key,
+                                                now=self.now + 3)
+        finally:
+            self.service._issue_access = original
+        with sqlite3.connect(self.db_path) as db:
+            consumed = db.execute(
+                "SELECT consumed_at FROM refresh_tokens WHERE token_hash=?",
+                (self.store._hash(self.paired["refresh_token"]),)
+            ).fetchone()[0]
+            self.assertIsNone(consumed)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM refresh_idempotency").fetchone()[0], 0)
+        retried = self.service.refresh_idempotent(self.paired["refresh_token"], self.key,
+                                                  now=self.now + 4)
+        self.assertFalse(retried["idempotent_replay"])
+
+    def test_retired_aead_key_cannot_decrypt_cached_response(self):
+        self.service.refresh_idempotent(self.paired["refresh_token"], self.key,
+                                        now=self.now + 3)
+        self.store.response_protector = AESGCMResponseProtector(
+            {"replacement-v2": b"abcdef0123456789abcdef0123456789"},
+            "replacement-v2",
+        )
+        with self.assertRaises(ResponseProtectionError):
+            self.service.refresh_idempotent(self.paired["refresh_token"], self.key,
+                                            now=self.now + 4)
+
+    def test_distinct_key_concurrency_triggers_reuse_revocation(self):
+        barrier = threading.Barrier(3)
+        results, errors = [], []
+
+        def worker(key):
+            barrier.wait()
+            try:
+                results.append(self.service.refresh_idempotent(
+                    self.paired["refresh_token"], key, now=self.now + 3
+                ))
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [
+            threading.Thread(target=worker, args=(self.key + "-A",)),
+            threading.Thread(target=worker, args=(self.key + "-B",)),
+        ]
+        for thread in threads:
+            thread.start()
+        barrier.wait()
+        for thread in threads:
+            thread.join(timeout=10)
+            self.assertFalse(thread.is_alive(), "Distinct-key concurrent refresh timed out")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], InvalidRefreshToken)
+        self.assertFalse(self.store.is_session_active(
+            "user-1", self.paired["session_id"], "mobile", now=self.now + 4
+        ))
+\nif __name__ == "__main__":
     unittest.main(verbosity=2)
