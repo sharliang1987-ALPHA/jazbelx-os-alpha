@@ -20,13 +20,16 @@ class SessionRefreshService:
     def refresh(self, refresh_token: str, now: int | None = None) -> dict:
         """Rotate a refresh token once and return a fresh access/refresh pair."""
         now = int(time.time()) if now is None else int(now)
-        rotated = self.sessions.rotate_refresh_token(refresh_token, now=now)
-        access = self.token_issuer.issue_access_token(
-            self.sessions, rotated["user_id"], rotated["session_id"],
-            rotated["device_id"], now=now,
+        rotated = self.sessions.rotate_refresh_token(
+            refresh_token,
+            now=now,
+            result_factory=lambda identity: self.token_issuer.issue_access_token(
+                self.sessions, identity["user_id"], identity["session_id"],
+                identity["device_id"], now=now,
+            ),
         )
         return {
-            **access,
+            **rotated["issued_result"],
             "refresh_token": rotated["refresh_token"],
             "refresh_expires_at": rotated["refresh_expires_at"],
         }
