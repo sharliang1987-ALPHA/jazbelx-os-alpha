@@ -28,6 +28,8 @@ on:
       - 'ci/test-jwt-hs256.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/token_issuer.py'
       - 'ci/test-token-issuer.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/session_service.py'
+      - 'ci/test-session-service.py'
       - '.github/workflows/validate-alpha-contracts.yml'
   workflow_dispatch:
 
