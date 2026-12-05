@@ -58,11 +58,11 @@ class IdempotentRefreshTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM refresh_tokens").fetchone()[0], 2)
 
     def test_same_key_different_fingerprint_conflicts_without_revocation(self):
-        self.service.refresh_idempotent(self.paired["refresh_token"], self.key,
-                                        now=self.now + 3)
+        first = self.service.refresh_idempotent(self.paired["refresh_token"], self.key,
+                                                now=self.now + 3)
         with self.assertRaises(IdempotencyConflict):
-            self.service.refresh_idempotent(self.paired["refresh_token"] + "altered",
-                                            self.key, now=self.now + 4)
+            self.service.refresh_idempotent(first["refresh_token"], self.key,
+                                            now=self.now + 4)
         self.assertTrue(self.store.is_session_active(
             "user-1", self.paired["session_id"], "mobile", now=self.now + 4
         ))
