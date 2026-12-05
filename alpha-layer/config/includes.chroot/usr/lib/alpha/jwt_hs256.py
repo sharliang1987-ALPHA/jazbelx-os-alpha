@@ -13,7 +13,7 @@ import json
 import time
 from typing import Any
 
-from gateway_identity import AuthenticationError, VerifiedIdentity
+from gateway_identity import AuthenticationError, VerifiedIdentity\nfrom key_ring import HS256KeyRing
 
 
 def _b64url_decode(value: str) -> bytes:
