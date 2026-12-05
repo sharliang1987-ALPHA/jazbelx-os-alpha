@@ -184,13 +184,7 @@ impl<'ast> Visit<'ast> for RustSymbolVisitor {
         self.scope.push(owner);
         for item in &node.items {
             if let syn::ImplItem::Fn(method) = item {
-                let kind = if method.sig.asyncness.is_some() || method.sig.ident == "new" {
-                    SymbolKind::Method
-                } else if method.sig.ident == "default" {
-                    SymbolKind::Method
-                } else {
-                    SymbolKind::Method
-                };
+                let kind = SymbolKind::Method;
                 self.emit(&method.sig.ident.to_string(), kind, visibility(&method.vis), method.sig.to_token_stream().to_string(), method.span());
             }
         }
