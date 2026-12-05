@@ -232,6 +232,7 @@ impl ConsentPolicy {
             || canonical_after != approved.canonical_path
             || is_sensitive_path(&canonical_after)
             || !self.approved_roots.iter().any(|root| canonical_after.starts_with(root))
+            || opened.len() != bytes.len() as u64
             || descriptor_after.len() != bytes.len() as u64
         {
             return Err(PolicyError::FileChanged);
