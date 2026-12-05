@@ -12,7 +12,7 @@ import hmac
 import json
 import time
 
-from session_store import SessionStore
+from session_store import SessionStore\nfrom key_ring import HS256KeyRing
 
 
 class TokenIssuanceError(Exception):
