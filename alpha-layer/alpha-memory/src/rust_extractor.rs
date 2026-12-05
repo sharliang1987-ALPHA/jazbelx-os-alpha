@@ -13,6 +13,7 @@ use syn::visit::{self, Visit};
 
 pub const MAX_RUST_SOURCE_BYTES: usize = 512 * 1024;
 pub const MAX_RUST_SYMBOLS: usize = 10_000;
+pub const MAX_RUST_SYNTAX_DEPTH: usize = 128;
 
 #[derive(Debug)]
 pub enum RustExtractError {
@@ -21,6 +22,7 @@ pub enum RustExtractError {
     Parse(String),
     InvalidProvenance(CandidateError),
     TooManySymbols,
+    SyntaxTooDeep,
 }
 
 impl fmt::Display for RustExtractError {
@@ -31,6 +33,7 @@ impl fmt::Display for RustExtractError {
             Self::Parse(_) => write!(f, "Rust source could not be parsed"),
             Self::InvalidProvenance(error) => write!(f, "invalid source provenance: {error}"),
             Self::TooManySymbols => write!(f, "Rust source exceeds symbol output limit"),
+            Self::SyntaxTooDeep => write!(f, "Rust source exceeds syntax nesting limit"),
         }
     }
 }
@@ -49,6 +52,7 @@ pub fn extract_rust_symbols(
         return Err(RustExtractError::Parse("sensitive content marker".into()));
     }
     std::str::from_utf8(source).map_err(|_| RustExtractError::InvalidUtf8)?;
+    check_syntax_depth(source)?;
     provenance.validate().map_err(RustExtractError::InvalidProvenance)?;
 
     let syntax = syn::parse_file(std::str::from_utf8(source).expect("UTF-8 validated"))
@@ -68,6 +72,78 @@ pub fn extract_rust_symbols(
             .cmp(&(b.line_start, &b.qualified_name, b.kind as u8))
     });
     Ok(visitor.symbols)
+}
+
+/// Conservative lexical preflight to keep deeply nested input away from the recursive AST parser.
+fn check_syntax_depth(source: &[u8]) -> Result<(), RustExtractError> {
+    let mut index = 0usize;
+    let mut depth = 0usize;
+    let mut block_comment_depth = 0usize;
+    while index < source.len() {
+        if block_comment_depth > 0 {
+            if source.get(index..index + 2) == Some(b"/*") {
+                block_comment_depth += 1;
+                index += 2;
+            } else if source.get(index..index + 2) == Some(b"*/") {
+                block_comment_depth -= 1;
+                index += 2;
+            } else { index += 1; }
+            continue;
+        }
+        if source.get(index..index + 2) == Some(b"//") {
+            while index < source.len() && source[index] != b'\n' { index += 1; }
+            continue;
+        }
+        if source.get(index..index + 2) == Some(b"/*") {
+            block_comment_depth = 1;
+            index += 2;
+            continue;
+        }
+        let raw_start = if source[index] == b'r' {
+            Some(index)
+        } else if source.get(index..index + 2) == Some(b"br") {
+            Some(index + 1)
+        } else { None };
+        if let Some(start) = raw_start {
+            let mut quote = start + 1;
+            while quote < source.len() && source[quote] == b'#' { quote += 1; }
+            if quote < source.len() && source[quote] == b'"' {
+                let hashes = quote - start - 1;
+                index = quote + 1;
+                while index < source.len() {
+                    if source[index] == b'"'
+                        && source.get(index + 1..index + 1 + hashes)
+                            == Some(&source[start + 1..start + 1 + hashes])
+                    {
+                        index += hashes + 1;
+                        break;
+                    }
+                    index += 1;
+                }
+                continue;
+            }
+        }
+        if source[index] == b'"' || (source[index] == b'b' && source.get(index + 1) == Some(&b'"')) {
+            if source[index] == b'b' { index += 1; }
+            index += 1;
+            while index < source.len() {
+                if source[index] == b'\\' { index = (index + 2).min(source.len()); }
+                else if source[index] == b'"' { index += 1; break; }
+                else { index += 1; }
+            }
+            continue;
+        }
+        match source[index] {
+            b'(' | b'[' | b'{' => {
+                depth += 1;
+                if depth > MAX_RUST_SYNTAX_DEPTH { return Err(RustExtractError::SyntaxTooDeep); }
+            }
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        index += 1;
+    }
+    Ok(())
 }
 
 struct RustSymbolVisitor {
