@@ -15,6 +15,8 @@ on:
       - 'ci/test-token-issuer.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/session_service.py'
       - 'ci/test-session-service.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/rate_limiter.py'
+      - 'ci/test-rate-limiter.py'
       - '.github/workflows/validate-alpha-contracts.yml'
   push:
     branches: [feature/alpha-mobile-v0.1]
@@ -105,6 +107,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 ci/test-session-service.py
+
+      - name: Test persistent rate limiter
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/test-rate-limiter.py
 
       - name: Test Gateway identity and authorization boundary
         shell: bash
