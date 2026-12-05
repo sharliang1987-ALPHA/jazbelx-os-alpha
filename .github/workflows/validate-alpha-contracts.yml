@@ -17,6 +17,8 @@ on:
       - 'ci/test-token-issuer.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/session_service.py'
       - 'ci/test-session-service.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/response_protector.py'
+      - 'ci/test-response-protector.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/rate_limiter.py'
       - 'ci/test-rate-limiter.py'
       - '.github/workflows/validate-alpha-contracts.yml'
@@ -29,13 +31,15 @@ on:
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/gateway_identity.py'
       - 'ci/test-gateway-identity.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/key_ring.py'
-      - 'ci/test-key-ring.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/jwt_hs256.py'
+      - 'ci/test-key-ring.py'
       - 'ci/test-jwt-hs256.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/token_issuer.py'
       - 'ci/test-token-issuer.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/session_service.py'
       - 'ci/test-session-service.py'
+      - 'alpha-layer/config/includes.chroot/usr/lib/alpha/response_protector.py'
+      - 'ci/test-response-protector.py'
       - 'alpha-layer/config/includes.chroot/usr/lib/alpha/rate_limiter.py'
       - 'ci/test-rate-limiter.py'
       - '.github/workflows/validate-alpha-contracts.yml'
@@ -119,6 +123,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 ci/test-session-service.py
+
+      - name: Test fail-closed AEAD response-protection boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/test-response-protector.py
 
       - name: Test persistent rate limiter
         shell: bash
