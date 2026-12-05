@@ -61,7 +61,7 @@ fn rejects_import_source_exceeding_syntax_depth_limit() {
 fn rejects_import_output_overflow_instead_of_silently_truncating() {
     let mut source = String::new();
     for index in 0..10_001 {
-        source.push_str(&format!("use crate::module_{index}::Item;\\n"));
+        source.push_str(&format!("use crate::module_{index}::Item;\n"));
     }
     let result = extract_rust_imports(source.as_bytes(), provenance());
     assert!(matches!(result, Err(alpha_memory_policy::rust_extractor::RustExtractError::TooManySymbols)));
