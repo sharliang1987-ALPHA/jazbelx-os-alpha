@@ -69,3 +69,13 @@ fn rejects_unsafe_provenance() {
     let result = extract_rust_symbols(b"pub fn safe() {}", source);
     assert!(matches!(result, Err(RustExtractError::InvalidProvenance(_))));
 }
+
+#[test]
+fn rejects_symbol_output_overflow_instead_of_silently_truncating() {
+    let mut source = String::new();
+    for index in 0..10_001 {
+        source.push_str(&format!("fn symbol_{index}() {{}}\\n"));
+    }
+    let result = extract_rust_symbols(source.as_bytes(), provenance());
+    assert!(matches!(result, Err(RustExtractError::TooManySymbols)));
+}
