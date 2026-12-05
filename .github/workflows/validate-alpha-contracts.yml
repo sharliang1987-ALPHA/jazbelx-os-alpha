@@ -96,7 +96,13 @@ jobs:
           set -euo pipefail
           python3 ci/test-session-store.py
 
-      - name: Test HS256 key rotation\n        shell: bash\n        run: |\n          set -euo pipefail\n          python3 ci/test-key-ring.py\n\n      - name: Test HS256 JWT cryptographic verifier
+      - name: Test HS256 key rotation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/test-key-ring.py
+
+      - name: Test HS256 JWT cryptographic verifier
         shell: bash
         run: |
           set -euo pipefail
