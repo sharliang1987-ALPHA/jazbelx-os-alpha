@@ -10,6 +10,7 @@ LIGHTDM = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm.conf.d/
 GREETER = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm-gtk-greeter.conf"
 BUILD_WORKFLOW = ROOT / ".github/workflows/build-iso.yml"
 QEMU_TEST = ROOT / "ci/test-iso-qemu.sh"
+ROOTFS_TEST = ROOT / "ci/validate-graphical-rootfs.sh"
 PROBE_SERVICE = ROOT / "ci/alpha-x-probe.service"
 BOOT_DIAGNOSTICS_SERVICE = ROOT / "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-boot-diagnostics.service"
 BOOT_DIAGNOSTICS_SCRIPT = ROOT / "alpha-layer/config/includes.chroot/usr/local/sbin/alpha-boot-diagnostics"
@@ -20,6 +21,7 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("lightdm", packages)
         self.assertIn("lightdm-gtk-greeter", packages)
         self.assertIn("openbox", packages)
+        self.assertIn("xserver-xorg", packages)
 
     def test_lightdm_selects_known_greeter_and_session(self):
         config = LIGHTDM.read_text(encoding="utf-8")
@@ -58,6 +60,21 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("ci/prepare-alpha-x-probe.sh", workflow)
         self.assertIn("alpha-boot-diagnostics.service", workflow)
         self.assertIn("test -L", workflow)
+
+    def test_rootfs_validator_checks_installed_graphical_stack_and_runs_after_build(self):
+        script = ROOTFS_TEST.read_text(encoding="utf-8")
+        for package in ("xserver-xorg", "xserver-xorg-core", "lightdm", "lightdm-gtk-greeter", "openbox"):
+            self.assertIn(package, script)
+        self.assertIn("/usr/bin/Xorg", script)
+        self.assertIn("/usr/share/xgreeters/lightdm-gtk-greeter.desktop", script)
+        self.assertIn("/usr/share/xsessions/openbox.desktop", script)
+
+        workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("Validate graphical packages and sessions inside built root filesystem", workflow)
+        self.assertIn("validate-graphical-rootfs.sh", workflow)
+        self.assertIn("build/chroot", workflow)
+        self.assertLess(workflow.index("Build AMD64 live ISO"), workflow.index("Validate graphical packages"))
+        self.assertLess(workflow.index("Validate graphical packages"), workflow.index("Verify ISO and checksum"))
 
     def test_qemu_and_probe_shell_scripts_have_valid_bash_syntax(self):
         scripts = (
