@@ -338,6 +338,13 @@ jobs:
             ((attempt+=1))
           done
 
+      - name: Validate graphical packages and sessions inside built root filesystem
+        shell: bash
+        working-directory: jazbelx-os-alpha
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/ci/validate-graphical-rootfs.sh" build/chroot
+
       - name: Verify ISO and checksum
         shell: bash
         working-directory: jazbelx-os-alpha/build
