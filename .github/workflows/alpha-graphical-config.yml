@@ -1,0 +1,27 @@
+name: ALPHA graphical configuration checks
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "alpha-layer/config/package-lists/**"
+      - "alpha-layer/config/includes.chroot/etc/lightdm/**"
+      - "ci/test-alpha-graphical-config.py"
+      - ".github/workflows/alpha-graphical-config.yml"
+  pull_request:
+    paths:
+      - "alpha-layer/config/package-lists/**"
+      - "alpha-layer/config/includes.chroot/etc/lightdm/**"
+      - "ci/test-alpha-graphical-config.py"
+      - ".github/workflows/alpha-graphical-config.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  graphical-config:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate explicit LightDM greeter and session contract
+        run: python3 ci/test-alpha-graphical-config.py -v
