@@ -7,6 +7,7 @@ on:
       - "alpha-layer/config/package-lists/**"
       - "alpha-layer/config/includes.chroot/etc/lightdm/**"
       - "ci/test-alpha-graphical-config.py"
+      - ".github/workflows/build-iso.yml"
       - ".github/workflows/alpha-graphical-config.yml"
   pull_request:
     paths:
