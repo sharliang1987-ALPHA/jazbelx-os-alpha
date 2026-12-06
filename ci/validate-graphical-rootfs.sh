@@ -52,4 +52,13 @@ require_package_file xserver-xorg-core /usr/bin/Xorg
 require_package_file lightdm-gtk-greeter /usr/share/xgreeters/lightdm-gtk-greeter.desktop
 require_package_file openbox /usr/share/xsessions/openbox.desktop
 
+LIGHTDM_CONFIG="$ROOT/etc/lightdm/lightdm.conf.d/50-alpha.conf"
+GREETER_CONFIG="$ROOT/etc/lightdm/lightdm-gtk-greeter.conf"
+[[ -s "$LIGHTDM_CONFIG" ]] || { echo "[FAIL] Falta la configuración Alpha de LightDM" >&2; exit 1; }
+[[ -s "$GREETER_CONFIG" ]] || { echo "[FAIL] Falta la configuración del greeter GTK" >&2; exit 1; }
+grep -Fqx "greeter-session=lightdm-gtk-greeter" "$LIGHTDM_CONFIG"
+grep -Fqx "user-session=openbox" "$LIGHTDM_CONFIG"
+grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
+echo "[PASS] Configuración Alpha de LightDM y greeter presente en el root filesystem."
+
 echo "[PASS] Root filesystem contiene Xorg, LightDM, greeter GTK y sesión Openbox."
