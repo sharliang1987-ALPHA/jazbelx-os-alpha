@@ -68,6 +68,9 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("/usr/bin/Xorg", script)
         self.assertIn("/usr/share/xgreeters/lightdm-gtk-greeter.desktop", script)
         self.assertIn("/usr/share/xsessions/openbox.desktop", script)
+        self.assertIn("greeter-session=lightdm-gtk-greeter", script)
+        self.assertIn("user-session=openbox", script)
+        self.assertIn("show-manual-login=true", script)
 
         workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("Validate graphical packages and sessions inside built root filesystem", workflow)
