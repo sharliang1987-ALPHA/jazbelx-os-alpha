@@ -2,6 +2,7 @@
 """Static contract tests for the Alpha graphical login stack."""
 from pathlib import Path
 import unittest
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot"
@@ -32,6 +33,21 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("theme-name=Adwaita-dark", config)
         self.assertIn("user-background=false", config)
         self.assertIn("show-manual-login=true", config)
+
+    def test_qemu_and_probe_shell_scripts_have_valid_bash_syntax(self):
+        scripts = (
+            QEMU_TEST,
+            ROOT / "ci/alpha-x-probe.sh",
+            ROOT / "ci/prepare-alpha-x-probe.sh",
+        )
+        for script in scripts:
+            with self.subTest(script=str(script)):
+                result = subprocess.run(
+                    ["bash", "-n", str(script)],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_qemu_validation_stops_guest_and_reports_uefi_skip_accurately(self):
         script = QEMU_TEST.read_text(encoding="utf-8")
