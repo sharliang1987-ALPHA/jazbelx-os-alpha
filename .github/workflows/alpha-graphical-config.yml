@@ -15,6 +15,9 @@ on:
       - "alpha-layer/config/package-lists/**"
       - "alpha-layer/config/includes.chroot/etc/lightdm/**"
       - "ci/test-alpha-graphical-config.py"
+      - "ci/alpha-x-probe.service"
+      - "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-boot-diagnostics.service"
+      - "alpha-layer/config/includes.chroot/usr/local/sbin/alpha-boot-diagnostics"
       - "ci/test-iso-qemu.sh"
       - ".github/workflows/alpha-graphical-config.yml"
 
