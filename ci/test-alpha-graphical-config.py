@@ -8,6 +8,7 @@ PACKAGES = ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot"
 LIGHTDM = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm.conf.d/50-alpha.conf"
 GREETER = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm-gtk-greeter.conf"
 BUILD_WORKFLOW = ROOT / ".github/workflows/build-iso.yml"
+QEMU_TEST = ROOT / "ci/test-iso-qemu.sh"
 
 class GraphicalConfigTests(unittest.TestCase):
     def test_required_display_stack_packages_are_explicit(self):
@@ -31,6 +32,13 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("theme-name=Adwaita-dark", config)
         self.assertIn("user-background=false", config)
         self.assertIn("show-manual-login=true", config)
+
+    def test_qemu_validation_stops_guest_and_reports_uefi_skip_accurately(self):
+        script = QEMU_TEST.read_text(encoding="utf-8")
+        self.assertIn("stop_qemu", script)
+        self.assertIn("detenido después de validar la sesión gráfica", script)
+        self.assertIn("UEFI omitido por configuración diagnóstica", script)
+        self.assertIn("Pruebas de arranque BIOS y UEFI en QEMU completadas", script)
 
     def test_failed_diagnostic_builds_retain_evidence_without_publishing_iso(self):
         workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
