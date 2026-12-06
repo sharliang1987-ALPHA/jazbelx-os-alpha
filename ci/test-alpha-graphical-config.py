@@ -10,6 +10,9 @@ LIGHTDM = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm.conf.d/
 GREETER = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm-gtk-greeter.conf"
 BUILD_WORKFLOW = ROOT / ".github/workflows/build-iso.yml"
 QEMU_TEST = ROOT / "ci/test-iso-qemu.sh"
+PROBE_SERVICE = ROOT / "ci/alpha-x-probe.service"
+BOOT_DIAGNOSTICS_SERVICE = ROOT / "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-boot-diagnostics.service"
+BOOT_DIAGNOSTICS_SCRIPT = ROOT / "alpha-layer/config/includes.chroot/usr/local/sbin/alpha-boot-diagnostics"
 
 class GraphicalConfigTests(unittest.TestCase):
     def test_required_display_stack_packages_are_explicit(self):
@@ -33,6 +36,28 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("theme-name=Adwaita-dark", config)
         self.assertIn("user-background=false", config)
         self.assertIn("show-manual-login=true", config)
+
+    def test_diagnostic_services_are_ordered_and_ci_probe_stays_out_of_product_layer(self):
+        probe = PROBE_SERVICE.read_text(encoding="utf-8")
+        self.assertIn("After=lightdm.service", probe)
+        self.assertIn("Wants=lightdm.service", probe)
+        self.assertIn("ExecStartPre=/bin/sleep 55", probe)
+        self.assertIn("TimeoutStartSec=120", probe)
+
+        diagnostics = BOOT_DIAGNOSTICS_SERVICE.read_text(encoding="utf-8")
+        self.assertIn("After=lightdm.service", diagnostics)
+        self.assertIn("Wants=lightdm.service", diagnostics)
+        self.assertIn("ExecStartPre=/bin/sleep 20", diagnostics)
+        self.assertIn("ExecStart=/usr/local/sbin/alpha-boot-diagnostics", diagnostics)
+
+        product_includes = ROOT / "alpha-layer/config/includes.chroot"
+        self.assertFalse((product_includes / "etc/systemd/system/alpha-x-probe.service").exists())
+        self.assertFalse((product_includes / "usr/local/sbin/alpha-x-probe").exists())
+
+        workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("ci/prepare-alpha-x-probe.sh", workflow)
+        self.assertIn("alpha-boot-diagnostics.service", workflow)
+        self.assertIn("test -L", workflow)
 
     def test_qemu_and_probe_shell_scripts_have_valid_bash_syntax(self):
         scripts = (
