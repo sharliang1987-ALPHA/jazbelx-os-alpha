@@ -22,9 +22,17 @@ require_package() {
 require_package_file() {
   local package="$1" suffix="$2" listed candidate found=0
   while IFS= read -r listed; do
-    [[ "$listed" == "$suffix" || "$listed" == */"$suffix" ]] || continue
+    [[ "$listed" == "$suffix" || "$listed" == *"$suffix" ]] || continue
     candidate="$ROOT$listed"
-    if [[ -e "$candidate" ]]; then
+    if [[ -e "$candidate" || -L "$candidate" ]]; then
+      if [[ -L "$candidate" ]]; then
+        target="$(readlink "$candidate")"
+        if [[ "$target" == /* ]]; then
+          [[ -e "$ROOT$target" ]] || continue
+        else
+          [[ -e "$(dirname "$candidate")/$target" ]] || continue
+        fi
+      fi
       echo "[PASS] Archivo de $package: $listed"
       found=1
       break
