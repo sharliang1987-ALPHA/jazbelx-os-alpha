@@ -21,12 +21,15 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("greeter-session=lightdm-gtk-greeter", config)
         self.assertIn("user-session=openbox", config)
         self.assertIn("allow-guest=false", config)
+        # Greeter-specific options belong to the greeter's own config file.
+        self.assertNotIn("greeter-show-manual-login", config)
 
-    def test_greeter_theme_configuration_exists(self):
+    def test_greeter_theme_and_manual_login_configuration_exists(self):
         config = GREETER.read_text(encoding="utf-8")
         self.assertIn("[greeter]", config)
         self.assertIn("theme-name=Adwaita-dark", config)
         self.assertIn("user-background=false", config)
+        self.assertIn("show-manual-login=true", config)
 
 if __name__ == "__main__":
     unittest.main()
