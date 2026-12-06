@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="${1:-}"
+if [[ -z "$ROOT" || ! -d "$ROOT/var/lib/dpkg" ]]; then
+  echo "Uso: validate-graphical-rootfs.sh <ruta-al-chroot>" >&2
+  exit 2
+fi
+ROOT="$(realpath "$ROOT")"
+ADMINDIR="$ROOT/var/lib/dpkg"
+
+require_package() {
+  local package="$1" status
+  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
+  if [[ "$status" != "installed" ]]; then
+    echo "[FAIL] Paquete no instalado en la imagen: $package (estado: ${status:-ausente})" >&2
+    return 1
+  fi
+  echo "[PASS] Paquete instalado: $package"
+}
+
+require_package_file() {
+  local package="$1" suffix="$2" listed candidate found=0
+  while IFS= read -r listed; do
+    [[ "$listed" == "$suffix" || "$listed" == */"$suffix" ]] || continue
+    candidate="$ROOT$listed"
+    if [[ -e "$candidate" ]]; then
+      echo "[PASS] Archivo de $package: $listed"
+      found=1
+      break
+    fi
+  done < <(dpkg-query --admindir="$ADMINDIR" -L "$package")
+  if (( found == 0 )); then
+    echo "[FAIL] No existe en la imagen un archivo de $package que coincida con $suffix" >&2
+    return 1
+  fi
+}
+
+for package in xserver-xorg xserver-xorg-core lightdm lightdm-gtk-greeter openbox; do
+  require_package "$package"
+done
+
+require_package_file xserver-xorg-core /usr/bin/Xorg
+require_package_file lightdm-gtk-greeter /usr/share/xgreeters/lightdm-gtk-greeter.desktop
+require_package_file openbox /usr/share/xsessions/openbox.desktop
+
+echo "[PASS] Root filesystem contiene Xorg, LightDM, greeter GTK y sesión Openbox."
