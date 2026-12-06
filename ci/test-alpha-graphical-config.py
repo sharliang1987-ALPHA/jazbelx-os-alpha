@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot"
 LIGHTDM = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm.conf.d/50-alpha.conf"
 GREETER = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm-gtk-greeter.conf"
+BUILD_WORKFLOW = ROOT / ".github/workflows/build-iso.yml"
 
 class GraphicalConfigTests(unittest.TestCase):
     def test_required_display_stack_packages_are_explicit(self):
@@ -30,6 +31,16 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("theme-name=Adwaita-dark", config)
         self.assertIn("user-background=false", config)
         self.assertIn("show-manual-login=true", config)
+
+    def test_failed_diagnostic_builds_retain_evidence_without_publishing_iso(self):
+        workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("ALPHA_DIAGNOSTIC_BUILD=1", workflow)
+        self.assertIn("if: failure()", workflow)
+        self.assertIn("jazbelx-os-alpha-0.1-boot-diagnostics", workflow)
+        self.assertIn("qemu-logs/*.log", workflow)
+        self.assertIn("qemu-logs/*.ppm", workflow)
+        self.assertIn("build/build.log", workflow)
+        self.assertIn("ALPHA_DIAGNOSTIC_BUILD !=", workflow)
 
 if __name__ == "__main__":
     unittest.main()
