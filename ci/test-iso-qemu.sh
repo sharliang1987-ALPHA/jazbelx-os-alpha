@@ -335,8 +335,10 @@ PYDIFF
     
     return 1
   fi
-  wait "$qemu_pid" || status=$?
-  echo "[INFO] QEMU $mode terminó con código $status (124/137 = límite de tiempo alcanzado)"
+  # The graphical desktop has been captured and validated; stop the guest now.
+  # Do not leave QEMU running until the 600-second safety timeout.
+  stop_qemu
+  echo "[INFO] QEMU $mode detenido después de validar la sesión gráfica."
   for item in "$log" "$debug" "$trace" "$LOG_DIR/$mode-"*.ppm; do
     if [[ -f "$item" ]]; then
       echo "[INFO] $(basename "$item"): $(wc -c < "$item") bytes"
@@ -384,5 +386,9 @@ if (( BIOS_STATUS != 0 || UEFI_STATUS != 0 )); then
   echo "[FAIL] Resultado de arranque: BIOS=$BIOS_STATUS UEFI=$UEFI_STATUS" >&2
   exit 1
 fi
-echo "[PASS] Pruebas de arranque BIOS y UEFI en QEMU completadas"
+if [[ "${ALPHA_DIAGNOSTIC_SKIP_UEFI:-0}" == "1" ]]; then
+  echo "[PASS] Prueba de arranque BIOS en QEMU completada; UEFI omitido por configuración diagnóstica."
+else
+  echo "[PASS] Pruebas de arranque BIOS y UEFI en QEMU completadas"
+fi
 echo "[INFO] Esto verifica el escritorio Openbox en QEMU; el hardware físico requiere pruebas adicionales."
