@@ -81,6 +81,7 @@ class GraphicalConfigTests(unittest.TestCase):
             QEMU_TEST,
             ROOT / "ci/alpha-x-probe.sh",
             ROOT / "ci/prepare-alpha-x-probe.sh",
+            ROOTFS_TEST,
         )
         for script in scripts:
             with self.subTest(script=str(script)):
