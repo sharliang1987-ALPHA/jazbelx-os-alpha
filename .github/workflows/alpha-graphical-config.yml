@@ -15,6 +15,7 @@ on:
       - "alpha-layer/config/package-lists/**"
       - "alpha-layer/config/includes.chroot/etc/lightdm/**"
       - "ci/test-alpha-graphical-config.py"
+      - "ci/test-iso-qemu.sh"
       - ".github/workflows/alpha-graphical-config.yml"
 
 permissions:
