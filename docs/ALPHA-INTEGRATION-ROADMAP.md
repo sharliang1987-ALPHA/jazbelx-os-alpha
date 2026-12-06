@@ -1,6 +1,8 @@
 # JAZBELX OS Alpha — mapa maestro de integración
 
-**Documento de coordinación:** 1.0  
+**Documento de coordinación:** 1.1
+**Línea base técnica complementaria:** [OS Component Engineering Baseline](OS-COMPONENT-ENGINEERING-BASELINE.md)
+**Rama de integración actual:** `feature/os-foundation-integration` (aislada; sin cambios a `main` ni ISO)  
 **Base de referencia:** rama `main`  
 **Objetivo:** convertir los componentes de Alpha en una plataforma coherente, verificable y ampliable sin acoplar el sistema operativo a un único proveedor de IA o nube.
 
@@ -24,8 +26,8 @@
 | Model Router | Seleccionar motor local/remoto y administrar fallos | Contrato documentado; no implementado | Interfaz de proveedor y pruebas con backend simulado |
 | Jan Engine | Motor opcional para modelos locales y API compatible | Decisión arquitectónica; no instalado ni integrado | Evaluación de versión/paquete, dependencias, huella y API en perfil opcional |
 | Tool Broker | Ejecutar herramientas aisladas (archivos, terminal, navegador, Git) | Contrato conceptual; no hay broker funcional | Registro de herramientas, esquema de entrada/salida y sandbox |
-| Permission Broker | Autorizar acciones por alcance y riesgo | Contrato conceptual; no hay broker funcional | Matriz de permisos, aprobación, caducidad y auditoría |
-| Project Memory | Contexto e historial separados por proyecto | Diseñado; no implementado | Almacén local cifrado, exportación y límites de retención |
+| Permission Broker | Autorizar acciones por alcance y riesgo | Contrato conceptual; no hay broker funcional. ALPHA MEMORY policy no sustituye este broker | Matriz de permisos, aprobación, caducidad y auditoría |
+| ALPHA MEMORY | Contexto, procedencia, índice seguro y decisiones por proyecto | Núcleo Rust de política/consentimiento, SQLite/FTS5, revocación, indexación segura inicial y extractores Rust; CI #67 aprobado. API/MCP/cliente todavía pendientes | API local autenticada, MCP validado, cliente Assistant y pruebas offline/reinicio |
 | ALPHA MOBILE | Consola Android, emparejamiento y aprobaciones | Contrato API documentado; aplicación y servicio no implementados | API de sesión segura, pairing temporal y prototipo móvil |
 | JAZBELX CLOUD Adapter | Lectura controlada de recursos Cloud Control | Scaffold Python read-only, desactivado por defecto; pruebas añadidas a CI | Ejecutar pruebas, validar contrato real y mantener feature flag apagado |
 | JAZBELX CLOUD | Plano de control de proyectos, entornos, bases y auditoría | Diseño/contrato en repositorio Cloud; API e infraestructura no disponibles | Implementar API/auth/RBAC/auditoría y pruebas antes de conectar Alpha |
@@ -125,6 +127,9 @@ Los requisitos mínimos y recomendados se publicarán después de pruebas reales
 **Puerta:** pruebas negativas que demuestren que el modelo no puede saltarse permisos ni ejecutar comandos privilegiados por sí solo.
 
 ### Etapa 4 — Memoria y ALPHA MOBILE
+- ALPHA MEMORY policy core ya existe en `feature/alpha-memory-foundation`; CI #67 aprobó tests, Clippy y SQLite.
+- Pendiente: API local autenticada, adaptador MCP completo, integración cliente Assistant, pruebas dinámicas de permisos y recuperación offline.
+- No indexar fuentes de proyectos reales hasta cerrar auditoría dinámica y pruebas de secretos/revocación.
 - Almacén local cifrado y aislamiento por proyecto.
 - Pairing temporal, API autenticada, revocación y aprobaciones desde móvil.
 
@@ -164,3 +169,16 @@ No se debe elevar un estado sin evidencia adjunta: commit, ejecución de CI, log
 - No permitir borrados, pagos, despliegues, publicación o cambios de producción sin autorización específica.
 - No sincronizar automáticamente acciones ejecutables pendientes.
 - No conectar bases de datos de productos reales a JAZBELX CLOUD hasta superar las puertas de seguridad y restauración.
+
+
+## 9. Actualización de ingeniería — 2026-12-05
+
+Se añade la línea base comparativa de componentes externos y las decisiones de adopción en `docs/OS-COMPONENT-ENGINEERING-BASELINE.md`.
+
+- LordOS: referencia para separación de capas, broker de permisos, sandbox y helpers aislados; no se copia su compositor ni se integra código sin auditoría.
+- Fedora Silverblue: referencia de actualizaciones atómicas y rollback; no se instala rpm-ostree en Debian.
+- NixOS: referencia de configuración declarativa y generaciones; primero se implementará un manifiesto reproducible compatible con la base actual.
+- Qubes OS: referencia de aislamiento por compartimentos; aplicar aislamiento proporcional y evaluar VMs solo para cargas de riesgo alto.
+- Debian 13: permanece como base inicial; no se cambia la distribución para perseguir funciones aisladas.
+
+La rama de integración es de investigación/implementación aislada. Cualquier promoción a la rama principal, reconstrucción ISO o despliegue requiere revisión y autorización separada.
