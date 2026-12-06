@@ -22,6 +22,8 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("lightdm-gtk-greeter", packages)
         self.assertIn("openbox", packages)
         self.assertIn("xserver-xorg", packages)
+        self.assertIn("adwaita-gtk-theme", packages)
+        self.assertIn("adwaita-icon-theme", packages)
 
     def test_lightdm_selects_known_greeter_and_session(self):
         config = LIGHTDM.read_text(encoding="utf-8")
@@ -68,6 +70,8 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("/usr/bin/Xorg", script)
         self.assertIn("/usr/share/xgreeters/lightdm-gtk-greeter.desktop", script)
         self.assertIn("/usr/share/xsessions/openbox.desktop", script)
+        self.assertIn("/usr/share/themes/Adwaita/gtk-3.0/gtk.css", script)
+        self.assertIn("/usr/share/themes/Adwaita-dark/gtk-3.0/gtk.css", script)
         self.assertIn("greeter-session=lightdm-gtk-greeter", script)
         self.assertIn("user-session=openbox", script)
         self.assertIn("show-manual-login=true", script)
