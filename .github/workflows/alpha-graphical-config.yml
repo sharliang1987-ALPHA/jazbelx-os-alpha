@@ -10,6 +10,7 @@ on:
       - "ci/alpha-x-probe.service"
       - "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-boot-diagnostics.service"
       - "alpha-layer/config/includes.chroot/usr/local/sbin/alpha-boot-diagnostics"
+      - "ci/validate-graphical-rootfs.sh"
       - "ci/test-iso-qemu.sh"
       - ".github/workflows/build-iso.yml"
       - ".github/workflows/alpha-graphical-config.yml"
@@ -21,6 +22,7 @@ on:
       - "ci/alpha-x-probe.service"
       - "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-boot-diagnostics.service"
       - "alpha-layer/config/includes.chroot/usr/local/sbin/alpha-boot-diagnostics"
+      - "ci/validate-graphical-rootfs.sh"
       - "ci/test-iso-qemu.sh"
       - ".github/workflows/alpha-graphical-config.yml"
 
