@@ -377,7 +377,9 @@ jobs:
 
       # On failures, retain only compact evidence needed to diagnose the boot.
       - name: Upload compact boot diagnostics
-        if: failure() && env.ALPHA_DIAGNOSTIC_BUILD != '1'
+        # Diagnostic builds must retain their logs/screenshots on failure too.
+        # ALPHA_DIAGNOSTIC_BUILD only suppresses publishing a product ISO.
+        if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
