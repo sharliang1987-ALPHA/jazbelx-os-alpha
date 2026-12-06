@@ -2,6 +2,7 @@ plymouth
 plymouth-themes
 lightdm
 lightdm-gtk-greeter
+xserver-xorg
 openbox
 tint2
 rofi
