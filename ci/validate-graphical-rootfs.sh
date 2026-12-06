@@ -52,6 +52,18 @@ require_package_file xserver-xorg-core /usr/bin/Xorg
 require_package_file lightdm-gtk-greeter /usr/share/xgreeters/lightdm-gtk-greeter.desktop
 require_package_file openbox /usr/share/xsessions/openbox.desktop
 
+# The greeter explicitly selects Adwaita-dark; require the actual GTK3 theme
+# assets in the built image instead of relying on package recommendations.
+for theme_css in \
+  /usr/share/themes/Adwaita/gtk-3.0/gtk.css \
+  /usr/share/themes/Adwaita-dark/gtk-3.0/gtk.css; do
+  if [[ ! -s "$ROOT$theme_css" ]]; then
+    echo "[FAIL] Falta el recurso GTK del tema seleccionado: $theme_css" >&2
+    exit 1
+  fi
+  echo "[PASS] Recurso GTK disponible: $theme_css"
+done
+
 LIGHTDM_CONFIG="$ROOT/etc/lightdm/lightdm.conf.d/50-alpha.conf"
 GREETER_CONFIG="$ROOT/etc/lightdm/lightdm-gtk-greeter.conf"
 [[ -s "$LIGHTDM_CONFIG" ]] || { echo "[FAIL] Falta la configuración Alpha de LightDM" >&2; exit 1; }
