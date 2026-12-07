@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     # Keep product builds on main; allow isolated diagnostic builds on the integration branch.
-    branches: [main, feature/os-foundation-integration]
+    branches: [main, feature/os-foundation-integration, maintenance/alpha-stabilization]
     paths:
       - 'jazbelx-os-alpha-0.1.zip'
       - 'alpha-layer/**'
