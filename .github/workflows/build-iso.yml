@@ -361,8 +361,6 @@ jobs:
 
       - name: Test BIOS and UEFI boot in QEMU
         shell: bash
-        env:
-          ALPHA_DIAGNOSTIC_SKIP_UEFI: "1"
         working-directory: jazbelx-os-alpha/build
         timeout-minutes: 30
         run: |
