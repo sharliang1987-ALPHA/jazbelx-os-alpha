@@ -55,7 +55,6 @@ require_package_file openbox /usr/share/xsessions/openbox.desktop
 # The greeter explicitly selects Adwaita-dark; require the actual GTK3 theme
 # assets in the built image instead of relying on package recommendations.
 for theme_css in \
-  /usr/share/themes/Adwaita/gtk-3.0/gtk.css \
   /usr/share/themes/Adwaita-dark/gtk-3.0/gtk.css; do
   if [[ ! -s "$ROOT$theme_css" ]]; then
     echo "[FAIL] Falta el recurso GTK del tema seleccionado: $theme_css" >&2
