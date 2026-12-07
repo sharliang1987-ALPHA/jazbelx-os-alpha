@@ -44,7 +44,7 @@ require_package_file() {
   fi
 }
 
-for package in xserver-xorg xserver-xorg-core lightdm lightdm-gtk-greeter openbox; do
+for package in xserver-xorg xserver-xorg-core lightdm lightdm-gtk-greeter openbox gnome-themes-extra-data adwaita-icon-theme; do
   require_package "$package"
 done
 
