@@ -2,7 +2,7 @@ plymouth
 plymouth-themes
 lightdm
 lightdm-gtk-greeter
-adwaita-gtk-theme
+gnome-themes-extra-data
 adwaita-icon-theme
 xserver-xorg
 openbox
