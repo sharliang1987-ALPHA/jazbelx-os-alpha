@@ -355,7 +355,12 @@ jobs:
         working-directory: jazbelx-os-alpha
         run: |
           set -euo pipefail
-          bash "$GITHUB_WORKSPACE/ci/validate-graphical-rootfs.sh" build/chroot
+          ROOTFS="$RUNNER_TEMP/jazbelx-alpha-rootfs"
+          SQUASHFS="build/binary/live/filesystem.squashfs"
+          test -s "$SQUASHFS"
+          sudo unsquashfs -f -d "$ROOTFS" "$SQUASHFS"
+          sudo chown -R "$(id -u):$(id -g)" "$ROOTFS"
+          bash "$GITHUB_WORKSPACE/ci/validate-graphical-rootfs.sh" "$ROOTFS"
 
       - name: Verify ISO and checksum
         shell: bash
