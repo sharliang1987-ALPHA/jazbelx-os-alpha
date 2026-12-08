@@ -19,6 +19,16 @@ require_package() {
   echo "[PASS] Paquete instalado: $package"
 }
 
+forbid_package() {
+  local package="$1" status
+  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
+  if [[ "$status" == "installed" ]]; then
+    echo "[FAIL] Paquete heredado no permitido en la imagen: $package" >&2
+    return 1
+  fi
+  echo "[PASS] Paquete heredado ausente: $package"
+}
+
 require_package_file() {
   local package="$1" suffix="$2" listed candidate found=0
   while IFS= read -r listed; do
@@ -47,6 +57,7 @@ require_package_file() {
 for package in xserver-xorg xserver-xorg-core lightdm slick-greeter openbox gnome-themes-extra-data adwaita-icon-theme; do
   require_package "$package"
 done
+forbid_package lightdm-gtk-greeter
 
 require_package_file xserver-xorg-core /usr/bin/Xorg
 require_package_file slick-greeter /usr/share/xgreeters/slick-greeter.desktop
@@ -57,6 +68,9 @@ GREETER_CONFIG="$ROOT/etc/lightdm/slick-greeter.conf"
 [[ -s "$LIGHTDM_CONFIG" ]] || { echo "[FAIL] Falta la configuración Alpha de LightDM" >&2; exit 1; }
 [[ -s "$GREETER_CONFIG" ]] || { echo "[FAIL] Falta la configuración Slick Greeter" >&2; exit 1; }
 grep -Fqx "greeter-session=slick-greeter" "$LIGHTDM_CONFIG"
+ALT_TARGET="$(readlink -f "$ROOT/usr/share/xgreeters/lightdm-greeter.desktop" 2>/dev/null || true)"
+[[ "$ALT_TARGET" == "$ROOT/usr/share/xgreeters/slick-greeter.desktop" ]] || { echo "[FAIL] lightdm-greeter no apunta a Slick Greeter: ${ALT_TARGET:-ausente}" >&2; exit 1; }
+echo "[PASS] Alternativa lightdm-greeter apunta a Slick Greeter."
 grep -Fqx "user-session=openbox" "$LIGHTDM_CONFIG"
 grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
 grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"

@@ -60,6 +60,8 @@ class GraphicalConfigTests(unittest.TestCase):
 
         workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("ci/prepare-alpha-x-probe.sh", workflow)
+        self.assertIn("Remove that legacy package from every live-build package list", workflow)
+        self.assertIn("lightdm-gtk-greeter", workflow)
         self.assertIn("alpha-boot-diagnostics.service", workflow)
         self.assertIn("test -L", workflow)
 
@@ -73,6 +75,8 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("greeter-session=slick-greeter", script)
         self.assertIn("user-session=openbox", script)
         self.assertIn("show-manual-login=true", script)
+        self.assertIn("forbid_package lightdm-gtk-greeter", script)
+        self.assertIn("Alternativa lightdm-greeter apunta a Slick Greeter", script)
 
         workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("Validate graphical packages and sessions inside built root filesystem", workflow)
