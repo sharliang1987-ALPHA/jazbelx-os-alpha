@@ -1,0 +1,16 @@
+[Unit]
+Description=ALPHA CI-only independent X11 rendering probe
+After=lightdm.service
+Wants=lightdm.service
+ConditionPathExists=/usr/local/sbin/alpha-x-probe
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 55
+ExecStart=/usr/local/sbin/alpha-x-probe
+TimeoutStartSec=120
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

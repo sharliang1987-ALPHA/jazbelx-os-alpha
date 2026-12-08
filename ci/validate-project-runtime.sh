@@ -23,33 +23,15 @@ done
 LIGHTDM="$ROOT/build/config/includes.chroot/etc/lightdm/lightdm.conf"
 grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*$' "$LIGHTDM" || fail "LightDM no selecciona la sesión Openbox"
 pass "LightDM selecciona Openbox"
-grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*
-pass "Greeter de LightDM configurado"
+grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*$' "$LIGHTDM" || fail "LightDM no selecciona Slick Greeter"
+pass "Slick Greeter seleccionado en LightDM"
 for pkg in lightdm slick-greeter openbox dbus xserver-xorg live-boot live-config-systemd systemd-sysv linux-image-amd64; do
   need_package "$pkg"
 done
-if grep -R -Eq "^[[:space:]]*lightdm-gtk-greeter([[:space:]]|$)" "$ROOT/build/config/package-lists"/*.list.chroot; then
+if grep -R -Eq '^[[:space:]]*lightdm-gtk-greeter([[:space:]]|$)' "$ROOT/build/config/package-lists"/*.list.chroot; then
   fail "El greeter GTK heredado sigue declarado"
 fi
 pass "Sin paquete heredado lightdm-gtk-greeter"
-if grep -R -Eq '^[[:space:]]*(initscripts|sysvinit-core|live-config-sysvinit)[[:space:]]*$' "$ROOT/build/config/package-lists"/*.list.chroot; then
-  fail "Se detectó un paquete SysV incompatible con el perfil systemd"
-fi
-pass "Sin paquetes SysV heredados en listas chroot"
-bash -n "$ROOT/scripts/build-iso.sh" "$ROOT/scripts/sync-desktop.sh" "$ROOT/tests/validate-project.sh"
-pass "Sintaxis Bash de scripts del proyecto"
-if command -v xmllint >/dev/null 2>&1; then
-  xmllint --noout "$ROOT/desktop/sources/openbox/rc.xml"
-  pass "XML Openbox válido"
-else
-  echo "[INFO] xmllint no está instalado; XML se valida en el paso de CI si está disponible."
-fi
-echo "[INFO] Estas comprobaciones validan configuración y dependencias; no demuestran una sesión gráfica arrancada."
- "$LIGHTDM" || fail "LightDM no selecciona Slick Greeter"
-pass "Greeter de LightDM configurado"
-for pkg in lightdm lightdm-gtk-greeter openbox dbus xserver-xorg live-boot live-config-systemd systemd-sysv linux-image-amd64; do
-  need_package "$pkg"
-done
 if grep -R -Eq '^[[:space:]]*(initscripts|sysvinit-core|live-config-sysvinit)[[:space:]]*$' "$ROOT/build/config/package-lists"/*.list.chroot; then
   fail "Se detectó un paquete SysV incompatible con el perfil systemd"
 fi
