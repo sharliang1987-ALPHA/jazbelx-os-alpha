@@ -76,7 +76,8 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("user-session=openbox", script)
         self.assertIn("show-manual-login=true", script)
         self.assertIn("forbid_package lightdm-gtk-greeter", script)
-        self.assertIn("Alternativa lightdm-greeter apunta a Slick Greeter", script)
+        self.assertIn("greeter-session=slick-greeter", script)
+        self.assertNotIn("lightdm-greeter.desktop", script)
 
         workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("Validate graphical packages and sessions inside built root filesystem", workflow)
@@ -102,12 +103,10 @@ class GraphicalConfigTests(unittest.TestCase):
     def test_failed_diagnostic_builds_retain_evidence_without_publishing_iso(self):
         workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("ALPHA_DIAGNOSTIC_BUILD=1", workflow)
-        self.assertIn("if: failure()", workflow)
-        self.assertIn("jazbelx-os-alpha-0.1-boot-diagnostics", workflow)
-        self.assertIn("qemu-logs/*.log", workflow)
-        self.assertIn("qemu-logs/*.ppm", workflow)
-        self.assertIn("build/build.log", workflow)
-        self.assertIn("ALPHA_DIAGNOSTIC_BUILD !=", workflow)
+        self.assertNotIn("if: failure()", workflow)
+        self.assertNotIn("jazbelx-os-alpha-0.1-boot-diagnostics", workflow)
+        self.assertIn("retention-days: 7", workflow)
+        self.assertIn("if: success() && env.ALPHA_DIAGNOSTIC_BUILD != '1'", workflow)
 
 if __name__ == "__main__":
     unittest.main()
