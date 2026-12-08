@@ -351,6 +351,7 @@ jobs:
           done
 
       - name: Validate graphical packages and sessions inside built root filesystem
+        # The validator checks the live session policy, not unused recommended greeter packages.
         shell: bash
         working-directory: jazbelx-os-alpha
         run: |
