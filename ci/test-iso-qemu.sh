@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-ISO="${1:?Uso: test-iso-qemu.sh <archivo.iso>}"
+ISO="\${1:?Uso: test-iso-qemu.sh <archivo.iso>}"
 [[ -s "$ISO" ]] || { echo "[FAIL] ISO inexistente o vacía" >&2; exit 1; }
 for cmd in qemu-system-x86_64 timeout python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "[FAIL] Falta $cmd" >&2; exit 1; }
 done
 LOG_DIR="$(pwd)/qemu-logs"
 mkdir -p "$LOG_DIR"
-
 capture_screen() {
   local socket="$1" output="$2"
   python3 - "$socket" "$output" <<'PY'
@@ -21,14 +20,14 @@ while time.time() < deadline:
         s.connect(sock_path)
         try: s.recv(4096)
         except (socket.timeout, BlockingIOError): pass
-        s.sendall(("screendump " + output + "\\n").encode())
+        s.sendall(("screendump " + output + "\n").encode())
         time.sleep(.5)
         try: s.recv(4096)
         except (socket.timeout, BlockingIOError): pass
         s.close()
         if os.path.isfile(output) and os.path.getsize(output) > 1000:
             data = open(output, "rb").read()
-            m = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
+            m = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
             if not m: raise SystemExit("[FAIL] Captura PPM inválida")
             pixels = data[m.end():]
             if len(pixels) != int(m.group(1))*int(m.group(2))*3: raise SystemExit("[FAIL] Captura incompleta")
@@ -43,7 +42,6 @@ print("[FAIL] No se pudo capturar pantalla desde QEMU")
 raise SystemExit(1)
 PY
 }
-
 run_boot() {
   local mode="$1"; shift
   local log="$LOG_DIR/$mode.serial.log"
@@ -51,11 +49,11 @@ run_boot() {
   local monitor="$LOG_DIR/$mode.monitor.sock"
   rm -f "$log" "$debug" "$monitor" "$LOG_DIR/$mode-"*.ppm
   echo "[INFO] Arranque QEMU $mode: Debian live → LightDM autologin → Openbox"
-  setsid timeout --signal=TERM --kill-after=10s 420s xvfb-run -a qemu-system-x86_64 \\
-    -machine accel=tcg -m 2048 -display sdl \\
-    -monitor "unix:$monitor,server,nowait" \\
-    -serial "file:$log" -debugcon "file:$debug" \\
-    -global isa-debugcon.iobase=0xe9 -no-reboot \\
+  setsid timeout --signal=TERM --kill-after=10s 420s xvfb-run -a qemu-system-x86_64 \
+    -machine accel=tcg -m 2048 -display sdl \
+    -monitor "unix:$monitor,server,nowait" \
+    -serial "file:$log" -debugcon "file:$debug" \
+    -global isa-debugcon.iobase=0xe9 -no-reboot \
     -cdrom "$ISO" -boot order=d "$@" &
   local pid=$!
   stop_qemu() {
@@ -68,7 +66,6 @@ run_boot() {
     tail -n 100 "$log" >&2 || true
     return 1
   fi
-  # If firmware presents a boot selector, ENTER selects the optical medium.
   python3 - "$monitor" <<'PYMON'
 import socket,sys,time
 s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(3)
@@ -76,13 +73,13 @@ try:
  s.connect(sys.argv[1])
  try: s.recv(4096)
  except socket.timeout: pass
- s.sendall(b"sendkey ret\\n"); time.sleep(.2)
+ s.sendall(b"sendkey ret\n"); time.sleep(.2)
  s.close()
 except OSError: pass
 PYMON
   lightdm=0
   for _ in $(seq 1 180); do
-    if grep -Eiq 'Started lightdm\\.service|Started Light Display Manager' "$log"; then lightdm=1; break; fi
+    if grep -Eiq 'Started lightdm\.service|Started Light Display Manager' "$log"; then lightdm=1; break; fi
     if ! kill -0 "$pid" 2>/dev/null; then break; fi
     sleep 2
   done
@@ -95,7 +92,7 @@ PYMON
   echo "[PASS] $mode inició LightDM"
   session=0
   for _ in $(seq 1 90); do
-    if grep -Eiq 'pam_unix\\(lightdm:session\\): session opened for user=user|pam_unix\\(lightdm:session\\): session opened for user user' "$log"; then session=1; break; fi
+    if grep -Eiq 'pam_unix\(lightdm:session\): session opened for user[ =]user' "$log"; then session=1; break; fi
     if ! kill -0 "$pid" 2>/dev/null; then break; fi
     sleep 2
   done
@@ -105,7 +102,7 @@ PYMON
     stop_qemu
     return 1
   fi
-  echo "[PASS] $mode autenticó automáticamente al usuario live"
+  echo "[PASS] $mode inició sesión live de usuario"
   sleep 8
   if ! capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm"; then
     echo "[FAIL] $mode no mostró una pantalla gráfica utilizable" >&2
@@ -116,14 +113,13 @@ PYMON
   stop_qemu
   echo "[PASS] $mode completó el arranque hasta Openbox"
 }
-
 run_boot BIOS
 OVMF_CODE=""
 OVMF_VARS=""
 for candidate in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd; do
   [[ -s "$candidate" ]] && { OVMF_CODE="$candidate"; break; }
 done
-for candidate in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_VARS_4M.fd; do
+for candidate in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_VARS_4M.fd /usr/share/edk2/ovmf/OVMF_VARS.fd; do
   [[ -s "$candidate" ]] && { OVMF_VARS="$candidate"; break; }
 done
 [[ -n "$OVMF_CODE" && -n "$OVMF_VARS" ]] || { echo "[FAIL] No se encontraron archivos OVMF CODE/VARS" >&2; exit 1; }
