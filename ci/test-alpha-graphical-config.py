@@ -42,6 +42,9 @@ class GraphicalConfigTests(unittest.TestCase):
         diagnostics_script = BOOT_DIAGNOSTICS_SCRIPT.read_text(encoding="utf-8")
         self.assertIn("(^|[[:space:]/])", diagnostics_script)
         self.assertIn("openbox", diagnostics_script)
+        self.assertIn("alpha-os-openbox", diagnostics_script)
+        self.assertIn("alpha-os-wallpaper.png", diagnostics_script)
+        self.assertIn("xrandr --query", diagnostics_script)
         product_includes = ROOT / "alpha-layer/config/includes.chroot"
         self.assertFalse((product_includes / "etc/systemd/system/alpha-x-probe.service").exists())
         self.assertFalse((product_includes / "usr/local/sbin/alpha-x-probe").exists())
@@ -83,6 +86,8 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertNotIn(r"\${1", script, "QEMU ISO argument must expand as a shell parameter")
         self.assertIn("ALPHA BOOT DIAGNOSTICS: processes", script)
         self.assertIn("proceso Openbox real", script)
+        self.assertIn("ALPHA_OS_OPENBOX_SESSION_READY", script)
+        self.assertIn("autostart de escritorio", script)
         self.assertIn("run_boot BIOS", script)
         self.assertIn("run_boot UEFI", script)
 
@@ -108,6 +113,8 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("ALPHA_DIAGNOSTIC_BUILD=0", workflow)
         self.assertIn("if: success() && env.ALPHA_DIAGNOSTIC_BUILD != '1'", workflow)
         self.assertIn("retention-days: 7", workflow)
+        self.assertIn("Upload QEMU failure diagnostics", workflow)
+        self.assertIn("retention-days: 3", workflow)
 
 if __name__ == "__main__":
     unittest.main()
