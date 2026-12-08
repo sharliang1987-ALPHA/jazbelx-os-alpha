@@ -7,7 +7,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot"
 LIGHTDM = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm.conf.d/50-alpha.conf"
-GREETER = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm-gtk-greeter.conf"
+GREETER = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/slick-greeter.conf"
 BUILD_WORKFLOW = ROOT / ".github/workflows/build-iso.yml"
 QEMU_TEST = ROOT / "ci/test-iso-qemu.sh"
 ROOTFS_TEST = ROOT / "ci/validate-graphical-rootfs.sh"
@@ -19,7 +19,8 @@ class GraphicalConfigTests(unittest.TestCase):
     def test_required_display_stack_packages_are_explicit(self):
         packages = set(PACKAGES.read_text(encoding="utf-8").split())
         self.assertIn("lightdm", packages)
-        self.assertIn("lightdm-gtk-greeter", packages)
+        self.assertIn("slick-greeter", packages)
+        self.assertNotIn("lightdm-gtk-greeter", packages)
         self.assertIn("openbox", packages)
         self.assertIn("xserver-xorg", packages)
         self.assertIn("gnome-themes-extra-data", packages)
@@ -28,17 +29,16 @@ class GraphicalConfigTests(unittest.TestCase):
     def test_lightdm_selects_known_greeter_and_session(self):
         config = LIGHTDM.read_text(encoding="utf-8")
         self.assertIn("[Seat:*]", config)
-        self.assertIn("greeter-session=lightdm-gtk-greeter", config)
+        self.assertIn("greeter-session=slick-greeter", config)
         self.assertIn("user-session=openbox", config)
         self.assertIn("allow-guest=false", config)
-        # Greeter-specific options belong to the greeter's own config file.
         self.assertNotIn("greeter-show-manual-login", config)
 
     def test_greeter_theme_and_manual_login_configuration_exists(self):
         config = GREETER.read_text(encoding="utf-8")
-        self.assertIn("[greeter]", config)
-        self.assertIn("theme-name=Adwaita-dark", config)
-        self.assertIn("user-background=false", config)
+        self.assertIn("[Greeter]", config)
+        self.assertIn("background=#0b1020", config)
+        self.assertIn("draw-user-backgrounds=false", config)
         self.assertIn("show-manual-login=true", config)
 
     def test_diagnostic_services_are_ordered_and_ci_probe_stays_out_of_product_layer(self):
@@ -65,13 +65,12 @@ class GraphicalConfigTests(unittest.TestCase):
 
     def test_rootfs_validator_checks_installed_graphical_stack_and_runs_after_build(self):
         script = ROOTFS_TEST.read_text(encoding="utf-8")
-        for package in ("xserver-xorg", "xserver-xorg-core", "lightdm", "lightdm-gtk-greeter", "openbox"):
+        for package in ("xserver-xorg", "xserver-xorg-core", "lightdm", "slick-greeter", "openbox"):
             self.assertIn(package, script)
         self.assertIn("/usr/bin/Xorg", script)
-        self.assertIn("/usr/share/xgreeters/lightdm-gtk-greeter.desktop", script)
+        self.assertIn("/usr/share/xgreeters/slick-greeter.desktop", script)
         self.assertIn("/usr/share/xsessions/openbox.desktop", script)
-        self.assertIn("/usr/share/themes/Adwaita-dark/gtk-3.0/gtk.css", script)
-        self.assertIn("greeter-session=lightdm-gtk-greeter", script)
+        self.assertIn("greeter-session=slick-greeter", script)
         self.assertIn("user-session=openbox", script)
         self.assertIn("show-manual-login=true", script)
 
@@ -83,19 +82,10 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertLess(workflow.index("Validate graphical packages"), workflow.index("Verify ISO and checksum"))
 
     def test_qemu_and_probe_shell_scripts_have_valid_bash_syntax(self):
-        scripts = (
-            QEMU_TEST,
-            ROOT / "ci/alpha-x-probe.sh",
-            ROOT / "ci/prepare-alpha-x-probe.sh",
-            ROOTFS_TEST,
-        )
+        scripts = (QEMU_TEST, ROOT / "ci/alpha-x-probe.sh", ROOT / "ci/prepare-alpha-x-probe.sh", ROOTFS_TEST)
         for script in scripts:
             with self.subTest(script=str(script)):
-                result = subprocess.run(
-                    ["bash", "-n", str(script)],
-                    capture_output=True,
-                    text=True,
-                )
+                result = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_qemu_validation_stops_guest_and_reports_uefi_skip_accurately(self):

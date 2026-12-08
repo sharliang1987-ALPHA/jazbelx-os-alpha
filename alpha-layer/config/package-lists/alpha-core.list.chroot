@@ -1,7 +1,7 @@
 plymouth
 plymouth-themes
 lightdm
-lightdm-gtk-greeter
+slick-greeter
 gnome-themes-extra-data
 adwaita-icon-theme
 xserver-xorg

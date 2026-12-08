@@ -44,32 +44,21 @@ require_package_file() {
   fi
 }
 
-for package in xserver-xorg xserver-xorg-core lightdm lightdm-gtk-greeter openbox gnome-themes-extra-data adwaita-icon-theme; do
+for package in xserver-xorg xserver-xorg-core lightdm slick-greeter openbox gnome-themes-extra-data adwaita-icon-theme; do
   require_package "$package"
 done
 
 require_package_file xserver-xorg-core /usr/bin/Xorg
-require_package_file lightdm-gtk-greeter /usr/share/xgreeters/lightdm-gtk-greeter.desktop
+require_package_file slick-greeter /usr/share/xgreeters/slick-greeter.desktop
 require_package_file openbox /usr/share/xsessions/openbox.desktop
 
-# The greeter explicitly selects Adwaita-dark; require the actual GTK3 theme
-# assets in the built image instead of relying on package recommendations.
-for theme_css in \
-  /usr/share/themes/Adwaita-dark/gtk-3.0/gtk.css; do
-  if [[ ! -s "$ROOT$theme_css" ]]; then
-    echo "[FAIL] Falta el recurso GTK del tema seleccionado: $theme_css" >&2
-    exit 1
-  fi
-  echo "[PASS] Recurso GTK disponible: $theme_css"
-done
-
 LIGHTDM_CONFIG="$ROOT/etc/lightdm/lightdm.conf.d/50-alpha.conf"
-GREETER_CONFIG="$ROOT/etc/lightdm/lightdm-gtk-greeter.conf"
+GREETER_CONFIG="$ROOT/etc/lightdm/slick-greeter.conf"
 [[ -s "$LIGHTDM_CONFIG" ]] || { echo "[FAIL] Falta la configuración Alpha de LightDM" >&2; exit 1; }
-[[ -s "$GREETER_CONFIG" ]] || { echo "[FAIL] Falta la configuración del greeter GTK" >&2; exit 1; }
-grep -Fqx "greeter-session=lightdm-gtk-greeter" "$LIGHTDM_CONFIG"
+[[ -s "$GREETER_CONFIG" ]] || { echo "[FAIL] Falta la configuración Slick Greeter" >&2; exit 1; }
+grep -Fqx "greeter-session=slick-greeter" "$LIGHTDM_CONFIG"
 grep -Fqx "user-session=openbox" "$LIGHTDM_CONFIG"
 grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
-echo "[PASS] Configuración Alpha de LightDM y greeter presente en el root filesystem."
-
-echo "[PASS] Root filesystem contiene Xorg, LightDM, greeter GTK y sesión Openbox."
+grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
+echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
+echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
