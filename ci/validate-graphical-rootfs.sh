@@ -63,13 +63,50 @@ require_package_file xserver-xorg-core /usr/bin/Xorg
 require_package_file slick-greeter /usr/share/xgreeters/slick-greeter.desktop
 require_package_file openbox /usr/share/xsessions/openbox.desktop
 
+LIGHTDM_MAIN="$ROOT/etc/lightdm/lightdm.conf"
 LIGHTDM_CONFIG="$ROOT/etc/lightdm/lightdm.conf.d/50-alpha.conf"
 GREETER_CONFIG="$ROOT/etc/lightdm/slick-greeter.conf"
+[[ -s "$LIGHTDM_MAIN" ]] || { echo "[FAIL] Falta el archivo principal /etc/lightdm/lightdm.conf" >&2; exit 1; }
 [[ -s "$LIGHTDM_CONFIG" ]] || { echo "[FAIL] Falta la configuración Alpha de LightDM" >&2; exit 1; }
 [[ -s "$GREETER_CONFIG" ]] || { echo "[FAIL] Falta la configuración Slick Greeter" >&2; exit 1; }
 
-grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*$' "$LIGHTDM_CONFIG"
-grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*$' "$LIGHTDM_CONFIG"
+# LightDM reads its main config after configuration fragments. Validate the
+# final effective seat settings there, not only the earlier 50-alpha fragment.
+grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
+grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
+
+echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
+echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
+echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
+ "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
+grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
+
+echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
+echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
+echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
+ "$LIGHTDM_MAIN"
+! grep -Eq '^[[:space:]]*greeter-session=lightdm-gtk-greeter[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
+grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
+
+echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
+echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
+echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
+ "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
+grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
+
+echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
+echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
+echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
+ "$LIGHTDM_CONFIG"
+grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
+grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
+
+echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
+echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
+echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
+ "$LIGHTDM_CONFIG"
 grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
 grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
 
