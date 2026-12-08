@@ -11,6 +11,7 @@ on:
       - '.github/workflows/build-iso.yml'
       - 'ci/validate-project-runtime.sh'
       - 'ci/validate-graphical-rootfs.sh'
+      - 'ci/test-iso-qemu.sh'
 
 concurrency:
   group: jazbelx-os-alpha-iso-${{ github.ref }}
@@ -70,11 +71,9 @@ jobs:
             echo "El paquete GTK heredado sigue declarado en las listas de paquetes" >&2
             exit 1
           fi
-          # Inject the independent X11 probe only into CI test images, never the product source layer.
-          bash "$GITHUB_WORKSPACE/ci/prepare-alpha-x-probe.sh" build/config/includes.chroot
-          # GTK3 probe dependencies are injected only into this diagnostic CI image.
-          printf "python3-gi\\ngir1.2-gtk-3.0\\nx11-utils\\n" > build/config/package-lists/alpha-x-probe.list.chroot
-          echo "ALPHA_DIAGNOSTIC_BUILD=1" >> "$GITHUB_ENV"
+          # Keep serial diagnostics in the live image, but do not inject test windows
+          # or suppress the ISO artifact: the new QEMU test validates the actual Openbox session.
+          echo "ALPHA_DIAGNOSTIC_BUILD=0" >> "$GITHUB_ENV"
           # Enable a one-shot guest-side diagnostic that sends LightDM/Xorg logs to ttyS0.
           install -d build/config/includes.chroot/etc/systemd/system/multi-user.target.wants
           chmod 0755 build/config/includes.chroot/usr/local/sbin/alpha-boot-diagnostics
