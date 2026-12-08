@@ -51,7 +51,7 @@ require_package_file() {
   fi
 }
 
-for package in xserver-xorg xserver-xorg-core lightdm openbox adwaita-icon-theme; do
+for package in xserver-xorg xserver-xorg-core lightdm openbox adwaita-icon-theme feh tint2; do
   require_package "$package"
 done
 # Debian may install its default GTK greeter as a LightDM recommendation.
@@ -59,6 +59,11 @@ done
 forbid_package slick-greeter
 require_package_file xserver-xorg-core /usr/bin/Xorg
 require_package_file openbox /usr/share/xsessions/openbox.desktop
+[[ -s "$ROOT/usr/share/backgrounds/alpha-os-wallpaper.png" ]] || {
+  echo "[FAIL] Falta el wallpaper generado en /usr/share/backgrounds/alpha-os-wallpaper.png" >&2
+  exit 1
+}
+echo "[PASS] Wallpaper Alpha instalado en el root filesystem"
 
 LIGHTDM_MAIN="$ROOT/etc/lightdm/lightdm.conf"
 LIGHTDM_CONFIG="$ROOT/etc/lightdm/lightdm.conf.d/50-alpha.conf"
