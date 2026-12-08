@@ -122,6 +122,19 @@ PYMON
     return 1
   fi
   echo "[PASS] $mode confirmó proceso Openbox en la sesión live"
+  autostart_ready=0
+  for _ in $(seq 1 10); do
+    if grep -Fq 'ALPHA_OS_OPENBOX_SESSION_READY' "$log"; then autostart_ready=1; break; fi
+    if ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( autostart_ready == 0 )); then
+    echo "[FAIL] $mode Openbox inició, pero su autostart de escritorio no confirmó ejecución" >&2
+    tail -n 180 "$log" >&2 || true
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] $mode ejecutó el autostart del escritorio"
   if ! capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm"; then
     echo "[FAIL] $mode no mostró una pantalla gráfica utilizable" >&2
     tail -n 120 "$log" >&2 || true
