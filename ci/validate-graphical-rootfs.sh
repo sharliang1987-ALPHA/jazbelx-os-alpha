@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-
-ROOT="${1:-}"
+ROOT="\${1:-}"
 if [[ -z "$ROOT" || ! -d "$ROOT/var/lib/dpkg" ]]; then
   echo "Uso: validate-graphical-rootfs.sh <ruta-al-chroot>" >&2
   exit 2
@@ -11,24 +10,22 @@ ADMINDIR="$ROOT/var/lib/dpkg"
 
 require_package() {
   local package="$1" status
-  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
+  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='\${db:Status-Status}' "$package" 2>/dev/null || true)"
   if [[ "$status" != "installed" ]]; then
-    echo "[FAIL] Paquete no instalado en la imagen: $package (estado: ${status:-ausente})" >&2
+    echo "[FAIL] Paquete no instalado en la imagen: $package (estado: \${status:-ausente})" >&2
     return 1
   fi
   echo "[PASS] Paquete instalado: $package"
 }
-
 forbid_package() {
   local package="$1" status
-  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
+  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='\${db:Status-Status}' "$package" 2>/dev/null || true)"
   if [[ "$status" == "installed" ]]; then
     echo "[FAIL] Paquete heredado no permitido en la imagen: $package" >&2
     return 1
   fi
   echo "[PASS] Paquete heredado ausente: $package"
 }
-
 require_package_file() {
   local package="$1" suffix="$2" listed candidate found=0 target
   while IFS= read -r listed; do
@@ -59,7 +56,6 @@ for package in xserver-xorg xserver-xorg-core lightdm openbox adwaita-icon-theme
 done
 forbid_package lightdm-gtk-greeter
 forbid_package slick-greeter
-
 require_package_file xserver-xorg-core /usr/bin/Xorg
 require_package_file openbox /usr/share/xsessions/openbox.desktop
 
@@ -69,16 +65,11 @@ LIGHTDM_CONFIG="$ROOT/etc/lightdm/lightdm.conf.d/50-alpha.conf"
 [[ -s "$LIGHTDM_CONFIG" ]] || { echo "[FAIL] Falta la configuración Alpha de LightDM" >&2; exit 1; }
 
 # Validate direct live autologin; no greeter is started in the Alpha live session.
-grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*
- "$LIGHTDM_MAIN"
-grep -Eq '^[[:space:]]*autologin-user=user[[:space:]]*
- "$LIGHTDM_MAIN"
-grep -Eq '^[[:space:]]*autologin-user-timeout=0[[:space:]]*
- "$LIGHTDM_MAIN"
-grep -Eq '^[[:space:]]*autologin-session=openbox[[:space:]]*
- "$LIGHTDM_MAIN"
-grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*
- "$LIGHTDM_CONFIG"
+grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*$' "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*autologin-user=user[[:space:]]*$' "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*autologin-user-timeout=0[[:space:]]*$' "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*autologin-session=openbox[[:space:]]*$' "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*$' "$LIGHTDM_CONFIG"
 ! grep -Eq '^[[:space:]]*greeter-session=' "$LIGHTDM_MAIN"
 
 echo "[PASS] LightDM starts the live user directly in Openbox."
