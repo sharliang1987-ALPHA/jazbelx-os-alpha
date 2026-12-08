@@ -39,6 +39,9 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("ExecStartPre=/bin/sleep 20", diagnostics)
         self.assertIn("ExecStart=/usr/local/sbin/alpha-boot-diagnostics", diagnostics)
         self.assertTrue(BOOT_DIAGNOSTICS_SCRIPT.exists())
+        diagnostics_script = BOOT_DIAGNOSTICS_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("(^|[[:space:]/])", diagnostics_script)
+        self.assertIn("openbox", diagnostics_script)
         product_includes = ROOT / "alpha-layer/config/includes.chroot"
         self.assertFalse((product_includes / "etc/systemd/system/alpha-x-probe.service").exists())
         self.assertFalse((product_includes / "usr/local/sbin/alpha-x-probe").exists())
