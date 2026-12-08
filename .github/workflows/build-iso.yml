@@ -398,4 +398,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Keep small boot logs and screenshots even when QEMU rejects a build.
+      # This is diagnostic evidence only; it never publishes an unvalidated ISO.
+      - name: Upload QEMU failure diagnostics
+        if: failure() && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jazbelx-os-alpha-qemu-diagnostics
+          path: jazbelx-os-alpha/build/qemu-logs/
+          if-no-files-found: ignore
+          retention-days: 3
+
       # Failure evidence remains available in Actions job logs; do not consume artifact quota.
