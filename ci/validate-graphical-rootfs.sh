@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT="\${1:-}"
+ROOT="${1:-}"
 if [[ -z "$ROOT" || ! -d "$ROOT/var/lib/dpkg" ]]; then
   echo "Uso: validate-graphical-rootfs.sh <ruta-al-chroot>" >&2
   exit 2
@@ -11,9 +11,9 @@ ADMINDIR="$ROOT/var/lib/dpkg"
 
 require_package() {
   local package="$1" status
-  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='\${db:Status-Status}' "$package" 2>/dev/null || true)"
+  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
   if [[ "$status" != "installed" ]]; then
-    echo "[FAIL] Paquete no instalado en la imagen: $package (estado: \${status:-ausente})" >&2
+    echo "[FAIL] Paquete no instalado en la imagen: $package (estado: ${status:-ausente})" >&2
     return 1
   fi
   echo "[PASS] Paquete instalado: $package"
@@ -21,7 +21,7 @@ require_package() {
 
 forbid_package() {
   local package="$1" status
-  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='\${db:Status-Status}' "$package" 2>/dev/null || true)"
+  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
   if [[ "$status" == "installed" ]]; then
     echo "[FAIL] Paquete heredado no permitido en la imagen: $package" >&2
     return 1
