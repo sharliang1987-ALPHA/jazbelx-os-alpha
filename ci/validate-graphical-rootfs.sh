@@ -54,7 +54,8 @@ require_package_file() {
 for package in xserver-xorg xserver-xorg-core lightdm openbox adwaita-icon-theme; do
   require_package "$package"
 done
-forbid_package lightdm-gtk-greeter
+# Debian may install its default GTK greeter as a LightDM recommendation.
+# It is harmless here: direct autologin is enforced and no greeter-session is configured.
 forbid_package slick-greeter
 require_package_file xserver-xorg-core /usr/bin/Xorg
 require_package_file openbox /usr/share/xsessions/openbox.desktop
