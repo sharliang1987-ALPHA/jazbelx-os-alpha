@@ -68,9 +68,18 @@ GREETER_CONFIG="$ROOT/etc/lightdm/slick-greeter.conf"
 [[ -s "$LIGHTDM_CONFIG" ]] || { echo "[FAIL] Falta la configuración Alpha de LightDM" >&2; exit 1; }
 [[ -s "$GREETER_CONFIG" ]] || { echo "[FAIL] Falta la configuración Slick Greeter" >&2; exit 1; }
 grep -Fqx "greeter-session=slick-greeter" "$LIGHTDM_CONFIG"
-ALT_TARGET="$(readlink -f "$ROOT/usr/share/xgreeters/lightdm-greeter.desktop" 2>/dev/null || true)"
-[[ "$ALT_TARGET" == "$ROOT/usr/share/xgreeters/slick-greeter.desktop" ]] || { echo "[FAIL] lightdm-greeter no apunta a Slick Greeter: ${ALT_TARGET:-ausente}" >&2; exit 1; }
-echo "[PASS] Alternativa lightdm-greeter apunta a Slick Greeter."
+# LightDM selects the greeter by the desktop-entry name configured in
+# greeter-session; Debian does not require a generic lightdm-greeter.desktop
+# alternatives symlink. Validate the actual selected entry and configuration.
+[[ -s "$ROOT/usr/share/xgreeters/slick-greeter.desktop" ]] || { echo "[FAIL] Falta la entrada de sesión de Slick Greeter" >&2; exit 1; }
+grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*
+grep -Fqx "user-session=openbox" "$LIGHTDM_CONFIG"
+grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
+grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
+echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
+echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
+ "$LIGHTDM_CONFIG" || { echo "[FAIL] LightDM no selecciona Slick Greeter" >&2; exit 1; }
+echo "[PASS] LightDM selecciona Slick Greeter mediante su entrada real de sesión."
 grep -Fqx "user-session=openbox" "$LIGHTDM_CONFIG"
 grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
 grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
