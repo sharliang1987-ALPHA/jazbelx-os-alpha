@@ -24,15 +24,22 @@ done
 LIGHTDM_DROPIN="$ROOT/build/config/includes.chroot/etc/lightdm/lightdm.conf.d/50-alpha.conf"
 grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*$' "$LIGHTDM_DROPIN" || fail "LightDM no selecciona la sesión Openbox en 50-alpha.conf"
 pass "LightDM selecciona Openbox mediante 50-alpha.conf"
-grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*$' "$LIGHTDM_DROPIN" || fail "LightDM no selecciona Slick Greeter en 50-alpha.conf"
-pass "Slick Greeter seleccionado mediante 50-alpha.conf"
-for pkg in lightdm slick-greeter openbox dbus xserver-xorg live-boot live-config-systemd systemd-sysv linux-image-amd64; do
+LIGHTDM_MAIN="$ROOT/build/config/includes.chroot/etc/lightdm/lightdm.conf"
+for setting in 'autologin-user=user' 'autologin-user-timeout=0' 'autologin-session=openbox' 'user-session=openbox'; do
+  grep -Fqx "$setting" "$LIGHTDM_MAIN" || fail "Falta configuración LightDM: $setting"
+done
+pass "LightDM inicia automáticamente la sesión live de Openbox"
+for pkg in lightdm openbox dbus xserver-xorg live-boot live-config-systemd systemd-sysv linux-image-amd64; do
   need_package "$pkg"
 done
 if grep -R -Eq '^[[:space:]]*lightdm-gtk-greeter([[:space:]]|$)' "$ROOT/build/config/package-lists"/*.list.chroot; then
   fail "El greeter GTK heredado sigue declarado"
 fi
 pass "Sin paquete heredado lightdm-gtk-greeter"
+if grep -R -Eq '^[[:space:]]*slick-greeter([[:space:]]|$)' "$ROOT/build/config/package-lists"/*.list.chroot; then
+  fail "Slick Greeter no debe instalarse en el perfil de arranque directo"
+fi
+pass "Slick Greeter retirado del perfil live"
 if grep -R -Eq '^[[:space:]]*(initscripts|sysvinit-core|live-config-sysvinit)[[:space:]]*$' "$ROOT/build/config/package-lists"/*.list.chroot; then
   fail "Se detectó un paquete SysV incompatible con el perfil systemd"
 fi
