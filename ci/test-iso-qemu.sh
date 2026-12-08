@@ -92,7 +92,7 @@ PYMON
   echo "[PASS] $mode inició LightDM"
   session=0
   for _ in $(seq 1 90); do
-    if grep -Eiq 'pam_unix\(lightdm:session\): session opened for user[ =]user' "$log"; then session=1; break; fi
+    if grep -Eiq 'pam_unix\(lightdm(-autologin)?:session\): session opened for user[ =]user' "$log"; then session=1; break; fi
     if ! kill -0 "$pid" 2>/dev/null; then break; fi
     sleep 2
   done
