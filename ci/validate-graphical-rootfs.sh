@@ -54,31 +54,33 @@ require_package_file() {
   fi
 }
 
-for package in xserver-xorg xserver-xorg-core lightdm slick-greeter openbox gnome-themes-extra-data adwaita-icon-theme; do
+for package in xserver-xorg xserver-xorg-core lightdm openbox adwaita-icon-theme; do
   require_package "$package"
 done
 forbid_package lightdm-gtk-greeter
+forbid_package slick-greeter
 
 require_package_file xserver-xorg-core /usr/bin/Xorg
-require_package_file slick-greeter /usr/share/xgreeters/slick-greeter.desktop
 require_package_file openbox /usr/share/xsessions/openbox.desktop
 
 LIGHTDM_MAIN="$ROOT/etc/lightdm/lightdm.conf"
 LIGHTDM_CONFIG="$ROOT/etc/lightdm/lightdm.conf.d/50-alpha.conf"
-GREETER_CONFIG="$ROOT/etc/lightdm/slick-greeter.conf"
 [[ -s "$LIGHTDM_MAIN" ]] || { echo "[FAIL] Falta el archivo principal /etc/lightdm/lightdm.conf" >&2; exit 1; }
 [[ -s "$LIGHTDM_CONFIG" ]] || { echo "[FAIL] Falta la configuración Alpha de LightDM" >&2; exit 1; }
-[[ -s "$GREETER_CONFIG" ]] || { echo "[FAIL] Falta la configuración Slick Greeter" >&2; exit 1; }
 
-# LightDM loads its main config after fragments, so validate the final source of truth.
-grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*$' "$LIGHTDM_MAIN"
-grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*$' "$LIGHTDM_MAIN"
-! grep -Eq '^[[:space:]]*greeter-session=lightdm-gtk-greeter[[:space:]]*$' "$LIGHTDM_MAIN"
-grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*$' "$LIGHTDM_CONFIG"
-grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*$' "$LIGHTDM_CONFIG"
-grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
-grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
+# Validate direct live autologin; no greeter is started in the Alpha live session.
+grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*
+ "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*autologin-user=user[[:space:]]*
+ "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*autologin-user-timeout=0[[:space:]]*
+ "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*autologin-session=openbox[[:space:]]*
+ "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*
+ "$LIGHTDM_CONFIG"
+! grep -Eq '^[[:space:]]*greeter-session=' "$LIGHTDM_MAIN"
 
-echo "[PASS] LightDM main config selects Slick Greeter and Openbox."
-echo "[PASS] Alpha fragment and Slick Greeter settings are present."
-echo "[PASS] Root filesystem contains Xorg, LightDM, Slick Greeter and Openbox."
+echo "[PASS] LightDM starts the live user directly in Openbox."
+echo "[PASS] Alpha seat fragment selects Openbox."
+echo "[PASS] Root filesystem contains Xorg, LightDM and Openbox without a greeter dependency."
