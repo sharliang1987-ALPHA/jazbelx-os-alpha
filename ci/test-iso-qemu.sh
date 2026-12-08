@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-ISO="\${1:?Uso: test-iso-qemu.sh <archivo.iso>}"
+ISO="${1:?Uso: test-iso-qemu.sh <archivo.iso>}"
 [[ -s "$ISO" ]] || { echo "[FAIL] ISO inexistente o vacía" >&2; exit 1; }
 for cmd in qemu-system-x86_64 timeout python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "[FAIL] Falta $cmd" >&2; exit 1; }
@@ -103,7 +103,25 @@ PYMON
     return 1
   fi
   echo "[PASS] $mode inició sesión live de usuario"
-  sleep 8
+  # A PAM session and a non-black frame do not prove that the desktop process exists.
+  # Wait for the guest-side diagnostic snapshot and require a real Openbox process.
+  desktop_process=0
+  for _ in $(seq 1 15); do
+    if sed -n '/ALPHA BOOT DIAGNOSTICS: processes/,/ALPHA BOOT DIAGNOSTICS: display sockets/p' "$log" |
+       grep -Eiq '(^|[[:space:]/])openbox([[:space:]]|$)'; then
+      desktop_process=1
+      break
+    fi
+    if ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( desktop_process == 0 )); then
+    echo "[FAIL] $mode abrió PAM pero no se confirmó un proceso Openbox real" >&2
+    tail -n 180 "$log" >&2 || true
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] $mode confirmó proceso Openbox en la sesión live"
   if ! capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm"; then
     echo "[FAIL] $mode no mostró una pantalla gráfica utilizable" >&2
     tail -n 120 "$log" >&2 || true
