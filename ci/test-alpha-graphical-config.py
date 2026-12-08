@@ -77,6 +77,9 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("pam_unix", script)
         self.assertIn("autologin", script)
         self.assertIn("Openbox", script)
+        self.assertNotIn(r"\\${1", script, "QEMU ISO argument must expand as a shell parameter")
+        self.assertIn("ALPHA BOOT DIAGNOSTICS: processes", script)
+        self.assertIn("proceso Openbox real", script)
         self.assertIn("run_boot BIOS", script)
         self.assertIn("run_boot UEFI", script)
 
