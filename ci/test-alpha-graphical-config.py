@@ -7,6 +7,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot"
 LIGHTDM = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm.conf.d/50-alpha.conf"
+LIGHTDM_MAIN = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/lightdm.conf"
 GREETER = ROOT / "alpha-layer/config/includes.chroot/etc/lightdm/slick-greeter.conf"
 BUILD_WORKFLOW = ROOT / ".github/workflows/build-iso.yml"
 QEMU_TEST = ROOT / "ci/test-iso-qemu.sh"
@@ -28,11 +29,16 @@ class GraphicalConfigTests(unittest.TestCase):
 
     def test_lightdm_selects_known_greeter_and_session(self):
         config = LIGHTDM.read_text(encoding="utf-8")
+        effective = LIGHTDM_MAIN.read_text(encoding="utf-8")
         self.assertIn("[Seat:*]", config)
         self.assertIn("greeter-session=slick-greeter", config)
         self.assertIn("user-session=openbox", config)
         self.assertIn("allow-guest=false", config)
         self.assertNotIn("greeter-show-manual-login", config)
+        # LightDM loads /etc/lightdm/lightdm.conf after its fragments.
+        self.assertIn("greeter-session=slick-greeter", effective)
+        self.assertIn("user-session=openbox", effective)
+        self.assertNotIn("greeter-session=lightdm-gtk-greeter", effective)
 
     def test_greeter_theme_and_manual_login_configuration_exists(self):
         config = GREETER.read_text(encoding="utf-8")
@@ -72,6 +78,8 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("/usr/bin/Xorg", script)
         self.assertIn("/usr/share/xgreeters/slick-greeter.desktop", script)
         self.assertIn("/usr/share/xsessions/openbox.desktop", script)
+        self.assertIn('LIGHTDM_MAIN="$ROOT/etc/lightdm/lightdm.conf"', script)
+        self.assertIn('"$LIGHTDM_MAIN"', script)
         self.assertIn("greeter-session=slick-greeter", script)
         self.assertIn("user-session=openbox", script)
         self.assertIn("show-manual-login=true", script)
