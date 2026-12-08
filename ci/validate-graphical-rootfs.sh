@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT="${1:-}"
+ROOT="\${1:-}"
 if [[ -z "$ROOT" || ! -d "$ROOT/var/lib/dpkg" ]]; then
   echo "Uso: validate-graphical-rootfs.sh <ruta-al-chroot>" >&2
   exit 2
@@ -11,9 +11,9 @@ ADMINDIR="$ROOT/var/lib/dpkg"
 
 require_package() {
   local package="$1" status
-  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
+  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='\${db:Status-Status}' "$package" 2>/dev/null || true)"
   if [[ "$status" != "installed" ]]; then
-    echo "[FAIL] Paquete no instalado en la imagen: $package (estado: ${status:-ausente})" >&2
+    echo "[FAIL] Paquete no instalado en la imagen: $package (estado: \${status:-ausente})" >&2
     return 1
   fi
   echo "[PASS] Paquete instalado: $package"
@@ -21,7 +21,7 @@ require_package() {
 
 forbid_package() {
   local package="$1" status
-  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
+  status="$(dpkg-query --admindir="$ADMINDIR" -W -f='\${db:Status-Status}' "$package" 2>/dev/null || true)"
   if [[ "$status" == "installed" ]]; then
     echo "[FAIL] Paquete heredado no permitido en la imagen: $package" >&2
     return 1
@@ -70,46 +70,15 @@ GREETER_CONFIG="$ROOT/etc/lightdm/slick-greeter.conf"
 [[ -s "$LIGHTDM_CONFIG" ]] || { echo "[FAIL] Falta la configuración Alpha de LightDM" >&2; exit 1; }
 [[ -s "$GREETER_CONFIG" ]] || { echo "[FAIL] Falta la configuración Slick Greeter" >&2; exit 1; }
 
-# LightDM reads its main config after configuration fragments. Validate the
-# final effective seat settings there, not only the earlier 50-alpha fragment.
-grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
-grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
-
-echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
-echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
-echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
- "$LIGHTDM_MAIN"
-grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
-grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
-
-echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
-echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
-echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
- "$LIGHTDM_MAIN"
-! grep -Eq '^[[:space:]]*greeter-session=lightdm-gtk-greeter[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
-grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
-
-echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
-echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
-echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
- "$LIGHTDM_MAIN"
-grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
-grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
-
-echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
-echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
-echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
- "$LIGHTDM_CONFIG"
-grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
-grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
-
-echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
-echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
-echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
- "$LIGHTDM_CONFIG"
+# LightDM loads its main config after fragments, so validate the final source of truth.
+grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*$' "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*$' "$LIGHTDM_MAIN"
+! grep -Eq '^[[:space:]]*greeter-session=lightdm-gtk-greeter[[:space:]]*$' "$LIGHTDM_MAIN"
+grep -Eq '^[[:space:]]*greeter-session=slick-greeter[[:space:]]*$' "$LIGHTDM_CONFIG"
+grep -Eq '^[[:space:]]*user-session=openbox[[:space:]]*$' "$LIGHTDM_CONFIG"
 grep -Fqx "show-manual-login=true" "$GREETER_CONFIG"
 grep -Fqx "draw-user-backgrounds=false" "$GREETER_CONFIG"
 
-echo "[PASS] Configuración Alpha de LightDM y Slick Greeter presente en el root filesystem."
-echo "[PASS] Root filesystem contiene Xorg, LightDM, Slick Greeter y sesión Openbox."
-echo "[PASS] LightDM selecciona Slick Greeter y Openbox mediante sus entradas reales."
+echo "[PASS] LightDM main config selects Slick Greeter and Openbox."
+echo "[PASS] Alpha fragment and Slick Greeter settings are present."
+echo "[PASS] Root filesystem contains Xorg, LightDM, Slick Greeter and Openbox."
