@@ -99,7 +99,7 @@ class GraphicalConfigTests(unittest.TestCase):
         script = QEMU_TEST.read_text(encoding="utf-8")
         self.assertLess(
             script.index("proceso Openbox real"),
-            script.index("capture_screen"),
+            script.index("if ! capture_screen"),
         )
 
     def test_successful_build_can_publish_iso_artifact(self):
