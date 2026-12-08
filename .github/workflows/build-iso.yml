@@ -10,6 +10,7 @@ on:
       - 'alpha-layer/**'
       - '.github/workflows/build-iso.yml'
       - 'ci/validate-project-runtime.sh'
+      - 'ci/validate-graphical-rootfs.sh'
 
 concurrency:
   group: jazbelx-os-alpha-iso-${{ github.ref }}
