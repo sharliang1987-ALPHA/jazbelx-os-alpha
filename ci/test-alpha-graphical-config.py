@@ -86,6 +86,22 @@ class GraphicalConfigTests(unittest.TestCase):
         self.assertIn("run_boot BIOS", script)
         self.assertIn("run_boot UEFI", script)
 
+    def test_qemu_runner_rejects_missing_iso_argument_with_usage(self):
+        result = subprocess.run(
+            ["bash", str(QEMU_TEST)],
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Uso: test-iso-qemu.sh", result.stderr)
+
+    def test_qemu_requires_openbox_process_before_accepting_screenshot(self):
+        script = QEMU_TEST.read_text(encoding="utf-8")
+        self.assertLess(
+            script.index("proceso Openbox real"),
+            script.index("capture_screen"),
+        )
+
     def test_successful_build_can_publish_iso_artifact(self):
         workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
         self.assertNotIn("ALPHA_DIAGNOSTIC_BUILD=1", workflow)
