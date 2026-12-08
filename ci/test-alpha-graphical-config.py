@@ -52,7 +52,8 @@ class GraphicalConfigTests(unittest.TestCase):
         script = ROOTFS_TEST.read_text(encoding="utf-8")
         for value in ("xserver-xorg", "xserver-xorg-core", "lightdm", "openbox"):
             self.assertIn(value, script)
-        self.assertNotIn("slick-greeter", script)
+        self.assertNotIn("require_package slick-greeter", script)
+        self.assertIn("forbid_package slick-greeter", script)
         self.assertIn("/usr/bin/Xorg", script)
         self.assertIn("/usr/share/xsessions/openbox.desktop", script)
         for value in ("autologin-user=user", "autologin-user-timeout=0",
