@@ -30,7 +30,7 @@ def active_lines(text):
         if not stripped or stripped.startswith(("#", ";")):
             continue
         result.append(line.split("#", 1)[0].strip())
-    return "\\n".join(line for line in result if line)
+    return "\n".join(line for line in result if line)
 
 def require(pattern, text, message):
     if not re.search(pattern, text, re.MULTILINE):
@@ -64,42 +64,48 @@ if not core_path.is_file() or not greeter_path.is_file():
 core = core_path.read_text(encoding="utf-8")
 greeter = greeter_path.read_text(encoding="utf-8")
 qemu_test = TEST.read_text(encoding="utf-8")
+lightdm_active = active_lines(lightdm)
 
 require(r"(?m)^\s*greeter-session\s*=\s*lightdm-gtk-greeter\s*$",
-        lightdm, "LightDM heredado selecciona lightdm-gtk-greeter")
+        lightdm_active, "LightDM heredado selecciona lightdm-gtk-greeter")
 require(r"(?m)^\s*user-session\s*=\s*openbox\s*$",
-        lightdm, "LightDM heredado selecciona la sesión Openbox")
-if re.search(r"(?m)^\s*autologin-user\s*=", lightdm):
+        lightdm_active, "LightDM heredado selecciona la sesión Openbox")
+if re.search(r"(?m)^\s*autologin-user\s*=", lightdm_active):
     fail("LightDM tiene autologin-user activo; contradice la prueba de login manual")
-print("[PASS] No se detectó autologin-user en la configuración heredada")
+print("[PASS] No se detectó autologin-user activo en LightDM")
 
-for package, text, label in (
-    ("lightdm", base + "\n" + desktop, "fuente"),
-    ("lightdm-gtk-greeter", core, "overlay"),
-    ("openbox", core + "\n" + base + "\n" + desktop, "fuente/overlay"),
+source_packages = active_lines(base + "\n" + desktop).splitlines()
+overlay_packages = active_lines(core).splitlines()
+for package, packages, label in (
+    ("lightdm", source_packages, "fuente"),
+    ("lightdm-gtk-greeter", overlay_packages, "overlay"),
+    ("openbox", source_packages + overlay_packages, "fuente/overlay"),
 ):
-    if not re.search(rf"(?m)^\s*{re.escape(package)}\s*$", text):
+    if package not in packages:
         fail(f"Paquete requerido {package} no declarado en {label}")
     print(f"[PASS] Paquete {package} declarado")
 
-require(r"(?m)^\s*user-session\s*=\s*openbox\s*$",
-        lightdm, "Configuración de sesión coherente")
-require(r"(?m)^\s*greeter-session\s*=\s*lightdm-gtk-greeter\s*$",
-        lightdm, "Configuración de greeter coherente")
-if "lightdm-gtk-greeter" not in core.split():
+if "lightdm-gtk-greeter" not in overlay_packages:
     fail("El overlay no instala explícitamente lightdm-gtk-greeter")
-if "openbox" not in core.split():
+if "openbox" not in overlay_packages:
     fail("El overlay no instala explícitamente Openbox")
 if not re.search(r"(?i)openbox", openbox_auto):
     fail("El autostart heredado no contiene referencias a Openbox")
 if not re.search(r"(?i)user/live", qemu_test):
     fail("La prueba QEMU ya no declara explícitamente las credenciales esperadas user/live")
 print("[PASS] La prueba QEMU declara el acceso esperado user/live")
-if not re.search(r"(?i)live-config", base + "\n" + desktop):
-    fail("Las listas heredadas no declaran live-config; no se puede respaldar el usuario Live esperado")
-print("[PASS] La fuente declara live-config; el usuario y contraseña efectivos se confirmarán en QEMU")
-if not re.search(r"--initsystem\s+systemd", auto_config):
+
+if "live-config-systemd" not in source_packages:
+    fail("La fuente no declara live-config-systemd; no se puede respaldar el arranque Live con systemd")
+print("[PASS] La fuente declara live-config-systemd; las credenciales efectivas se confirmarán en QEMU")
+if not re.search(r"--initsystem\s+[\"']?systemd", active_lines(auto_config)):
     fail("La configuración heredada no selecciona systemd")
 print("[PASS] La fuente configura systemd")
+
+if not re.search(r"(?m)^\s*\[greeter\]\s*$", active_lines(greeter)):
+    fail("La configuración del GTK Greeter no contiene la sección [greeter]")
+if not re.search(r"(?m)^\s*show-manual-login\s*=\s*true\s*$", active_lines(greeter)):
+    fail("El GTK Greeter no tiene habilitado el inicio de sesión manual")
+print("[PASS] GTK Greeter habilita el inicio de sesión manual")
 
 print("[PASS] Preflight estático completado. No se ha modificado el ZIP ni se ha iniciado el build.")
