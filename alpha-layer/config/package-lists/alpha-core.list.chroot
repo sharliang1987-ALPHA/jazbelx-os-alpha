@@ -1,6 +1,7 @@
 plymouth
 plymouth-themes
 lightdm
+lightdm-gtk-greeter
 openbox
 tint2
 rofi
