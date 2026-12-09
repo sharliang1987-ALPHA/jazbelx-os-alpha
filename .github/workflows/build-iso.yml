@@ -57,7 +57,6 @@ jobs:
           bash "$GITHUB_WORKSPACE/ci/prepare-alpha-x-probe.sh" build/config/includes.chroot
           # GTK3 probe dependencies are injected only into this diagnostic CI image.
           printf "python3-gi\\ngir1.2-gtk-3.0\\nx11-utils\\n" > build/config/package-lists/alpha-x-probe.list.chroot
-          echo "ALPHA_DIAGNOSTIC_BUILD=1" >> "$GITHUB_ENV"
           # Enable a one-shot guest-side diagnostic that sends LightDM/Xorg logs to ttyS0.
           install -d build/config/includes.chroot/etc/systemd/system/multi-user.target.wants
           chmod 0755 build/config/includes.chroot/usr/local/sbin/alpha-boot-diagnostics
@@ -328,8 +327,6 @@ jobs:
 
       - name: Test BIOS and UEFI boot in QEMU
         shell: bash
-        env:
-          ALPHA_DIAGNOSTIC_SKIP_UEFI: "1"
         working-directory: jazbelx-os-alpha/build
         timeout-minutes: 30
         run: |
@@ -341,7 +338,7 @@ jobs:
       # Keep the large ISO only when build, media validation, and BIOS/UEFI
       # QEMU boot checks all pass. Failed attempts must not consume gigabytes.
       - name: Upload validated ISO and checksum
-        if: success() && env.ALPHA_DIAGNOSTIC_BUILD != '1'
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: jazbelx-os-alpha-0.1-iso
@@ -353,7 +350,7 @@ jobs:
 
       # On failures, retain only compact evidence needed to diagnose the boot.
       - name: Upload compact boot diagnostics
-        if: failure() && env.ALPHA_DIAGNOSTIC_BUILD != '1'
+        if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
