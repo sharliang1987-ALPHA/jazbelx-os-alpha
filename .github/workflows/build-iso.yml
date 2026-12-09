@@ -1,12 +1,8 @@
 name: Build JAZBELX OS Alpha ISO
 
 on:
+  # La compilación completa consume muchos minutos. Solo se ejecuta bajo demanda.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'jazbelx-os-alpha-0.1.zip'
-      - 'alpha-layer/**'
 
 concurrency:
   group: jazbelx-os-alpha-iso-${{ github.ref }}
@@ -311,32 +307,12 @@ jobs:
           python3 "$GITHUB_WORKSPACE/ci/test-assistant-client.py"
           python3 -m py_compile "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_client.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py"
 
-      - name: Build AMD64 live ISO (retry transient failures)
+      - name: Build AMD64 live ISO (single attempt)
         shell: bash
         working-directory: jazbelx-os-alpha
         run: |
-          set -uo pipefail
-          attempt=1
-          max_attempts=2
-          while (( attempt <= max_attempts )); do
-            echo "Build attempt $attempt/$max_attempts"
-            if sudo ./scripts/build-iso.sh; then
-              exit 0
-            else
-              status=$?
-            fi
-            echo "Build failed on attempt $attempt (exit $status)"
-            if (( attempt == max_attempts )); then
-              exit "$status"
-            fi
-            echo "Preserving diagnostics before cleaning incomplete live-build state"
-            if [[ -s build/build.log ]]; then
-              cp build/build.log "build-attempt-${attempt}.log"
-            fi
-            (cd build && sudo lb clean noauto)
-            sleep 10
-            ((attempt+=1))
-          done
+          set -euo pipefail
+          sudo ./scripts/build-iso.sh
 
       - name: Verify ISO and checksum
         shell: bash
