@@ -108,8 +108,12 @@ if "live-config-systemd" not in source_packages:
 else:
     print("[PASS] La fuente ya declara live-config-systemd")
 if not re.search(r"--initsystem\s+[\"']?systemd", active_lines(auto_config)):
-    fail("La configuración heredada no selecciona systemd")
-print("[PASS] La fuente configura systemd")
+    # La fuente ZIP es inmutable: aceptar únicamente la adaptación explícita
+    # que el workflow aplica después del preflight y antes de ejecutar live-build.
+    require(r'--initsystem\s+systemd', workflow,
+            "El workflow adapta build/auto/config para seleccionar systemd")
+else:
+    print("[PASS] La fuente configura systemd")
 
 greeter_active = active_lines(greeter)
 require(r"(?m)^\s*\[greeter\]\s*$", greeter_active,
