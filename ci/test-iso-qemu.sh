@@ -370,16 +370,11 @@ if [[ -z "$OVMF_CODE" || -z "$OVMF_VARS" ]]; then
   find /usr/share -type f -iname '*OVMF*' -print >&2 || true
   exit 1
 fi
-if [[ "${ALPHA_DIAGNOSTIC_SKIP_UEFI:-0}" == "1" ]]; then
-  echo "[INFO] UEFI omitido temporalmente: diagnóstico enfocado en greeter BIOS."
-  UEFI_STATUS=0
-else
-  cp "$OVMF_VARS" "$LOG_DIR/UEFI_VARS.fd"
-  UEFI_STATUS=0
-  run_boot UEFI \
-    -drive "if=pflash,format=raw,unit=0,readonly=on,file=$OVMF_CODE" \
-    -drive "if=pflash,format=raw,unit=1,file=$LOG_DIR/UEFI_VARS.fd" || UEFI_STATUS=$?
-fi
+cp "$OVMF_VARS" "$LOG_DIR/UEFI_VARS.fd"
+UEFI_STATUS=0
+run_boot UEFI \
+  -drive "if=pflash,format=raw,unit=0,readonly=on,file=$OVMF_CODE" \
+  -drive "if=pflash,format=raw,unit=1,file=$LOG_DIR/UEFI_VARS.fd" || UEFI_STATUS=$?
 if (( BIOS_STATUS != 0 || UEFI_STATUS != 0 )); then
   echo "[FAIL] Resultado de arranque: BIOS=$BIOS_STATUS UEFI=$UEFI_STATUS" >&2
   exit 1
