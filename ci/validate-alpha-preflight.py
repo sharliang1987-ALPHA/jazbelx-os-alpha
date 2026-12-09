@@ -86,8 +86,15 @@ for package, packages, label in (
         fail(f"Paquete requerido {package} no declarado en {label}")
     print(f"[PASS] Paquete {package} declarado")
 
-if not re.search(r"(?i)openbox", openbox_auto):
-    fail("El autostart heredado no contiene referencias a Openbox")
+overlay_autostart_path = OVERLAY / "config/includes.chroot/etc/xdg/openbox/autostart"
+if not overlay_autostart_path.is_file():
+    fail("Falta el autostart de Openbox del overlay Alpha")
+overlay_autostart = overlay_autostart_path.read_text(encoding="utf-8")
+if "ALPHA_OS_OPENBOX_SESSION_READY" not in overlay_autostart:
+    fail("El autostart Alpha no registra el marcador de sesión Openbox esperado por QEMU")
+if "ALPHA_OS_OPENBOX_SESSION_READY" not in qemu_test:
+    fail("La prueba QEMU no verifica el marcador de sesión Openbox")
+print("[PASS] El autostart Alpha y la prueba QEMU comparten el marcador Openbox")
 if not re.search(r"(?i)user/live", qemu_test):
     fail("La prueba QEMU ya no declara explícitamente las credenciales esperadas user/live")
 print("[PASS] La prueba QEMU declara el acceso esperado user/live")
