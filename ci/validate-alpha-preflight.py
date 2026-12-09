@@ -22,6 +22,16 @@ def read_zip(zf, suffix):
     except (KeyError, UnicodeDecodeError) as exc:
         fail(f"No se pudo leer {suffix}: {exc}")
 
+def active_lines(text):
+    """Quita comentarios completos y finales sin alterar valores."""
+    result = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("#", ";")):
+            continue
+        result.append(line.split("#", 1)[0].strip())
+    return "\\n".join(line for line in result if line)
+
 def require(pattern, text, message):
     if not re.search(pattern, text, re.MULTILINE):
         fail(message)
