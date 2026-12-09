@@ -349,7 +349,7 @@ jobs:
             jazbelx-os-alpha/build/*.iso
             jazbelx-os-alpha/build/*.iso.sha256
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
 
       # On failures, retain only compact evidence needed to diagnose the boot.
       - name: Upload compact boot diagnostics
@@ -364,4 +364,4 @@ jobs:
             jazbelx-os-alpha/build/build.log
             jazbelx-os-alpha/build-attempt-*.log
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 1
