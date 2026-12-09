@@ -57,6 +57,12 @@ jobs:
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
           echo "Capa de producto Alpha aplicada al árbol de construcción."
 
+      - name: Preflight inherited LightDM, Live user, and Openbox configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/validate-alpha-preflight.py jazbelx-os-alpha-0.1.zip alpha-layer ci/test-iso-qemu.sh
+
       - name: Install Debian Trixie live-build without replacing host boot packages
         shell: bash
         run: |
