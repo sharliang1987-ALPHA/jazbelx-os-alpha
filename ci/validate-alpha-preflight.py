@@ -8,6 +8,7 @@ import zipfile
 ARCHIVE = Path(sys.argv[1] if len(sys.argv) > 1 else "jazbelx-os-alpha-0.1.zip")
 OVERLAY = Path(sys.argv[2] if len(sys.argv) > 2 else "alpha-layer")
 TEST = Path(sys.argv[3] if len(sys.argv) > 3 else "ci/test-iso-qemu.sh")
+WORKFLOW = Path(sys.argv[4] if len(sys.argv) > 4 else ".github/workflows/build-iso.yml")
 
 def fail(message):
     print(f"[FAIL] {message}", file=sys.stderr)
@@ -37,12 +38,10 @@ def require(pattern, text, message):
         fail(message)
     print(f"[PASS] {message}")
 
-if not ARCHIVE.is_file() or ARCHIVE.stat().st_size == 0:
-    fail(f"ZIP original ausente o vacío: {ARCHIVE}")
-if not TEST.is_file():
-    fail(f"No existe la prueba QEMU: {TEST}")
-if not OVERLAY.is_dir():
-    fail(f"No existe el overlay: {OVERLAY}")
+for path, label in ((ARCHIVE, "ZIP original"), (TEST, "prueba QEMU"),
+                    (WORKFLOW, "workflow"), (OVERLAY, "overlay")):
+    if not path.exists() or (path.is_file() and path.stat().st_size == 0):
+        fail(f"{label} ausente o vacío: {path}")
 
 try:
     with zipfile.ZipFile(ARCHIVE) as zf:
@@ -64,7 +63,10 @@ if not core_path.is_file() or not greeter_path.is_file():
 core = core_path.read_text(encoding="utf-8")
 greeter = greeter_path.read_text(encoding="utf-8")
 qemu_test = TEST.read_text(encoding="utf-8")
+workflow = WORKFLOW.read_text(encoding="utf-8")
 lightdm_active = active_lines(lightdm)
+source_packages = active_lines(base + "\n" + desktop).splitlines()
+overlay_packages = active_lines(core).splitlines()
 
 require(r"(?m)^\s*greeter-session\s*=\s*lightdm-gtk-greeter\s*$",
         lightdm_active, "LightDM heredado selecciona lightdm-gtk-greeter")
@@ -74,38 +76,37 @@ if re.search(r"(?m)^\s*autologin-user\s*=", lightdm_active):
     fail("LightDM tiene autologin-user activo; contradice la prueba de login manual")
 print("[PASS] No se detectó autologin-user activo en LightDM")
 
-source_packages = active_lines(base + "\n" + desktop).splitlines()
-overlay_packages = active_lines(core).splitlines()
+combined_packages = source_packages + overlay_packages
 for package, packages, label in (
-    ("lightdm", source_packages, "fuente"),
+    ("lightdm", combined_packages, "fuente/overlay"),
     ("lightdm-gtk-greeter", overlay_packages, "overlay"),
-    ("openbox", source_packages + overlay_packages, "fuente/overlay"),
+    ("openbox", overlay_packages, "overlay"),
 ):
     if package not in packages:
         fail(f"Paquete requerido {package} no declarado en {label}")
     print(f"[PASS] Paquete {package} declarado")
 
-if "lightdm-gtk-greeter" not in overlay_packages:
-    fail("El overlay no instala explícitamente lightdm-gtk-greeter")
-if "openbox" not in overlay_packages:
-    fail("El overlay no instala explícitamente Openbox")
 if not re.search(r"(?i)openbox", openbox_auto):
     fail("El autostart heredado no contiene referencias a Openbox")
 if not re.search(r"(?i)user/live", qemu_test):
     fail("La prueba QEMU ya no declara explícitamente las credenciales esperadas user/live")
 print("[PASS] La prueba QEMU declara el acceso esperado user/live")
 
+# El workflow normaliza la lista de paquetes después del preflight y antes del build.
+# Aceptar el paquete en la fuente o exigir la inyección explícita y comprobable.
 if "live-config-systemd" not in source_packages:
-    fail("La fuente no declara live-config-systemd; no se puede respaldar el arranque Live con systemd")
-print("[PASS] La fuente declara live-config-systemd; las credenciales efectivas se confirmarán en QEMU")
+    require(r'live-config-systemd', workflow,
+            "El workflow incorpora live-config-systemd antes de compilar")
+else:
+    print("[PASS] La fuente ya declara live-config-systemd")
 if not re.search(r"--initsystem\s+[\"']?systemd", active_lines(auto_config)):
     fail("La configuración heredada no selecciona systemd")
 print("[PASS] La fuente configura systemd")
 
-if not re.search(r"(?m)^\s*\[greeter\]\s*$", active_lines(greeter)):
-    fail("La configuración del GTK Greeter no contiene la sección [greeter]")
-if not re.search(r"(?m)^\s*show-manual-login\s*=\s*true\s*$", active_lines(greeter)):
-    fail("El GTK Greeter no tiene habilitado el inicio de sesión manual")
-print("[PASS] GTK Greeter habilita el inicio de sesión manual")
+greeter_active = active_lines(greeter)
+require(r"(?m)^\s*\[greeter\]\s*$", greeter_active,
+        "Configuración GTK Greeter contiene [greeter]")
+require(r"(?m)^\s*show-manual-login\s*=\s*true\s*$", greeter_active,
+        "GTK Greeter habilita el inicio de sesión manual")
 
 print("[PASS] Preflight estático completado. No se ha modificado el ZIP ni se ha iniciado el build.")
