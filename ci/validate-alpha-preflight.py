@@ -95,8 +95,9 @@ print("[PASS] La prueba QEMU declara el acceso esperado user/live")
 # El workflow normaliza la lista de paquetes después del preflight y antes del build.
 # Aceptar el paquete en la fuente o exigir la inyección explícita y comprobable.
 if "live-config-systemd" not in source_packages:
-    require(r'live-config-systemd', workflow,
-            "El workflow incorpora live-config-systemd antes de compilar")
+    require(r'required\s*=\s*\([^)]*["\']live-config-systemd["\']',
+            workflow,
+            "El workflow incorpora live-config-systemd a la lista base antes de compilar")
 else:
     print("[PASS] La fuente ya declara live-config-systemd")
 if not re.search(r"--initsystem\s+[\"']?systemd", active_lines(auto_config)):
