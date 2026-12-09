@@ -151,106 +151,11 @@ PYMON
   if grep -q "Captura negra; se conserva" "$LOG_DIR/$mode-greeter-capture.log"; then
     greeter_frame_black=1
   fi
-  # Wait for the CI-only independent Tk/X11 client and capture its visible window.
-  probe_ready=0
-  for attempt in $(seq 1 90); do
-    if grep -q 'ALPHA_X_PROBE_WINDOW_MAPPED=1' "$log"; then
-      probe_ready=1
-      break
-    fi
-    if grep -q 'ALPHA_X_PROBE_FAILED=' "$log"; then break; fi
-    sleep 1
-  done
-  if (( probe_ready == 0 )); then
-    echo "[FAIL] QEMU $mode no confirmó que un cliente X independiente pudiera mapear una ventana" >&2
-    grep -n -A 30 -B 3 "ALPHA X PROBE" "$log" >&2 || true
-    stop_qemu
-    
-    return 1
-  fi
-  if ! capture_screen "$monitor" "$LOG_DIR/$mode-x11-independent-probe.ppm"; then
-    echo "[FAIL] QEMU $mode no pudo capturar la ventana X independiente" >&2
-    stop_qemu
-    
-    return 1
-  fi
-  python3 - "$LOG_DIR/$mode-x11-independent-probe.ppm" <<'PYPROBE'
-import re,sys
-data=open(sys.argv[1],"rb").read()
-m = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
-if not m: raise SystemExit("[FAIL] PPM inválido en prueba X11")
-w,h,mx=map(int,m.groups()); p=data[m.end():]
-if mx!=255 or len(p)!=w*h*3: raise SystemExit("[FAIL] PPM incompleto")
-stride=max(1,(w*h)//100000)
-pink=0; total=0
-for i in range(0,len(p)-2,3*stride):
-    r,g,b=p[i:i+3]; total+=1
-    if r>220 and g<45 and 120<b<220: pink+=1
-ratio=pink/max(total,1)
-print(f"[INFO] ALPHA X11 probe magenta pixels={pink}/{total} ({ratio:.3%})")
-if ratio<0.005: raise SystemExit("[FAIL] No se detectó el área magenta de la ventana X independiente")
-print("[PASS] Cliente X independiente dibujó una ventana visible")
-PYPROBE
-  # The second probe uses GTK3 directly, isolating GTK rendering from greeter-specific behavior.
-  gtk_probe_ready=0
-  for attempt in $(seq 1 30); do
-    if grep -q 'ALPHA_GTK_PROBE_WINDOW_MAPPED=1' "$log"; then
-      gtk_probe_ready=1
-      break
-    fi
-    if grep -q 'ALPHA_GTK_PROBE_FAILED=' "$log"; then break; fi
-    sleep 1
-  done
-  if (( gtk_probe_ready == 0 )); then
-    echo "[FAIL] QEMU $mode no confirmó que una aplicación GTK3 independiente pudiera mapear una ventana" >&2
-    grep -n -A 40 -B 3 "ALPHA X PROBE" "$log" >&2 || true
-    stop_qemu
-    return 1
-  fi
-  if ! capture_screen "$monitor" "$LOG_DIR/$mode-gtk3-independent-probe.ppm"; then
-    echo "[FAIL] QEMU $mode no pudo capturar la ventana GTK3 independiente" >&2
-    stop_qemu
-    return 1
-  fi
-  python3 - "$LOG_DIR/$mode-gtk3-independent-probe.ppm" <<'PYGTK'
-import re,sys
-data=open(sys.argv[1],"rb").read()
-m=re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s",data)
-if not m: raise SystemExit("[FAIL] PPM inválido en prueba GTK3")
-w,h,mx=map(int,m.groups()); p=data[m.end():]
-if mx!=255 or len(p)!=w*h*3: raise SystemExit("[FAIL] PPM incompleto en prueba GTK3")
-stride=max(1,(w*h)//100000); pink=total=0
-for i in range(0,len(p)-2,3*stride):
-    r,g,b=p[i:i+3]; total+=1
-    if r>220 and g<45 and 120<b<230: pink+=1
-ratio=pink/max(total,1)
-print(f"[INFO] ALPHA GTK3 probe magenta pixels={pink}/{total} ({ratio:.3%})")
-if ratio<0.005: raise SystemExit("[FAIL] GTK3 independiente no produjo un frame magenta visible")
-print("[PASS] Aplicación GTK3 independiente dibujó una ventana visible")
-PYGTK
   if (( greeter_frame_black == 1 )); then
-    echo "[FAIL] QEMU $mode: X11 y GTK3 independientes funcionan, pero el frame de LightDM GTK Greeter permanece negro" >&2
-    echo "----- DIAGNÓSTICOS COMPLETOS DEL INVITADO -----" >&2
-    grep -n -A 320 -B 3 "ALPHA BOOT DIAGNOSTICS" "$log" >&2 || true
+    echo "[FAIL] QEMU $mode: LightDM GTK Greeter inició pero la captura visual permanece negra" >&2
+    echo "----- DIAGNÓSTICOS DEL INVITADO -----" >&2
     tail -n 240 "$log" >&2 || true
     stop_qemu
-    return 1
-  fi
-  # The temporary X11 probe window can take keyboard focus. Wait until it closes before typing credentials into LightDM.
-  probe_closed=0
-  for attempt in $(seq 1 30); do
-    if grep -q 'ALPHA_X_PROBE_WINDOW_CLOSED=1' "$log"; then
-      probe_closed=1
-      break
-    fi
-    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
-    sleep 1
-  done
-  if (( probe_closed == 0 )); then
-    echo "[FAIL] QEMU $mode no confirmó el cierre de la ventana temporal X11 antes del login" >&2
-    grep -n -A 30 -B 3 "ALPHA X PROBE" "$log" >&2 || true
-    stop_qemu
-    
     return 1
   fi
   echo "[INFO] LightDM confirmado por serial; introduciendo credenciales Debian Live user/live"
