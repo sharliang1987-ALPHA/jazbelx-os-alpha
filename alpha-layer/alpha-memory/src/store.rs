@@ -478,4 +478,44 @@ mod tests {
 
         assert!(matches!(store.active_policy(), Err(StoreError::RootChanged)));
     }
+    #[test]
+    fn explicit_memory_records_can_be_created_searched_and_deleted() {
+        let mut store = MemoryStore::in_memory().unwrap();
+        store.register_project("p1", "Proyecto Uno", "now").unwrap();
+        store.create_record(
+            "memory-1", Some("p1"), "confirmed_decision",
+            "Fecha de lanzamiento", "El lanzamiento se realizará en enero.",
+            "user", "2026-12-10T12:00:00Z",
+        ).unwrap();
+
+        let found = store.search_records("lanzamiento enero", Some("p1"), 10).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].record_id, "memory-1");
+        assert_eq!(found[0].kind, "confirmed_decision");
+
+        assert!(store.delete_record("memory-1", "user", "2026-12-10T12:01:00Z").unwrap());
+        assert!(store.search_records("lanzamiento", Some("p1"), 10).unwrap().is_empty());
+        assert!(!store.delete_record("memory-1", "user", "2026-12-10T12:02:00Z").unwrap());
+
+        let events: i64 = store.connection.query_row(
+            "SELECT count(*) FROM audit_events WHERE record_id='memory-1'",
+            [], |row| row.get(0)
+        ).unwrap();
+        assert_eq!(events, 2);
+    }
+
+    #[test]
+    fn memory_records_reject_invalid_actor_and_oversized_content() {
+        let mut store = MemoryStore::in_memory().unwrap();
+        assert!(matches!(
+            store.create_record("m1", None, "fact", "Título", "contenido", "system", "now"),
+            Err(StoreError::InvalidRecord)
+        ));
+        let too_long = "x".repeat(100_001);
+        assert!(matches!(
+            store.create_record("m1", None, "fact", "Título", &too_long, "user", "now"),
+            Err(StoreError::InvalidRecord)
+        ));
+    }
+
 }
