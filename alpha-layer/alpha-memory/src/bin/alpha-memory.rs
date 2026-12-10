@@ -130,13 +130,20 @@ fn main() {
                     Ok(serde_json::json!({"record_id": record_id, "saved": true}))
                 }
                 Request::Search { query, project_id, limit } => {
-                    let records = store.search_records(&query, project_id.as_deref(), limit.unwrap_or(10))
+                    // Bound the response size even when stored records contain maximum-size bodies.
+                    let bounded_limit = limit.unwrap_or(8).clamp(1, 8);
+                    let records = store.search_records(&query, project_id.as_deref(), bounded_limit)
                         .map_err(|_| "memory search failed")?;
-                    Ok(serde_json::Value::Array(records.into_iter().map(|record| serde_json::json!({
-                        "record_id": record.record_id, "project_id": record.project_id,
-                        "kind": record.kind, "status": record.status, "title": record.title,
-                        "content": record.content, "recorded_at": record.recorded_at
-                    })).collect()))
+                    Ok(serde_json::Value::Array(records.into_iter().map(|record| {
+                        let preview: String = record.content.chars().take(8192).collect();
+                        let truncated = record.content.chars().count() > preview.chars().count();
+                        serde_json::json!({
+                            "record_id": record.record_id, "project_id": record.project_id,
+                            "kind": record.kind, "status": record.status, "title": record.title,
+                            "content": preview, "content_truncated": truncated,
+                            "recorded_at": record.recorded_at
+                        })
+                    }).collect()))
                 }
                 Request::Delete { record_id } => {
                     let deleted = store.delete_record(&record_id, "user", &timestamp())

@@ -85,7 +85,7 @@ class MemoryWindow:
             return
         try:
             self._ensure_project()
-            records = request("search", query=query, project_id=PROJECT_ID, limit=30) or []
+            records = request("search", query=query, project_id=PROJECT_ID, limit=8) or []
         except MemoryError as exc:
             messagebox.showerror("ALPHA MEMORY", str(exc), parent=self.window)
             return
