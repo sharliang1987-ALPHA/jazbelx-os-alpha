@@ -1,0 +1,29 @@
+name: Alpha runner diagnostic
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - maintenance/alpha-stabilization
+    paths:
+      - ".github/workflows/runner-diagnostic.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  runner-smoke-test:
+    name: Verify GitHub-hosted runner startup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Report runner allocation
+        run: |
+          set -euo pipefail
+          echo "RUNNER_DIAGNOSTIC_STARTED"
+          echo "Runner: ${RUNNER_NAME:-unknown}"
+          echo "OS: ${RUNNER_OS:-unknown}"
+          echo "Architecture: ${RUNNER_ARCH:-unknown}"
+          uname -a
+          date -u
+          echo "RUNNER_DIAGNOSTIC_PASSED"
