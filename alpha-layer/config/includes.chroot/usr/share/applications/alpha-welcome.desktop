@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Bienvenido a ALPHA OS
+Comment=Configuración inicial y privacidad
+Exec=alpha-welcome
+Icon=alpha-mark
+Terminal=false
+Categories=System;Settings;
+StartupNotify=true
