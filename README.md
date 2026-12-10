@@ -4,9 +4,19 @@ Sistema operativo de escritorio de **Jazbelx Labs** basado en Debian 13 Trixie /
 
 **ALPHA OS** es el nombre del producto. **by Jazbelx Labs** es la firma de autoría y desarrollo. No usar JAZBELX OS como nombre del sistema.
 
-El código fuente upstream se incorpora como `jazbelx-os-alpha-0.1.zip` en la raíz. GitHub Actions construye la ISO en un runner Ubuntu; no usa la PC Pentium del usuario.
+El código fuente upstream se conserva como `jazbelx-os-alpha-0.1.zip` en la raíz. La capa versionada del producto se mantiene en `alpha-layer/` y se aplica sobre esa fuente durante la preparación de la compilación.
 
-Estado: primera aplicación ejecutable de ALPHA ASSISTANT incorporada al overlay; validación CI/ISO en curso. La ISO y la integración real con Jan aún no están verificadas.
+## Estado de publicación
+
+Este repositorio todavía **no contiene una ISO final publicada**. La existencia de código, scripts o commits no significa que exista un sistema instalable.
+
+- GitHub Actions permanece desactivado por decisión operativa; no iniciar builds ni reruns.
+- El workflow histórico de ISO solo guarda un artefacto temporal de Actions cuando termina correctamente; no crea por sí mismo una GitHub Release.
+- No declarar compatibilidad BIOS/UEFI hasta validar el medio y completar pruebas de arranque en ambos modos.
+- ALPHA MEMORY tiene código fuente e interfaz, pero su binario Rust aún no está compilado ni instalado en la imagen.
+- No considerar ALPHA MEMORY operativo hasta verificar compilación, protocolo y persistencia en el sistema arrancado.
+
+La puerta de publicación y sus evidencias obligatorias están definidas en [RELEASE-GATE.md](docs/RELEASE-GATE.md).
 
 ## Arquitectura y contratos
 
