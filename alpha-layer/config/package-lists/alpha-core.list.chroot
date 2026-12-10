@@ -5,6 +5,9 @@ xserver-xorg
 openbox
 tint2
 rofi
+pcmanfm
+lxterminal
+mousepad
 network-manager
 network-manager-gnome
 pipewire
