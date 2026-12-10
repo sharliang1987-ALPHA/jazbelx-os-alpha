@@ -20,6 +20,7 @@ pub enum StoreError {
     ProjectNotFound,
     RootNotFound,
     RootChanged,
+    InvalidRecord,
     CancellationRegistry,
 }
 
@@ -31,6 +32,7 @@ impl fmt::Display for StoreError {
             Self::ProjectNotFound => write!(f, "project does not exist"),
             Self::RootNotFound => write!(f, "approved root does not exist"),
             Self::RootChanged => write!(f, "approved folder identity changed; explicit approval is required again"),
+            Self::InvalidRecord => write!(f, "invalid memory record or actor"),
             Self::CancellationRegistry => write!(f, "worker cancellation registry is unavailable; operation failed closed"),
         }
     }
@@ -48,6 +50,19 @@ impl From<PolicyError> for StoreError {
     fn from(value: PolicyError) -> Self {
         Self::Policy(value)
     }
+}
+
+
+/// A persisted, explicitly created ALPHA MEMORY record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemoryRecord {
+    pub record_id: String,
+    pub project_id: Option<String>,
+    pub kind: String,
+    pub status: String,
+    pub title: String,
+    pub content: String,
+    pub recorded_at: String,
 }
 
 pub struct MemoryStore {
@@ -203,6 +218,91 @@ impl MemoryStore {
         let mut ids = Vec::new();
         for row in rows { ids.push(row?); }
         Ok(ids)
+    }
+
+
+    /// Save an explicit memory record. This method never reads the filesystem.
+    pub fn create_record(
+        &mut self, record_id: &str, project_id: Option<&str>, kind: &str,
+        title: &str, body: &str, actor: &str, recorded_at: &str,
+    ) -> Result<(), StoreError> {
+        if !matches!(actor, "user" | "assistant")
+            || !matches!(kind, "fact" | "confirmed_decision" | "proposal" | "pending_task"
+                | "verified_event" | "user_preference" | "reference")
+            || record_id.trim().is_empty() || record_id.len() > 160
+            || title.trim().is_empty() || title.chars().count() > 240
+            || body.len() > 100_000 || recorded_at.trim().is_empty() {
+            return Err(StoreError::InvalidRecord);
+        }
+        let tx = self.connection.transaction()?;
+        tx.execute(
+            "INSERT INTO knowledge_records(
+                record_id,project_id,kind,title,content,source_type,recorded_at,updated_at
+             ) VALUES(?1,?2,?3,?4,?5,'user',?6,?6)",
+            params![record_id, project_id, kind, title.trim(), body, recorded_at],
+        )?;
+        tx.execute(
+            "INSERT INTO audit_events(
+                event_id,event_type,actor,project_id,record_id,occurred_at,outcome,details_redacted
+             ) VALUES(lower(hex(randomblob(16))),'record_created',?1,?2,?3,?4,'success','explicit memory entry')",
+            params![actor, project_id, record_id, recorded_at],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Search active records with bounded, parameterized FTS5 terms.
+    pub fn search_records(
+        &self, query: &str, project_id: Option<&str>, limit: usize,
+    ) -> Result<Vec<MemoryRecord>, StoreError> {
+        let terms: Vec<String> = query.split_whitespace().take(12)
+            .filter(|term| !term.is_empty())
+            .map(|term| format!("\"{}\"", term.replace('"', "\"\"")))
+            .collect();
+        if terms.is_empty() { return Ok(Vec::new()); }
+        let expression = terms.join(" AND ");
+        let mut statement = self.connection.prepare(
+            "SELECT r.record_id,r.project_id,r.kind,r.status,r.title,r.content,r.recorded_at
+             FROM knowledge_fts f JOIN knowledge_records r ON r.rowid=f.rowid
+             WHERE knowledge_fts MATCH ?1 AND r.status='active'
+               AND (?2 IS NULL OR r.project_id=?2)
+             ORDER BY bm25(knowledge_fts),r.updated_at DESC LIMIT ?3"
+        )?;
+        let rows = statement.query_map(
+            params![expression, project_id, limit.clamp(1, 50) as i64],
+            |row| Ok(MemoryRecord {
+                record_id: row.get(0)?, project_id: row.get(1)?, kind: row.get(2)?,
+                status: row.get(3)?, title: row.get(4)?, content: row.get(5)?,
+                recorded_at: row.get(6)?,
+            }),
+        )?;
+        let mut records = Vec::new();
+        for row in rows { records.push(row?); }
+        Ok(records)
+    }
+
+    /// Delete one explicit record; retain only a redacted audit event.
+    pub fn delete_record(
+        &mut self, record_id: &str, actor: &str, deleted_at: &str,
+    ) -> Result<bool, StoreError> {
+        if !matches!(actor, "user" | "assistant") || record_id.trim().is_empty() {
+            return Err(StoreError::InvalidRecord);
+        }
+        let tx = self.connection.transaction()?;
+        let existing: Option<Option<String>> = tx.query_row(
+            "SELECT project_id FROM knowledge_records WHERE record_id=?1",
+            [record_id], |row| row.get(0)
+        ).optional()?;
+        let Some(project_id) = existing else { return Ok(false); };
+        tx.execute("DELETE FROM knowledge_records WHERE record_id=?1", [record_id])?;
+        tx.execute(
+            "INSERT INTO audit_events(
+                event_id,event_type,actor,project_id,record_id,occurred_at,outcome,details_redacted
+             ) VALUES(lower(hex(randomblob(16))),'record_deleted',?1,?2,?3,?4,'success','explicit memory deletion')",
+            params![actor, project_id, record_id, deleted_at],
+        )?;
+        tx.commit()?;
+        Ok(true)
     }
 
     /// Rebuild an in-memory policy from persisted grants. Missing, symlinked,
