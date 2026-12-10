@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="ALPHA OS">
+    <item label="ALPHA ASSISTANT">
+      <action name="Execute"><command>alpha-assistant</command></action>
+    </item>
+    <separator/>
+    <item label="Aplicaciones">
+      <action name="Execute"><command>rofi -show drun</command></action>
+    </item>
+    <item label="Archivos">
+      <action name="Execute"><command>pcmanfm</command></action>
+    </item>
+    <item label="Terminal">
+      <action name="Execute"><command>lxterminal</command></action>
+    </item>
+    <item label="Editor de texto">
+      <action name="Execute"><command>mousepad</command></action>
+    </item>
+    <separator/>
+    <item label="Reconfigurar escritorio">
+      <action name="Reconfigure"/>
+    </item>
+    <item label="Reiniciar sesión">
+      <action name="Exit"/>
+    </item>
+  </menu>
+</openbox_menu>
