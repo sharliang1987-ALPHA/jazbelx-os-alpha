@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ALPHA Control Center
+Comment=Centro de configuración del escritorio
+Exec=alpha-control-center
+Icon=alpha-mark
+Terminal=false
+Categories=System;Settings;
+StartupNotify=true
