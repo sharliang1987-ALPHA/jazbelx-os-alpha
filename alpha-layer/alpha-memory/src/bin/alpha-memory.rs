@@ -1,4 +1,4 @@
-use alpha_memory_policy::store::MemoryStore;
+use alpha_memory_policy::{read_bounded_line, store::MemoryStore};
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -54,8 +54,16 @@ fn main() {
         }
     };
     let stdin = io::stdin();
-    for line in stdin.lock().lines() {
-        let line = match line { Ok(line) if line.len() <= 1_048_576 => line, _ => break };
+    let mut input = stdin.lock();
+    loop {
+        let line = match read_bounded_line(&mut input, 1_048_576) {
+            Ok(Some(line)) => line,
+            Ok(None) => break,
+            Err(_) => {
+                respond(Response::<()>{ok:false,data:None,error:Some("request exceeds limit or is invalid UTF-8".into())});
+                break;
+            }
+        };
         let request: Request = match serde_json::from_str(&line) {
             Ok(request) => request,
             Err(_) => {
@@ -81,7 +89,11 @@ fn main() {
                 Request::Search { query, project_id, limit } => {
                     let records = store.search_records(&query, project_id.as_deref(), limit.unwrap_or(10))
                         .map_err(|_| "memory search failed")?;
-                    serde_json::to_value(records).map_err(|_| "serialization failed".into())
+                    Ok(serde_json::Value::Array(records.into_iter().map(|record| serde_json::json!({
+                        "record_id": record.record_id, "project_id": record.project_id,
+                        "kind": record.kind, "status": record.status, "title": record.title,
+                        "content": record.content, "recorded_at": record.recorded_at
+                    })).collect()))
                 }
                 Request::Delete { record_id } => {
                     let deleted = store.delete_record(&record_id, "user", &timestamp())
