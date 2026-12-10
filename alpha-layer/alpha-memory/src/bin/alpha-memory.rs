@@ -27,15 +27,50 @@ fn timestamp() -> String {
 }
 
 fn database_path() -> Result<PathBuf, String> {
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
     let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
-    let dir = PathBuf::from(home).join(".local/share/alpha-os");
-    std::fs::create_dir_all(&dir).map_err(|_| "cannot create ALPHA data directory")?;
+    let home = PathBuf::from(home);
+    if !home.is_absolute() {
+        return Err("HOME must be an absolute path".into());
+    }
+    let home_meta = fs::symlink_metadata(&home)
+        .map_err(|_| "HOME directory is unavailable")?;
+    if home_meta.file_type().is_symlink() || !home_meta.is_dir() {
+        return Err("HOME must be a real directory".into());
+    }
+    #[cfg(unix)]
+    if home_meta.uid() != unsafe { libc::geteuid() } {
+        return Err("HOME directory is not owned by the current user".into());
+    }
+    let home = fs::canonicalize(&home).map_err(|_| "HOME directory is unavailable")?;
+    let dir = home.join(".local/share/alpha-os");
+    fs::create_dir_all(&dir).map_err(|_| "cannot create ALPHA data directory")?;
+    let dir_meta = fs::symlink_metadata(&dir)
+        .map_err(|_| "ALPHA data directory is unavailable")?;
+    if dir_meta.file_type().is_symlink() || !dir_meta.is_dir() {
+        return Err("ALPHA data path must not contain a symbolic link".into());
+    }
     #[cfg(unix)] {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+        if dir_meta.uid() != unsafe { libc::geteuid() } {
+            return Err("ALPHA data directory is not owned by the current user".into());
+        }
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
             .map_err(|_| "cannot secure ALPHA data directory")?;
     }
-    Ok(dir.join("alpha-memory.sqlite3"))
+    let database = dir.join("alpha-memory.sqlite3");
+    if let Ok(meta) = fs::symlink_metadata(&database) {
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            return Err("ALPHA database path must be a regular file".into());
+        }
+        #[cfg(unix)]
+        if meta.uid() != unsafe { libc::geteuid() } {
+            return Err("ALPHA database is not owned by the current user".into());
+        }
+    }
+    Ok(database)
 }
 
 fn respond<T: Serialize>(response: Response<T>) {
