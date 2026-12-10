@@ -14,6 +14,13 @@ class AssistantError(RuntimeError):
     pass
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Keep the loopback-only trust boundary intact across HTTP responses."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def validate_base_url(base_url: str) -> str:
     value = base_url.strip().rstrip("/")
     parsed = urlsplit(value)
@@ -30,15 +37,23 @@ class JanClient:
     def __init__(self, base_url: str = DEFAULT_BASE_URL, timeout: int = 12):
         self.base_url = validate_base_url(base_url)
         self.timeout = timeout
+        # Do not inherit proxy settings or follow redirects: requests and prompts
+        # must remain on the explicitly approved loopback endpoint.
+        self._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            _NoRedirect(),
+        )
 
     def _request(self, path: str, payload: dict | None = None) -> dict:
+        if path not in ("/models", "/chat/completions"):
+            raise AssistantError("La ruta solicitada no está permitida.")
         data = None if payload is None else json.dumps(payload).encode("utf-8")
-        headers = {"Accept": "application/json", "User-Agent": "JAZBELX-Alpha-Assistant/0.1"}
+        headers = {"Accept": "application/json", "User-Agent": "ALPHA-Assistant/0.1"}
         if data is not None:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(self.base_url + path, data=data, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with self._opener.open(request, timeout=self.timeout) as response:
                 raw = response.read(2 * 1024 * 1024 + 1)
                 if len(raw) > 2 * 1024 * 1024:
                     raise AssistantError("La respuesta del motor supera el límite de 2 MiB.")
