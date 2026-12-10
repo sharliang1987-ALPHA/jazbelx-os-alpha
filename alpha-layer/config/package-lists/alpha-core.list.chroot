@@ -17,6 +17,7 @@ fonts-dejavu-core
 fonts-noto-core
 xdg-utils
 feh
+librsvg2-bin
 user-setup
 python3
 python3-tk
