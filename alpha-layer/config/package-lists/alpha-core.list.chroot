@@ -18,6 +18,7 @@ fonts-noto-core
 xdg-utils
 feh
 librsvg2-bin
+x11-xserver-utils
 user-setup
 python3
 python3-tk
