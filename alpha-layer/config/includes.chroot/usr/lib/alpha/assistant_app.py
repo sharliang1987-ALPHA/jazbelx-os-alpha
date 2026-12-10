@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
+from memory_window import MemoryWindow
 
 CONFIG = Path("/etc/alpha/assistant.conf")
 
@@ -55,6 +56,8 @@ class AlphaAssistant:
         self.model_box.bind("<<ComboboxSelected>>", self._select_model)
         self.refresh_button = ttk.Button(controls, text="Comprobar Jan", command=self.refresh_models)
         self.refresh_button.pack(side="left")
+        self.memory_button = ttk.Button(controls, text="ALPHA MEMORY", command=self.open_memory)
+        self.memory_button.pack(side="left", padx=(8, 0))
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
                             relief="flat", padx=14, pady=12, font=("DejaVu Sans", 10), state="disabled")
         self.chat.pack(fill="both", expand=True, padx=12, pady=(0, 8))
@@ -67,8 +70,11 @@ class AlphaAssistant:
         self.entry.bind("<Control-Return>", self._send_shortcut)
         self.send_button = ttk.Button(compose, text="Enviar", command=self.send)
         self.send_button.pack(side="left", padx=(8, 0))
-        ttk.Label(self.root, text="Las herramientas del sistema aún no están habilitadas. No se ejecutan comandos desde el chat.",
+        ttk.Label(self.root, text="La memoria es independiente del chat: solo guarda información cuando la registras expresamente.",
                   padding=(12, 0, 12, 10), foreground="#aab8ce").pack(anchor="w")
+
+    def open_memory(self):
+        MemoryWindow(self.root)
 
     def _append(self, speaker: str, text: str):
         self.chat.configure(state="normal")
