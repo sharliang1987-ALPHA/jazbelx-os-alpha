@@ -3,7 +3,7 @@
 set +e
 
 WALLPAPER_SOURCE="/usr/share/backgrounds/alpha-os-wallpaper.svg"
-WALLPAPER_RENDERED="/tmp/alpha-os-wallpaper-$UID.png"
+WALLPAPER_RENDERED="$(mktemp /tmp/alpha-os-wallpaper.XXXXXX.png)"
 
 if command -v rsvg-convert >/dev/null 2>&1 && [ -r "$WALLPAPER_SOURCE" ]; then
   rsvg-convert --format=png --output="$WALLPAPER_RENDERED" "$WALLPAPER_SOURCE" >/dev/null 2>&1
