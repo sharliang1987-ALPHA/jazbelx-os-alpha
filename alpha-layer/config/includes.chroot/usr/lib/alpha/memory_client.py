@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -31,7 +32,7 @@ def request(action: str, **fields):
         completed = subprocess.run(
             [str(ENGINE)], input=encoded + b"\n", stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, timeout=8, check=False, shell=False,
-            env={"PATH": "/usr/bin:/bin"},
+            env={"PATH": "/usr/bin:/bin", "HOME": os.path.expanduser("~")},
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise MemoryError("No se pudo iniciar ALPHA MEMORY.") from exc
