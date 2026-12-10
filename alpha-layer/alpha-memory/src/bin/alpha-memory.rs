@@ -46,17 +46,25 @@ fn database_path() -> Result<PathBuf, String> {
         return Err("HOME directory is not owned by the current user".into());
     }
     let home = fs::canonicalize(&home).map_err(|_| "HOME directory is unavailable")?;
-    let dir = home.join(".local/share/alpha-os");
-    fs::create_dir_all(&dir).map_err(|_| "cannot create ALPHA data directory")?;
-    let dir_meta = fs::symlink_metadata(&dir)
-        .map_err(|_| "ALPHA data directory is unavailable")?;
-    if dir_meta.file_type().is_symlink() || !dir_meta.is_dir() {
-        return Err("ALPHA data path must not contain a symbolic link".into());
-    }
-    #[cfg(unix)] {
-        if dir_meta.uid() != unsafe { libc::geteuid() } {
+    let mut dir = home.clone();
+    for component in [".local", "share", "alpha-os"] {
+        dir.push(component);
+        match fs::create_dir(&dir) {
+            Ok(()) => {},
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {},
+            Err(_) => return Err("cannot create ALPHA data directory".into()),
+        }
+        let metadata = fs::symlink_metadata(&dir)
+            .map_err(|_| "ALPHA data directory is unavailable")?;
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            return Err("ALPHA data path must not contain a symbolic link".into());
+        }
+        #[cfg(unix)]
+        if metadata.uid() != unsafe { libc::geteuid() } {
             return Err("ALPHA data directory is not owned by the current user".into());
         }
+    }
+    #[cfg(unix)] {
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
             .map_err(|_| "cannot secure ALPHA data directory")?;
     }
