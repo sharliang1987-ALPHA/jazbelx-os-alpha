@@ -1,13 +1,26 @@
-# ALPHA OS desktop session
-if command -v feh >/dev/null 2>&1; then
-  feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png &
-fi
-if command -v nm-applet >/dev/null 2>&1; then
-  nm-applet &
-fi
-if command -v tint2 >/dev/null 2>&1; then
-  tint2 &
+#!/bin/sh
+# ALPHA OS desktop session. Keep every optional component non-blocking.
+set +e
+
+WALLPAPER_SOURCE="/usr/share/backgrounds/alpha-os-wallpaper.svg"
+WALLPAPER_RENDERED="/tmp/alpha-os-wallpaper-$UID.png"
+
+if command -v rsvg-convert >/dev/null 2>&1 && [ -r "$WALLPAPER_SOURCE" ]; then
+  rsvg-convert --format=png --output="$WALLPAPER_RENDERED" "$WALLPAPER_SOURCE" >/dev/null 2>&1
+  if [ -s "$WALLPAPER_RENDERED" ] && command -v feh >/dev/null 2>&1; then
+    feh --no-fehbg --bg-fill "$WALLPAPER_RENDERED" >/dev/null 2>&1 &
+  else
+    command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#030411"
+  fi
+else
+  command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#030411"
 fi
 
-# CI evidence: Openbox actually executed its desktop autostart.
+if command -v nm-applet >/dev/null 2>&1; then
+  nm-applet >/dev/null 2>&1 &
+fi
+if command -v tint2 >/dev/null 2>&1; then
+  tint2 >/dev/null 2>&1 &
+fi
+
 logger -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_READY"
