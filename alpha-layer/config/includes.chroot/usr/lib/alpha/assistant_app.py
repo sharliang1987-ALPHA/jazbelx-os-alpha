@@ -29,7 +29,9 @@ class AlphaAssistant:
         self.root.configure(bg="#101522")
         self.client = JanClient(load_endpoint())
         self.model_id = ""
+        self.model_map = {}
         self.messages = []
+        self.busy = False
         self._build()
         self._append("ALPHA", "Estoy listo. Para conversar, abre Jan, carga un modelo e inicia su API local. La interfaz Alpha funciona aunque el motor esté desconectado.")
         self.refresh_models()
@@ -51,7 +53,8 @@ class AlphaAssistant:
         self.model_box = ttk.Combobox(controls, state="readonly", width=34)
         self.model_box.pack(side="left", padx=8)
         self.model_box.bind("<<ComboboxSelected>>", self._select_model)
-        ttk.Button(controls, text="Comprobar Jan", command=self.refresh_models).pack(side="left")
+        self.refresh_button = ttk.Button(controls, text="Comprobar Jan", command=self.refresh_models)
+        self.refresh_button.pack(side="left")
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
                             relief="flat", padx=14, pady=12, font=("DejaVu Sans", 10), state="disabled")
         self.chat.pack(fill="both", expand=True, padx=12, pady=(0, 8))
@@ -62,7 +65,8 @@ class AlphaAssistant:
                              insertbackground="white", relief="flat", padx=10, pady=8)
         self.entry.pack(side="left", fill="x", expand=True)
         self.entry.bind("<Control-Return>", self._send_shortcut)
-        ttk.Button(compose, text="Enviar", command=self.send).pack(side="left", padx=(8, 0))
+        self.send_button = ttk.Button(compose, text="Enviar", command=self.send)
+        self.send_button.pack(side="left", padx=(8, 0))
         ttk.Label(self.root, text="Las herramientas del sistema aún no están habilitadas. No se ejecutan comandos desde el chat.",
                   padding=(12, 0, 12, 10), foreground="#aab8ce").pack(anchor="w")
 
@@ -78,13 +82,17 @@ class AlphaAssistant:
         self.model_id = self.model_map.get(selected, "")
 
     def refresh_models(self):
+        if self.busy:
+            return
         self.status.configure(text="● Comprobando motor…", foreground="#ffbf69")
+
         def worker():
             try:
                 models = self.client.models()
                 self.root.after(0, lambda: self._models_ready(models))
             except AssistantError as exc:
                 self.root.after(0, lambda: self._connection_failed(str(exc)))
+
         threading.Thread(target=worker, daemon=True).start()
 
     def _models_ready(self, models):
@@ -107,38 +115,63 @@ class AlphaAssistant:
         return "break"
 
     def send(self):
+        if self.busy:
+            return
         prompt = self.entry.get("1.0", "end").strip()
         if not prompt:
             return
         if not self.model_id:
             messagebox.showinfo("ALPHA ASSISTANT", "No hay un modelo disponible. Abre Jan, carga un modelo e inicia la API local.")
             return
+
         self.entry.delete("1.0", "end")
         self._append("TÚ", prompt)
         self.messages.append({"role": "user", "content": prompt})
+        request_messages = [dict(message) for message in self.messages[-20:]]
+        request_model = self.model_id
+        self.busy = True
+        self.send_button.configure(state="disabled")
+        self.refresh_button.configure(state="disabled")
         self.status.configure(text="● Pensando…", foreground="#ffbf69")
         self._append("ALPHA", "Procesando solicitud…")
+
         def worker():
             try:
-                answer = self.client.chat(self.messages[-20:], self.model_id)
+                answer = self.client.chat(request_messages, request_model)
                 self.messages.append({"role": "assistant", "content": answer})
                 self.root.after(0, lambda: self._response_ready(answer))
             except AssistantError as exc:
                 self.messages.pop()
-                self.root.after(0, lambda: self._connection_failed(str(exc)))
+                self.root.after(0, lambda: self._response_failed(str(exc)))
+
         threading.Thread(target=worker, daemon=True).start()
 
-    def _response_ready(self, answer):
+    def _remove_processing_message(self):
         self.chat.configure(state="normal")
         content = self.chat.get("1.0", "end-1c")
         marker = "ALPHA\nProcesando solicitud…\n\n"
         if marker in content:
             content = content.rsplit(marker, 1)[0]
             self.chat.delete("1.0", "end")
-            self.chat.insert("end", content)
+            self.chat.insert("end", content + ("\n" if content else ""))
         self.chat.configure(state="disabled")
+
+    def _finish_request(self):
+        self.busy = False
+        self.send_button.configure(state="normal")
+        self.refresh_button.configure(state="normal")
+
+    def _response_ready(self, answer):
+        self._remove_processing_message()
         self._append("ALPHA", answer)
         self.status.configure(text="● Jan conectado", foreground="#5eead4")
+        self._finish_request()
+
+    def _response_failed(self, reason):
+        self._remove_processing_message()
+        self._append("SISTEMA", reason)
+        self.status.configure(text="● Motor desconectado", foreground="#ffbf69")
+        self._finish_request()
 
 
 def main():
