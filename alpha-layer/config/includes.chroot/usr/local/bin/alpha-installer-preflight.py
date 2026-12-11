@@ -99,12 +99,13 @@ class PreflightApp:
         disk_panel.pack(fill="x")
         self.live_status = ttk.Label(disk_panel, text="Identificando medio de arranque…", style="Muted.TLabel")
         self.live_status.pack(anchor="w", pady=(0, 6))
-        disk_columns = ("disk", "model", "capacity", "transport", "status")
+        disk_columns = ("disk", "model", "capacity", "transport", "identity", "partitions", "status")
         self.disk_table = ttk.Treeview(disk_panel, columns=disk_columns, show="headings", height=3)
         for key, label, width in (
             ("disk", "UNIDAD", 100), ("model", "MODELO", 230),
-            ("capacity", "CAPACIDAD", 130), ("transport", "CONEXIÓN", 120),
-            ("status", "ELEGIBILIDAD PRELIMINAR", 260)
+            ("capacity", "CAPACIDAD", 110), ("transport", "CONEXIÓN", 100),
+            ("identity", "IDENTIDAD PERSISTENTE", 180), ("partitions", "PARTICIONES", 150),
+            ("status", "ELEGIBILIDAD PRELIMINAR", 300)
         ):
             self.disk_table.heading(key, text=label)
             self.disk_table.column(key, width=width, stretch=(key in {"model", "status"}))
