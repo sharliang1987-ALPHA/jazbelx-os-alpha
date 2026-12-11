@@ -149,6 +149,37 @@ def identify_live_media(live: set[str]) -> tuple[str, str]:
         return "unknown", "Se detectaron varios posibles medios Live; selección bloqueada."
     return "unknown", "El arranque parece Live, pero no se pudo vincular el medio a un disco físico."
 
+def partition_details(nodes: list[Path], disk_name: str, mounted: set[str], swaps: set[str]) -> list[dict[str, Any]]:
+    details: list[dict[str, Any]] = []
+    for node in nodes:
+        name = node.name
+        number = read_text(node / "partition")
+        if number is None or parent_disk(name) != disk_name:
+            continue
+        sectors = read_text(node / "size")
+        try:
+            size_bytes = int(sectors) * 512 if sectors is not None else None
+        except ValueError:
+            size_bytes = None
+        reasons: list[str] = []
+        if name in mounted:
+            reasons.append("Partición montada; no utilizable como destino.")
+        if name in swaps:
+            reasons.append("Partición usada como swap.")
+        details.append({
+            "name": name,
+            "device_path": "/dev/" + name,
+            "partition_number": number,
+            "size_bytes": size_bytes,
+            "stable_ids": stable_ids(name),
+            "mounted": name in mounted,
+            "swap_active": name in swaps,
+            "filesystem": "not-inspected-read-only-policy",
+            "operating_system": "not-determined",
+            "blocked_reasons": reasons,
+        })
+    return sorted(details, key=lambda item: int(item["partition_number"]) if str(item["partition_number"]).isdigit() else 0)
+
 def inventory() -> dict[str, Any]:
     mounted, live, mount_entries = mount_devices()
     swaps = swap_devices()
@@ -205,6 +236,7 @@ def inventory() -> dict[str, Any]:
             "serial": serial,
             "stable_ids": aliases,
             "topology": {"holders": layers["holders"], "slaves": layers["slaves"]},
+            "partitions": partition_details(nodes, name, mounted, swaps),
             "transport_hint": transport,
             "size_bytes": size_bytes,
             "removable": removable == "1" if removable in {"0", "1"} else None,
@@ -243,6 +275,7 @@ def inventory() -> dict[str, Any]:
             "Los alias /dev/disk/by-id se muestran como identidad persistente; si faltan, la unidad queda bloqueada.",
             "Los dispositivos con relaciones sysfs holders/slaves o nombres RAID/device-mapper quedan bloqueados.",
             "La detección completa de miembros LVM/RAID, multipath y cifrado requiere validación en hardware real.",
+            "Las particiones se enumeran desde sysfs; no se inspeccionan firmas, sistemas de archivos ni instalaciones de otros sistemas operativos.",
             "Si el medio Live no puede identificarse, todas las unidades quedan bloqueadas.",
             "La interfaz y el backend de instalación todavía no ejecutan operaciones sobre discos.",
         ],
