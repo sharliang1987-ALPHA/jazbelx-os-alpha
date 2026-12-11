@@ -27,7 +27,7 @@ El adaptador de sesión ya consume el modo calculado y genera una configuración
 - Tablet: panel lateral izquierdo vertical, 64 px de ancho e iconos de 28 px.
 - Desktop: panel inferior horizontal, 42 px de alto e iconos de 24 px.
 
-La configuración base del sistema se lee sin modificarla. La copia temporal se crea con permisos de usuario y se pasa a Tint2 mediante `-c`. Si no hay política válida o falla la generación, se inicia el panel base; no se fuerza un modo desconocido. La limpieza de estos archivos temporales al cerrar sesión queda pendiente.
+La configuración base del sistema se lee sin modificarla. La copia temporal se crea con permisos `0600` y se pasa a Tint2 mediante `-c`; su contenido conserva los saltos de línea reales del archivo original. Las pruebas de regresión comprueban que el archivo base permanece intacto, que la copia tiene líneas independientes y que los permisos son privados. Si no hay política válida o falla la generación, se inicia el panel base; no se fuerza un modo desconocido. La limpieza de estos archivos temporales al cerrar sesión queda pendiente.
 
 Esto es una primera adaptación real del panel, no una reorganización completa de ventanas ni del contenido de las aplicaciones. La navegación y el reflow interno de las aplicaciones siguen pendientes.
 
