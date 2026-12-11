@@ -16,6 +16,7 @@ from typing import Any
 
 CONTRACT = Path(__file__).with_name("alpha-profile-contract.py")
 OS_PROTECTION = Path(__file__).with_name("alpha-existing-os-protection.py")
+TARGET_SELECTOR = Path(__file__).with_name("alpha-target-selector.py")
 PHASES = (
     ("hardware_preflight", "Hardware preflight", "complete"),
     ("compatibility_review", "Compatibility review", "complete"),
@@ -61,6 +62,15 @@ def load_os_protection():
     return module
 
 
+def load_target_selector():
+    spec = importlib.util.spec_from_file_location("alpha_target_selector", TARGET_SELECTOR)
+    if spec is None or spec.loader is None:
+        raise PlanError("No se pudo cargar el evaluador de candidatas de destino.")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def build_transaction(
     document: dict[str, Any],
     *,
@@ -71,13 +81,18 @@ def build_transaction(
     profile = validate_hardware_plan(document)
     protection = None
     protection_error = None
+    target_selection_review = None
+    target_selection_error = None
     if target_inventory is None:
         protection_error = "Falta el inventario de destinos; no se puede evaluar la presencia de sistemas existentes."
     else:
         try:
             protection = load_os_protection().evaluate(target_inventory, inspections or {})
+            target_selection_review = load_target_selector().evaluate(target_inventory, protection)
         except (ValueError, TypeError, KeyError) as exc:
             protection_error = "No se pudo validar la protección de sistemas existentes: " + str(exc)
+        except Exception as exc:
+            target_selection_error = "No se pudo evaluar la elegibilidad de destino: " + str(exc)
     if target_device is not None:
         target_device = target_device.strip()
         if not target_device or len(target_device) > 256 or "\x00" in target_device:
@@ -91,16 +106,18 @@ def build_transaction(
     elif protection_error:
         readiness = "blocked-existing-os-protection-unavailable"
         blockers = ["La protección de sistemas existentes no pudo completarse; selección de destino bloqueada."]
+    elif target_selection_error:
+        readiness = "blocked-target-selection-review-unavailable"
+        blockers = ["El evaluador de candidatas no pudo validar la identidad y protección de los destinos."]
     elif not protection or not protection.get("disks"):
         readiness = "blocked-no-verifiable-installation-targets"
         blockers = ["No hay unidades verificables en el inventario; no se puede avanzar a selección de destino."]
-    elif any(
-        disk.get("state") in {"existing-operating-system-detected", "possible-existing-operating-system",
-                              "operating-system-not-verified"}
-        for disk in protection.get("disks", [])
-    ):
+    elif any(not item.get("eligible_for_manual_selection") for item in (target_selection_review or {}).get("candidates", [])):
         readiness = "blocked-existing-os-review-required"
-        blockers = ["Hay sistemas existentes o particiones no verificadas; ninguna unidad puede pasar a selección hasta completar la revisión y confirmación independiente."]
+        blockers = ["Una o más unidades conservan bloqueos de identidad, montaje, topología o sistemas existentes/no verificados."]
+    elif not (target_selection_review or {}).get("candidates"):
+        readiness = "blocked-no-verifiable-installation-targets"
+        blockers = ["No existen candidatas verificables para presentar al usuario."]
     else:
         readiness = "preflight-passed-installation-not-implemented"
         blockers = ["El instalador todavía no implementa selección segura de disco, particionado, copia del sistema ni bootloader."]
@@ -112,7 +129,7 @@ def build_transaction(
         elif key == "existing_os_protection":
             status = "review-complete-but-installation-remains-blocked" if protection else "blocked-inventory-or-inspection-missing"
         elif key == "target_selection":
-            status = "awaiting-installer-ui"
+            status = "candidate-review-only-not-selected" if target_selection_review else "blocked-candidate-review-unavailable"
         elif key == "target_confirmation":
             status = "requires-independent-user-confirmation"
         elif key == "profile_approval":
@@ -140,6 +157,8 @@ def build_transaction(
         },
         "existing_os_protection": protection,
         "existing_os_protection_error": protection_error,
+        "target_selection_review": target_selection_review,
+        "target_selection_error": target_selection_error,
         "steps": steps,
         "blockers": blockers + ([protection_error] if protection_error else [
             "La revisión de sistemas existentes es informativa; ningún disco queda autorizado para instalación."
