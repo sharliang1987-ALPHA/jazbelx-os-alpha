@@ -24,8 +24,8 @@ class PreflightApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         root.title("ALPHA OS · Evaluación del dispositivo")
-        root.geometry("980x720")
-        root.minsize(760, 560)
+        root.geometry("1000x760")
+        root.minsize(820, 620)
         root.configure(bg=BG)
         self.last_report: dict | None = None
         self._style()
@@ -46,7 +46,7 @@ class PreflightApp:
         style.configure("Treeview.Heading", background="#1b2944", foreground=FG, font=("DejaVu Sans", 9, "bold"))
 
     def _build(self) -> None:
-        outer = ttk.Frame(self.root, padding=20)
+        outer = ttk.Frame(self.root, padding=12)
         outer.pack(fill="both", expand=True)
         ttk.Label(outer, text="ALPHA OS", style="Title.TLabel").pack(anchor="w")
         ttk.Label(outer, text="Evaluación de hardware y adaptación previa a la instalación",
@@ -70,7 +70,7 @@ class PreflightApp:
 
         ttk.Label(outer, text="Estado de los componentes", style="Section.TLabel").pack(anchor="w", pady=(18, 8))
         columns = ("component", "status", "details")
-        self.table = ttk.Treeview(outer, columns=columns, show="headings", height=10)
+        self.table = ttk.Treeview(outer, columns=columns, show="headings", height=7)
         self.table.heading("component", text="COMPONENTE")
         self.table.heading("status", text="ESTADO")
         self.table.heading("details", text="EVALUACIÓN")
@@ -86,11 +86,11 @@ class PreflightApp:
         right = ttk.Frame(lower, style="Panel.TFrame", padding=12)
         right.pack(side="left", fill="both", expand=True, padx=(7, 0))
         ttk.Label(left, text="Adaptaciones recomendadas", style="Section.TLabel").pack(anchor="w")
-        self.policy = tk.Text(left, height=9, wrap="word", bg=PANEL, fg=FG, insertbackground=FG,
+        self.policy = tk.Text(left, height=6, wrap="word", bg=PANEL, fg=FG, insertbackground=FG,
                               relief="flat", font=("DejaVu Sans", 9), padx=4, pady=6)
         self.policy.pack(fill="both", expand=True, pady=(6, 0))
         ttk.Label(right, text="Advertencias y verificaciones", style="Section.TLabel").pack(anchor="w")
-        self.warnings = tk.Text(right, height=9, wrap="word", bg=PANEL, fg=FG, insertbackground=FG,
+        self.warnings = tk.Text(right, height=6, wrap="word", bg=PANEL, fg=FG, insertbackground=FG,
                                 relief="flat", font=("DejaVu Sans", 9), padx=4, pady=6)
         self.warnings.pack(fill="both", expand=True, pady=(6, 0))
         ttk.Label(outer, text="Unidades detectadas · inspección de solo lectura",
@@ -100,7 +100,7 @@ class PreflightApp:
         self.live_status = ttk.Label(disk_panel, text="Identificando medio de arranque…", style="Muted.TLabel")
         self.live_status.pack(anchor="w", pady=(0, 6))
         disk_columns = ("disk", "model", "capacity", "transport", "status")
-        self.disk_table = ttk.Treeview(disk_panel, columns=disk_columns, show="headings", height=4)
+        self.disk_table = ttk.Treeview(disk_panel, columns=disk_columns, show="headings", height=3)
         for key, label, width in (
             ("disk", "UNIDAD", 100), ("model", "MODELO", 230),
             ("capacity", "CAPACIDAD", 130), ("transport", "CONEXIÓN", 120),
