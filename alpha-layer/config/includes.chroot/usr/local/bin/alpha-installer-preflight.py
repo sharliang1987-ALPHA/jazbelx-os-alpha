@@ -13,6 +13,7 @@ INVENTORY = Path("/usr/local/lib/alpha-os/alpha-hardware-inventory.py")
 PLANNER = Path("/usr/local/lib/alpha-os/alpha-compatibility-planner.py")
 CONTRACT = Path("/usr/local/lib/alpha-os/alpha-profile-contract.py")
 TARGET_INVENTORY = Path("/usr/local/lib/alpha-os/alpha-target-inventory.py")
+OS_INSPECTOR = Path("/usr/local/lib/alpha-os/alpha-os-inspector.py")
 BG = "#080d1c"
 PANEL = "#111a2e"
 FG = "#e8f0ff"
@@ -65,6 +66,8 @@ class PreflightApp:
         self.export_button = ttk.Button(actions, text="Exportar plan de adaptación…", style="Accent.TButton",
                                         command=self.export_plan, state="disabled")
         self.export_button.pack(side="left")
+        self.inspect_button = ttk.Button(actions, text="Inspeccionar sistema existente…", style="Accent.TButton", command=self.inspect_existing_os, state="disabled")
+        self.inspect_button.pack(side="left", padx=(8, 0))
         self.export_status = ttk.Label(top, text="El plan todavía no se ha exportado.", style="Muted.TLabel")
         self.export_status.pack(anchor="w", pady=(7, 0))
 
@@ -147,6 +150,7 @@ class PreflightApp:
             target_inventory = self._run_json(["/usr/bin/python3", str(TARGET_INVENTORY)])
             self.last_target_inventory = target_inventory
             self._render_disks(target_inventory)
+            self.inspect_button.configure(state="normal")
             self.last_report = report
             self.export_button.configure(state="normal")
             self.export_status.configure(text="Plan disponible para revisión y exportación manual.")
@@ -154,6 +158,7 @@ class PreflightApp:
         except Exception as exc:
             self.last_report = None
             self.last_target_inventory = None
+            self.inspect_button.configure(state="disabled")
             if hasattr(self, "disk_table"):
                 for item in self.disk_table.get_children():
                     self.disk_table.delete(item)
@@ -199,6 +204,89 @@ class PreflightApp:
                 disk.get("device_path", "N/D"), disk.get("model") or disk.get("vendor") or "Modelo no disponible",
                 capacity, disk.get("transport_hint") or "No identificado", identity, partition_summary, status,
             ))
+
+
+    def inspect_existing_os(self) -> None:
+        inventory = getattr(self, "last_target_inventory", None)
+        if not inventory:
+            messagebox.showwarning("ALPHA OS", "Primero completa el inventario de unidades.", parent=self.root)
+            return
+        choices: list[tuple[str, str, str]] = []
+        for disk in inventory.get("disks", []):
+            for partition in disk.get("partitions", []):
+                for mount in partition.get("mounts", []):
+                    mountpoint = mount.get("mountpoint")
+                    role = mount.get("mount_role", "")
+                    if (isinstance(mountpoint, str) and mountpoint.startswith("/") and
+                            mount.get("read_only") is True and role != "medio_live"):
+                        choices.append((mountpoint, partition.get("device_path", "Unidad desconocida"),
+                                        mount.get("filesystem", "FS desconocido")))
+        unique = {item[0]: item for item in choices}
+        if not unique:
+            messagebox.showinfo(
+                "Inspección no disponible",
+                "No hay particiones de destino ya montadas y verificadas como solo lectura. "
+                "ALPHA no montará ni cambiará ninguna unidad.", parent=self.root)
+            return
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Seleccionar volumen de solo lectura")
+        dialog.configure(bg=BG)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        ttk.Label(dialog, text="Selecciona un volumen ya montado en solo lectura:",
+                  style="Muted.TLabel", wraplength=560).pack(anchor="w", padx=14, pady=(14, 8))
+        listing = tk.Listbox(dialog, width=78, height=min(8, len(unique)), bg=PANEL, fg=FG,
+                             selectbackground="#245a78", relief="flat", font=("DejaVu Sans", 9))
+        listing.pack(fill="both", expand=True, padx=14, pady=4)
+        rows = list(unique.values())
+        for mountpoint, device, filesystem in rows:
+            listing.insert("end", f"{mountpoint}  ·  {device}  ·  {filesystem}  ·  SOLO LECTURA")
+        listing.selection_set(0)
+        listing.activate(0)
+
+        def run_inspection() -> None:
+            selected = listing.curselection()
+            if not selected:
+                messagebox.showwarning("ALPHA OS", "Selecciona un volumen.", parent=dialog)
+                return
+            mountpoint, device, filesystem = rows[selected[0]]
+            approved = messagebox.askyesno(
+                "Confirmar inspección de solo lectura",
+                f"ALPHA leerá únicamente /etc/os-release en:\n{mountpoint}\n\n"
+                f"Unidad: {device}\nSistema de archivos: {filesystem}\n\n"
+                "No se montará, modificará ni ejecutará ningún archivo. ¿Autorizas esta lectura?",
+                parent=dialog)
+            if not approved:
+                return
+            try:
+                result = self._run_json([
+                    "/usr/bin/python3", str(OS_INSPECTOR), "--mountpoint", mountpoint,
+                    "--confirm-read-only-inspection"])
+            except subprocess.CalledProcessError as exc:
+                detail = exc.stderr.strip() or exc.stdout.strip() or str(exc)
+                messagebox.showerror("Inspección no completada", detail, parent=dialog)
+                return
+            except Exception as exc:
+                messagebox.showerror("Inspección no completada", str(exc), parent=dialog)
+                return
+            dialog.destroy()
+            status = result.get("status", "not-determined")
+            if status == "identified-linux":
+                summary = (f"Sistema: {result.get('distribution_name', 'Linux')}\n"
+                           f"ID: {result.get('distribution_id', 'unknown')}\n"
+                           f"Versión: {result.get('version_id') or 'No determinada'}\n"
+                           f"Confianza: {result.get('confidence', 'none')}\n"
+                           "La identidad se basa en /etc/os-release; no se ha modificado el volumen.")
+            else:
+                summary = (f"Estado: {status}\n"
+                           f"Motivo: {result.get('reason', 'No hay evidencia suficiente.')}\n"
+                           "ALPHA conserva el sistema operativo como no determinado.")
+            messagebox.showinfo("Resultado de inspección ALPHA", summary, parent=self.root)
+
+        actions = ttk.Frame(dialog)
+        actions.pack(fill="x", padx=14, pady=(8, 14))
+        ttk.Button(actions, text="Inspeccionar", style="Accent.TButton", command=run_inspection).pack(side="left")
+        ttk.Button(actions, text="Cancelar", command=dialog.destroy).pack(side="right")
 
     def export_plan(self) -> None:
         if not self.last_report:
