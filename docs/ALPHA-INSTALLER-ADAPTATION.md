@@ -385,3 +385,14 @@ Una unidad solo puede aparecer como candidata para selección manual si todas es
 La salida nunca selecciona ni autoriza instalar: conserva `automatic_selection_allowed: false` e `installation_authorized: false`, y exige confirmación humana independiente. La interfaz muestra el estado y los motivos de bloqueo por unidad. Los dispositivos sin identidad persistente, con alias duplicados, montajes, swap, topología compuesta, sistema operativo existente o evidencia incompleta permanecen bloqueados.
 
 Se añadieron pruebas para candidata limpia, Windows existente, particiones desconocidas, identidad ausente o duplicada, medio Live y entrada inválida. También se integró el resultado en el orquestador y en el panel gráfico. Las pruebas están escritas, no ejecutadas; no se habilitó ninguna operación de disco.
+
+
+## Confirmación explícita del disco destino con revalidación
+
+Se añadió `alpha-target-confirmation.py` como puerta independiente para una selección manual futura. Recibe la revisión que se mostró a la persona, una confirmación explícita y un inventario/protección recién obtenidos. Antes de aceptar la selección vuelve a ejecutar el evaluador de candidatas y exige que coincidan exactamente la ruta de dispositivo, la identidad persistente y la huella de identidad/capacidad/modelo. También exige que la identidad persistente se escriba de nuevo de forma exacta.
+
+Si el disco desapareció, cambió su identidad o capacidad/modelo, quedó montado, cambió su elegibilidad o ya no supera la protección de sistemas existentes, la confirmación se rechaza y se requiere una revisión nueva. No se confía en una selección antigua ni en el nombre volátil `/dev/sdX` por sí solo.
+
+Una confirmación válida solo marca el destino para el plan de instalación. Mantiene `installation_authorized: false`, `execution_allowed: false` y no abre ni modifica discos. Antes de cualquier operación destructiva futura, ALPHA deberá presentar el esquema exacto de particiones, sistemas de archivos, datos que se perderán y cambios de arranque, y pedir una segunda confirmación independiente. Ese backend no está implementado.
+
+Se añadieron pruebas para confirmación explícita, identidad escrita incorrecta, cambio de capacidad/huella, unidad que pasa a estar montada e identidad persistente modificada. Las pruebas están escritas, no ejecutadas.
