@@ -115,6 +115,65 @@ def read_os_release(root_fd: int) -> dict[str, str]:
     return values
 
 
+
+def regular_file_exists(root_fd: int, components: tuple[str, ...]) -> bool:
+    """Check a marker path without following symlinks or reading file contents."""
+    if len(components) < 2:
+        return False
+    current_fd = os.dup(root_fd)
+    try:
+        for component in components[:-1]:
+            next_fd = os.open(component, DIR_FLAGS, dir_fd=current_fd)
+            os.close(current_fd)
+            current_fd = next_fd
+        fd = os.open(components[-1], FILE_FLAGS, dir_fd=current_fd)
+        try:
+            metadata = os.fstat(fd)
+            return stat.S_ISREG(metadata.st_mode) and metadata.st_size > 0
+        finally:
+            os.close(fd)
+    except (OSError, ValueError):
+        return False
+    finally:
+        os.close(current_fd)
+
+
+def detect_windows(root_fd: int) -> dict[str, Any] | None:
+    """Identify Windows only from two independent, non-empty regular-file markers."""
+    system_hive = regular_file_exists(
+        root_fd, ("Windows", "System32", "config", "SYSTEM")
+    )
+    boot_loader = regular_file_exists(
+        root_fd, ("Windows", "System32", "winload.efi")
+    ) or regular_file_exists(
+        root_fd, ("Windows", "System32", "winload.exe")
+    )
+    if system_hive and boot_loader:
+        return {
+            "status": "identified-windows",
+            "operating_system": "windows",
+            "distribution_name": "Microsoft Windows",
+            "confidence": "high",
+            "evidence": [
+                "Windows/System32/config/SYSTEM: archivo regular no vacío",
+                "Windows/System32/winload: archivo regular no vacío",
+            ],
+            "version": "not-determined",
+            "note": "No se leyó ni analizó el registro de Windows.",
+        }
+    if system_hive or boot_loader:
+        return {
+            "status": "possible-windows-incomplete-evidence",
+            "operating_system": "not-determined",
+            "confidence": "low",
+            "evidence": [
+                "Se encontró un marcador de Windows, pero no ambos marcadores requeridos."
+            ],
+            "reason": "La evidencia es insuficiente para identificar Windows con confianza.",
+        }
+    return None
+
+
 def inspect_mount(
     mountpoint: str,
     confirm: bool = False,
@@ -163,7 +222,32 @@ def inspect_mount(
     root_fd = None
     try:
         root_fd = open_directory_chain(root, mountpoint)
-        values = read_os_release(root_fd)
+        try:
+            values = read_os_release(root_fd)
+        except (OSError, ValueError):
+            values = {}
+        distro_id = values.get("ID", "").strip().lower()
+        pretty_name = values.get("PRETTY_NAME", "").strip()
+        if distro_id or pretty_name:
+            result.update({
+                "status": "identified-linux",
+                "operating_system": "linux",
+                "distribution_id": distro_id or "unknown",
+                "distribution_name": pretty_name or distro_id or "Linux",
+                "version_id": values.get("VERSION_ID", ""),
+                "id_like": values.get("ID_LIKE", ""),
+                "confidence": "high" if distro_id else "medium",
+                "evidence": result["evidence"] + ["/etc/os-release leído como datos; no ejecutado."],
+            })
+            return result
+        windows = detect_windows(root_fd)
+        if windows:
+            result.update(windows)
+            result["evidence"] = result["evidence"] + windows.get("evidence", [])
+            return result
+        result["status"] = "unrecognized"
+        result["reason"] = "No se encontraron marcadores suficientes de Linux ni Windows."
+        return result
     except (OSError, ValueError) as error:
         result["status"] = "metadata-unavailable"
         result["reason"] = str(error)
@@ -172,30 +256,11 @@ def inspect_mount(
         if root_fd is not None:
             os.close(root_fd)
 
-    distro_id = values.get("ID", "").strip().lower()
-    pretty_name = values.get("PRETTY_NAME", "").strip()
-    if not distro_id and not pretty_name:
-        result["status"] = "unrecognized"
-        result["reason"] = "No se encontró identidad Linux reconocible en /etc/os-release."
-        return result
-    result.update({
-        "status": "identified-linux",
-        "operating_system": "linux",
-        "distribution_id": distro_id or "unknown",
-        "distribution_name": pretty_name or distro_id or "Linux",
-        "version_id": values.get("VERSION_ID", ""),
-        "id_like": values.get("ID_LIKE", ""),
-        "confidence": "high" if distro_id else "medium",
-        "evidence": result["evidence"] + ["/etc/os-release leído como datos; no ejecutado."],
-    })
-    return result
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Inspección explícita y de solo lectura de un sistema Linux ya montado.")
     parser.add_argument("--mountpoint", required=True, help="Punto de montaje ya activo.")
     parser.add_argument("--confirm-read-only-inspection", action="store_true",
-                        help="Confirma que autorizas leer /etc/os-release en ese montaje.")
+                        help="Confirma la inspección de metadatos de SO en ese montaje de solo lectura.")
     args = parser.parse_args()
     result = inspect_mount(args.mountpoint, confirm=args.confirm_read_only_inspection)
     print(json.dumps(result, ensure_ascii=False, indent=2))
