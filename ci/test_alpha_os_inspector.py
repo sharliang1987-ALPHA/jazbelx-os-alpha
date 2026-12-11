@@ -82,6 +82,61 @@ class ExistingOSInspectorTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "metadata-unavailable")
 
+
+    def test_identifies_windows_from_two_independent_regular_file_markers(self):
+        (self.root / "mnt/old-system/etc/os-release").unlink()
+        hive = self.root / "mnt/old-system/Windows/System32/config"
+        hive.mkdir(parents=True)
+        (hive / "SYSTEM").write_bytes(b"registry-hive-placeholder")
+        loader = self.root / "mnt/old-system/Windows/System32"
+        (loader / "winload.efi").write_bytes(b"boot-loader-placeholder")
+        result = MOD.inspect_mount(
+            self.mountpoint, confirm=True, entries=self.entries, root=str(self.root)
+        )
+        self.assertEqual(result["status"], "identified-windows")
+        self.assertEqual(result["operating_system"], "windows")
+        self.assertEqual(result["confidence"], "high")
+        self.assertEqual(result["version"], "not-determined")
+        self.assertIn("No se leyó ni analizó el registro de Windows.", result["note"])
+
+    def test_one_windows_marker_is_not_enough_to_identify(self):
+        (self.root / "mnt/old-system/etc/os-release").unlink()
+        hive = self.root / "mnt/old-system/Windows/System32/config"
+        hive.mkdir(parents=True)
+        (hive / "SYSTEM").write_bytes(b"registry-hive-placeholder")
+        result = MOD.inspect_mount(
+            self.mountpoint, confirm=True, entries=self.entries, root=str(self.root)
+        )
+        self.assertEqual(result["status"], "possible-windows-incomplete-evidence")
+        self.assertEqual(result["operating_system"], "not-determined")
+        self.assertEqual(result["confidence"], "low")
+
+    def test_windows_marker_symlink_is_not_followed(self):
+        (self.root / "mnt/old-system/etc/os-release").unlink()
+        hive = self.root / "mnt/old-system/Windows/System32/config"
+        hive.mkdir(parents=True)
+        (hive / "SYSTEM").symlink_to("/etc/passwd")
+        loader = self.root / "mnt/old-system/Windows/System32"
+        (loader / "winload.efi").write_bytes(b"boot-loader-placeholder")
+        result = MOD.inspect_mount(
+            self.mountpoint, confirm=True, entries=self.entries, root=str(self.root)
+        )
+        self.assertEqual(result["status"], "possible-windows-incomplete-evidence")
+        self.assertEqual(result["operating_system"], "not-determined")
+
+    def test_empty_windows_marker_files_do_not_count(self):
+        (self.root / "mnt/old-system/etc/os-release").unlink()
+        hive = self.root / "mnt/old-system/Windows/System32/config"
+        hive.mkdir(parents=True)
+        (hive / "SYSTEM").touch()
+        loader = self.root / "mnt/old-system/Windows/System32"
+        (loader / "winload.efi").touch()
+        result = MOD.inspect_mount(
+            self.mountpoint, confirm=True, entries=self.entries, root=str(self.root)
+        )
+        self.assertEqual(result["status"], "unrecognized")
+        self.assertEqual(result["operating_system"], "not-determined")
+
     def test_does_not_identify_unknown_filesystem_as_an_os(self):
         etc = self.root / "mnt/old-system/etc"
         (etc / "os-release").unlink()
