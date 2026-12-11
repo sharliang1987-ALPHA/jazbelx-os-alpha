@@ -44,11 +44,8 @@ def evaluate(inventory: dict[str, Any], inspections: dict[str, dict[str, Any]]) 
                 if mount.get("read_only") is not True:
                     unknown.append(f"{device} ({mountpoint}): montaje no confirmado como solo lectura.")
                     continue
-                if mount.get("mount_role") in {
-                    "live-installation-media", "root-filesystem-mount",
-                    "boot-partition-mount", "efi-system-partition-mount",
-                }:
-                    unknown.append(f"{device} ({mountpoint}): montaje del sistema activo o de arranque; excluido de inspección.")
+                if mount.get("mount_role") != "manually-mounted-volume":
+                    unknown.append(f"{device} ({mountpoint}): solo se permite inspección de volúmenes montados manualmente.")
                     continue
                 result = inspections.get(mountpoint) if isinstance(mountpoint, str) else None
                 if not isinstance(result, dict):
@@ -117,7 +114,11 @@ def main() -> int:
     parser.add_argument("document", nargs="?", help="JSON con inventory e inspections; usa stdin si se omite.")
     args = parser.parse_args()
     try:
-        raw = open(args.document, encoding="utf-8").read() if args.document else sys.stdin.read()
+        if args.document:
+            with open(args.document, encoding="utf-8") as source:
+                raw = source.read()
+        else:
+            raw = sys.stdin.read()
         document = json.loads(raw)
         result = evaluate(document.get("inventory"), document.get("inspections", {}))
     except (OSError, json.JSONDecodeError, ValueError, AttributeError) as exc:
