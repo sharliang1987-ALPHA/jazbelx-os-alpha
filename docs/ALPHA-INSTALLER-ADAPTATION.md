@@ -422,3 +422,12 @@ La lectura real abre el dispositivo indirectamente mediante `sfdisk` en modo JSO
 **Integración pendiente:** el lector aún no está conectado al panel gráfico ni al orquestador. La salida no basta por sí sola para autorizar instalación junto a otro sistema: debe combinarse con inspección independiente de volúmenes ya montados en solo lectura y una revisión humana. La ESP nunca se marca automáticamente como reutilizable. El planificador sigue siendo una simulación y no existe ejecutor de particionado.
 
 Se añadieron pruebas para GPT, límites utilizables ausentes, solapamientos, particiones fuera del disco, tipos no admitidos, rutas de partición ajenas y bloqueos previos a la consulta. Están escritas, no ejecutadas.
+
+
+### Endurecimiento del lector y del diseño preliminar
+
+La revisión del lector detectó dos casos que debían cerrarse antes de integrarlo al panel. Ahora valida que el nombre de cada partición sea exactamente un sufijo permitido de la unidad confirmada (incluido el separador `p` obligatorio en NVMe y MMC), y rechaza MBR con particiones extendidas tipo 0x05, 0x0F o 0x85 porque todavía no interpreta de forma segura la relación entre contenedor extendido y particiones lógicas. Las tablas MBR primarias sencillas siguen admitidas. También se endureció la comprobación de que la geometría total no exceda la capacidad informada.
+
+La revisión del planificador encontró un error de límite en BIOS sobre GPT: la longitud de la raíz no descontaba la región BIOS Boot de 2 MiB, lo que podía extender la propuesta más allá de la región libre. Se corrigió para que el tamaño de raíz descuente todos los segmentos previos (BIOS Boot y/o ESP) y termine exactamente dentro de la región libre verificada.
+
+Se añadieron pruebas específicas para rutas malformadas, sufijos NVMe, rechazo de MBR extendido, aceptación de MBR primario y límite final de raíz en BIOS/GPT. **Estas pruebas están escritas, pero no se han ejecutado.** No se ha conectado todavía el lector al panel ni se ha habilitado selección, particionado o instalación.
