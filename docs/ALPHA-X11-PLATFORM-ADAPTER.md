@@ -1,6 +1,6 @@
 # Adaptador de plataforma X11 — ALPHA OS
 
-**Estado:** primera implementación de lectura; integración de consumo en sesión y validación en hardware pendientes.
+**Estado:** adaptador de lectura implementado y conectado al arranque de la sesión Openbox; reflow visual real del shell y validación en hardware pendientes.
 
 ## Responsabilidad
 
@@ -17,8 +17,8 @@ Calcula dp lógicos a partir del hint Xft.dpi. Si no existe, utiliza 96 DPI como
 - No requiere root, no instala controladores, no inicia aplicaciones y no accede a red.
 - Depende de X11 y de las herramientas `xrandr`, `xrdb` y `xinput`; no es un adaptador Wayland ni Android.
 - Touch se infiere del nombre reportado por XInput, por lo que la clasificación puede ser incompleta. Capacidades no reportadas no se inventan.
-- El motor adaptativo sigue siendo el responsable de producir tokens; este adaptador solo normaliza evidencia.
+- El adaptador solo normaliza evidencia. El adaptador de sesión invoca este proveedor y el motor compartido, e incorpora los tokens resultantes al plan de sesión. El shell todavía no reorganiza sus componentes con esos tokens; esa etapa permanece pendiente.
 
 ## Validación
 
-Pruebas unitarias cubren DPI, fallback explícito, modos activos ausentes, valores fuera de rango y clasificación de entradas. Deben ejecutarse en un entorno Python compatible antes de considerar validado el adaptador.
+Pruebas unitarias cubren DPI, fallback explícito, modos activos ausentes, valores fuera de rango y clasificación de entradas. También se añadieron pruebas de integración del plan de sesión y de fallo seguro. Las pruebas están escritas, pero aún no se han ejecutado.
