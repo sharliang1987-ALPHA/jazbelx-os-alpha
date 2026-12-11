@@ -302,3 +302,36 @@ incompleto. Esta detección es informativa: no habilita selección de destino,
 reparticionado, borrado, instalación dual ni modificación del cargador de
 arranque. Se añadieron pruebas para marcadores dobles, evidencia parcial,
 enlaces simbólicos y archivos vacíos; están escritas, no ejecutadas.
+
+### Barrera de protección de sistemas operativos existentes
+
+Se añadió `alpha-existing-os-protection.py` como evaluador independiente que
+agrupa la evidencia por disco físico y conserva el vínculo entre partición,
+punto de montaje y resultado de inspección. Reconoce por separado Linux
+identificado, Windows identificado y evidencia parcial de Windows.
+
+La barrera no considera que un disco esté vacío cuando no encuentra marcadores.
+Las particiones no montadas, no inspeccionadas, con montaje no confirmado como
+solo lectura o fuera del alcance permitido permanecen como desconocidas. Un
+volumen sin marcadores conocidos se etiqueta únicamente como
+`no-known-os-markers-in-inspected-volumes`; eso no prueba que el disco esté
+vacío ni excluye otros sistemas operativos.
+
+Cada disco queda con `installation_blocked: true`,
+`automatic_selection_allowed: false` y
+`requires_explicit_target_confirmation: true`, incluso si las particiones
+inspeccionadas no muestran marcadores conocidos. La salida es una barrera
+informativa; no selecciona, monta, modifica ni autoriza instalar.
+
+La inspección desde el panel se limita a volúmenes montados manualmente y
+verificados como solo lectura. Excluye raíz, /boot, EFI y el medio Live para
+evitar confundir el sistema en ejecución con una instalación destino. Los
+resultados se conservan en memoria durante la sesión y se asocian visualmente
+con la partición inspeccionada; no se persisten ni se usan para autorizar
+operaciones.
+
+Se añadieron pruebas para Linux, Windows, evidencia parcial, particiones sin
+montar, volúmenes no reconocidos, exclusión de raíz activa y agrupación de
+varias particiones bajo un mismo disco. Las pruebas están escritas; no se
+declara su ejecución. GitHub Actions permanece deshabilitado y no se ha
+construido una ISO.
