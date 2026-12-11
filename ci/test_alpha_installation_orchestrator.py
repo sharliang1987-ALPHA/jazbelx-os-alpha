@@ -36,7 +36,7 @@ class InstallationOrchestratorTests(unittest.TestCase):
     def test_builds_ordered_dry_run_transaction(self):
         result = MOD.build_transaction(hardware_plan())
         self.assertEqual(result["plan_mode"], "dry-run-only")
-        self.assertEqual(result["readiness"], "preflight-passed-installation-not-implemented")
+        self.assertEqual(result["readiness"], "blocked-existing-os-protection-unavailable")
         self.assertEqual([step["sequence"] for step in result["steps"]], list(range(1, 13)))
         self.assertEqual(result["steps"][0]["id"], "hardware_preflight")
         self.assertEqual(result["steps"][3]["id"], "existing_os_protection")
