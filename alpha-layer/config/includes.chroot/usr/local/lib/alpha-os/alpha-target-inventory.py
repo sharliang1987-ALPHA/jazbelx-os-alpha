@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Read-only target-disk inventory for the ALPHA OS installer.
+
+Never opens block devices. Uses sysfs and procfs metadata only. A disk is
+selectable only when the live boot medium is positively identified and the
+disk is neither that medium nor an ancestor of any mounted/swapped device.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+SYS_BLOCK = Path(os.environ.get("ALPHA_SYS_BLOCK", "/sys/class/block"))
+SYS_DEV_BLOCK = Path(os.environ.get("ALPHA_SYS_DEV_BLOCK", "/sys/dev/block"))
+PROC_MOUNTINFO = Path(os.environ.get("ALPHA_PROC_MOUNTINFO", "/proc/self/mountinfo"))
+PROC_SWAPS = Path(os.environ.get("ALPHA_PROC_SWAPS", "/proc/swaps"))
+PROC_CMDLINE = Path(os.environ.get("ALPHA_PROC_CMDLINE", "/proc/cmdline"))
+LIVE_MOUNTPOINTS = {"/run/live/medium", "/lib/live/mount/medium", "/lib/live/mount/rootfs"}
+
+def read_text(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()
+    except (OSError, UnicodeError):
+        return None
+
+def unescape_mount(value: str) -> str:
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), value)
+
+def sysfs_block_path(name: str) -> Path:
+    return SYS_BLOCK / name
+
+def parent_disk(name: str) -> str:
+    node = sysfs_block_path(name)
+    part = read_text(node / "partition")
+    if part is None:
+        return name
+    try:
+        resolved = node.resolve(strict=True)
+        parent = resolved.parent.name
+        return parent if parent and parent != "block" else name
+    except OSError:
+        # Common partition naming fallback is deliberately narrow.
+        match = re.match(r"^(nvme\\d+n\\d+|mmcblk\\d+|sd[a-z]+|vd[a-z]+|xvd[a-z]+)p?\\d+$", name)
+        return match.group(1) if match else name
+
+def device_ancestors(major_minor: str) -> set[str]:
+    result: set[str] = set()
+    try:
+        link = (SYS_DEV_BLOCK / major_minor).resolve(strict=True)
+        name = link.name
+        result.add(name)
+        result.add(parent_disk(name))
+    except OSError:
+        pass
+    return result
+
+def mount_devices() -> tuple[set[str], set[str], list[dict[str, str]]]:
+    mounted: set[str] = set()
+    live: set[str] = set()
+    entries: list[dict[str, str]] = []
+    raw = read_text(PROC_MOUNTINFO)
+    if raw is None:
+        return mounted, live, entries
+    for line in raw.splitlines():
+        fields = line.split()
+        try:
+            separator = fields.index("-")
+            major_minor = fields[2]
+            mountpoint = unescape_mount(fields[4])
+            source = unescape_mount(fields[separator + 2])
+        except (ValueError, IndexError):
+            continue
+        # Ignore pseudo filesystems (major:minor still maps only when backed by block).
+        ancestors = device_ancestors(major_minor)
+        if ancestors:
+            mounted.update(ancestors)
+            if mountpoint in LIVE_MOUNTPOINTS:
+                live.update(ancestors)
+        entries.append({"mountpoint": mountpoint, "source": source, "major_minor": major_minor})
+    return mounted, live, entries
+
+def swap_devices() -> set[str]:
+    result: set[str] = set()
+    raw = read_text(PROC_SWAPS)
+    if not raw:
+        return result
+    for line in raw.splitlines()[1:]:
+        fields = line.split()
+        if not fields:
+            continue
+        name = Path(fields[0]).name
+        result.add(name)
+        result.add(parent_disk(name))
+    return result
+
+def identify_live_media(live: set[str]) -> tuple[str, str]:
+    cmdline = read_text(PROC_CMDLINE) or ""
+    has_live_boot = "boot=live" in cmdline or "boot=casper" in cmdline
+    if not has_live_boot:
+        return "unknown", "No se pudo confirmar que el sistema se inició desde un medio Live."
+    if len(live) == 1:
+        return next(iter(live)), "Medio Live identificado por su punto de montaje."
+    if len(live) > 1:
+        parents = {parent_disk(name) for name in live}
+        if len(parents) == 1:
+            return next(iter(parents)), "Medio Live identificado; varias particiones pertenecen al mismo disco."
+        return "unknown", "Se detectaron varios posibles medios Live; selección bloqueada."
+    return "unknown", "El arranque parece Live, pero no se pudo vincular el medio a un disco físico."
+
+def inventory() -> dict[str, Any]:
+    mounted, live, mount_entries = mount_devices()
+    swaps = swap_devices()
+    live_disk, live_reason = identify_live_media(live)
+    disks: list[dict[str, Any]] = []
+    try:
+        nodes = sorted(SYS_BLOCK.iterdir(), key=lambda p: p.name)
+    except OSError:
+        nodes = []
+    for node in nodes:
+        name = node.name
+        if read_text(node / "partition") is not None:
+            continue
+        if name.startswith(("loop", "ram", "zram", "dm-")):
+            continue
+        sectors = read_text(node / "size")
+        try:
+            size_bytes = int(sectors) * 512 if sectors is not None else None
+        except ValueError:
+            size_bytes = None
+        removable = read_text(node / "removable")
+        read_only = read_text(node / "ro")
+        model = read_text(node / "device/model") or read_text(node / "device/name")
+        vendor = read_text(node / "device/vendor")
+        serial = read_text(node / "device/serial")
+        transport = None
+        try:
+            transport = node.resolve(strict=True).parent.name
+        except OSError:
+            pass
+        protected_reasons: list[str] = []
+        if live_disk == "unknown":
+            protected_reasons.append("No se pudo identificar con certeza el medio de arranque Live.")
+        elif name == live_disk or name in live:
+            protected_reasons.append("Es el medio desde el que se inició ALPHA Live.")
+        if name in mounted:
+            protected_reasons.append("Contiene un sistema de archivos montado.")
+        if name in swaps:
+            protected_reasons.append("Contiene un área de intercambio activa.")
+        if read_only == "1":
+            protected_reasons.append("El dispositivo está marcado como solo lectura.")
+        if size_bytes is None or size_bytes <= 0:
+            protected_reasons.append("No se pudo determinar la capacidad de la unidad.")
+        disks.append({
+            "name": name,
+            "device_path": "/dev/" + name,
+            "model": model,
+            "vendor": vendor,
+            "serial": serial,
+            "transport_hint": transport,
+            "size_bytes": size_bytes,
+            "removable": removable == "1" if removable in {"0", "1"} else None,
+            "read_only": read_only == "1" if read_only in {"0", "1"} else None,
+            "is_live_media": name == live_disk if live_disk != "unknown" else None,
+            "mounted": name in mounted,
+            "swap_active": name in swaps,
+            "selectable": not protected_reasons,
+            "blocked_reasons": protected_reasons,
+            "identity_confidence": "sysfs-device-name; stable-by-id-alias-not-yet-resolved",
+        })
+    return {
+        "schema_version": 1,
+        "product": "ALPHA OS",
+        "phase": "installer-target-inventory",
+        "decision_scope": "read-only-inventory",
+        "live_media": {"status": "identified" if live_disk != "unknown" else "unknown",
+                       "disk": None if live_disk == "unknown" else live_disk,
+                       "reason": live_reason},
+        "disks": disks,
+        "mounts": mount_entries,
+        "safety": {
+            "read_only": True,
+            "block_devices_opened": False,
+            "disk_writes": False,
+            "partition_table_read": False,
+            "partition_changes": False,
+            "formatting": False,
+            "automatic_selection": False,
+            "unknown_live_media_blocks_all_targets": True,
+        },
+        "limitations": [
+            "La elegibilidad es preliminar; no certifica salud, compatibilidad ni capacidad de arranque.",
+            "La identidad estable mediante /dev/disk/by-id aún debe incorporarse antes de una instalación real.",
+            "Si el medio Live no puede identificarse, todas las unidades quedan bloqueadas.",
+            "La interfaz y el backend de instalación todavía no ejecutan operaciones sobre discos.",
+        ],
+    }
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Inventario de destinos ALPHA OS en solo lectura.")
+    parser.add_argument("--pretty", action="store_true")
+    parser.parse_args()
+    result = inventory()
+    print(json.dumps(result, ensure_ascii=False, indent=2 if "--pretty" in sys.argv else None))
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
