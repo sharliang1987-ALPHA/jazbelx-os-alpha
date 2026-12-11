@@ -375,9 +375,9 @@ class PreflightApp:
                 lines.append("Protección no evaluada: " + str(transaction.get("existing_os_protection_error", "error desconocido")))
             lines.extend("BLOQUEO: " + str(item) for item in transaction.get("blockers", []))
             lines.append("SEGURIDAD: ningún disco seleccionado; sin acceso a dispositivos ni escrituras.")
-            self._set_text(self.protection_view, "\\n".join(lines))
+            self._set_text(self.protection_view, "\n".join(lines))
         except Exception as exc:
-            self._set_text(self.protection_view, "No se completó la revisión. Ningún disco queda autorizado.\\n" + str(exc))
+            self._set_text(self.protection_view, "No se completó la revisión. Ningún disco queda autorizado.\n" + str(exc))
         finally:
             self.protection_button.configure(state="normal")
 
