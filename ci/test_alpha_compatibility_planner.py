@@ -73,7 +73,7 @@ class CompatibilityPlannerTests(unittest.TestCase):
         data["network"] = []
         data["pci_devices"] = [d for d in data["pci_devices"] if d["type"] != "network"]
         result = MOD.plan(data)
-        self.assertTrue(any("sin red" in warning for warning in result["warnings"]))
+        self.assertTrue(any("No se detectó conectividad" in warning for warning in result["warnings"]))
 
 
 if __name__ == "__main__":
