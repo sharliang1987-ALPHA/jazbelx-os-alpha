@@ -54,3 +54,17 @@ El motor devuelve modo, capacidades de entrada y tokens de layout:
 6. El shell conserva estado de navegación y formularios al cambiar de modo.
 
 La existencia de este motor y sus pruebas no implica que el shell ya consuma la política. La integración se considerará completa cuando el escritorio y un objetivo móvil real usen el mismo contrato y superen pruebas de cambio dinámico de tamaño/orientación.
+
+## Composición del shell unificado
+
+Se añadió `alpha-shell-layout.py` como siguiente capa del mismo contrato. Recibe la política adaptativa validada y compone una especificación neutral para el renderizador:
+
+- Handheld: navegación inferior, contenido de una tarea y controles compactos.
+- Tablet: rail lateral y panel secundario solo cuando la política autoriza dos columnas.
+- Desktop: sidebar, contenido principal y panel contextual con modelo multiventana.
+- Conservación declarativa del estado de navegación, formularios y desplazamiento al recomponer.
+- Reglas de accesibilidad: áreas seguras, escala de texto del sistema, objetivos táctiles mínimos y acciones primarias visibles.
+
+El adaptador de sesión incorpora esta especificación en su plan de inicio. Esta capa aún no dibuja los componentes ni reorganiza ventanas: define el contrato que consumirá el futuro renderizador del shell. La integración visual se considerará terminada cuando un shell real implemente estas regiones y se pruebe en los tres tamaños, incluidos cambios dinámicos de orientación y viewport.
+
+Se añadieron siete pruebas unitarias para modos, composición de regiones, validación de contratos y límites de seguridad. No se consideran aprobadas hasta ejecutarse.
