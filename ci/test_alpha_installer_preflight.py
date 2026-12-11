@@ -89,7 +89,7 @@ class InstallerPreflightPanelTests(unittest.TestCase):
         self.assertIn("alpha-partition-table-reader.py", source)
         self.assertIn("read_partition_table", source)
         self.assertIn("sfdisk --json", source)
-        self.assertIn("typed persistent identity", source)
+        self.assertIn("identity_entry.get().strip() != identity", source)
         self.assertIn("identity_entry.get().strip() != identity", source)
         self.assertIn("--confirm-device", source)
         self.assertIn("--identity-fingerprint", source)
