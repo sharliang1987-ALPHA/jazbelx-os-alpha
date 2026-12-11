@@ -95,6 +95,8 @@ def parse_sfdisk_document(
             "reusable": False,
         })
     occupied.sort()
+    if label == "gpt" and ("firstlba" not in partition_table or "lastlba" not in partition_table):
+        raise PartitionTableError("GPT no informa sus límites utilizables; se rechaza inferir espacio libre.")
     first_usable = _positive_int(partition_table.get("firstlba", 1), "firstlba", allow_zero=True)
     last_usable = _positive_int(partition_table.get("lastlba", total_sectors - 1), "lastlba", allow_zero=True)
     if first_usable > last_usable or last_usable >= total_sectors:
