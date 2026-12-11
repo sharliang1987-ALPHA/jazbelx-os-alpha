@@ -103,9 +103,7 @@ def start_session(plan: dict[str, Any]) -> dict[str, Any]:
         launch("xsetroot", "-solid", BACKGROUND)
         skipped.append("wallpaper-rendering-low-resource-profile")
     elif WALLPAPER.is_file() and shutil.which("rsvg-convert") and shutil.which("feh"):
-        fd, temporary_name = tempfile.mkstemp(prefix="alpha-wallpaper-", suffix=".png", dir="/tmp")
-        os.close(fd)
-        output = Path(temporary_name)
+        output = Path(f"/tmp/alpha-os-wallpaper-{os.getuid()}.png")
         try:
             converted = subprocess.run(
                 [shutil.which("rsvg-convert"), "--format=png", f"--output={output}", str(WALLPAPER)],
@@ -113,9 +111,15 @@ def start_session(plan: dict[str, Any]) -> dict[str, Any]:
                 stderr=subprocess.DEVNULL, timeout=12, check=False,
             )
             if converted.returncode == 0 and output.is_file() and output.stat().st_size:
-                if launch("feh", "--no-fehbg", "--bg-fill", str(output)):
+                applied = subprocess.run(
+                    [shutil.which("feh"), "--no-fehbg", "--bg-fill", str(output)],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, timeout=12, check=False,
+                )
+                if applied.returncode == 0:
                     started.append("wallpaper")
                 else:
+                    launch("xsetroot", "-solid", BACKGROUND)
                     skipped.append("feh")
             else:
                 launch("xsetroot", "-solid", BACKGROUND)
