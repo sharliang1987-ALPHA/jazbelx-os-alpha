@@ -55,7 +55,19 @@ class InstallerPreflightPanelTests(unittest.TestCase):
         self.assertIn('status == "identified-windows"', source)
         self.assertIn('status == "possible-windows-incomplete-evidence"', source)
         self.assertIn("no se leyó el registro", source)
-\n    def test_panel_has_no_disk_mutation_or_partition_commands(self):
+
+    def test_panel_excludes_active_root_boot_and_efi_mounts(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertIn('mountpoint not in {"/", "/boot", "/boot/efi", "/efi"}', source)
+        self.assertIn('role == "manually-mounted-volume"', source)
+
+    def test_panel_keeps_inspection_results_in_memory_and_maps_them_to_disks(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertIn("self.inspection_results[mountpoint] = result", source)
+        self.assertIn("self._render_disks(inventory)", source)
+
+
+    def test_panel_has_no_disk_mutation_or_partition_commands(self):
         source = APP.read_text(encoding="utf-8").lower()
         for forbidden in ("parted ", "fdisk ", "mkfs.", "wipefs ", "dd if="):
             self.assertNotIn(forbidden, source)
