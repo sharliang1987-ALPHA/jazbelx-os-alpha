@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -163,6 +164,19 @@ def read_partition_table(
     aliases = disk.get("stable_ids")
     if not isinstance(aliases, list) or not aliases:
         raise PartitionTableError("Falta identidad persistente del dispositivo.")
+    identity = sorted({item.strip() for item in aliases if isinstance(item, str) and item.strip()})
+    if not identity:
+        raise PartitionTableError("Identidad persistente vacía o inválida.")
+    payload = {
+        "identity": identity[0], "serial": disk.get("serial"),
+        "size_bytes": disk.get("size_bytes"), "model": disk.get("model"),
+        "vendor": disk.get("vendor"),
+    }
+    expected_fingerprint = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    if identity_fingerprint != expected_fingerprint:
+        raise PartitionTableError("La huella no coincide con la identidad del inventario actualizado.")
     binary = next((candidate for candidate in SFDISK_CANDIDATES if os.path.isfile(candidate) and os.access(candidate, os.X_OK)), None)
     if binary is None:
         binary = shutil.which("sfdisk")
