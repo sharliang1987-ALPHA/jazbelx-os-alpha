@@ -23,6 +23,7 @@ La puerta de publicación y sus evidencias obligatorias están definidas en [REL
 ## Arquitectura y contratos
 
 - [ADR-001 — Plataforma unificada y adaptable](docs/ADR-001-UNIFIED-ALPHA-PLATFORM.md)
+- [Contrato del motor de interfaz adaptable](docs/ALPHA-ADAPTIVE-EXPERIENCE.md)
 - [Arquitectura de plataforma Alpha](docs/ALPHA-PLATFORM-ARCHITECTURE.md)
 - [Arquitectura de compatibilidad de hardware](docs/COMPATIBILITY-ARCHITECTURE.md)
 - [Mapa maestro de integración y hoja de ruta](docs/ALPHA-INTEGRATION-ROADMAP.md)
