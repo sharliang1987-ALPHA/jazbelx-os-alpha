@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import subprocess
 import tempfile
 import tkinter as tk
@@ -16,6 +17,7 @@ CONTRACT = Path("/usr/local/lib/alpha-os/alpha-profile-contract.py")
 TARGET_INVENTORY = Path("/usr/local/lib/alpha-os/alpha-target-inventory.py")
 OS_INSPECTOR = Path("/usr/local/lib/alpha-os/alpha-os-inspector.py")
 ORCHESTRATOR = Path("/usr/local/lib/alpha-os/alpha-installation-orchestrator.py")
+PARTITION_READER = Path("/usr/local/lib/alpha-os/alpha-partition-table-reader.py")
 BG = "#080d1c"
 PANEL = "#111a2e"
 FG = "#e8f0ff"
@@ -73,6 +75,8 @@ class PreflightApp:
         self.inspect_button.pack(side="left", padx=(8, 0))
         self.protection_button = ttk.Button(actions, text="Revisar protección de instalación", style="Accent.TButton", command=self.review_installation_protection, state="disabled")
         self.protection_button.pack(side="left", padx=(8, 0))
+        self.partition_button = ttk.Button(actions, text="Leer tabla de particiones (solo lectura)", style="Accent.TButton", command=self.read_partition_table, state="disabled")
+        self.partition_button.pack(side="left", padx=(8, 0))
         self.export_status = ttk.Label(top, text="El plan todavía no se ha exportado.", style="Muted.TLabel")
         self.export_status.pack(anchor="w", pady=(7, 0))
 
@@ -162,6 +166,7 @@ class PreflightApp:
             self._render_disks(target_inventory)
             self.inspect_button.configure(state="normal")
             self.protection_button.configure(state="normal")
+            self.partition_button.configure(state="normal")
             self._set_text(self.protection_view, "Inventario actualizado. Ejecuta la revisión para comprobar sistemas existentes; las particiones no inspeccionadas permanecerán como desconocidas.")
             self.last_report = report
             self.export_button.configure(state="normal")
@@ -172,6 +177,8 @@ class PreflightApp:
             self.last_target_inventory = None
             self.inspect_button.configure(state="disabled")
             self.protection_button.configure(state="disabled")
+            if hasattr(self, "partition_button"):
+                self.partition_button.configure(state="disabled")
             if hasattr(self, "protection_view"):
                 self._set_text(self.protection_view, "Revisión no disponible: el inventario o el análisis de hardware falló. No se autoriza ningún disco.")
             if hasattr(self, "disk_table"):
@@ -228,6 +235,77 @@ class PreflightApp:
                 capacity, disk.get("transport_hint") or "No identificado", identity, partition_summary, status,
             ))
 
+
+    def read_partition_table(self) -> None:
+        try:
+            inventory = self._run_json(["/usr/bin/python3", str(TARGET_INVENTORY)])
+        except Exception as exc:
+            messagebox.showerror("Inventario no disponible", str(exc), parent=self.root)
+            return
+        candidates = []
+        for disk in inventory.get("disks", []):
+            aliases = disk.get("stable_ids") or []
+            identity = sorted({item.strip() for item in aliases if isinstance(item, str) and item.strip()})
+            if (disk.get("selectable") is True and disk.get("mounted") is False and
+                    disk.get("swap_active") is False and disk.get("read_only") is False and
+                    isinstance(disk.get("size_bytes"), int) and identity):
+                candidates.append((disk, identity[0]))
+        if not candidates:
+            messagebox.showinfo("Sin unidades verificables", "No hay unidades desmontadas y con identidad persistente que cumplan los controles del inventario.", parent=self.root)
+            return
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Lectura de tabla · solo lectura")
+        dialog.configure(bg=BG)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        ttk.Label(dialog, text="Selecciona manualmente una unidad:", style="Muted.TLabel").pack(anchor="w", padx=14, pady=(14, 8))
+        listing = tk.Listbox(dialog, width=96, height=min(8, len(candidates)), bg=PANEL, fg=FG, selectbackground="#245a78", relief="flat", font=("DejaVu Sans", 9))
+        listing.pack(fill="both", expand=True, padx=14, pady=4)
+        for disk, identity in candidates:
+            listing.insert("end", f"{disk.get('device_path')} · {disk.get('model') or 'Modelo N/D'} · {disk.get('size_bytes')} bytes · {identity}")
+        listing.selection_set(0)
+        ttk.Label(dialog, text="Escribe exactamente la identidad persistente:", style="Muted.TLabel").pack(anchor="w", padx=14, pady=(8, 4))
+        identity_entry = ttk.Entry(dialog, width=90)
+        identity_entry.pack(fill="x", padx=14, pady=4)
+        def execute_read() -> None:
+            selected = listing.curselection()
+            if not selected:
+                messagebox.showwarning("ALPHA OS", "Selecciona una unidad.", parent=dialog)
+                return
+            disk, identity = candidates[selected[0]]
+            if identity_entry.get().strip() != identity:
+                messagebox.showerror("Identidad no coincide", "La identidad escrita debe coincidir exactamente.", parent=dialog)
+                return
+            device = disk["device_path"]
+            if not messagebox.askyesno("Confirmación explícita", f"Se ejecutará sfdisk --json {device}. La unidad se abrirá solo para lectura. No habrá particionado, formato ni escritura. ¿Confirmas?", parent=dialog):
+                return
+            payload = {"identity": identity, "serial": disk.get("serial"), "size_bytes": disk.get("size_bytes"), "model": disk.get("model"), "vendor": disk.get("vendor")}
+            fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+            self.partition_button.configure(state="disabled")
+            dialog.destroy()
+            self._set_text(self.protection_view, f"Leyendo tabla de {device} en modo de solo lectura…")
+            self.root.update_idletasks()
+            try:
+                with tempfile.TemporaryDirectory(prefix="alpha-partition-read-") as temp_dir:
+                    inventory_file = Path(temp_dir) / "inventory.json"
+                    inventory_file.write_text(json.dumps(inventory), encoding="utf-8")
+                    completed = subprocess.run(["/usr/bin/python3", str(PARTITION_READER), "--device", device, "--confirm-device", device, "--identity-fingerprint", fingerprint, "--disk-size-bytes", str(disk["size_bytes"]), "--inventory-json", str(inventory_file)], check=True, capture_output=True, text=True, timeout=25)
+                result = json.loads(completed.stdout)
+                output = [f"Tabla verificada: {result.get('table_type', 'desconocida').upper()}", f"Unidad: {device} · {result.get('disk_size_bytes')} bytes · sector {result.get('sector_size')} bytes", "PARTICIONES:"]
+                for part in result.get("partitions", []):
+                    output.append(f"• {part.get('device_path')} · {part.get('role')} · inicio {part.get('start_bytes')} bytes · tamaño {part.get('size_bytes')} bytes · SO no determinado")
+                output.append("REGIONES LIBRES VERIFICADAS:")
+                for extent in result.get("verified_free_extents", []):
+                    output.append(f"• inicio {extent.get('start_bytes')} bytes · longitud {extent.get('length_bytes')} bytes")
+                output.extend(["", "SEGURIDAD: solo lectura; sin escrituras, particionado ni formato.", "La ausencia de marcadores no demuestra que la unidad esté vacía.", "Este resultado no autoriza instalación ni diseño de particiones."])
+                self._set_text(self.protection_view, "\n".join(output))
+            except subprocess.CalledProcessError as exc:
+                self._set_text(self.protection_view, "Lectura rechazada o no completada. Ningún cambio realizado.\n" + (exc.stderr.strip() or exc.stdout.strip() or str(exc)))
+            except Exception as exc:
+                self._set_text(self.protection_view, "No se pudo validar la tabla. Ningún cambio realizado.\n" + str(exc))
+            finally:
+                self.partition_button.configure(state="normal")
+        ttk.Button(dialog, text="Confirmar identidad y leer", style="Accent.TButton", command=execute_read).pack(anchor="e", padx=14, pady=14)
 
     def inspect_existing_os(self) -> None:
         inventory = getattr(self, "last_target_inventory", None)
