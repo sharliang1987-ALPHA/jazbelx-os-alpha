@@ -32,6 +32,12 @@ class InstallerPreflightPanelTests(unittest.TestCase):
         self.assertIn("self.last_report", source)
         self.assertIn("Exportar plan de adaptación", source)
 
+    def test_panel_runs_read_only_target_inventory(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertIn("alpha-target-inventory.py", source)
+        self.assertIn("self._render_disks(target_inventory)", source)
+        self.assertIn("NO SELECCIONABLE AÚN", source)
+
     def test_panel_has_no_disk_mutation_or_partition_commands(self):
         source = APP.read_text(encoding="utf-8").lower()
         for forbidden in ("parted ", "fdisk ", "mkfs.", "wipefs ", "dd if="):
