@@ -2,6 +2,7 @@ import importlib.util
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
@@ -71,6 +72,25 @@ class SessionAdapterTests(unittest.TestCase):
         self.assertEqual(plan["execution_scope"], "current-user-session-only")
         self.assertTrue(plan["safety"]["no_system_configuration_changes"])
         self.assertTrue(plan["safety"]["no_driver_kernel_disk_or_power_changes"])
+    def test_session_plan_includes_shared_adaptive_policy(self):
+        evidence = {
+            "status": "evaluated",
+            "adapter": "x11-desktop",
+            "policy": {"mode": "desktop", "layout": {"navigation": "sidebar"}},
+            "shell_reflow": "not-yet-implemented",
+        }
+        with patch.object(MOD, "adaptive_experience_plan", return_value=evidence):
+            plan = MOD.build_plan(profile("standard"))
+        self.assertEqual(plan["adaptive_experience"]["status"], "evaluated")
+        self.assertEqual(plan["adaptive_experience"]["policy"]["mode"], "desktop")
+        self.assertEqual(plan["adaptive_experience"]["shell_reflow"], "not-yet-implemented")
+
+    def test_adaptive_failure_does_not_break_session_plan(self):
+        with patch.object(MOD, "adaptive_experience_plan",
+                          return_value={"status": "unavailable", "reason": "test"}):
+            plan = MOD.build_plan({})
+        self.assertEqual(plan["profile"], "conservative")
+        self.assertEqual(plan["adaptive_experience"]["status"], "unavailable")
 
 
 if __name__ == "__main__":
