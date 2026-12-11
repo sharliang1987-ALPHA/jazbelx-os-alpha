@@ -1,26 +1,17 @@
 #!/bin/sh
-# ALPHA OS desktop session. Keep every optional component non-blocking.
+# ALPHA OS session startup delegates optional components to the safe profile adapter.
+# The adapter reads only the approved installed hardware profile and applies
+# current-user-session choices; it never changes system services or settings.
 set +e
 
-WALLPAPER_SOURCE="/usr/share/backgrounds/alpha-os-wallpaper.svg"
-WALLPAPER_RENDERED="$(mktemp /tmp/alpha-os-wallpaper.XXXXXX.png)"
-
-if command -v rsvg-convert >/dev/null 2>&1 && [ -r "$WALLPAPER_SOURCE" ]; then
-  rsvg-convert --format=png --output="$WALLPAPER_RENDERED" "$WALLPAPER_SOURCE" >/dev/null 2>&1
-  if [ -s "$WALLPAPER_RENDERED" ] && command -v feh >/dev/null 2>&1; then
-    feh --no-fehbg --bg-fill "$WALLPAPER_RENDERED" >/dev/null 2>&1 &
-  else
-    command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#030411"
-  fi
+ADAPTER="/usr/local/lib/alpha-os/alpha-session-adapter.py"
+if [ -x "$ADAPTER" ] || [ -r "$ADAPTER" ]; then
+  /usr/bin/python3 "$ADAPTER" >/tmp/alpha-session-adapter.log 2>&1
 else
+  # Safe fallback if the adapter is missing: start only essential session UI.
+  command -v nm-applet >/dev/null 2>&1 && nm-applet >/dev/null 2>&1 &
+  command -v tint2 >/dev/null 2>&1 && tint2 >/dev/null 2>&1 &
   command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#030411"
-fi
-
-if command -v nm-applet >/dev/null 2>&1; then
-  nm-applet >/dev/null 2>&1 &
-fi
-if command -v tint2 >/dev/null 2>&1; then
-  tint2 >/dev/null 2>&1 &
 fi
 
 logger -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_READY"
