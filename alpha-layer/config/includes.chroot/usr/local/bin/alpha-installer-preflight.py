@@ -187,7 +187,8 @@ class PreflightApp:
                 str(round((part.get("size_bytes") or 0) / (1024 ** 3), 1)) + " GiB)" +
                 (
                     " · " + "; ".join(
-                        mount.get("mountpoint", "?") + " [" + mount.get("filesystem", "FS?") + "]" +
+                        mount.get("mountpoint", "?") + " [" + mount.get("filesystem", "FS?") + "; " +
+                        mount.get("mount_role", "función desconocida") + "]" +
                         (" RO" if mount.get("read_only") else "")
                         for mount in part.get("mounts", [])
                     ) if part.get("mounts") else ""
