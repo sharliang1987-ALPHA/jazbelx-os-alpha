@@ -88,3 +88,43 @@ El archivo exportado contiene un perfil normalizado con:
 
 Esto es deliberado: el contrato ya puede validarse y transportarse, pero todavía
 no existe un aplicador de políticas. Ningún perfil se instala ni se ejecuta.
+
+
+## Entrega segura del perfil al sistema destino
+
+Se añadió `/usr/local/lib/alpha-os/alpha-profile-handoff.py` como puente de instalación.
+El componente recibe un plan JSON, vuelve a validarlo con el contrato y, únicamente
+cuando se invoca con confirmación explícita, guarda el perfil normalizado en:
+
+`/etc/alpha-os/hardware-profile.json`
+
+El comando opera sobre una raíz destino ya montada mediante `--target-root`.
+No ejecuta políticas ni modifica servicios: el perfil queda marcado como
+`approved-for-installation`, `pending-first-boot` y
+`execution_allowed: false`. No se sobrescribe un perfil existente salvo que
+se solicite expresamente `--replace-existing`. La retirada requiere
+`--rollback --confirm-rollback` y comprueba que el archivo pertenece al
+contrato ALPHA antes de eliminarlo.
+
+Ejemplo de integración futura (no ejecutar sobre el sistema anfitrión):
+
+```bash
+python3 /usr/local/lib/alpha-os/alpha-profile-handoff.py \
+  --target-root /mnt/alpha-target \
+  --confirm /path/to/alpha-installation-plan.json
+```
+
+La ruta del JSON se acepta como argumento posicional; por tanto, el orden correcto es:
+
+```bash
+python3 /usr/local/lib/alpha-os/alpha-profile-handoff.py \
+  /path/to/alpha-installation-plan.json \
+  --target-root /mnt/alpha-target --confirm
+```
+
+Pruebas añadidas en `ci/test_alpha_profile_handoff.py`: confirmación obligatoria,
+persistencia sin ejecución, protección contra sobrescritura, rechazo de enlaces
+simbólicos, reversión confirmada y rechazo de perfiles inválidos. No se declara
+que estas pruebas hayan sido ejecutadas. El instalador real todavía debe montar
+el destino, mostrar el resumen final y llamar a este puente solo después de que
+la persona confirme el perfil y el disco destino por separado.
