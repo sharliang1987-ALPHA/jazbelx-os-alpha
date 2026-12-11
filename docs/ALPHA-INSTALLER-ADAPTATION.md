@@ -217,3 +217,20 @@ El inventario correlaciona el identificador mayor:menor de cada partición en sy
 Una partición montada o usada como swap conserva su estado de bloqueo y también protege el disco físico que la contiene. La interfaz muestra los puntos de montaje y el tipo reportado cuando existe esa información. La identificación del sistema operativo instalado continúa como `not-determined`: ni un punto de montaje ni un tipo de sistema de archivos bastan para afirmar qué sistema operativo contiene.
 
 Se añadieron pruebas para verificar el mapeo de metadatos de montaje y el bloqueo de particiones montadas y swap. Las pruebas están escritas, pero no se declaran ejecutadas. La inspección de sistemas operativos existentes y la selección de destino permanecen deshabilitadas.
+
+
+### Clasificación conservadora de función de montaje
+
+El inventario añade `mount_role` y `role_confidence` a cada montaje físico
+correlacionado desde `/proc/self/mountinfo`. Puede distinguir el medio Live,
+puntos de montaje EFI, `/boot`, raíz, rutas típicas de datos y otros montajes.
+La clasificación describe únicamente el punto de montaje y, para EFI, el tipo
+de sistema de archivos reportado por el kernel; no identifica Windows, Linux ni
+ningún sistema operativo instalado. Cada entrada conserva
+`operating_system: not-determined`. Los volúmenes no montados continúan sin
+inspección y no reciben una clasificación especulativa.
+
+Se corrigieron además los fixtures de pruebas para que las líneas de
+`mountinfo` y `swaps` se separen realmente en registros independientes.
+Las pruebas siguen sin ejecutarse: no se usa GitHub Actions ni se construye
+una ISO en esta fase.
