@@ -26,7 +26,7 @@ def _identity(disk: dict[str, Any]) -> str | None:
     if not isinstance(aliases, list) or not aliases:
         return None
     clean = sorted({item.strip() for item in aliases if isinstance(item, str) and item.strip()})
-    return clean[0] if len(clean) == 1 else None
+    return clean[0] if clean else None
 
 
 def _fingerprint(disk: dict[str, Any], identity: str) -> str:
