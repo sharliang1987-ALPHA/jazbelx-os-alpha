@@ -367,3 +367,10 @@ La revisión presenta por unidad los sistemas operativos identificados, la evide
 Si falta el inventario o falla la evaluación de protección, el orquestador devuelve `blocked-existing-os-protection-unavailable`; no informa el preflight como listo. Incluso cuando la revisión se completa, la instalación permanece bloqueada porque la selección, confirmación independiente, preparación de particiones, copia del sistema y bootloader todavía no están implementados.
 
 La interfaz conserva la revisión como una acción manual posterior al análisis y permite repetirla después de una inspección autorizada. No se persisten los resultados de inspección en disco ni se habilita una ruta de instalación.
+
+
+### Criterio de bloqueo de preparación
+
+El orquestador no declara superada la revisión de destino cuando existe un sistema operativo identificado, evidencia incompleta de Windows, particiones no montadas, volúmenes sin inspección explícita o cualquier unidad cuyo sistema operativo siga sin verificarse. En esos casos devuelve `blocked-existing-os-review-required`. Si el inventario no contiene unidades verificables, devuelve `blocked-no-verifiable-installation-targets`.
+
+La ausencia de marcadores conocidos solo permite describir el resultado de la inspección; no equivale a una declaración de disco vacío ni habilita la instalación. La selección y confirmación del destino siguen siendo fases separadas y todavía no implementadas.
