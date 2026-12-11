@@ -95,6 +95,25 @@ def topology(name: str) -> dict[str, Any]:
         reasons.append("Es un dispositivo RAID, device-mapper o virtual; no es un disco físico destino.")
     return {"holders": holders, "slaves": slaves, "reasons": reasons}
 
+def classify_mount_role(mountpoint: str, filesystem: str) -> tuple[str, str]:
+    """Classify a mount's apparent role from mount metadata only; never identify an OS."""
+    normalized = mountpoint.rstrip("/") or "/"
+    if normalized in LIVE_MOUNTPOINTS:
+        return "live-installation-media", "high"
+    if normalized in {"/boot/efi", "/efi"}:
+        if filesystem.lower() in {"vfat", "fat", "fat32", "msdos"}:
+            return "efi-system-partition-mount", "medium"
+        return "efi-mountpoint-unverified-filesystem", "low"
+    if normalized == "/boot":
+        return "boot-partition-mount", "medium"
+    if normalized == "/":
+        return "root-filesystem-mount", "medium"
+    if normalized == "/home" or normalized.startswith(("/home/", "/srv/", "/var/")):
+        return "system-or-user-data-mount", "low"
+    if normalized.startswith(("/mnt/", "/media/")):
+        return "manually-mounted-volume", "low"
+    return "other-mounted-filesystem", "low"
+
 def mount_devices() -> tuple[set[str], set[str], list[dict[str, str]]]:
     mounted: set[str] = set()
     live: set[str] = set()
@@ -119,12 +138,16 @@ def mount_devices() -> tuple[set[str], set[str], list[dict[str, str]]]:
             mounted.update(ancestors)
             if mountpoint in LIVE_MOUNTPOINTS:
                 live.update(ancestors)
+        role, role_confidence = classify_mount_role(mountpoint, filesystem)
         entries.append({
             "mountpoint": mountpoint,
             "source": source,
             "major_minor": major_minor,
             "filesystem": filesystem,
             "read_only": "ro" in mount_options.split(","),
+            "mount_role": role,
+            "role_confidence": role_confidence,
+            "operating_system": "not-determined",
         })
     return mounted, live, entries
 
@@ -174,7 +197,7 @@ def partition_details(
             size_bytes = None
         major_minor = read_text(node / "dev")
         partition_mounts = [
-            {key: entry[key] for key in ("mountpoint", "filesystem", "read_only", "source")}
+            {key: entry[key] for key in ("mountpoint", "filesystem", "read_only", "source", "mount_role", "role_confidence", "operating_system")}
             for entry in mount_entries
             if major_minor and entry.get("major_minor") == major_minor
         ]
