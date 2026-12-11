@@ -71,3 +71,20 @@ Se añadió una pantalla Tkinter accesible desde el menú de aplicaciones:
 Al abrirla, ejecuta el inventario y el planificador, presenta el perfil recomendado, los nueve dominios evaluados, las políticas propuestas y las advertencias. Permite repetir el análisis. No necesita conexión a Internet ni privilegios de administrador para recopilar la información normal del sistema.
 
 **Alcance exacto:** esta pantalla es un panel gráfico de preevaluación disponible en el escritorio Live; todavía no sustituye ni está conectada a un instalador de particionado/copia del sistema. No escribe en discos de instalación ni aplica automáticamente las recomendaciones. La exportación solo crea el archivo JSON que el usuario elija; no realiza instalación ni persiste el perfil en el sistema destino. La siguiente fase deberá integrar el resultado con el flujo real de instalación y pedir confirmación separada para el disco destino.
+
+
+## Contrato de perfil validado
+
+El exportador del panel entrega el diagnóstico al validador
+`/usr/local/lib/alpha-os/alpha-profile-contract.py`. Este componente comprueba
+la identidad del producto y la fase, el conjunto de nueve dominios de hardware,
+los perfiles permitidos, cada valor de política y las garantías de solo lectura.
+Rechaza valores desconocidos o campos de seguridad incompletos.
+
+El archivo exportado contiene un perfil normalizado con:
+- `approval_status: requires-explicit-user-confirmation`
+- `application_status: not-implemented`
+- `execution_allowed: false`
+
+Esto es deliberado: el contrato ya puede validarse y transportarse, pero todavía
+no existe un aplicador de políticas. Ningún perfil se instala ni se ejecuta.
