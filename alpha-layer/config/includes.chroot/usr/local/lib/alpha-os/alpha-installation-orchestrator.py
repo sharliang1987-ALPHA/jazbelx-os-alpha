@@ -91,6 +91,16 @@ def build_transaction(
     elif protection_error:
         readiness = "blocked-existing-os-protection-unavailable"
         blockers = ["La protección de sistemas existentes no pudo completarse; selección de destino bloqueada."]
+    elif not protection or not protection.get("disks"):
+        readiness = "blocked-no-verifiable-installation-targets"
+        blockers = ["No hay unidades verificables en el inventario; no se puede avanzar a selección de destino."]
+    elif any(
+        disk.get("state") in {"existing-operating-system-detected", "possible-existing-operating-system",
+                              "operating-system-not-verified"}
+        for disk in protection.get("disks", [])
+    ):
+        readiness = "blocked-existing-os-review-required"
+        blockers = ["Hay sistemas existentes o particiones no verificadas; ninguna unidad puede pasar a selección hasta completar la revisión y confirmación independiente."]
     else:
         readiness = "preflight-passed-installation-not-implemented"
         blockers = ["El instalador todavía no implementa selección segura de disco, particionado, copia del sistema ni bootloader."]
