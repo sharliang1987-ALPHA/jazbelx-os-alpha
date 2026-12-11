@@ -373,6 +373,14 @@ class PreflightApp:
                         )
             else:
                 lines.append("Protección no evaluada: " + str(transaction.get("existing_os_protection_error", "error desconocido")))
+            selection_review = transaction.get("target_selection_review") or {}
+            lines.append("Candidatas de destino (solo evaluación):")
+            for candidate in selection_review.get("candidates", []):
+                lines.append(
+                    "  " + str(candidate.get("device_path", "Unidad desconocida")) + " — " +
+                    str(candidate.get("status", "sin evaluar"))
+                )
+                lines.extend("    • " + str(reason) for reason in candidate.get("reasons", []))
             lines.extend("BLOQUEO: " + str(item) for item in transaction.get("blockers", []))
             lines.append("SEGURIDAD: ningún disco seleccionado; sin acceso a dispositivos ni escrituras.")
             self._set_text(self.protection_view, "\n".join(lines))
