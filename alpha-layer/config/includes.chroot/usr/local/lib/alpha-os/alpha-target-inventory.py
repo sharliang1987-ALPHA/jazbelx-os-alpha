@@ -104,7 +104,8 @@ def identify_live_media(live: set[str]) -> tuple[str, str]:
     if not has_live_boot:
         return "unknown", "No se pudo confirmar que el sistema se inició desde un medio Live."
     if len(live) == 1:
-        return next(iter(live)), "Medio Live identificado por su punto de montaje."
+        live_partition = next(iter(live))
+        return parent_disk(live_partition), "Medio Live identificado por su punto de montaje."
     if len(live) > 1:
         parents = {parent_disk(name) for name in live}
         if len(parents) == 1:
