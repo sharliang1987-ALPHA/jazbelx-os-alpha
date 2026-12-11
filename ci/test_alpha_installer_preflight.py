@@ -25,6 +25,8 @@ class InstallerPreflightPanelTests(unittest.TestCase):
     def test_panel_exports_only_after_explicit_user_action(self):
         source = APP.read_text(encoding="utf-8")
         self.assertIn("asksaveasfilename", source)
+        self.assertIn("alpha-profile-contract.py", source)
+        self.assertIn("validation.get", source)
         self.assertIn("approval_status", source)
         self.assertIn("not-approved-for-application", source)
         self.assertIn("self.last_report", source)
