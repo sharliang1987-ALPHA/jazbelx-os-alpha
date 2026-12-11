@@ -261,3 +261,23 @@ Windows, recuperación, datos y volúmenes no reconocidos permanecen sin
 identificar. La inspección no se integra aún al flujo de instalación ni
 habilita la selección de discos. La herramienta requiere una prueba en entorno
 controlado antes de conectarse al instalador.
+
+
+### Acceso voluntario desde el panel de preinstalación
+
+El panel incorpora el botón **Inspeccionar sistema existente…**. La lista se
+construye exclusivamente con montajes físicos que el inventario ya reportó
+como activos y de solo lectura; excluye el medio Live. Si no hay volúmenes que
+cumplan esas condiciones, el panel informa que la inspección no está disponible
+y no intenta montar nada.
+
+Antes de invocar el inspector, el panel solicita una segunda confirmación y
+muestra el punto de montaje, la unidad y el sistema de archivos. El inspector
+vuelve a comprobar el estado real en `/proc/self/mountinfo`; la comprobación
+del panel no sustituye la validación de seguridad del proceso. El resultado se
+muestra al usuario y no se usa para seleccionar discos, borrar particiones,
+modificar sistemas ni iniciar la instalación.
+
+La integración está implementada en el código y tiene una prueba estática
+adicional. No se afirma que la interfaz se haya ejecutado ni que las pruebas
+hayan pasado: siguen pendientes de ejecución controlada, sin GitHub Actions.
