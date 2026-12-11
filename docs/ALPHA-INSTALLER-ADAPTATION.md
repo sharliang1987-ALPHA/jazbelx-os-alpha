@@ -1,0 +1,60 @@
+# ALPHA OS — Evaluación y adaptación de hardware durante la instalación
+
+**Estado:** planificador de preinstalación implementado en modo de recomendación.  
+**Fase:** inventario de solo lectura → evaluación por dominio → perfil y políticas JSON.  
+**No equivale a:** integración visual terminada, instalación automática, certificación de hardware ni ISO validada.
+
+## Componentes
+
+- Inventario: `/usr/local/lib/alpha-os/alpha-hardware-inventory.py`
+- Planificador: `/usr/local/lib/alpha-os/alpha-compatibility-planner.py`
+- Pruebas: `ci/test_alpha_compatibility_planner.py`
+
+## Flujo previsto en el instalador
+
+1. Ejecutar el inventario de hardware desde el entorno Live, antes de seleccionar o modificar el disco destino.
+2. Pasar el JSON al planificador.
+3. Mostrar al usuario el perfil recomendado, evaluación de cada dominio, advertencias y políticas propuestas.
+4. Permitir revisar y confirmar el perfil antes de instalar.
+5. Guardar el perfil elegido para que ALPHA OS lo aplique después del primer arranque, con mecanismos reversibles.
+
+Ejemplo de ejecución:
+
+```bash
+python3 /usr/local/lib/alpha-os/alpha-hardware-inventory.py > /tmp/alpha-hardware.json
+python3 /usr/local/lib/alpha-os/alpha-compatibility-planner.py /tmp/alpha-hardware.json
+```
+
+El planificador también acepta JSON por entrada estándar.
+
+## Dominios evaluados
+
+CPU, memoria, gráficos, almacenamiento, red, audio, USB/Bluetooth/entrada, firmware y sensores térmicos/energía. Cada dominio devuelve un estado y detalles observados. Los estados desconocidos se presentan como `requires-verification`; no se convierten automáticamente en incompatibilidad.
+
+## Políticas recomendadas
+
+- Animaciones y efectos visuales según perfil y validación del controlador gráfico.
+- Indexación y servicios opcionales bajo demanda o pausados en equipos limitados.
+- Presupuesto de caché ajustado al perfil.
+- Actualizaciones programadas para inactividad o control manual.
+- Modelos locales de IA aplazados hasta comprobar memoria y aceleradores disponibles.
+- Respuesta térmica limitada a observación y recomendación en esta fase.
+
+## Seguridad
+
+El planificador es determinista y de solo lectura. No instala controladores, no cambia parámetros del kernel, no particiona, no escribe en discos, no desactiva protecciones de seguridad o térmicas, y no fuerza cambios de voltaje o frecuencia. La instalación destructiva requiere confirmación independiente del usuario.
+
+## Perfiles iniciales
+
+- `recovery-only`: menos de 2 GiB de RAM.
+- `legacy`: menos de 4 GiB o hasta 2 CPU lógicas.
+- `standard`: recursos intermedios.
+- `performance`: 8 GiB o más, sujeto a validación posterior.
+- `conservative`: RAM no disponible.
+- `unsupported-by-this-image`: arquitectura distinta de x86-64.
+
+Estos umbrales son heurísticas iniciales, no requisitos finales ni certificación. Deben calibrarse con pruebas reales, especialmente en GPU, Wi-Fi, audio, suspensión, firmware y consumo térmico.
+
+## Validación pendiente
+
+Las pruebas se ampliaron para cubrir evaluación por dominio, datos desconocidos, perfil legacy, GPU sin controlador y operación sin red. No se declara que hayan sido ejecutadas. La integración del flujo en la interfaz del instalador, la aplicación de políticas después de la confirmación, la construcción ISO y las pruebas BIOS/UEFI siguen pendientes.
