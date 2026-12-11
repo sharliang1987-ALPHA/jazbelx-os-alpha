@@ -218,7 +218,7 @@ class PreflightApp:
                     mountpoint = mount.get("mountpoint")
                     role = mount.get("mount_role", "")
                     if (isinstance(mountpoint, str) and mountpoint.startswith("/") and
-                            mount.get("read_only") is True and role != "medio_live"):
+                            mount.get("read_only") is True and role != "live-installation-media"):
                         choices.append((mountpoint, partition.get("device_path", "Unidad desconocida"),
                                         mount.get("filesystem", "FS desconocido")))
         unique = {item[0]: item for item in choices}
