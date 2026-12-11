@@ -409,3 +409,16 @@ En el modo junto a Windows/Linux exige evidencia de un sistema operativo existen
 La salida es una vista previa, no una orden de particionado: `disk_writes: false`, `partition_changes: false`, `formatting: false`, `installation_authorized: false` y confirmación destructiva final pendiente. El lector real de tablas de particiones, su validación física y el ejecutor de escritura todavía no existen.
 
 Se añadieron pruebas para UEFI, reutilización explícita de ESP, BIOS sobre GPT, falta de evidencia, huella desactualizada, sistema existente no identificado, espacio insuficiente, regiones superpuestas y modos no admitidos. Están escritas, no ejecutadas.
+
+
+## Lector de tablas GPT/MBR en modo de solo lectura
+
+Se añadió `alpha-partition-table-reader.py`, que consulta `sfdisk --json` de util-linux únicamente para leer la tabla de particiones. Antes de ejecutar la consulta exige una ruta de dispositivo confirmada exactamente, inventario actualizado, unidad preliminarmente elegible, no montada, sin swap, no marcada como solo lectura, capacidad coincidente e identidad persistente. Recalcula la misma huella SHA-256 que usa el evaluador de candidatas a partir del alias persistente, serie, capacidad, modelo y fabricante; rechaza huellas que no coincidan.
+
+El lector reconoce tablas GPT y MBR/DOS, valida límites y solapamientos, clasifica tipos GPT conocidos (EFI, BIOS Boot, Microsoft Reserved, Microsoft Basic Data y Linux filesystem) y produce regiones libres dentro de los límites utilizables reportados por la tabla. Para GPT exige que `firstlba` y `lastlba` estén presentes; no inventa los sectores reservados de cabecera ni de respaldo. No interpreta el contenido de los volúmenes ni identifica Windows/Linux por el tipo de partición.
+
+La lectura real abre el dispositivo indirectamente mediante `sfdisk` en modo JSON; por tanto, a diferencia del inventario sysfs anterior, sí existe acceso de lectura al dispositivo de bloques. No se invoca ningún subcomando de escritura, no se monta, no se formatea ni se modifica la tabla. Si `sfdisk` no está instalado, el componente falla sin instalar dependencias.
+
+**Integración pendiente:** el lector aún no está conectado al panel gráfico ni al orquestador. La salida no basta por sí sola para autorizar instalación junto a otro sistema: debe combinarse con inspección independiente de volúmenes ya montados en solo lectura y una revisión humana. La ESP nunca se marca automáticamente como reutilizable. El planificador sigue siendo una simulación y no existe ejecutor de particionado.
+
+Se añadieron pruebas para GPT, límites utilizables ausentes, solapamientos, particiones fuera del disco, tipos no admitidos, rutas de partición ajenas y bloqueos previos a la consulta. Están escritas, no ejecutadas.
