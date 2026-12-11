@@ -335,3 +335,24 @@ montar, volúmenes no reconocidos, exclusión de raíz activa y agrupación de
 varias particiones bajo un mismo disco. Las pruebas están escritas; no se
 declara su ejecución. GitHub Actions permanece deshabilitado y no se ha
 construido una ISO.
+
+### Integración obligatoria en el orquestador
+
+El planificador de instalación incluye ahora la fase
+`existing_os_protection`, situada después de la aprobación del perfil y antes
+de la selección del disco. El orquestador carga el evaluador independiente y
+acepta el inventario de destinos y los resultados de inspección como entradas
+de solo lectura.
+
+Si falta el inventario o no supera su validación, la fase queda bloqueada y el
+plan registra el motivo. Si existe inventario, se adjunta la evaluación por
+disco, incluidas las particiones no inspeccionadas y los resultados inciertos.
+Incluso una revisión completada no autoriza la instalación ni habilita la
+selección automática: las fases de selección, confirmación y preparación siguen
+sin implementar y el plan continúa en modo dry-run.
+
+La CLI acepta opcionalmente los archivos JSON del inventario de destinos y de
+las inspecciones. No consulta ni abre dispositivos. Se añadieron pruebas para
+inventario ausente, Windows identificado, partición no montada e inventario
+inválido, además de la secuencia de doce fases. Las pruebas están escritas, no
+ejecutadas.
