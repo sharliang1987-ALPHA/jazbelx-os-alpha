@@ -106,3 +106,66 @@ Entregar una ISO x86-64 de ALPHA OS que:
 - permita probar recuperación sin instalar ni alterar el disco del usuario.
 
 Hasta que se cumpla este objetivo, la plataforma permanece en desarrollo y no se declara lista para distribución.
+
+## 10. Requisito maestro: detección y adaptación durante la instalación
+
+La adaptación principal ocurre **desde el panel de instalación**, antes de copiar el sistema al disco. El instalador ejecuta un inventario del hardware del equipo anfitrión, evalúa las capacidades y prepara una configuración ALPHA específica para ese dispositivo. No se limita a escoger un perfil genérico por cantidad de RAM.
+
+### 10.1 Inventario previo a la instalación
+
+El diagnóstico debe identificar, cuando el firmware, kernel y permisos lo permitan:
+
+- **Procesador:** fabricante, modelo, arquitectura, núcleos/hilos, instrucciones disponibles, frecuencia y capacidades de virtualización cuando sean legibles.
+- **Memoria:** RAM total/disponible, tipo y distribución cuando la plataforma lo exponga, swap y presión de memoria.
+- **Gráficos:** GPU integrada/dedicada, fabricante/modelo PCI, controlador activo, memoria gráfica cuando sea detectable, salidas y resolución/modos disponibles.
+- **Placa y firmware:** fabricante/modelo de placa, BIOS/UEFI, versión, ACPI, Secure Boot (estado real solo si se puede verificar).
+- **Almacenamiento:** dispositivos, tipo (NVMe/SATA/USB cuando identificable), capacidad, espacio disponible, sistema de archivos y salud SMART solo si existe herramienta y acceso; no iniciar pruebas destructivas.
+- **Red:** Ethernet, Wi-Fi, Bluetooth, chipset, controlador y estado; no guardar contraseñas ni escanear redes sin autorización.
+- **Audio:** controladores/dispositivos de entrada y salida, códecs y servidor de sonido disponible.
+- **Energía y térmicos:** batería, estado de carga, sensores, límites térmicos expuestos y capacidades de administración de energía.
+- **Periféricos y buses:** USB, cámara, touchpad, teclado, pantalla, impresoras y otros dispositivos detectables.
+- **Compatibilidad de software:** módulos/controladores disponibles en la imagen, firmware requerido, aceleración disponible y dependencias de cada función ALPHA.
+
+Cada dato tendrá estado **detectado**, **no disponible** o **requiere comprobación**. La ausencia de información nunca se interpretará como ausencia del componente ni como compatibilidad confirmada.
+
+### 10.2 Motor de evaluación y adaptación
+
+Con el inventario, el instalador construye un perfil específico que:
+1. comprueba primero que arquitectura, firmware, almacenamiento y gráficos permiten continuar;
+2. compara los componentes con controladores, firmware y funciones incluidos;
+3. estima límites de CPU, RAM, GPU, almacenamiento, temperatura y energía;
+4. identifica cuellos de botella y funciones que conviene degradar, aplazar o ejecutar bajo demanda;
+5. presenta al usuario un resumen de detecciones, limitaciones y ajustes propuestos;
+6. aplica el perfil aprobado durante la instalación y conserva una configuración reversible.
+
+### 10.3 Ejemplos de adaptación por recursos
+
+| Recurso limitado | Adaptación de ALPHA |
+|---|---|
+| CPU antigua o pocos núcleos | Reducir animaciones, concurrencia y tareas de fondo; priorizar procesos interactivos |
+| RAM escasa | Escritorio ligero, cachés acotadas, indexación diferida y servicios opcionales bajo demanda |
+| GPU sin aceleración compatible | Composición y efectos reducidos; interfaz 2D ligera y resolución segura |
+| Almacenamiento lento o reducido | Menos escrituras, registros rotativos, cachés limitadas y componentes opcionales |
+| Temperatura elevada | Reducir trabajo no esencial y evitar cargas sostenidas; no sobrepasar controles térmicos del kernel |
+| Batería limitada | Perfil de ahorro y tareas pesadas aplazadas; respetar la política de energía del usuario |
+| Red ausente o chipset sin soporte | Instalación offline cuando sea posible y advertencia clara sobre funciones que requieren conectividad |
+
+### 10.4 Límites de seguridad y consentimiento
+
+- El análisis inicial es de solo lectura.
+- Antes de instalar, el usuario ve el destino, las limitaciones y el perfil propuesto.
+- Ningún ajuste debe desactivar seguridad, firewall, cifrado, actualizaciones críticas ni protecciones térmicas.
+- No se fuerza overclock, undervolt, cambios de voltaje, firmware, BIOS ni parámetros riesgosos.
+- No se instalan controladores propietarios ni firmware adicional sin informar y obtener autorización.
+- Las decisiones de instalación en disco y particionado requieren confirmación separada y explícita.
+- El perfil se puede revisar y revertir desde el sistema instalado.
+- El inventario permanece local; no se envía telemetría sin consentimiento explícito.
+
+### 10.5 Separación de las dos adaptaciones
+
+**Fase A — Instalador:** inventario profundo, compatibilidad, selección de paquetes/controladores disponibles y generación del perfil inicial del dispositivo.
+
+**Fase B — Sistema instalado:** monitorización de carga real y ajuste dinámico de tareas opcionales, interfaz y servicios no críticos con histéresis, límites y reversión.
+
+El perfil de instalación es la base; el monitor en ejecución lo ajusta según el uso real. Ninguna de las dos fases sustituye pruebas físicas ni garantiza soporte de hardware no validado.
+
