@@ -11,6 +11,7 @@ MIB = 1024 * 1024
 GIB = 1024 * MIB
 MIN_ROOT = 12 * GIB
 EFI_SIZE = 512 * MIB
+BIOS_GRUB_SIZE = 2 * MIB
 
 
 class PartitionPlanError(ValueError):
@@ -74,6 +75,19 @@ def plan_layout(
     for index in range(1, len(normalized)):
         if normalized[index][0] < normalized[index - 1][0] + normalized[index - 1][1]:
             raise PartitionPlanError("Las regiones libres se superponen.")
+    occupied = []
+    for partition in existing:
+        if not isinstance(partition, dict):
+            raise PartitionPlanError("Entrada de partición existente inválida.")
+        start = partition.get("start_bytes")
+        length = partition.get("size_bytes")
+        if not isinstance(start, int) or isinstance(start, bool) or start < 0 or not isinstance(length, int) or isinstance(length, bool) or length <= 0 or start + length > size:
+            raise PartitionPlanError("Los límites de una partición existente no están verificados.")
+        occupied.append((start, start + length))
+    for free_start, free_length in normalized:
+        free_end = free_start + free_length
+        if any(free_start < occupied_end and occupied_start < free_end for occupied_start, occupied_end in occupied):
+            raise PartitionPlanError("Una región declarada libre se superpone con una partición existente.")
     largest = max(normalized, key=lambda item: item[1])
     required_root = max(MIN_ROOT, min(size // 2, 40 * GIB))
     needs_efi = firmware == "uefi" and not any(
@@ -81,7 +95,8 @@ def plan_layout(
         and item.get("verified") is True and item.get("reusable") is True
         for item in existing
     )
-    required = required_root + (EFI_SIZE if needs_efi else 0)
+    needs_bios_grub = firmware == "bios-legacy" and table == "gpt"
+    required = required_root + (EFI_SIZE if needs_efi else 0) + (BIOS_GRUB_SIZE if needs_bios_grub else 0)
     if largest[1] < required:
         raise PartitionPlanError(
             f"Espacio libre contiguo insuficiente: se requieren {required} bytes y la mayor región tiene {largest[1]}."
@@ -90,6 +105,13 @@ def plan_layout(
         raise PartitionPlanError("No se permite crear una partición EFI sobre una tabla MBR en este flujo.")
     segments = []
     cursor = largest[0]
+    if needs_bios_grub:
+        segments.append({
+            "role": "bios-boot", "start_bytes": cursor,
+            "size_bytes": BIOS_GRUB_SIZE, "filesystem": None,
+            "mountpoint": None, "format_required": False,
+        })
+        cursor += BIOS_GRUB_SIZE
     if needs_efi:
         segments.append({
             "role": "efi-system-partition", "start_bytes": cursor,
@@ -138,6 +160,7 @@ def plan_layout(
             "El mapa y las regiones libres deben proceder de un lector de particiones independiente, probado y de solo lectura.",
             "Este componente no detecta ni calcula espacio libre, no mueve/redimensiona particiones y no modifica el disco.",
             "La partición raíz usa ext4; no se crea partición swap, se reserva swapfile para una fase posterior.",
+            "En BIOS sobre GPT se reserva una partición BIOS Boot de 2 MiB; su compatibilidad final debe validarse con GRUB y firmware reales.",
             "El esquema final debe validarse con firmware y cargador de arranque reales antes de implementar escritura.",
         ],
     }
