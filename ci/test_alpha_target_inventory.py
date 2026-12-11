@@ -61,6 +61,7 @@ class TargetInventoryTests(unittest.TestCase):
         real.mkdir(parents=True)
         (real / "partition").write_text(number)
         (real / "size").write_text("500000")
+        (real / "dev").write_text(dev)
         (self.sys_block / name).symlink_to(real)
         (self.sys_dev / dev).symlink_to(real)
 
@@ -135,6 +136,23 @@ class TargetInventoryTests(unittest.TestCase):
         self.assertTrue(partition["mounted"])
         self.assertEqual(partition["filesystem"], "not-inspected-read-only-policy")
         self.assertIn("Partición montada; no utilizable como destino.", partition["blocked_reasons"])
+
+    def test_partition_mount_metadata_comes_only_from_mountinfo(self):
+        (self.proc / "mountinfo").write_text(
+            "25 1 8:1 / /run/live/medium rw - vfat /dev/sda1 rw\\n"
+            "26 1 8:17 / /mnt/existing ro - ext4 /dev/sdb1 ro\\n"
+        )
+        result = MOD.inventory()
+        target = next(item for item in result["disks"] if item["name"] == "sdb")
+        partition = target["partitions"][0]
+        self.assertEqual(partition["filesystem"], "mountinfo-only")
+        self.assertEqual(partition["mounts"], [{
+            "mountpoint": "/mnt/existing",
+            "filesystem": "ext4",
+            "read_only": True,
+            "source": "/dev/sdb1",
+        }])
+        self.assertEqual(partition["operating_system"], "not-determined")
 
     def test_swap_partition_is_reported_and_protects_parent_disk(self):
         (self.proc / "swaps").write_text(
