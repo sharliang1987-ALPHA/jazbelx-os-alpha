@@ -12,6 +12,7 @@ from pathlib import Path
 INVENTORY = Path("/usr/local/lib/alpha-os/alpha-hardware-inventory.py")
 PLANNER = Path("/usr/local/lib/alpha-os/alpha-compatibility-planner.py")
 CONTRACT = Path("/usr/local/lib/alpha-os/alpha-profile-contract.py")
+TARGET_INVENTORY = Path("/usr/local/lib/alpha-os/alpha-target-inventory.py")
 BG = "#080d1c"
 PANEL = "#111a2e"
 FG = "#e8f0ff"
@@ -92,6 +93,28 @@ class PreflightApp:
         self.warnings = tk.Text(right, height=9, wrap="word", bg=PANEL, fg=FG, insertbackground=FG,
                                 relief="flat", font=("DejaVu Sans", 9), padx=4, pady=6)
         self.warnings.pack(fill="both", expand=True, pady=(6, 0))
+        ttk.Label(outer, text="Unidades detectadas · inspección de solo lectura",
+                  style="Section.TLabel").pack(anchor="w", pady=(18, 8))
+        disk_panel = ttk.Frame(outer, style="Panel.TFrame", padding=10)
+        disk_panel.pack(fill="x")
+        self.live_status = ttk.Label(disk_panel, text="Identificando medio de arranque…", style="Muted.TLabel")
+        self.live_status.pack(anchor="w", pady=(0, 6))
+        disk_columns = ("disk", "model", "capacity", "transport", "status")
+        self.disk_table = ttk.Treeview(disk_panel, columns=disk_columns, show="headings", height=4)
+        for key, label, width in (
+            ("disk", "UNIDAD", 100), ("model", "MODELO", 230),
+            ("capacity", "CAPACIDAD", 130), ("transport", "CONEXIÓN", 120),
+            ("status", "ELEGIBILIDAD PRELIMINAR", 260)
+        ):
+            self.disk_table.heading(key, text=label)
+            self.disk_table.column(key, width=width, stretch=(key in {"model", "status"}))
+        self.disk_table.pack(fill="x")
+        self.disk_note = ttk.Label(
+            disk_panel,
+            text="La lista es informativa. No permite seleccionar ni modificar discos; falta validar identidad estable y el backend transaccional.",
+            style="Muted.TLabel", wraplength=900
+        )
+        self.disk_note.pack(anchor="w", pady=(7, 0))
         footer = ttk.Label(outer, text="No se modifican discos, particiones, controladores ni protecciones. La instalación requiere un proceso y confirmación independientes.",
                            style="Muted.TLabel", wraplength=900)
         footer.pack(anchor="w", pady=(12, 0))
@@ -111,12 +134,20 @@ class PreflightApp:
                 input=json.dumps(inventory), check=True, capture_output=True, text=True, timeout=20
             )
             report = json.loads(planned.stdout)
+            target_inventory = self._run_json(["/usr/bin/python3", str(TARGET_INVENTORY)])
+            self.last_target_inventory = target_inventory
+            self._render_disks(target_inventory)
             self.last_report = report
             self.export_button.configure(state="normal")
             self.export_status.configure(text="Plan disponible para revisión y exportación manual.")
             self._render(report)
         except Exception as exc:
             self.last_report = None
+            self.last_target_inventory = None
+            if hasattr(self, "disk_table"):
+                for item in self.disk_table.get_children():
+                    self.disk_table.delete(item)
+                self.live_status.configure(text="No se pudo verificar el medio de arranque.")
             self.export_button.configure(state="disabled")
             self.profile.configure(text="No se pudo completar el análisis")
             self.summary.configure(text=f"Detalle técnico: {exc}")
@@ -124,6 +155,24 @@ class PreflightApp:
             self._set_text(self.warnings, "Comprueba que el inventario y el planificador estén instalados. Puedes volver a intentarlo.")
         finally:
             self.scan_button.configure(state="normal")
+
+    def _render_disks(self, inventory: dict) -> None:
+        for item in self.disk_table.get_children():
+            self.disk_table.delete(item)
+        live = inventory.get("live_media", {})
+        if live.get("status") == "identified":
+            self.live_status.configure(text=f"Medio Live protegido: {live.get('disk')} · {live.get('reason', '')}")
+        else:
+            self.live_status.configure(text=f"Medio Live no identificado · todas las unidades bloqueadas. {live.get('reason', '')}")
+        for disk in inventory.get("disks", []):
+            size = disk.get("size_bytes")
+            capacity = f"{size / (1024 ** 3):.1f} GiB" if isinstance(size, int) else "Desconocida"
+            reasons = disk.get("blocked_reasons") or []
+            status = "BLOQUEADA: " + "; ".join(reasons) if reasons else "CANDIDATA · NO SELECCIONABLE AÚN"
+            self.disk_table.insert("", "end", values=(
+                disk.get("device_path", "N/D"), disk.get("model") or disk.get("vendor") or "Modelo no disponible",
+                capacity, disk.get("transport_hint") or "No identificado", status,
+            ))
 
     def export_plan(self) -> None:
         if not self.last_report:
