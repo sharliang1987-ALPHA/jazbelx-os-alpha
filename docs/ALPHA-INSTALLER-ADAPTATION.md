@@ -374,3 +374,14 @@ La interfaz conserva la revisión como una acción manual posterior al análisis
 El orquestador no declara superada la revisión de destino cuando existe un sistema operativo identificado, evidencia incompleta de Windows, particiones no montadas, volúmenes sin inspección explícita o cualquier unidad cuyo sistema operativo siga sin verificarse. En esos casos devuelve `blocked-existing-os-review-required`. Si el inventario no contiene unidades verificables, devuelve `blocked-no-verifiable-installation-targets`.
 
 La ausencia de marcadores conocidos solo permite describir el resultado de la inspección; no equivale a una declaración de disco vacío ni habilita la instalación. La selección y confirmación del destino siguen siendo fases separadas y todavía no implementadas.
+
+
+## Evaluador de candidatas de destino
+
+Se añadió `alpha-target-selector.py` como evaluador puro de elegibilidad preliminar. Cruza el inventario de solo lectura con el informe de protección de sistemas existentes y valida identidad persistente, unicidad del alias, capacidad, estado de montaje y swap, medio Live, solo lectura y relaciones de topología.
+
+Una unidad solo puede aparecer como candidata para selección manual si todas esas comprobaciones pasan y la protección informa que los volúmenes inspeccionados no contienen marcadores conocidos ni particiones desconocidas. La herramienta genera además una huella SHA-256 de metadatos de identidad para detectar cambios antes de una futura operación; esa huella no sustituye una revalidación del dispositivo en el instante de uso.
+
+La salida nunca selecciona ni autoriza instalar: conserva `automatic_selection_allowed: false` e `installation_authorized: false`, y exige confirmación humana independiente. La interfaz muestra el estado y los motivos de bloqueo por unidad. Los dispositivos sin identidad persistente, con alias duplicados, montajes, swap, topología compuesta, sistema operativo existente o evidencia incompleta permanecen bloqueados.
+
+Se añadieron pruebas para candidata limpia, Windows existente, particiones desconocidas, identidad ausente o duplicada, medio Live y entrada inválida. También se integró el resultado en el orquestador y en el panel gráfico. Las pruebas están escritas, no ejecutadas; no se habilitó ninguna operación de disco.
