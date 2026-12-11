@@ -60,6 +60,7 @@ class TargetInventoryTests(unittest.TestCase):
         real = self.devices / parent / name
         real.mkdir(parents=True)
         (real / "partition").write_text(number)
+        (real / "size").write_text("500000")
         (self.sys_block / name).symlink_to(real)
         (self.sys_dev / dev).symlink_to(real)
 
@@ -121,6 +122,30 @@ class TargetInventoryTests(unittest.TestCase):
         self.assertEqual(partition["filesystem"], "not-inspected-read-only-policy")
         self.assertEqual(partition["operating_system"], "not-determined")
         self.assertFalse(partition["mounted"])
+    def test_mounted_partition_is_reported_and_protects_parent_disk(self):
+        (self.proc / "mountinfo").write_text(
+            "25 1 8:1 / /run/live/medium rw - vfat /dev/sda1 rw\\n"
+            "26 1 8:17 / /mnt/target rw - ext4 /dev/sdb1 rw\\n"
+        )
+        result = MOD.inventory()
+        disks = {item["name"]: item for item in result["disks"]}
+        target = disks["sdb"]
+        self.assertFalse(target["selectable"])
+        partition = target["partitions"][0]
+        self.assertTrue(partition["mounted"])
+        self.assertEqual(partition["filesystem"], "not-inspected-read-only-policy")
+        self.assertIn("Partición montada; no utilizable como destino.", partition["blocked_reasons"])
+
+    def test_swap_partition_is_reported_and_protects_parent_disk(self):
+        (self.proc / "swaps").write_text(
+            "Filename Type Size Used Priority\\n/dev/sdb1 partition 1024 0 -2\\n"
+        )
+        result = MOD.inventory()
+        target = next(item for item in result["disks"] if item["name"] == "sdb")
+        self.assertFalse(target["selectable"])
+        self.assertTrue(target["partitions"][0]["swap_active"])
+        self.assertIn("Partición usada como swap.", target["partitions"][0]["blocked_reasons"])
+
     def test_never_claims_disk_writes_or_automatic_selection(self):
         result = MOD.inventory()
         self.assertTrue(result["safety"]["read_only"])
