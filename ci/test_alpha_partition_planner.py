@@ -22,7 +22,7 @@ def fixture(firmware="uefi", mode="alongside-existing-os"):
         "table_type": "gpt",
         "partitions": [{
             "role": "windows-system", "operating_system": "identified-windows",
-            "verified": True,
+            "verified": True, "start_bytes": 1 * MOD.GIB, "size_bytes": 90 * MOD.GIB,
         }],
         "verified_free_extents": [{
             "start_bytes": 100 * MOD.GIB, "length_bytes": 80 * MOD.GIB,
@@ -46,10 +46,24 @@ class PartitionPlannerTests(unittest.TestCase):
         self.assertFalse(result["safety"]["installation_authorized"])
         self.assertFalse(result["safety"]["disk_writes"])
 
+    def test_bios_on_gpt_reserves_bios_boot_area(self):
+        data = fixture(firmware="bios-legacy", mode="verified-unallocated-space")
+        data["partition_map"]["partitions"] = []
+        result = MOD.plan_layout(**data)
+        self.assertEqual(result["boot_mode"], "bios-on-gpt")
+        self.assertEqual(result["proposed_partitions"][0]["role"], "bios-boot")
+
+    def test_rejects_free_extent_overlapping_existing_partition(self):
+        data = fixture()
+        data["partition_map"]["verified_free_extents"][0]["start_bytes"] = 80 * MOD.GIB
+        with self.assertRaises(MOD.PartitionPlanError):
+            MOD.plan_layout(**data)
+
     def test_reuses_only_explicitly_verified_efi_partition(self):
         data = fixture()
         data["partition_map"]["partitions"].append({
             "role": "efi-system-partition", "verified": True, "reusable": True,
+            "start_bytes": 0, "size_bytes": 512 * MOD.MIB,
         })
         result = MOD.plan_layout(**data)
         self.assertEqual([p["role"] for p in result["proposed_partitions"]], ["alpha-root"])
