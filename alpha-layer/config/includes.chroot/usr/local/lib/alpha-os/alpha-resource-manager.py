@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -126,6 +127,7 @@ def recommend(sample: dict[str, Any]) -> dict[str, Any]:
     status = str(power.get("battery_status", "unknown")).lower()
 
     signals: list[str] = []
+    known_metrics = sum(isinstance(value, (int, float)) for value in (used, load, temp))
     if isinstance(used, (int, float)) and used >= 90:
         signals.append("memory-critical")
     elif isinstance(used, (int, float)) and used >= 80:
@@ -145,6 +147,10 @@ def recommend(sample: dict[str, Any]) -> dict[str, Any]:
     elif signals:
         mode = "balanced"
         rationale = "Presión moderada detectada; posponer tareas no esenciales."
+    elif known_metrics < 2:
+        mode = "balanced"
+        signals.append("insufficient-metrics")
+        rationale = "Datos insuficientes; se evita recomendar el modo de máximo rendimiento."
     else:
         mode = "performance"
         rationale = "No se detecta presión significativa en las métricas disponibles."
@@ -177,13 +183,66 @@ def recommend(sample: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def watch(interval: float, stop_after: int | None = None):
+    """Emit observations and debounced mode transitions without changing the system."""
+    if interval < 2:
+        raise ValueError("El intervalo mínimo de monitorización es de 2 segundos.")
+    current_mode = None
+    candidate_mode = None
+    candidate_count = 0
+    count = 0
+    while stop_after is None or count < stop_after:
+        sample = observe()
+        recommendation = recommend(sample)
+        desired = recommendation["mode"]
+        if desired == current_mode:
+            candidate_mode, candidate_count = None, 0
+        elif desired == candidate_mode:
+            candidate_count += 1
+        else:
+            candidate_mode, candidate_count = desired, 1
+        transition = None
+        if candidate_count >= 2 or (current_mode is None and candidate_count >= 1):
+            transition = {"from": current_mode, "to": desired}
+            current_mode = desired
+            candidate_mode, candidate_count = None, 0
+        yield {
+            "sample": sample,
+            "recommendation": recommendation,
+            "runtime_state": {
+                "mode": current_mode,
+                "transition": transition,
+                "policy_execution": "not-implemented",
+                "changes_applied": False,
+            },
+        }
+        count += 1
+        if stop_after is None or count < stop_after:
+            time.sleep(interval)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Observe ALPHA OS resources and recommend a safe runtime mode.")
     parser.add_argument("--sample-only", action="store_true", help="Emit observations without a policy recommendation.")
+    parser.add_argument("--watch", action="store_true", help="Continuously observe and emit stable mode transitions.")
+    parser.add_argument("--interval", type=float, default=10.0, help="Sampling interval in seconds; minimum 2.")
+    parser.add_argument("--samples", type=int, default=None, help="Stop after N samples; default runs until interrupted.")
     args = parser.parse_args()
-    sample = observe()
-    result = {"sample": sample} if args.sample_only else {"sample": sample, "recommendation": recommend(sample)}
-    print(json.dumps(result, indent=2, sort_keys=True))
+    try:
+        if args.watch:
+            if args.samples is not None and args.samples < 1:
+                raise ValueError("--samples debe ser mayor que cero.")
+            for event in watch(args.interval, args.samples):
+                print(json.dumps(event, sort_keys=True), flush=True)
+        else:
+            sample = observe()
+            result = {"sample": sample} if args.sample_only else {"sample": sample, "recommendation": recommend(sample)}
+            print(json.dumps(result, indent=2, sort_keys=True))
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 0
     return 0
 
 
