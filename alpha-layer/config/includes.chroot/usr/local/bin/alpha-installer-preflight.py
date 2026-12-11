@@ -147,7 +147,7 @@ class PreflightApp:
             "plan": self.last_report,
         }
         try:
-            Path(destination).write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+            Path(destination).write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         except OSError as exc:
             messagebox.showerror("No se pudo guardar", str(exc), parent=self.root)
             return
