@@ -21,20 +21,20 @@
 | Componente | Responsabilidad | Situación verificada en el repositorio | Siguiente entregable |
 |---|---|---|---|
 | Alpha OS Base | Debian 13, arranque, sesión, paquetes y hardware | ISO pipeline y capa inicial; CI en ejecución en la referencia actual | ISO reproducible, instalación y pruebas en hardware físico |
-| Alpha Experience | Identidad, login, escritorio, paneles, aplicaciones y ajustes | Branding vectorial, LightDM/Openbox, Tint2/Rofi y wallpaper inicial | Shell coherente, menú, explorador, ajustes, bienvenida e instalador |
+| Alpha Experience | Identidad, shell y experiencia adaptable compartida | Branding inicial y motor de política adaptable v1 implementado; integración del shell pendiente | Consumir tokens comunes en shell Desktop y primer objetivo Mobile real; validar reflow y estado preservado |
 | ALPHA ASSISTANT UI | Chat persistente, voz, proyectos, actividad y configuración | Primera aplicación Tkinter y cliente Jan API local implementados; CI pendiente. Sin voz, memoria ni herramientas | Validar build/paquetes, probar Jan real y añadir streaming/cancelación |
 | Model Router | Seleccionar motor local/remoto y administrar fallos | Contrato documentado; no implementado | Interfaz de proveedor y pruebas con backend simulado |
 | Jan Engine | Motor opcional para modelos locales y API compatible | Decisión arquitectónica; no instalado ni integrado | Evaluación de versión/paquete, dependencias, huella y API en perfil opcional |
 | Tool Broker | Ejecutar herramientas aisladas (archivos, terminal, navegador, Git) | Contrato conceptual; no hay broker funcional | Registro de herramientas, esquema de entrada/salida y sandbox |
 | Permission Broker | Autorizar acciones por alcance y riesgo | Contrato conceptual; no hay broker funcional. ALPHA MEMORY policy no sustituye este broker | Matriz de permisos, aprobación, caducidad y auditoría |
 | ALPHA MEMORY | Contexto, procedencia, índice seguro y decisiones por proyecto | Núcleo Rust de política/consentimiento, SQLite/FTS5, revocación, indexación segura inicial y extractores Rust; CI #67 aprobado. API/MCP/cliente todavía pendientes | API local autenticada, MCP validado, cliente Assistant y pruebas offline/reinicio |
-| ALPHA MOBILE | Consola Android, emparejamiento y aprobaciones | Contrato API documentado; aplicación y servicio no implementados | API de sesión segura, pairing temporal y prototipo móvil |
+| Objetivo Mobile de ALPHA OS | Port móvil del mismo producto, shell y servicios comunes | Arquitectura unificada aprobada; base móvil y adaptadores por modelo pendientes | Auditar dispositivos/boot chain y portar los contratos compartidos; no crear un segundo Alpha Core ni una app Android independiente |
 | JAZBELX CLOUD Adapter | Lectura controlada de recursos Cloud Control | Scaffold Python read-only, desactivado por defecto; pruebas añadidas a CI | Ejecutar pruebas, validar contrato real y mantener feature flag apagado |
 | JAZBELX CLOUD | Plano de control de proyectos, entornos, bases y auditoría | Diseño/contrato en repositorio Cloud; API e infraestructura no disponibles | Implementar API/auth/RBAC/auditoría y pruebas antes de conectar Alpha |
 | Sync & Offline | Operación local y sincronización segura | Requisitos definidos; sin motor de sincronización | Cola local explícita, resolución de conflictos y política de no ejecutar acciones pendientes automáticamente |
 | Security & Updates | Secretos, aislamiento, actualizaciones firmadas y recuperación | Principios documentados; implementación incompleta | Threat model, almacén de secretos, firma, rollback y pruebas de recuperación |
 
-## 3. Topología lógica
+## 3.1 Experiencia adaptable compartida\n\nSe implementó el motor inicial `alpha-adaptive-experience.py` con contrato JSON v1 y pruebas unitarias escritas. Clasifica Handheld/Tablet/Desktop a partir de ancho lógico en dp, orientación y métodos de entrada; solo produce tokens de presentación y no modifica hardware ni permisos. La integración real con el shell sigue pendiente. Especificación: [ALPHA ADAPTIVE EXPERIENCE](ALPHA-ADAPTIVE-EXPERIENCE.md).\n\n## 3. Topología lógica
 
 ```text
                          ALPHA MOBILE
