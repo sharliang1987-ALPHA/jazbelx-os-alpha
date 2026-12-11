@@ -179,3 +179,18 @@ que se hayan ejecutado. La próxima puerta de implementación es una interfaz
 de selección de destino y un backend aislado con identificación estable del
 dispositivo, confirmación doble, diario transaccional y recuperación; no se
 deben habilitar operaciones destructivas hasta superar esa revisión.
+
+## Inventario seguro de discos destino
+
+Se añadió `alpha-target-inventory.py` como componente de inventario de solo lectura para la futura pantalla de selección del disco. Lee metadatos de `/sys/class/block`, `/sys/dev/block`, `/proc/self/mountinfo`, `/proc/swaps` y `/proc/cmdline`; no abre dispositivos de bloque, no lee tablas de particiones y no ejecuta herramientas de particionado.
+
+Reglas de protección actuales:
+
+- El medio Live debe quedar identificado por el punto de montaje y la marca de arranque Live. Si no puede vincularse con certeza a un disco, todos los destinos quedan bloqueados.
+- Se excluyen unidades que contienen sistemas de archivos montados o swap activo, además del propio medio Live.
+- Se excluyen dispositivos de solo lectura y unidades cuya capacidad no pueda determinarse.
+- La salida es inventario preliminar; no autoriza ninguna operación ni realiza selección automática.
+
+La prueba unitaria `ci/test_alpha_target_inventory.py` cubre identificación del USB Live, bloqueo cuando el medio es desconocido, protección de discos montados y ausencia de operaciones de escritura. Estas pruebas están añadidas al repositorio, pero no se han ejecutado en este entorno.
+
+**Pendiente antes de conectar una instalación real:** resolver y mostrar identificadores estables de `/dev/disk/by-id`, comprobar dispositivos compuestos y mapeos de device-mapper/LVM/RAID, revisar la detección del medio Live en cada variante de arranque admitida y realizar pruebas físicas. Hasta entonces, esta salida no debe habilitar botones de particionado, formato ni instalación.
