@@ -67,6 +67,23 @@ class InstallerPreflightPanelTests(unittest.TestCase):
         self.assertIn("self._render_disks(inventory)", source)
 
 
+    def test_panel_runs_orchestrator_protection_review_before_target_selection(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertIn("alpha-installation-orchestrator.py", source)
+        self.assertIn("review_installation_protection", source)
+        self.assertIn("Revisar protección de instalación", source)
+        self.assertIn("alpha-protection-", source)
+        self.assertIn("existing_os_protection", source)
+        self.assertIn("ningún disco seleccionado", source)
+
+    def test_disk_renderer_initializes_partitions_before_inspection_loop(self):
+        source = APP.read_text(encoding="utf-8")
+        start = source.index("    def _render_disks")
+        end = source.index("    def inspect_existing_os", start)
+        renderer = source[start:end]
+        self.assertLess(renderer.index('partitions = disk.get("partitions") or []'),
+                        renderer.index("for partition in partitions:"))
+
     def test_panel_has_no_disk_mutation_or_partition_commands(self):
         source = APP.read_text(encoding="utf-8").lower()
         for forbidden in ("parted ", "fdisk ", "mkfs.", "wipefs ", "dd if="):
