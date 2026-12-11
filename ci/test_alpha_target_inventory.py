@@ -112,6 +112,15 @@ class TargetInventoryTests(unittest.TestCase):
         self.assertEqual(target["identity_confidence"], "persistent-by-id")
         self.assertEqual(target["topology"]["holders"], [])
 
+    def test_inventory_lists_partitions_without_guessing_filesystem_or_os(self):
+        result = MOD.inventory()
+        target = next(item for item in result["disks"] if item["name"] == "sdb")
+        self.assertEqual(len(target["partitions"]), 1)
+        partition = target["partitions"][0]
+        self.assertEqual(partition["device_path"], "/dev/sdb1")
+        self.assertEqual(partition["filesystem"], "not-inspected-read-only-policy")
+        self.assertEqual(partition["operating_system"], "not-determined")
+        self.assertFalse(partition["mounted"])
     def test_never_claims_disk_writes_or_automatic_selection(self):
         result = MOD.inventory()
         self.assertTrue(result["safety"]["read_only"])
