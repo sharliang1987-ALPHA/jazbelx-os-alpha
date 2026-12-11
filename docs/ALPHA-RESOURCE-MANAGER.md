@@ -36,3 +36,34 @@ Los umbrales son heurísticos iniciales y deben calibrarse con mediciones en har
 
 Pruebas unitarias: `python3 -m unittest ci/test_alpha_resource_manager.py`.  
 Estas pruebas se han añadido al repositorio, pero no se declara que hayan sido ejecutadas. No se ha construido una ISO ni se ha probado en hardware.
+
+
+## Monitorización continua y estabilidad de modos
+
+El administrador ahora admite `--watch`, con intervalo configurable
+(`--interval`, mínimo 2 segundos) y límite opcional de muestras
+(`--samples`). Emite una línea JSON por muestra para que un supervisor o la
+interfaz de ALPHA puedan consumir el estado sin interpretar texto humano.
+
+El modo inicial se publica en la primera muestra. Los cambios posteriores
+requieren dos muestras consecutivas con el mismo modo candidato, reduciendo
+oscilaciones por picos breves. Cada evento informa el modo actual, la transición
+y deja explícito `policy_execution: not-implemented` y
+`changes_applied: false`.
+
+También se corrigió el comportamiento ante sensores incompletos: si no hay al
+menos dos métricas principales válidas (CPU, memoria y temperatura), el motor
+recomienda `balanced` en lugar de asumir que el equipo puede operar en
+`performance`.
+
+Ejemplos de diagnóstico:
+
+```bash
+/usr/bin/python3 /usr/local/lib/alpha-os/alpha-resource-manager.py --watch --interval 10
+/usr/bin/python3 /usr/local/lib/alpha-os/alpha-resource-manager.py --watch --interval 5 --samples 12
+```
+
+La monitorización sigue siendo de solo lectura: todavía no ejecuta acciones,
+no pausa procesos, no cambia prioridades ni limita recursos. Esa separación es
+intencional hasta completar el ejecutor de políticas con lista permitida,
+registro, reversión y pruebas de estrés.
