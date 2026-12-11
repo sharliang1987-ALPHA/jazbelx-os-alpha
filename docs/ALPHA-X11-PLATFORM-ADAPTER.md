@@ -19,6 +19,18 @@ Calcula dp lógicos a partir del hint Xft.dpi. Si no existe, utiliza 96 DPI como
 - Touch se infiere del nombre reportado por XInput, por lo que la clasificación puede ser incompleta. Capacidades no reportadas no se inventan.
 - El adaptador solo normaliza evidencia. El adaptador de sesión invoca este proveedor y el motor compartido, e incorpora los tokens resultantes al plan de sesión. El shell todavía no reorganiza sus componentes con esos tokens; esa etapa permanece pendiente.
 
+## Primera adaptación visual del panel
+
+El adaptador de sesión ya consume el modo calculado y genera una configuración temporal privada de Tint2 para el usuario actual:
+
+- Handheld: panel inferior horizontal, 48 px de alto e iconos de 28 px.
+- Tablet: panel lateral izquierdo vertical, 64 px de ancho e iconos de 28 px.
+- Desktop: panel inferior horizontal, 42 px de alto e iconos de 24 px.
+
+La configuración base del sistema se lee sin modificarla. La copia temporal se crea con permisos de usuario y se pasa a Tint2 mediante `-c`. Si no hay política válida o falla la generación, se inicia el panel base; no se fuerza un modo desconocido. La limpieza de estos archivos temporales al cerrar sesión queda pendiente.
+
+Esto es una primera adaptación real del panel, no una reorganización completa de ventanas ni del contenido de las aplicaciones. La navegación y el reflow interno de las aplicaciones siguen pendientes.
+
 ## Validación
 
 Pruebas unitarias cubren DPI, fallback explícito, modos activos ausentes, valores fuera de rango y clasificación de entradas. También se añadieron pruebas de integración del plan de sesión y de fallo seguro. Las pruebas están escritas, pero aún no se han ejecutado.
