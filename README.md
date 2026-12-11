@@ -1,10 +1,12 @@
 # ALPHA OS 0.1
 
-Sistema operativo de escritorio de **Jazbelx Labs** basado en Debian 13 Trixie / AMD64.
+Sistema operativo de **Jazbelx Labs**. La primera línea de implementación es escritorio Debian 13 Trixie / AMD64.
 
 **ALPHA OS** es el nombre del producto. **by Jazbelx Labs** es la firma de autoría y desarrollo. No usar JAZBELX OS como nombre del sistema.
 
 El código fuente upstream se conserva como `jazbelx-os-alpha-0.1.zip` en la raíz. La capa versionada del producto se mantiene en `alpha-layer/` y se aplica sobre esa fuente durante la preparación de la compilación.
+
+La dirección de producto aprobada es una **plataforma única, multidispositivo y adaptable**. Desktop, Mobile y Tablet son objetivos de plataforma con adaptadores y artefactos específicos cuando el hardware lo exija; no son sistemas independientes ni aplicaciones separadas. La base móvil requiere port y validación por dispositivo. Consulta [ADR-001 — Plataforma unificada y adaptable](docs/ADR-001-UNIFIED-ALPHA-PLATFORM.md).
 
 ## Estado de publicación
 
@@ -20,7 +22,9 @@ La puerta de publicación y sus evidencias obligatorias están definidas en [REL
 
 ## Arquitectura y contratos
 
+- [ADR-001 — Plataforma unificada y adaptable](docs/ADR-001-UNIFIED-ALPHA-PLATFORM.md)
 - [Arquitectura de plataforma Alpha](docs/ALPHA-PLATFORM-ARCHITECTURE.md)
+- [Arquitectura de compatibilidad de hardware](docs/COMPATIBILITY-ARCHITECTURE.md)
 - [Mapa maestro de integración y hoja de ruta](docs/ALPHA-INTEGRATION-ROADMAP.md)
 - [Contrato de ALPHA ASSISTANT](alpha-layer/contracts/assistant-platform.md)
 - [Implementación inicial de ALPHA ASSISTANT v0.1](alpha-layer/contracts/alpha-assistant-v0.1.md)
