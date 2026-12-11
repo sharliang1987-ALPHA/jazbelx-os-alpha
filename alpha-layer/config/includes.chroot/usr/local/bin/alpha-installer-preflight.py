@@ -109,7 +109,16 @@ class PreflightApp:
         ):
             self.disk_table.heading(key, text=label)
             self.disk_table.column(key, width=width, stretch=(key in {"model", "status"}))
-        self.disk_table.pack(fill="x")
+        disk_table_frame = ttk.Frame(disk_panel, style="Panel.TFrame")
+        disk_table_frame.pack(fill="both", expand=True)
+        disk_xscroll = ttk.Scrollbar(disk_table_frame, orient="horizontal", command=self.disk_table.xview)
+        disk_yscroll = ttk.Scrollbar(disk_table_frame, orient="vertical", command=self.disk_table.yview)
+        self.disk_table.configure(xscrollcommand=disk_xscroll.set, yscrollcommand=disk_yscroll.set)
+        self.disk_table.grid(row=0, column=0, sticky="nsew")
+        disk_yscroll.grid(row=0, column=1, sticky="ns")
+        disk_xscroll.grid(row=1, column=0, sticky="ew")
+        disk_table_frame.grid_rowconfigure(0, weight=1)
+        disk_table_frame.grid_columnconfigure(0, weight=1)
         self.disk_note = ttk.Label(
             disk_panel,
             text="La lista es informativa. No permite seleccionar ni modificar discos; falta validar identidad estable y el backend transaccional.",
