@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ALPHA · Evaluación del dispositivo
+Name[es]=ALPHA · Evaluación del dispositivo
+Comment=Analiza el hardware y recomienda el perfil de instalación
+Comment[es]=Analiza el hardware y recomienda el perfil de instalación
+Exec=/usr/bin/python3 /usr/local/bin/alpha-installer-preflight.py
+Icon=computer
+Terminal=false
+Categories=System;Settings;
+StartupNotify=true
