@@ -161,6 +161,34 @@ class InstallationOrchestratorTests(unittest.TestCase):
         self.assertIsNone(result["existing_os_protection"])
         self.assertIn("No se pudo validar", result["existing_os_protection_error"])
 
+    def test_target_selector_review_is_included_without_selecting_disk(self):
+        target_inventory = {
+            "phase": "installer-target-inventory",
+            "disks": [{
+                "name": "sdb", "device_path": "/dev/sdb",
+                "stable_ids": ["wwn-TEST-001"], "serial": "SERIAL-001",
+                "size_bytes": 128000000000, "model": "Target SSD", "vendor": "TestVendor",
+                "selectable": True, "blocked_reasons": [], "is_live_media": False,
+                "mounted": False, "swap_active": False, "read_only": False,
+                "topology": {"holders": [], "slaves": []},
+                "partitions": [{"device_path": "/dev/sdb1", "mounted": False, "swap_active": False}],
+            }],
+        }
+        inspections = {"/mnt/data": {"status": "unrecognized"}}
+        target_inventory["disks"][0]["partitions"][0]["mounts"] = [{
+            "mountpoint": "/mnt/data", "read_only": True, "mount_role": "manually-mounted-volume"
+        }]
+        result = MOD.build_transaction(hardware_plan(), target_inventory=target_inventory,
+                                        inspections=inspections)
+        self.assertIsNotNone(result["target_selection_review"])
+        self.assertFalse(result["target"]["selected"])
+        self.assertFalse(result["target_selection_review"]["safety"]["installation_authorized"])
+
+    def test_target_selector_error_is_a_readiness_blocker(self):
+        target_inventory = {"phase": "installer-target-inventory", "disks": []}
+        result = MOD.build_transaction(hardware_plan(), target_inventory=target_inventory)
+        self.assertEqual(result["readiness"], "blocked-no-verifiable-installation-targets")
+
     def test_rejects_invalid_hardware_plan(self):
         with self.assertRaises(MOD.PlanError):
             MOD.build_transaction({"product": "other"})
