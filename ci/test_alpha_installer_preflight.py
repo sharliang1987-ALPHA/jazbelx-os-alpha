@@ -38,6 +38,17 @@ class InstallerPreflightPanelTests(unittest.TestCase):
         self.assertIn("self._render_disks(target_inventory)", source)
         self.assertIn("NO SELECCIONABLE AÚN", source)
 
+
+    def test_panel_offers_only_optional_read_only_existing_os_inspection(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertIn("alpha-os-inspector.py", source)
+        self.assertIn("inspect_existing_os", source)
+        self.assertIn('mount.get("read_only") is True', source)
+        self.assertIn('role != "live-installation-media"', source)
+        self.assertIn("--confirm-read-only-inspection", source)
+        self.assertIn("askyesno", source)
+        self.assertIn("No hay particiones de destino ya montadas", source)
+
     def test_panel_has_no_disk_mutation_or_partition_commands(self):
         source = APP.read_text(encoding="utf-8").lower()
         for forbidden in ("parted ", "fdisk ", "mkfs.", "wipefs ", "dd if="):
