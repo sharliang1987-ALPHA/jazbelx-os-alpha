@@ -208,3 +208,12 @@ No hay control de selección ni botón de instalación. Incluso una unidad marca
 El inventario de discos ahora enumera las particiones asociadas a cada unidad mediante sysfs y muestra ruta, número, capacidad, alias persistentes disponibles, estado de montaje y uso como swap. El panel de preevaluación presenta también la identidad persistente del disco y un resumen de sus particiones.
 
 Por diseño, los campos de sistema de archivos y sistema operativo permanecen como `not-inspected-read-only-policy` y `not-determined`. ALPHA no lee firmas, tablas de particiones ni contenido de discos para intentar adivinar si existe Windows, Linux u otro sistema. La detección de instalaciones existentes será una fase separada, con alcance y permisos explícitos.
+
+
+### Metadatos de particiones montadas
+
+El inventario correlaciona el identificador mayor:menor de cada partición en sysfs con las entradas ya existentes de `/proc/self/mountinfo`. Para particiones montadas expone únicamente el punto de montaje, el tipo de sistema de archivos informado por el kernel, el origen y si el montaje figura como solo lectura. Estos datos describen montajes activos; no son resultado de sondear ni abrir la partición.
+
+Una partición montada o usada como swap conserva su estado de bloqueo y también protege el disco físico que la contiene. La interfaz muestra los puntos de montaje y el tipo reportado cuando existe esa información. La identificación del sistema operativo instalado continúa como `not-determined`: ni un punto de montaje ni un tipo de sistema de archivos bastan para afirmar qué sistema operativo contiene.
+
+Se añadieron pruebas para verificar el mapeo de metadatos de montaje y el bloqueo de particiones montadas y swap. Las pruebas están escritas, pero no se declaran ejecutadas. La inspección de sistemas operativos existentes y la selección de destino permanecen deshabilitadas.
