@@ -202,3 +202,9 @@ La prueba unitaria `ci/test_alpha_target_inventory.py` cubre identificación del
 El panel de evaluación ahora ejecuta el inventario de destinos y presenta una tabla informativa con ruta de dispositivo, modelo, capacidad, conexión y elegibilidad preliminar. También muestra si el medio Live quedó identificado y protegido.
 
 No hay control de selección ni botón de instalación. Incluso una unidad marcada como candidata aparece como **no seleccionable todavía**, porque falta resolver identidad estable mediante `/dev/disk/by-id`, validar relaciones LVM/RAID/device-mapper y conectar un backend transaccional con doble confirmación. La interfaz no ejecuta comandos de disco.
+
+### Vista de particiones y datos no inspeccionados
+
+El inventario de discos ahora enumera las particiones asociadas a cada unidad mediante sysfs y muestra ruta, número, capacidad, alias persistentes disponibles, estado de montaje y uso como swap. El panel de preevaluación presenta también la identidad persistente del disco y un resumen de sus particiones.
+
+Por diseño, los campos de sistema de archivos y sistema operativo permanecen como `not-inspected-read-only-policy` y `not-determined`. ALPHA no lee firmas, tablas de particiones ni contenido de discos para intentar adivinar si existe Windows, Linux u otro sistema. La detección de instalaciones existentes será una fase separada, con alcance y permisos explícitos.
