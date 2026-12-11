@@ -72,6 +72,44 @@ class SessionAdapterTests(unittest.TestCase):
         self.assertEqual(plan["execution_scope"], "current-user-session-only")
         self.assertTrue(plan["safety"]["no_system_configuration_changes"])
         self.assertTrue(plan["safety"]["no_driver_kernel_disk_or_power_changes"])
+    def test_adaptive_panel_generates_handheld_layout(self):
+        base = "panel_position = bottom center horizontal\\npanel_size = 100% 42\\npanel_padding = 8 4 8\\nlauncher_icon_size = 24\\npanel_items = LTSC\\n"
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "tint2rc"
+            source.write_text(base, encoding="utf-8")
+            path, label = MOD.adaptive_panel_config({"adaptive_experience": {"status": "evaluated", "policy": {"mode": "handheld"}}}, source)
+            try:
+                generated = Path(path).read_text(encoding="utf-8")
+                self.assertEqual(label, "handheld-panel")
+                self.assertIn("panel_size = 100% 48", generated)
+                self.assertIn("launcher_icon_size = 28", generated)
+            finally:
+                if path:
+                    Path(path).unlink(missing_ok=True)
+
+    def test_adaptive_panel_generates_tablet_rail_layout(self):
+        base = "panel_position = bottom center horizontal\\npanel_size = 100% 42\\npanel_padding = 8 4 8\\nlauncher_icon_size = 24\\n"
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "tint2rc"
+            source.write_text(base, encoding="utf-8")
+            path, label = MOD.adaptive_panel_config({"adaptive_experience": {"status": "evaluated", "policy": {"mode": "tablet"}}}, source)
+            try:
+                generated = Path(path).read_text(encoding="utf-8")
+                self.assertEqual(label, "tablet-panel")
+                self.assertIn("panel_position = left center vertical", generated)
+                self.assertIn("panel_size = 64 100%", generated)
+            finally:
+                if path:
+                    Path(path).unlink(missing_ok=True)
+
+    def test_adaptive_panel_refuses_unknown_policy_without_guessing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "tint2rc"
+            source.write_text("panel_position = bottom center horizontal\\n", encoding="utf-8")
+            path, reason = MOD.adaptive_panel_config({"adaptive_experience": {"status": "evaluated", "policy": {"mode": "foldable"}}}, source)
+            self.assertIsNone(path)
+            self.assertEqual(reason, "unsupported-layout-or-base-config-unavailable")
+
     def test_session_plan_includes_shared_adaptive_policy(self):
         evidence = {
             "status": "evaluated",
