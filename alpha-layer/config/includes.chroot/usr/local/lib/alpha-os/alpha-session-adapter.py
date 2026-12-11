@@ -122,6 +122,59 @@ def launch(executable: str, *args: str) -> bool:
         return False
 
 
+def adaptive_panel_config(plan: dict[str, Any]) -> tuple[str | None, str]:
+    """Create a private per-session tint2 config from trusted system defaults."""
+    source = Path("/etc/xdg/tint2/tint2rc")
+    adaptive = plan.get("adaptive_experience", {})
+    if adaptive.get("status") != "evaluated":
+        return None, "adaptive-policy-unavailable"
+    mode = adaptive.get("policy", {}).get("mode")
+    layouts = {
+        "handheld": {"position": "bottom center horizontal", "size": "100% 48", "padding": "8 5 8", "icon": "28"},
+        "tablet": {"position": "left center vertical", "size": "64 100%", "padding": "5 8 5", "icon": "28"},
+        "desktop": {"position": "bottom center horizontal", "size": "100% 42", "padding": "8 4 8", "icon": "24"},
+    }
+    selected = layouts.get(mode)
+    if not selected or source.is_symlink() or not source.is_file():
+        return None, "unsupported-layout-or-base-config-unavailable"
+    try:
+        lines = source.read_text(encoding="utf-8").splitlines()
+        replacements = {
+            "panel_position": selected["position"],
+            "panel_size": selected["size"],
+            "panel_padding": selected["padding"],
+            "launcher_icon_size": selected["icon"],
+        }
+        seen = set()
+        output = []
+        for line in lines:
+            key = line.split("=", 1)[0].strip() if "=" in line else ""
+            if key in replacements:
+                output.append(f"{key} = {replacements[key]}")
+                seen.add(key)
+            else:
+                output.append(line)
+        if seen != set(replacements):
+            return None, "base-panel-config-missing-required-settings"
+        fd, config_path = tempfile.mkstemp(prefix=f"alpha-tint2-{os.getuid()}-", suffix=".conf")
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write("\\n".join(output) + "\\n")
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            try:
+                os.unlink(config_path)
+            except OSError:
+                pass
+            raise
+        return config_path, f"{mode}-panel"
+    except OSError:
+        return None, "panel-config-generation-failed"
+
 def start_session(plan: dict[str, Any]) -> dict[str, Any]:
     started: list[str] = []
     skipped: list[str] = []
@@ -129,8 +182,12 @@ def start_session(plan: dict[str, Any]) -> dict[str, Any]:
         started.append("nm-applet")
     else:
         skipped.append("nm-applet")
-    if launch("tint2"):
+    panel_config, panel_mode = adaptive_panel_config(plan)
+    if panel_config and launch("tint2", "-c", panel_config):
         started.append("tint2")
+        started.append(panel_mode)
+    elif launch("tint2"):
+        started.append("tint2-default-layout")
     else:
         skipped.append("tint2")
 
