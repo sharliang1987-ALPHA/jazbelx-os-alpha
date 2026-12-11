@@ -45,7 +45,7 @@ def parent_disk(name: str) -> str:
         return parent if parent and parent != "block" else name
     except OSError:
         # Common partition naming fallback is deliberately narrow.
-        match = re.match(r"^(nvme\\d+n\\d+|mmcblk\\d+|sd[a-z]+|vd[a-z]+|xvd[a-z]+)p?\\d+$", name)
+        match = re.match(r"^(nvme\d+n\d+|mmcblk\d+|sd[a-z]+|vd[a-z]+|xvd[a-z]+)p?\d+$", name)
         return match.group(1) if match else name
 
 def device_ancestors(major_minor: str) -> set[str]:
