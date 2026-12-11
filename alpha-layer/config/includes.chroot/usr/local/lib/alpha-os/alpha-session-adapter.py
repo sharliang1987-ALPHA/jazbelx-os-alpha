@@ -44,6 +44,41 @@ def load_profile(path: Path = PROFILE_PATH) -> dict[str, Any]:
         return {}
 
 
+def adaptive_experience_plan() -> dict[str, Any]:
+    """Collect X11 capabilities and evaluate the shared layout policy without side effects."""
+    directory = Path(__file__).resolve().parent
+    adapter = directory / "alpha-platform-adapter-x11.py"
+    engine = directory / "alpha-adaptive-experience.py"
+    if not adapter.is_file() or not engine.is_file():
+        return {"status": "unavailable", "reason": "platform-adapter-or-policy-engine-missing"}
+    try:
+        detected = subprocess.run(
+            [sys.executable, str(adapter), "--json"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, timeout=6, check=True,
+        )
+        normalized = json.loads(detected.stdout)
+        evaluated = subprocess.run(
+            [sys.executable, str(engine)],
+            input=json.dumps({
+                "display": normalized["display"],
+                "input_methods": normalized["input_methods"],
+            }),
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, timeout=6, check=True,
+        )
+        policy = json.loads(evaluated.stdout)
+        return {
+            "status": "evaluated",
+            "adapter": normalized.get("adapter"),
+            "confidence": normalized.get("confidence", {}),
+            "policy": policy,
+            "shell_reflow": "not-yet-implemented",
+        }
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError,
+            KeyError, TypeError, ValueError):
+        return {"status": "unavailable", "reason": "x11-detection-or-policy-evaluation-failed"}
+
 def build_plan(profile: dict[str, Any]) -> dict[str, Any]:
     name = profile.get("profile") if profile else "conservative"
     lightweight = name in {"recovery-only", "legacy", "conservative"}
@@ -64,6 +99,7 @@ def build_plan(profile: dict[str, Any]) -> dict[str, Any]:
             "background_indexing": policy.get("background_indexing", "disabled" if lightweight else "on-demand"),
         },
         "source": "approved-installed-profile" if profile else "safe-fallback-no-profile",
+        "adaptive_experience": adaptive_experience_plan(),
         "execution_scope": "current-user-session-only",
         "safety": {
             "no_system_configuration_changes": True,
