@@ -278,6 +278,16 @@ class PreflightApp:
                            f"Confianza: {result.get('confidence', 'none')}\n"
                            "La identidad se basa en /etc/os-release; no se ha modificado el volumen.")
             else:
+            elif status == "identified-windows":
+                summary = ("Sistema: Microsoft Windows\\n"
+                           "Versión: No determinada (no se leyó el registro)\\n"
+                           f"Confianza: {result.get('confidence', 'none')}\\n"
+                           "Identificado por dos archivos de sistema; no se leyó su contenido.")
+            elif status == "possible-windows-incomplete-evidence":
+                summary = ("Posible instalación Windows, pero sin evidencia suficiente.\\n"
+                           "ALPHA no la clasifica como Windows ni asume compatibilidad.\\n"
+                           + result.get("reason", "Verificación adicional requerida."))
+            else:
                 summary = (f"Estado: {status}\n"
                            f"Motivo: {result.get('reason', 'No hay evidencia suficiente.')}\n"
                            "ALPHA conserva el sistema operativo como no determinado.")
