@@ -68,6 +68,38 @@ class PartitionTableReaderTests(unittest.TestCase):
             MOD.parse_sfdisk_document(document, device_path="/dev/sdb",
                                       identity_fingerprint="a" * 64, disk_size_bytes=512000000)
 
+    def test_rejects_partition_node_with_similar_but_not_exact_disk_prefix(self):
+        document = gpt_document()
+        document["partitiontable"]["partitions"][0]["node"] = "/dev/sdb1evil"
+        with self.assertRaises(MOD.PartitionTableError):
+            MOD.parse_sfdisk_document(document, device_path="/dev/sdb",
+                                      identity_fingerprint="a" * 64, disk_size_bytes=512000000)
+
+    def test_accepts_nvme_partition_suffix_only_with_p_separator(self):
+        document = gpt_document()
+        document["partitiontable"]["partitions"][0]["node"] = "/dev/nvme0n1p1"
+        result = MOD.parse_sfdisk_document(document, device_path="/dev/nvme0n1",
+                                           identity_fingerprint="a" * 64, disk_size_bytes=512000000)
+        self.assertEqual(result["partitions"][0]["device_path"], "/dev/nvme0n1p1")
+
+    def test_rejects_mbr_extended_partition_until_logical_layout_is_supported(self):
+        document = {"partitiontable": {
+            "label": "dos", "sectorsize": 512, "sectors": 100000,
+            "partitions": [{"node": "/dev/sdb1", "start": 2048, "size": 50000, "type": "0f"}],
+        }}
+        with self.assertRaises(MOD.PartitionTableError):
+            MOD.parse_sfdisk_document(document, device_path="/dev/sdb",
+                                      identity_fingerprint="a" * 64, disk_size_bytes=51200000)
+
+    def test_accepts_basic_mbr_primary_partition(self):
+        document = {"partitiontable": {
+            "label": "dos", "sectorsize": 512, "sectors": 100000,
+            "partitions": [{"node": "/dev/sdb1", "start": 2048, "size": 50000, "type": "83"}],
+        }}
+        result = MOD.parse_sfdisk_document(document, device_path="/dev/sdb",
+                                           identity_fingerprint="a" * 64, disk_size_bytes=51200000)
+        self.assertEqual(result["table_type"], "mbr")
+
     def test_device_confirmation_and_inventory_are_mandatory(self):
         with self.assertRaises(MOD.PartitionTableError):
             MOD.read_partition_table(
