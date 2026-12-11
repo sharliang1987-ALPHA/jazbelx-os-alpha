@@ -183,7 +183,15 @@ class PreflightApp:
             identity = ", ".join(aliases[:2]) if aliases else "SIN ID ESTABLE"
             partitions = disk.get("partitions") or []
             partition_summary = ", ".join(
-                part.get("device_path", "?") + " (" + str(round((part.get("size_bytes") or 0) / (1024 ** 3), 1)) + " GiB)"
+                part.get("device_path", "?") + " (" +
+                str(round((part.get("size_bytes") or 0) / (1024 ** 3), 1)) + " GiB)" +
+                (
+                    " · " + "; ".join(
+                        mount.get("mountpoint", "?") + " [" + mount.get("filesystem", "FS?") + "]" +
+                        (" RO" if mount.get("read_only") else "")
+                        for mount in part.get("mounts", [])
+                    ) if part.get("mounts") else ""
+                )
                 for part in partitions
             ) or "Sin particiones detectadas"
             self.disk_table.insert("", "end", values=(
