@@ -48,6 +48,38 @@ class ResourceManagerTests(unittest.TestCase):
         self.assertTrue(result["safety"]["security_services_untouched"])
         self.assertFalse(result["safety"]["automatic_service_stopping"])
 
+    def test_missing_metrics_do_not_recommend_performance(self):
+        result = MOD.recommend({"cpu": {}, "memory": {}, "thermal": {}, "power": {}})
+        self.assertEqual(result["mode"], "balanced")
+        self.assertIn("insufficient-metrics", result["signals"])
+
+    def test_watch_emits_initial_mode_and_transition(self):
+        original_observe = MOD.observe
+        original_sleep = MOD.time.sleep
+        samples = iter([
+            {"cpu": {"load_per_cpu": 0.2}, "memory": {"used_percent": 30},
+             "thermal": {"max_c": 40}, "power": {}},
+            {"cpu": {"load_per_cpu": 2.0}, "memory": {"used_percent": 85},
+             "thermal": {"max_c": 40}, "power": {}},
+            {"cpu": {"load_per_cpu": 2.0}, "memory": {"used_percent": 85},
+             "thermal": {"max_c": 40}, "power": {}},
+        ])
+        MOD.observe = lambda: next(samples)
+        MOD.time.sleep = lambda _seconds: None
+        try:
+            events = list(MOD.watch(2, 3))
+        finally:
+            MOD.observe = original_observe
+            MOD.time.sleep = original_sleep
+        self.assertEqual(events[0]["runtime_state"]["transition"], {"from": None, "to": "performance"})
+        self.assertIsNone(events[1]["runtime_state"]["transition"])
+        self.assertEqual(events[2]["runtime_state"]["transition"], {"from": "performance", "to": "balanced"})
+        self.assertFalse(events[2]["runtime_state"]["changes_applied"])
+
+    def test_watch_rejects_too_fast_interval(self):
+        with self.assertRaises(ValueError):
+            next(MOD.watch(1, 1))
+
 
 if __name__ == "__main__":
     unittest.main()
