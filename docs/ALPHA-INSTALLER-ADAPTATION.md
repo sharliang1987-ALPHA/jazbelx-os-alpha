@@ -110,14 +110,6 @@ Ejemplo de integración futura (no ejecutar sobre el sistema anfitrión):
 
 ```bash
 python3 /usr/local/lib/alpha-os/alpha-profile-handoff.py \
-  --target-root /mnt/alpha-target \
-  --confirm /path/to/alpha-installation-plan.json
-```
-
-La ruta del JSON se acepta como argumento posicional; por tanto, el orden correcto es:
-
-```bash
-python3 /usr/local/lib/alpha-os/alpha-profile-handoff.py \
   /path/to/alpha-installation-plan.json \
   --target-root /mnt/alpha-target --confirm
 ```
