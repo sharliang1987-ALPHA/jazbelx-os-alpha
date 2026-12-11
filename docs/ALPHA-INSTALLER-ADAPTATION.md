@@ -396,3 +396,16 @@ Si el disco desapareció, cambió su identidad o capacidad/modelo, quedó montad
 Una confirmación válida solo marca el destino para el plan de instalación. Mantiene `installation_authorized: false`, `execution_allowed: false` y no abre ni modifica discos. Antes de cualquier operación destructiva futura, ALPHA deberá presentar el esquema exacto de particiones, sistemas de archivos, datos que se perderán y cambios de arranque, y pedir una segunda confirmación independiente. Ese backend no está implementado.
 
 Se añadieron pruebas para confirmación explícita, identidad escrita incorrecta, cambio de capacidad/huella, unidad que pasa a estar montada e identidad persistente modificada. Las pruebas están escritas, no ejecutadas.
+
+
+## Diseñador preliminar de particiones (solo simulación)
+
+Se añadió `alpha-partition-planner.py` para generar una propuesta de distribución sin acceder a dispositivos. No consulta tablas de particiones ni calcula espacio libre por resta: exige un mapa de particiones verificado, regiones libres explícitas y una huella de identidad que coincida con la revisión del disco.
+
+El primer alcance admite UEFI/GPT y BIOS heredado con MBR o GPT. Para UEFI propone una ESP FAT32 de 512 MiB cuando no existe una partición EFI marcada explícitamente como verificada y reutilizable. Para BIOS sobre GPT reserva una región BIOS Boot de 2 MiB. El sistema raíz se propone en ext4 y no se crea una partición swap; el uso futuro de swapfile queda pendiente de otra fase.
+
+En el modo junto a Windows/Linux exige evidencia de un sistema operativo existente y usa exclusivamente una región libre contigua verificada. No mueve, reduce, elimina ni formatea particiones existentes. Si no hay mapa verificable, espacio libre suficiente, identidad coincidente, límites válidos o firmware conocido, rechaza la simulación. El modo de borrado completo no está admitido.
+
+La salida es una vista previa, no una orden de particionado: `disk_writes: false`, `partition_changes: false`, `formatting: false`, `installation_authorized: false` y confirmación destructiva final pendiente. El lector real de tablas de particiones, su validación física y el ejecutor de escritura todavía no existen.
+
+Se añadieron pruebas para UEFI, reutilización explícita de ESP, BIOS sobre GPT, falta de evidencia, huella desactualizada, sistema existente no identificado, espacio insuficiente, regiones superpuestas y modos no admitidos. Están escritas, no ejecutadas.
