@@ -281,3 +281,24 @@ modificar sistemas ni iniciar la instalación.
 La integración está implementada en el código y tiene una prueba estática
 adicional. No se afirma que la interfaz se haya ejecutado ni que las pruebas
 hayan pasado: siguen pendientes de ejecución controlada, sin GitHub Actions.
+
+
+### Detección conservadora de instalaciones Windows
+
+El inspector amplía su reconocimiento a Windows mediante dos evidencias
+independientes en un volumen ya montado y confirmado como solo lectura:
+`Windows/System32/config/SYSTEM` y `Windows/System32/winload.efi` o
+`Windows/System32/winload.exe`. Ambos deben ser archivos regulares, no vacíos,
+y se comprueban sin seguir enlaces simbólicos ni leer su contenido.
+
+Con ambos marcadores se informa **Microsoft Windows**, con versión aún no
+determinada. Si aparece solo uno, el resultado es posible Windows con evidencia
+incompleta y el sistema operativo permanece como no determinado. No se abre ni
+analiza el registro de Windows, no se extrae información personal y no se
+intenta identificar una edición o versión por inferencia.
+
+El panel muestra por separado Windows identificado y posible Windows
+incompleto. Esta detección es informativa: no habilita selección de destino,
+reparticionado, borrado, instalación dual ni modificación del cargador de
+arranque. Se añadieron pruebas para marcadores dobles, evidencia parcial,
+enlaces simbólicos y archivos vacíos; están escritas, no ejecutadas.
