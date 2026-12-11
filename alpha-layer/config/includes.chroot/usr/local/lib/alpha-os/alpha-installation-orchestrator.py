@@ -52,8 +52,32 @@ def validate_hardware_plan(document: dict[str, Any]) -> dict[str, Any]:
         raise PlanError("El plan de hardware no supera el contrato ALPHA: " + str(exc)) from exc
 
 
-def build_transaction(document: dict[str, Any], *, target_device: str | None = None) -> dict[str, Any]:
+def load_os_protection():
+    spec = importlib.util.spec_from_file_location("alpha_existing_os_protection", OS_PROTECTION)
+    if spec is None or spec.loader is None:
+        raise PlanError("No se pudo cargar la barrera de protección de sistemas existentes.")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def build_transaction(
+    document: dict[str, Any],
+    *,
+    target_device: str | None = None,
+    target_inventory: dict[str, Any] | None = None,
+    inspections: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     profile = validate_hardware_plan(document)
+    protection = None
+    protection_error = None
+    if target_inventory is None:
+        protection_error = "Falta el inventario de destinos; no se puede evaluar la presencia de sistemas existentes."
+    else:
+        try:
+            protection = load_os_protection().evaluate(target_inventory, inspections or {})
+        except (ValueError, TypeError, KeyError) as exc:
+            protection_error = "No se pudo validar la protección de sistemas existentes: " + str(exc)
     if target_device is not None:
         target_device = target_device.strip()
         if not target_device or len(target_device) > 256 or "\x00" in target_device:
