@@ -356,3 +356,14 @@ las inspecciones. No consulta ni abre dispositivos. Se añadieron pruebas para
 inventario ausente, Windows identificado, partición no montada e inventario
 inválido, además de la secuencia de doce fases. Las pruebas están escritas, no
 ejecutadas.
+
+
+## Revisión de protección conectada al panel gráfico
+
+El panel de preflight incorpora una acción explícita para ejecutar el orquestador de instalación en modo `dry-run` antes de cualquier selección de destino. La interfaz entrega al orquestador el inventario de unidades y las inspecciones de solo lectura confirmadas durante la sesión, mediante archivos temporales restringidos que se eliminan al terminar el proceso.
+
+La revisión presenta por unidad los sistemas operativos identificados, la evidencia incompleta y las particiones cuyo sistema permanece desconocido. La ausencia de marcadores no demuestra que un disco esté vacío. Ningún resultado de esta fase selecciona, abre, monta, particiona o modifica unidades.
+
+Si falta el inventario o falla la evaluación de protección, el orquestador devuelve `blocked-existing-os-protection-unavailable`; no informa el preflight como listo. Incluso cuando la revisión se completa, la instalación permanece bloqueada porque la selección, confirmación independiente, preparación de particiones, copia del sistema y bootloader todavía no están implementados.
+
+La interfaz conserva la revisión como una acción manual posterior al análisis y permite repetirla después de una inspección autorizada. No se persisten los resultados de inspección en disco ni se habilita una ruta de instalación.
