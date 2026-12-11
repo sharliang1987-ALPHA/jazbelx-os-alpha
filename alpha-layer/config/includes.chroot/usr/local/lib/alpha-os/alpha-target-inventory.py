@@ -108,6 +108,8 @@ def mount_devices() -> tuple[set[str], set[str], list[dict[str, str]]]:
             separator = fields.index("-")
             major_minor = fields[2]
             mountpoint = unescape_mount(fields[4])
+            mount_options = fields[5]
+            filesystem = fields[separator + 1]
             source = unescape_mount(fields[separator + 2])
         except (ValueError, IndexError):
             continue
@@ -117,7 +119,13 @@ def mount_devices() -> tuple[set[str], set[str], list[dict[str, str]]]:
             mounted.update(ancestors)
             if mountpoint in LIVE_MOUNTPOINTS:
                 live.update(ancestors)
-        entries.append({"mountpoint": mountpoint, "source": source, "major_minor": major_minor})
+        entries.append({
+            "mountpoint": mountpoint,
+            "source": source,
+            "major_minor": major_minor,
+            "filesystem": filesystem,
+            "read_only": "ro" in mount_options.split(","),
+        })
     return mounted, live, entries
 
 def swap_devices() -> set[str]:
@@ -149,7 +157,10 @@ def identify_live_media(live: set[str]) -> tuple[str, str]:
         return "unknown", "Se detectaron varios posibles medios Live; selección bloqueada."
     return "unknown", "El arranque parece Live, pero no se pudo vincular el medio a un disco físico."
 
-def partition_details(nodes: list[Path], disk_name: str, mounted: set[str], swaps: set[str]) -> list[dict[str, Any]]:
+def partition_details(
+    nodes: list[Path], disk_name: str, mounted: set[str], swaps: set[str],
+    mount_entries: list[dict[str, str]],
+) -> list[dict[str, Any]]:
     details: list[dict[str, Any]] = []
     for node in nodes:
         name = node.name
@@ -161,6 +172,12 @@ def partition_details(nodes: list[Path], disk_name: str, mounted: set[str], swap
             size_bytes = int(sectors) * 512 if sectors is not None else None
         except ValueError:
             size_bytes = None
+        major_minor = read_text(node / "dev")
+        partition_mounts = [
+            {key: entry[key] for key in ("mountpoint", "filesystem", "read_only", "source")}
+            for entry in mount_entries
+            if major_minor and entry.get("major_minor") == major_minor
+        ]
         reasons: list[str] = []
         if name in mounted:
             reasons.append("Partición montada; no utilizable como destino.")
@@ -174,7 +191,8 @@ def partition_details(nodes: list[Path], disk_name: str, mounted: set[str], swap
             "stable_ids": stable_ids(name),
             "mounted": name in mounted,
             "swap_active": name in swaps,
-            "filesystem": "not-inspected-read-only-policy",
+            "mounts": partition_mounts,
+            "filesystem": "mountinfo-only" if partition_mounts else "not-inspected-read-only-policy",
             "operating_system": "not-determined",
             "blocked_reasons": reasons,
         })
@@ -236,7 +254,7 @@ def inventory() -> dict[str, Any]:
             "serial": serial,
             "stable_ids": aliases,
             "topology": {"holders": layers["holders"], "slaves": layers["slaves"]},
-            "partitions": partition_details(nodes, name, mounted, swaps),
+            "partitions": partition_details(nodes, name, mounted, swaps, mount_entries),
             "transport_hint": transport,
             "size_bytes": size_bytes,
             "removable": removable == "1" if removable in {"0", "1"} else None,
