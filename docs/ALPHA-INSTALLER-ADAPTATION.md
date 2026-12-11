@@ -194,3 +194,9 @@ Reglas de protección actuales:
 La prueba unitaria `ci/test_alpha_target_inventory.py` cubre identificación del USB Live, bloqueo cuando el medio es desconocido, protección de discos montados y ausencia de operaciones de escritura. Estas pruebas están añadidas al repositorio, pero no se han ejecutado en este entorno.
 
 **Pendiente antes de conectar una instalación real:** resolver y mostrar identificadores estables de `/dev/disk/by-id`, comprobar dispositivos compuestos y mapeos de device-mapper/LVM/RAID, revisar la detección del medio Live en cada variante de arranque admitida y realizar pruebas físicas. Hasta entonces, esta salida no debe habilitar botones de particionado, formato ni instalación.
+
+### Panel gráfico de unidades detectadas
+
+El panel de evaluación ahora ejecuta el inventario de destinos y presenta una tabla informativa con ruta de dispositivo, modelo, capacidad, conexión y elegibilidad preliminar. También muestra si el medio Live quedó identificado y protegido.
+
+No hay control de selección ni botón de instalación. Incluso una unidad marcada como candidata aparece como **no seleccionable todavía**, porque falta resolver identidad estable mediante `/dev/disk/by-id`, validar relaciones LVM/RAID/device-mapper y conectar un backend transaccional con doble confirmación. La interfaz no ejecuta comandos de disco.
