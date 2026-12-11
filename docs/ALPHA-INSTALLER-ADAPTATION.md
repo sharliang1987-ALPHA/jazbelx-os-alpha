@@ -193,7 +193,9 @@ Reglas de protección actuales:
 
 La prueba unitaria `ci/test_alpha_target_inventory.py` cubre identificación del USB Live, bloqueo cuando el medio es desconocido, protección de discos montados y ausencia de operaciones de escritura. Estas pruebas están añadidas al repositorio, pero no se han ejecutado en este entorno.
 
-**Pendiente antes de conectar una instalación real:** resolver y mostrar identificadores estables de `/dev/disk/by-id`, comprobar dispositivos compuestos y mapeos de device-mapper/LVM/RAID, revisar la detección del medio Live en cada variante de arranque admitida y realizar pruebas físicas. Hasta entonces, esta salida no debe habilitar botones de particionado, formato ni instalación.
+**Protecciones incorporadas en la siguiente iteración:** el inventario resuelve los alias disponibles de `/dev/disk/by-id` y los muestra como identidad persistente. Si una unidad no tiene alias estable, queda bloqueada. También inspecciona las relaciones sysfs `holders` y `slaves`; una unidad implicada en capas de almacenamiento, un volumen lógico o un dispositivo RAID/device-mapper no se presenta como destino seguro. Los nombres RAID, device-mapper y virtuales se bloquean expresamente.
+
+**Pendiente antes de conectar una instalación real:** validar multipath, cifrado, LVM/RAID en distintas distribuciones, dispositivos USB/SATA/NVMe y variantes del medio Live sobre hardware físico. La detección sysfs es una barrera conservadora, no certifica todos los controladores ni configuraciones. No se habilitan botones de particionado, formato ni instalación.
 
 ### Panel gráfico de unidades detectadas
 
