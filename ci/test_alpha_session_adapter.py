@@ -87,6 +87,22 @@ class SessionAdapterTests(unittest.TestCase):
                 if path:
                     Path(path).unlink(missing_ok=True)
 
+    def test_adaptive_panel_writes_real_lines_and_preserves_base_config(self):
+        base = "panel_position = bottom center horizontal\npanel_size = 100% 42\npanel_padding = 8 4 8\nlauncher_icon_size = 24\npanel_items = LTSC\n"
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "tint2rc"
+            source.write_text(base, encoding="utf-8")
+            path, _ = MOD.adaptive_panel_config({"adaptive_experience": {"status": "evaluated", "policy": {"mode": "desktop"}}}, source)
+            try:
+                generated = Path(path).read_text(encoding="utf-8")
+                self.assertEqual(source.read_text(encoding="utf-8"), base)
+                self.assertEqual(len(generated.splitlines()), len(base.splitlines()))
+                self.assertNotIn("\\n", generated)
+                self.assertEqual(Path(path).stat().st_mode & 0o777, 0o600)
+            finally:
+                if path:
+                    Path(path).unlink(missing_ok=True)
+
     def test_adaptive_panel_generates_tablet_rail_layout(self):
         base = "panel_position = bottom center horizontal\npanel_size = 100% 42\npanel_padding = 8 4 8\nlauncher_icon_size = 24\n"
         with tempfile.TemporaryDirectory() as temp:
