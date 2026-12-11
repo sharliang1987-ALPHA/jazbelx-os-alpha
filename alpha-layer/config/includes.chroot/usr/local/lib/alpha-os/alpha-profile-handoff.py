@@ -75,10 +75,11 @@ def persist(document: dict[str, Any], target_root: Path, *, confirm: bool,
             replace_existing: bool = False) -> Path:
     if not confirm:
         raise HandoffError("Se requiere confirmación explícita (--confirm).")
+    # Validate the complete profile before creating any directory in the target root.
+    profile = prepare_profile(document)
     destination = safe_target_file(target_root)
     if destination.exists() and not replace_existing:
         raise HandoffError("Ya existe un perfil destino; no se sobrescribió.")
-    profile = prepare_profile(document)
     payload = (json.dumps(profile, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     fd, temporary_name = tempfile.mkstemp(prefix=".hardware-profile.", dir=str(destination.parent))
     temporary = Path(temporary_name)
