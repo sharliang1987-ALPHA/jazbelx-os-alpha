@@ -151,6 +151,9 @@ class TargetInventoryTests(unittest.TestCase):
             "filesystem": "ext4",
             "read_only": True,
             "source": "/dev/sdb1",
+            "mount_role": "manually-mounted-volume",
+            "role_confidence": "low",
+            "operating_system": "not-determined",
         }])
         self.assertEqual(partition["operating_system"], "not-determined")
 
