@@ -120,6 +120,42 @@ class InstallationOrchestratorTests(unittest.TestCase):
         self.assertTrue(disk["installation_blocked"])
         self.assertFalse(disk["blank_disk_claim_allowed"])
 
+    def test_existing_windows_blocks_readiness(self):
+        target_inventory = {
+            "phase": "installer-target-inventory",
+            "disks": [{
+                "name": "sdb", "device_path": "/dev/sdb",
+                "partitions": [{
+                    "device_path": "/dev/sdb1",
+                    "mounts": [{"mountpoint": "/mnt/windows", "read_only": True,
+                                "mount_role": "manually-mounted-volume"}],
+                }],
+            }],
+        }
+        result = MOD.build_transaction(
+            hardware_plan(), target_inventory=target_inventory,
+            inspections={"/mnt/windows": {"status": "identified-windows",
+                                          "operating_system": "windows", "confidence": "high"}},
+        )
+        self.assertEqual(result["readiness"], "blocked-existing-os-review-required")
+        self.assertFalse(result["target"]["selected"])
+
+    def test_unmounted_partition_blocks_readiness_as_unknown(self):
+        target_inventory = {
+            "phase": "installer-target-inventory",
+            "disks": [{"name": "sdb", "device_path": "/dev/sdb",
+                       "partitions": [{"device_path": "/dev/sdb1", "mounts": []}]}],
+        }
+        result = MOD.build_transaction(hardware_plan(), target_inventory=target_inventory)
+        self.assertEqual(result["readiness"], "blocked-existing-os-review-required")
+        self.assertEqual(result["existing_os_protection"]["disks"][0]["state"],
+                         "operating-system-not-verified")
+
+    def test_empty_disk_list_fails_closed(self):
+        target_inventory = {"phase": "installer-target-inventory", "disks": []}
+        result = MOD.build_transaction(hardware_plan(), target_inventory=target_inventory)
+        self.assertEqual(result["readiness"], "blocked-no-verifiable-installation-targets")
+
     def test_invalid_target_inventory_is_not_silently_accepted(self):
         result = MOD.build_transaction(hardware_plan(), target_inventory={"phase": "wrong"})
         self.assertIsNone(result["existing_os_protection"])
