@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import tempfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from datetime import datetime, timezone
@@ -14,6 +15,7 @@ PLANNER = Path("/usr/local/lib/alpha-os/alpha-compatibility-planner.py")
 CONTRACT = Path("/usr/local/lib/alpha-os/alpha-profile-contract.py")
 TARGET_INVENTORY = Path("/usr/local/lib/alpha-os/alpha-target-inventory.py")
 OS_INSPECTOR = Path("/usr/local/lib/alpha-os/alpha-os-inspector.py")
+ORCHESTRATOR = Path("/usr/local/lib/alpha-os/alpha-installation-orchestrator.py")
 BG = "#080d1c"
 PANEL = "#111a2e"
 FG = "#e8f0ff"
@@ -69,6 +71,8 @@ class PreflightApp:
         self.export_button.pack(side="left")
         self.inspect_button = ttk.Button(actions, text="Inspeccionar sistema existente…", style="Accent.TButton", command=self.inspect_existing_os, state="disabled")
         self.inspect_button.pack(side="left", padx=(8, 0))
+        self.protection_button = ttk.Button(actions, text="Revisar protección de instalación", style="Accent.TButton", command=self.review_installation_protection, state="disabled")
+        self.protection_button.pack(side="left", padx=(8, 0))
         self.export_status = ttk.Label(top, text="El plan todavía no se ha exportado.", style="Muted.TLabel")
         self.export_status.pack(anchor="w", pady=(7, 0))
 
@@ -129,6 +133,10 @@ class PreflightApp:
             style="Muted.TLabel", wraplength=900
         )
         self.disk_note.pack(anchor="w", pady=(7, 0))
+        ttk.Label(disk_panel, text="Protección de sistemas existentes · revisión previa", style="Section.TLabel").pack(anchor="w", pady=(12, 5))
+        self.protection_view = tk.Text(disk_panel, height=5, wrap="word", bg=PANEL, fg=FG, insertbackground=FG, relief="flat", font=("DejaVu Sans", 9), padx=4, pady=6)
+        self.protection_view.pack(fill="x", expand=False)
+        self._set_text(self.protection_view, "Pendiente de revisión. No se autoriza ningún disco.")
         footer = ttk.Label(outer, text="No se modifican discos, particiones, controladores ni protecciones. La instalación requiere un proceso y confirmación independientes.",
                            style="Muted.TLabel", wraplength=900)
         footer.pack(anchor="w", pady=(12, 0))
@@ -153,6 +161,8 @@ class PreflightApp:
             self.inspection_results = {}
             self._render_disks(target_inventory)
             self.inspect_button.configure(state="normal")
+            self.protection_button.configure(state="normal")
+            self._set_text(self.protection_view, "Inventario actualizado. Ejecuta la revisión para comprobar sistemas existentes; las particiones no inspeccionadas permanecerán como desconocidas.")
             self.last_report = report
             self.export_button.configure(state="normal")
             self.export_status.configure(text="Plan disponible para revisión y exportación manual.")
@@ -161,6 +171,9 @@ class PreflightApp:
             self.last_report = None
             self.last_target_inventory = None
             self.inspect_button.configure(state="disabled")
+            self.protection_button.configure(state="disabled")
+            if hasattr(self, "protection_view"):
+                self._set_text(self.protection_view, "Revisión no disponible: el inventario o el análisis de hardware falló. No se autoriza ningún disco.")
             if hasattr(self, "disk_table"):
                 for item in self.disk_table.get_children():
                     self.disk_table.delete(item)
@@ -185,6 +198,7 @@ class PreflightApp:
             size = disk.get("size_bytes")
             capacity = f"{size / (1024 ** 3):.1f} GiB" if isinstance(size, int) else "Desconocida"
             reasons = disk.get("blocked_reasons") or []
+            partitions = disk.get("partitions") or []
             os_findings = []
             for partition in partitions:
                 for mount in partition.get("mounts", []):
@@ -196,7 +210,6 @@ class PreflightApp:
                 status += " · SO: " + "; ".join(os_findings)
             aliases = disk.get("stable_ids") or []
             identity = ", ".join(aliases[:2]) if aliases else "SIN ID ESTABLE"
-            partitions = disk.get("partitions") or []
             partition_summary = ", ".join(
                 part.get("device_path", "?") + " (" +
                 str(round((part.get("size_bytes") or 0) / (1024 ** 3), 1)) + " GiB)" +
@@ -309,6 +322,64 @@ class PreflightApp:
         actions.pack(fill="x", padx=14, pady=(8, 14))
         ttk.Button(actions, text="Inspeccionar", style="Accent.TButton", command=run_inspection).pack(side="left")
         ttk.Button(actions, text="Cancelar", command=dialog.destroy).pack(side="right")
+
+
+    def review_installation_protection(self) -> None:
+        if not self.last_report or not getattr(self, "last_target_inventory", None):
+            messagebox.showwarning("ALPHA OS", "Completa primero el análisis de hardware y el inventario de unidades.", parent=self.root)
+            return
+        document = {
+            "document_schema_version": 1,
+            "product": "ALPHA OS",
+            "created_at_utc": datetime.now(timezone.utc).isoformat(),
+            "source": "installer-hardware-preflight",
+            "approval_status": "not-approved-for-application",
+            "note": "Revisión previa en modo dry-run; no autoriza ni modifica discos.",
+            "plan": self.last_report,
+        }
+        self.protection_button.configure(state="disabled")
+        self._set_text(self.protection_view, "Evaluando protección de sistemas existentes…")
+        self.root.update_idletasks()
+        try:
+            with tempfile.TemporaryDirectory(prefix="alpha-protection-") as temp_dir:
+                inventory_file = Path(temp_dir) / "target-inventory.json"
+                inspections_file = Path(temp_dir) / "inspections.json"
+                inventory_file.write_text(json.dumps(self.last_target_inventory), encoding="utf-8")
+                inspections_file.write_text(json.dumps(self.inspection_results), encoding="utf-8")
+                completed = subprocess.run(
+                    ["/usr/bin/python3", str(ORCHESTRATOR),
+                     "--target-inventory", str(inventory_file),
+                     "--inspections", str(inspections_file)],
+                    input=json.dumps(document), check=True, capture_output=True,
+                    text=True, timeout=30
+                )
+            transaction = json.loads(completed.stdout)
+            protection = transaction.get("existing_os_protection")
+            lines = [
+                "Resultado: " + str(transaction.get("readiness", "no determinado")),
+                "Modo: " + str(transaction.get("plan_mode", "no determinado")),
+            ]
+            if protection:
+                for disk in protection.get("disks", []):
+                    lines.append(
+                        str(disk.get("disk", "Unidad desconocida")) + " — " +
+                        str(disk.get("state", "estado desconocido"))
+                    )
+                    lines.extend("  • " + str(item) for item in disk.get("unknowns", []))
+                    for finding in disk.get("findings", []):
+                        lines.append(
+                            "  • " + str(finding.get("mountpoint", "volumen")) + ": " +
+                            str(finding.get("status", "sin determinar"))
+                        )
+            else:
+                lines.append("Protección no evaluada: " + str(transaction.get("existing_os_protection_error", "error desconocido")))
+            lines.extend("BLOQUEO: " + str(item) for item in transaction.get("blockers", []))
+            lines.append("SEGURIDAD: ningún disco seleccionado; sin acceso a dispositivos ni escrituras.")
+            self._set_text(self.protection_view, "\\n".join(lines))
+        except Exception as exc:
+            self._set_text(self.protection_view, "No se completó la revisión. Ningún disco queda autorizado.\\n" + str(exc))
+        finally:
+            self.protection_button.configure(state="normal")
 
     def export_plan(self) -> None:
         if not self.last_report:
