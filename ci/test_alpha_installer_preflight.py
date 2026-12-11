@@ -49,7 +49,13 @@ class InstallerPreflightPanelTests(unittest.TestCase):
         self.assertIn("askyesno", source)
         self.assertIn("No hay particiones de destino ya montadas", source)
 
-    def test_panel_has_no_disk_mutation_or_partition_commands(self):
+
+    def test_panel_distinguishes_identified_and_incomplete_windows_evidence(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertIn('status == "identified-windows"', source)
+        self.assertIn('status == "possible-windows-incomplete-evidence"', source)
+        self.assertIn("no se leyó el registro", source)
+\n    def test_panel_has_no_disk_mutation_or_partition_commands(self):
         source = APP.read_text(encoding="utf-8").lower()
         for forbidden in ("parted ", "fdisk ", "mkfs.", "wipefs ", "dd if="):
             self.assertNotIn(forbidden, source)
