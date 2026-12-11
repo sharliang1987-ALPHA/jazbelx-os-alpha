@@ -29,6 +29,7 @@ class PreflightApp:
         root.minsize(820, 620)
         root.configure(bg=BG)
         self.last_report: dict | None = None
+        self.inspection_results: dict[str, dict] = {}
         self._style()
         self._build()
         self.scan()
@@ -149,6 +150,7 @@ class PreflightApp:
             report = json.loads(planned.stdout)
             target_inventory = self._run_json(["/usr/bin/python3", str(TARGET_INVENTORY)])
             self.last_target_inventory = target_inventory
+            self.inspection_results = {}
             self._render_disks(target_inventory)
             self.inspect_button.configure(state="normal")
             self.last_report = report
@@ -183,7 +185,15 @@ class PreflightApp:
             size = disk.get("size_bytes")
             capacity = f"{size / (1024 ** 3):.1f} GiB" if isinstance(size, int) else "Desconocida"
             reasons = disk.get("blocked_reasons") or []
+            os_findings = []
+            for partition in partitions:
+                for mount in partition.get("mounts", []):
+                    finding = self.inspection_results.get(mount.get("mountpoint", ""))
+                    if finding:
+                        os_findings.append(f"{partition.get('device_path', '?')}: {finding.get('status', 'sin determinar')}")
             status = "BLOQUEADA: " + "; ".join(reasons) if reasons else "CANDIDATA · NO SELECCIONABLE AÚN"
+            if os_findings:
+                status += " · SO: " + "; ".join(os_findings)
             aliases = disk.get("stable_ids") or []
             identity = ", ".join(aliases[:2]) if aliases else "SIN ID ESTABLE"
             partitions = disk.get("partitions") or []
@@ -218,7 +228,8 @@ class PreflightApp:
                     mountpoint = mount.get("mountpoint")
                     role = mount.get("mount_role", "")
                     if (isinstance(mountpoint, str) and mountpoint.startswith("/") and
-                            mount.get("read_only") is True and role != "live-installation-media"):
+                            mountpoint not in {"/", "/boot", "/boot/efi", "/efi"} and
+                            mount.get("read_only") is True and role == "manually-mounted-volume"):
                         choices.append((mountpoint, partition.get("device_path", "Unidad desconocida"),
                                         mount.get("filesystem", "FS desconocido")))
         unique = {item[0]: item for item in choices}
@@ -271,21 +282,22 @@ class PreflightApp:
                 return
             dialog.destroy()
             status = result.get("status", "not-determined")
+            self.inspection_results[mountpoint] = result
+            self._render_disks(inventory)
             if status == "identified-linux":
                 summary = (f"Sistema: {result.get('distribution_name', 'Linux')}\n"
                            f"ID: {result.get('distribution_id', 'unknown')}\n"
                            f"Versión: {result.get('version_id') or 'No determinada'}\n"
                            f"Confianza: {result.get('confidence', 'none')}\n"
                            "La identidad se basa en /etc/os-release; no se ha modificado el volumen.")
-            else:
             elif status == "identified-windows":
-                summary = ("Sistema: Microsoft Windows\\n"
-                           "Versión: No determinada (no se leyó el registro)\\n"
-                           f"Confianza: {result.get('confidence', 'none')}\\n"
+                summary = ("Sistema: Microsoft Windows\n"
+                           "Versión: No determinada (no se leyó el registro)\n"
+                           f"Confianza: {result.get('confidence', 'none')}\n"
                            "Identificado por dos archivos de sistema; no se leyó su contenido.")
             elif status == "possible-windows-incomplete-evidence":
-                summary = ("Posible instalación Windows, pero sin evidencia suficiente.\\n"
-                           "ALPHA no la clasifica como Windows ni asume compatibilidad.\\n"
+                summary = ("Posible instalación Windows, pero sin evidencia suficiente.\n"
+                           "ALPHA no la clasifica como Windows ni asume compatibilidad.\n"
                            + result.get("reason", "Verificación adicional requerida."))
             else:
                 summary = (f"Estado: {status}\n"
