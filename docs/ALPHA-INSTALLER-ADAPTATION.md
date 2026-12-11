@@ -120,3 +120,28 @@ simbólicos, reversión confirmada y rechazo de perfiles inválidos. No se decla
 que estas pruebas hayan sido ejecutadas. El instalador real todavía debe montar
 el destino, mostrar el resumen final y llamar a este puente solo después de que
 la persona confirme el perfil y el disco destino por separado.
+
+
+## Adaptación inicial de la sesión en el primer arranque
+
+Se incorporó `alpha-session-adapter.py` y Openbox ahora delega el inicio de
+componentes opcionales a este adaptador. Lee exclusivamente
+`/etc/alpha-os/hardware-profile.json` cuando el archivo corresponde al
+contrato ALPHA, está aprobado y conserva `execution_allowed: false`.
+
+En perfiles `recovery-only`, `legacy` o `conservative`, evita el trabajo
+de conversión/renderizado del fondo y usa un fondo sólido de bajo costo. En
+perfiles `standard` o `performance`, permite renderizar el fondo si las
+herramientas ya están instaladas. La bandeja de red y el panel de escritorio
+se intentan iniciar en ambos casos. Si el perfil falta, es inválido o no está
+aprobado, utiliza el modo conservador.
+
+Esta es la primera adaptación efectiva y acotada al espacio de la sesión del
+usuario. No cambia el compositor, no detiene servicios, no aplica límites de
+CPU/RAM, no modifica energía, seguridad, controladores ni kernel. Las políticas
+de indexación, caché, modelos locales y carga de procesos siguen siendo
+recomendaciones hasta que exista un ejecutor independiente, medido y reversible.
+
+Pruebas añadidas en `ci/test_alpha_session_adapter.py` para perfil ausente,
+perfil legacy, perfil performance, perfil no aprobado, producto incorrecto,
+enlace simbólico y límites de seguridad. No se declara que se hayan ejecutado.
