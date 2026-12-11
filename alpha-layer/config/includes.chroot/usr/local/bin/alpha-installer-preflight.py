@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import subprocess
 import tkinter as tk
-from tkinter import ttk
+from tkinter import filedialog, messagebox, ttk
+from datetime import datetime, timezone
 from pathlib import Path
 
 INVENTORY = Path("/usr/local/lib/alpha-os/alpha-hardware-inventory.py")
@@ -24,6 +25,7 @@ class PreflightApp:
         root.geometry("980x720")
         root.minsize(760, 560)
         root.configure(bg=BG)
+        self.last_report: dict | None = None
         self._style()
         self._build()
         self.scan()
@@ -54,8 +56,15 @@ class PreflightApp:
         self.profile.pack(anchor="w")
         self.summary = ttk.Label(top, text="El análisis es de solo lectura.", style="Muted.TLabel")
         self.summary.pack(anchor="w", pady=(5, 8))
-        self.scan_button = ttk.Button(top, text="Volver a analizar", style="Accent.TButton", command=self.scan)
-        self.scan_button.pack(anchor="w")
+        actions = ttk.Frame(top, style="Panel.TFrame")
+        actions.pack(anchor="w")
+        self.scan_button = ttk.Button(actions, text="Volver a analizar", style="Accent.TButton", command=self.scan)
+        self.scan_button.pack(side="left", padx=(0, 8))
+        self.export_button = ttk.Button(actions, text="Exportar plan de adaptación…", style="Accent.TButton",
+                                        command=self.export_plan, state="disabled")
+        self.export_button.pack(side="left")
+        self.export_status = ttk.Label(top, text="El plan todavía no se ha exportado.", style="Muted.TLabel")
+        self.export_status.pack(anchor="w", pady=(7, 0))
 
         ttk.Label(outer, text="Estado de los componentes", style="Section.TLabel").pack(anchor="w", pady=(18, 8))
         columns = ("component", "status", "details")
@@ -101,14 +110,49 @@ class PreflightApp:
                 input=json.dumps(inventory), check=True, capture_output=True, text=True, timeout=20
             )
             report = json.loads(planned.stdout)
+            self.last_report = report
+            self.export_button.configure(state="normal")
+            self.export_status.configure(text="Plan disponible para revisión y exportación manual.")
             self._render(report)
         except Exception as exc:
+            self.last_report = None
+            self.export_button.configure(state="disabled")
             self.profile.configure(text="No se pudo completar el análisis")
             self.summary.configure(text=f"Detalle técnico: {exc}")
             self._set_text(self.policy, "No se aplicó ninguna adaptación.")
             self._set_text(self.warnings, "Comprueba que el inventario y el planificador estén instalados. Puedes volver a intentarlo.")
         finally:
             self.scan_button.configure(state="normal")
+
+    def export_plan(self) -> None:
+        if not self.last_report:
+            messagebox.showwarning("ALPHA OS", "Primero debes completar el análisis del dispositivo.", parent=self.root)
+            return
+        destination = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="Guardar plan de adaptación de ALPHA OS",
+            initialfile="alpha-installation-plan.json",
+            defaultextension=".json",
+            filetypes=[("Plan ALPHA OS (JSON)", "*.json"), ("Todos los archivos", "*.*")],
+        )
+        if not destination:
+            return
+        document = {
+            "document_schema_version": 1,
+            "product": "ALPHA OS",
+            "created_at_utc": datetime.now(timezone.utc).isoformat(),
+            "source": "installer-hardware-preflight",
+            "approval_status": "not-approved-for-application",
+            "note": "Exportación manual del diagnóstico. No instala ni aplica políticas.",
+            "plan": self.last_report,
+        }
+        try:
+            Path(destination).write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+        except OSError as exc:
+            messagebox.showerror("No se pudo guardar", str(exc), parent=self.root)
+            return
+        self.export_status.configure(text=f"Plan exportado: {Path(destination).name} · pendiente de aprobación.")
+        messagebox.showinfo("ALPHA OS", "El plan se guardó. Todavía no se ha aplicado ninguna adaptación.", parent=self.root)
 
     @staticmethod
     def _set_text(widget: tk.Text, text: str) -> None:
