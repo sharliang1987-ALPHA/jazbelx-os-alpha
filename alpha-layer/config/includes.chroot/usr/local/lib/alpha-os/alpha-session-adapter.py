@@ -160,7 +160,7 @@ def adaptive_panel_config(plan: dict[str, Any], base_config: Path = Path("/etc/x
         try:
             os.fchmod(fd, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                stream.write("\\n".join(output) + "\\n")
+                stream.write("\n".join(output) + "\n")
         except Exception:
             try:
                 os.close(fd)
