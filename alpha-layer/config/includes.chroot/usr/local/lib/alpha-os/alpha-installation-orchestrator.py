@@ -88,6 +88,9 @@ def build_transaction(
     elif profile["profile"] == "recovery-only":
         readiness = "blocked-minimum-resource-profile"
         blockers = ["El dispositivo solo cumple el perfil de recuperación; no se autoriza una instalación estándar."]
+    elif protection_error:
+        readiness = "blocked-existing-os-protection-unavailable"
+        blockers = ["La protección de sistemas existentes no pudo completarse; selección de destino bloqueada."]
     else:
         readiness = "preflight-passed-installation-not-implemented"
         blockers = ["El instalador todavía no implementa selección segura de disco, particionado, copia del sistema ni bootloader."]
