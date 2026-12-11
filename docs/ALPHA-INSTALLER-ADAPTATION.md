@@ -145,3 +145,37 @@ recomendaciones hasta que exista un ejecutor independiente, medido y reversible.
 Pruebas añadidas en `ci/test_alpha_session_adapter.py` para perfil ausente,
 perfil legacy, perfil performance, perfil no aprobado, producto incorrecto,
 enlace simbólico y límites de seguridad. No se declara que se hayan ejecutado.
+
+
+## Orquestador transaccional de instalación (dry-run)
+
+Se añadió `alpha-installation-orchestrator.py` para convertir un plan de
+hardware validado en una secuencia explícita de fases. El componente vuelve a
+validar el perfil mediante el contrato ALPHA y describe once etapas ordenadas:
+preevaluación, revisión de compatibilidad, aprobación del perfil, selección y
+confirmación independiente del disco, preparación del destino, copia del
+sistema, entrega del perfil, bootloader, verificación y primer arranque.
+
+**Alcance implementado:** planificación y validación no destructiva. El campo
+`--target-device` es únicamente una etiqueta informativa; el programa no abre
+el dispositivo, no consulta sus bloques, no monta, no particiona, no formatea,
+no copia archivos y no instala el bootloader. Cada etapa informa su estado y
+las operaciones aún no implementadas. Los perfiles de arquitectura no
+soportada y de recuperación mínima quedan bloqueados para una instalación
+estándar.
+
+Ejemplo de diagnóstico, no ejecuta instalación:
+
+```bash
+python3 /usr/local/lib/alpha-os/alpha-installation-orchestrator.py \
+  /path/to/alpha-installation-plan.json --target-device "Disco interno"
+```
+
+Pruebas añadidas en `ci/test_alpha_installation_orchestrator.py` para orden
+de fases, rechazo de perfiles inválidos, bloqueo de arquitectura no soportada
+y recursos mínimos, separación de confirmaciones y garantías de ausencia de
+escrituras, particionado, formateo, copia y cambios de bootloader. No se declara
+que se hayan ejecutado. La próxima puerta de implementación es una interfaz
+de selección de destino y un backend aislado con identificación estable del
+dispositivo, confirmación doble, diario transaccional y recuperación; no se
+deben habilitar operaciones destructivas hasta superar esa revisión.
