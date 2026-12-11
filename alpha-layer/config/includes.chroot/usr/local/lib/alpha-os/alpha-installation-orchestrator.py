@@ -155,10 +155,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Genera un plan de instalación ALPHA OS en modo dry-run.")
     parser.add_argument("document", nargs="?", help="JSON del plan de hardware; lee stdin si se omite.")
     parser.add_argument("--target-device", help="Etiqueta informativa del dispositivo; no se abre ni modifica.")
+    parser.add_argument("--target-inventory", help="JSON del inventario de discos; solo se lee.")
+    parser.add_argument("--inspections", help="JSON de resultados de inspección previamente obtenidos.")
     args = parser.parse_args()
     try:
         raw = Path(args.document).read_text(encoding="utf-8") if args.document else sys.stdin.read()
-        result = build_transaction(json.loads(raw), target_device=args.target_device)
+        target_inventory = Path(args.target_inventory).read_text(encoding="utf-8") if args.target_inventory else None
+        inspections = Path(args.inspections).read_text(encoding="utf-8") if args.inspections else "{}"
+        result = build_transaction(
+            json.loads(raw),
+            target_device=args.target_device,
+            target_inventory=json.loads(target_inventory) if target_inventory else None,
+            inspections=json.loads(inspections),
+        )
     except (OSError, json.JSONDecodeError, PlanError) as exc:
         print(json.dumps({"valid": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 2
