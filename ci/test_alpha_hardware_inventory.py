@@ -43,7 +43,7 @@ class HardwareInventoryTests(unittest.TestCase):
             dev.mkdir(parents=True)
             (dev / "class").write_text(cls, encoding="utf-8")
         devices = MOD.pci_inventory()
-        self.assertEqual([d["type"] for d in devices], ["display", "network"])
+        self.assertEqual([d["type"] for d in devices], ["display", "network"])\n        self.assertEqual(devices[0]["driver_status"], "not_bound_or_unknown")
 
     def test_storage_excludes_pseudo_devices(self):
         base = MOD.ROOT / "sys/block"
