@@ -36,19 +36,20 @@ def fixture(firmware="uefi", mode="alongside-existing-os"):
 
 class PartitionPlannerTests(unittest.TestCase):
     def test_bios_gpt_root_partition_stays_inside_free_extent(self):
-        disk = {"eligible_for_manual_selection": True, "size_bytes": 64 * GIB,
+        disk = {"eligible_for_manual_selection": True, "size_bytes": 64 * MOD.GIB,
                 "device_path": "/dev/sdb", "identity_fingerprint": "a" * 64}
         partition_map = {"verified": True, "disk_identity_fingerprint": "a" * 64,
                          "table_type": "gpt", "partitions": [],
                          "verified_free_extents": [{"start_bytes": 1024 * 1024,
-                                                    "length_bytes": 30 * GIB}]}
+                                                    "length_bytes": 40 * MOD.GIB}]}
         result = MOD.plan_layout(disk=disk, firmware="bios-legacy",
                                  partition_map=partition_map,
                                  install_mode="verified-unallocated-space")
-        free_end = 1024 * 1024 + 30 * GIB
+        free_end = 1024 * 1024 + 40 * MOD.GIB
         root = next(item for item in result["proposed_partitions"] if item["role"] == "alpha-root")
         self.assertEqual(root["start_bytes"] + root["size_bytes"], free_end)
         self.assertEqual(result["proposed_partitions"][0]["size_bytes"], MOD.BIOS_GRUB_SIZE)
+
     def test_uefi_preview_uses_verified_free_space_and_preserves_existing_os(self):
         data = fixture()
         result = MOD.plan_layout(**data)
