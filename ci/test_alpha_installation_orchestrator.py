@@ -37,9 +37,11 @@ class InstallationOrchestratorTests(unittest.TestCase):
         result = MOD.build_transaction(hardware_plan())
         self.assertEqual(result["plan_mode"], "dry-run-only")
         self.assertEqual(result["readiness"], "preflight-passed-installation-not-implemented")
-        self.assertEqual([step["sequence"] for step in result["steps"]], list(range(1, 12)))
+        self.assertEqual([step["sequence"] for step in result["steps"]], list(range(1, 13)))
         self.assertEqual(result["steps"][0]["id"], "hardware_preflight")
+        self.assertEqual(result["steps"][3]["id"], "existing_os_protection")
         self.assertEqual(result["steps"][-1]["id"], "first_boot")
+        self.assertEqual(result["steps"][3]["status"], "blocked-inventory-or-inspection-missing")
 
     def test_never_performs_disk_or_bootloader_operations(self):
         result = MOD.build_transaction(hardware_plan(), target_device="/dev/sda")
@@ -63,6 +65,65 @@ class InstallationOrchestratorTests(unittest.TestCase):
     def test_recovery_only_profile_is_blocked_from_standard_install(self):
         result = MOD.build_transaction(hardware_plan(ram=GIB))
         self.assertEqual(result["readiness"], "blocked-minimum-resource-profile")
+
+
+    def test_missing_target_inventory_is_an_explicit_blocker(self):
+        result = MOD.build_transaction(hardware_plan())
+        self.assertIsNone(result["existing_os_protection"])
+        self.assertIn("Falta el inventario de destinos", result["existing_os_protection_error"])
+        self.assertTrue(any("Falta el inventario" in item for item in result["blockers"]))
+
+    def test_existing_windows_is_detected_before_target_selection(self):
+        target_inventory = {
+            "phase": "installer-target-inventory",
+            "disks": [{
+                "name": "sdb",
+                "device_path": "/dev/sdb",
+                "partitions": [{
+                    "device_path": "/dev/sdb1",
+                    "mounts": [{
+                        "mountpoint": "/mnt/windows",
+                        "read_only": True,
+                        "mount_role": "manually-mounted-volume",
+                    }],
+                }],
+            }],
+        }
+        result = MOD.build_transaction(
+            hardware_plan(),
+            target_inventory=target_inventory,
+            inspections={"/mnt/windows": {
+                "status": "identified-windows",
+                "operating_system": "windows",
+                "confidence": "high",
+            }},
+        )
+        self.assertEqual(result["steps"][3]["id"], "existing_os_protection")
+        self.assertEqual(result["existing_os_protection"]["disks"][0]["state"],
+                         "existing-operating-system-detected")
+        self.assertTrue(result["existing_os_protection"]["disks"][0]["installation_blocked"])
+        self.assertFalse(result["target"]["selected"])
+        self.assertFalse(result["target"]["disk_access_performed"])
+
+    def test_unmounted_target_inventory_remains_unknown_and_blocked(self):
+        target_inventory = {
+            "phase": "installer-target-inventory",
+            "disks": [{
+                "name": "sdb",
+                "device_path": "/dev/sdb",
+                "partitions": [{"device_path": "/dev/sdb1", "mounts": []}],
+            }],
+        }
+        result = MOD.build_transaction(hardware_plan(), target_inventory=target_inventory)
+        disk = result["existing_os_protection"]["disks"][0]
+        self.assertEqual(disk["state"], "operating-system-not-verified")
+        self.assertTrue(disk["installation_blocked"])
+        self.assertFalse(disk["blank_disk_claim_allowed"])
+
+    def test_invalid_target_inventory_is_not_silently_accepted(self):
+        result = MOD.build_transaction(hardware_plan(), target_inventory={"phase": "wrong"})
+        self.assertIsNone(result["existing_os_protection"])
+        self.assertIn("No se pudo validar", result["existing_os_protection_error"])
 
     def test_rejects_invalid_hardware_plan(self):
         with self.assertRaises(MOD.PlanError):
