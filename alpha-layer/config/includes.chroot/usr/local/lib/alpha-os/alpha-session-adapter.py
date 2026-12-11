@@ -79,10 +79,30 @@ def adaptive_experience_plan() -> dict[str, Any]:
             KeyError, TypeError, ValueError):
         return {"status": "unavailable", "reason": "x11-detection-or-policy-evaluation-failed"}
 
+def shell_layout_plan(adaptive: dict[str, Any]) -> dict[str, Any]:
+    """Compose renderer-neutral shell regions from the shared adaptive policy."""
+    if adaptive.get("status") != "evaluated":
+        return {"status": "unavailable", "reason": "adaptive-policy-unavailable"}
+    composer = Path(__file__).resolve().parent / "alpha-shell-layout.py"
+    if not composer.is_file():
+        return {"status": "unavailable", "reason": "shell-layout-contract-missing"}
+    try:
+        result = subprocess.run(
+            [sys.executable, str(composer)],
+            input=json.dumps(adaptive.get("policy", {})),
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, timeout=6, check=True,
+        )
+        return json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, TypeError, ValueError):
+        return {"status": "unavailable", "reason": "shell-layout-composition-failed"}
+
+
 def build_plan(profile: dict[str, Any]) -> dict[str, Any]:
     name = profile.get("profile") if profile else "conservative"
     lightweight = name in {"recovery-only", "legacy", "conservative"}
     policy = profile.get("feature_policy", {}) if profile else {}
+    adaptive = adaptive_experience_plan()
     return {
         "product": "ALPHA OS",
         "adapter": "alpha-session-adapter",
@@ -99,7 +119,8 @@ def build_plan(profile: dict[str, Any]) -> dict[str, Any]:
             "background_indexing": policy.get("background_indexing", "disabled" if lightweight else "on-demand"),
         },
         "source": "approved-installed-profile" if profile else "safe-fallback-no-profile",
-        "adaptive_experience": adaptive_experience_plan(),
+        "adaptive_experience": adaptive,
+        "shell_layout": shell_layout_plan(adaptive),
         "execution_scope": "current-user-session-only",
         "safety": {
             "no_system_configuration_changes": True,
