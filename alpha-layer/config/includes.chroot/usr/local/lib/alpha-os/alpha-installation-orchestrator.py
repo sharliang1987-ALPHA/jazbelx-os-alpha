@@ -15,10 +15,12 @@ from pathlib import Path
 from typing import Any
 
 CONTRACT = Path(__file__).with_name("alpha-profile-contract.py")
+OS_PROTECTION = Path(__file__).with_name("alpha-existing-os-protection.py")
 PHASES = (
     ("hardware_preflight", "Hardware preflight", "complete"),
     ("compatibility_review", "Compatibility review", "complete"),
     ("profile_approval", "User approval of adaptation profile", "requires-user-confirmation"),
+    ("existing_os_protection", "Review and protection of existing operating systems", "required-before-target-selection"),
     ("target_selection", "Target disk selection", "not-implemented"),
     ("target_confirmation", "Independent target disk confirmation", "requires-user-confirmation"),
     ("target_preparation", "Partition and filesystem preparation", "not-implemented"),
