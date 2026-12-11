@@ -96,6 +96,8 @@ def build_transaction(
         status = base_status
         if key in {"target_preparation", "system_copy", "profile_handoff", "bootloader", "verification", "first_boot"}:
             status = "blocked-not-implemented"
+        elif key == "existing_os_protection":
+            status = "review-complete-but-installation-remains-blocked" if protection else "blocked-inventory-or-inspection-missing"
         elif key == "target_selection":
             status = "awaiting-installer-ui"
         elif key == "target_confirmation":
@@ -123,8 +125,12 @@ def build_transaction(
             "confirmed": False,
             "disk_access_performed": False,
         },
+        "existing_os_protection": protection,
+        "existing_os_protection_error": protection_error,
         "steps": steps,
-        "blockers": blockers,
+        "blockers": blockers + ([protection_error] if protection_error else [
+            "La revisión de sistemas existentes es informativa; ningún disco queda autorizado para instalación."
+        ]),
         "required_independent_confirmations": [
             "Aprobación del perfil de adaptación.",
             "Selección explícita del disco destino.",
