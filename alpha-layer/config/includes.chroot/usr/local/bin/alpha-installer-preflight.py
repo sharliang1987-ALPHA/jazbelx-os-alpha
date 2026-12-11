@@ -170,9 +170,16 @@ class PreflightApp:
             capacity = f"{size / (1024 ** 3):.1f} GiB" if isinstance(size, int) else "Desconocida"
             reasons = disk.get("blocked_reasons") or []
             status = "BLOQUEADA: " + "; ".join(reasons) if reasons else "CANDIDATA · NO SELECCIONABLE AÚN"
+            aliases = disk.get("stable_ids") or []
+            identity = ", ".join(aliases[:2]) if aliases else "SIN ID ESTABLE"
+            partitions = disk.get("partitions") or []
+            partition_summary = ", ".join(
+                part.get("device_path", "?") + " (" + str(round((part.get("size_bytes") or 0) / (1024 ** 3), 1)) + " GiB)"
+                for part in partitions
+            ) or "Sin particiones detectadas"
             self.disk_table.insert("", "end", values=(
                 disk.get("device_path", "N/D"), disk.get("model") or disk.get("vendor") or "Modelo no disponible",
-                capacity, disk.get("transport_hint") or "No identificado", status,
+                capacity, disk.get("transport_hint") or "No identificado", identity, partition_summary, status,
             ))
 
     def export_plan(self) -> None:
