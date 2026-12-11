@@ -58,3 +58,16 @@ Estos umbrales son heurísticas iniciales, no requisitos finales ni certificaci�
 ## Validación pendiente
 
 Las pruebas se ampliaron para cubrir evaluación por dominio, datos desconocidos, perfil legacy, GPU sin controlador y operación sin red. No se declara que hayan sido ejecutadas. La integración del flujo en la interfaz del instalador, la aplicación de políticas después de la confirmación, la construcción ISO y las pruebas BIOS/UEFI siguen pendientes.
+
+
+## Panel gráfico de preevaluación
+
+Se añadió una pantalla Tkinter accesible desde el menú de aplicaciones:
+
+- Lanzador: `/usr/share/applications/alpha-installer-preflight.desktop`
+- Aplicación: `/usr/local/bin/alpha-installer-preflight.py`
+- Dependencia: `python3-tk`, ya incluida en la lista de paquetes base.
+
+Al abrirla, ejecuta el inventario y el planificador, presenta el perfil recomendado, los nueve dominios evaluados, las políticas propuestas y las advertencias. Permite repetir el análisis. No necesita conexión a Internet ni privilegios de administrador para recopilar la información normal del sistema.
+
+**Alcance exacto:** esta pantalla es un panel gráfico de preevaluación disponible en el escritorio Live; todavía no sustituye ni está conectada a un instalador de particionado/copia del sistema. No escribe en discos ni aplica automáticamente las recomendaciones. La siguiente fase deberá integrar el resultado con el flujo real de instalación y pedir confirmación separada para el disco destino.
