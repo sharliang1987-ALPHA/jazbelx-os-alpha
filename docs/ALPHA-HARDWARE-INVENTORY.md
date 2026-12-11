@@ -30,7 +30,7 @@ It emits JSON with schema version 1. The report includes architecture/kernel, CP
 Run from the repository root:
 
 ```sh
-python3 -m unittest ci/test-alpha-hardware-inventory.py
+python3 -m unittest ci/test_alpha_hardware_inventory.py
 ```
 
 The tests use temporary mock procfs/sysfs trees and do not inspect or modify the host hardware.
