@@ -431,3 +431,11 @@ La revisión del lector detectó dos casos que debían cerrarse antes de integra
 La revisión del planificador encontró un error de límite en BIOS sobre GPT: la longitud de la raíz no descontaba la región BIOS Boot de 2 MiB, lo que podía extender la propuesta más allá de la región libre. Se corrigió para que el tamaño de raíz descuente todos los segmentos previos (BIOS Boot y/o ESP) y termine exactamente dentro de la región libre verificada.
 
 Se añadieron pruebas específicas para rutas malformadas, sufijos NVMe, rechazo de MBR extendido, aceptación de MBR primario y límite final de raíz en BIOS/GPT. **Estas pruebas están escritas, pero no se han ejecutado.** No se ha conectado todavía el lector al panel ni se ha habilitado selección, particionado o instalación.
+
+## Lectura de tabla desde el panel de preinstalación
+
+El panel gráfico incorpora el botón **Leer tabla de particiones (solo lectura)**. El flujo vuelve a recopilar el inventario, presenta únicamente unidades que el inventario marca como desmontadas, no activas como swap, no solo-lectura y con identidad persistente, exige selección manual, exige escribir exactamente la identidad y pide una confirmación explícita antes de invocar el lector.
+
+El lector ejecuta exclusivamente `sfdisk --json <unidad>` y valida de nuevo ruta, capacidad, identidad persistente y huella contra el inventario proporcionado. El panel muestra tipo de tabla, particiones y regiones libres verificadas. No interpreta los tipos como prueba de sistema operativo y no considera una unidad vacía por ausencia de marcadores. No monta volúmenes, no instala herramientas, no escribe, no particiona ni formatea. Si `sfdisk` no existe o falla, la lectura se rechaza.
+
+**Límite de esta integración:** el mapa de particiones todavía no se combina automáticamente con el inspector de sistemas existentes ni con el planificador de distribución. El resultado es informativo y no autoriza la instalación. Las pruebas de integración se añadieron, pero no se han ejecutado en esta fase.
