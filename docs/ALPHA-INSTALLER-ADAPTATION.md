@@ -234,3 +234,30 @@ Se corrigieron además los fixtures de pruebas para que las líneas de
 `mountinfo` y `swaps` se separen realmente en registros independientes.
 Las pruebas siguen sin ejecutarse: no se usa GitHub Actions ni se construye
 una ISO en esta fase.
+
+
+### Inspector explícito de sistemas Linux existentes
+
+Se incorpora `alpha-os-inspector.py` como herramienta separada del inventario.
+No se ejecuta automáticamente desde el panel ni monta volúmenes. Solo acepta
+un punto de montaje que ya figure en `/proc/self/mountinfo`, exige la opción
+`--confirm-read-only-inspection` y rechaza montajes que no estén marcados
+como solo lectura.
+
+Ejemplo de uso manual:
+
+```sh
+/usr/bin/python3 /usr/local/lib/alpha-os/alpha-os-inspector.py \
+  --mountpoint /mnt/alpha-inspect \
+  --confirm-read-only-inspection
+```
+
+La herramienta abre la ruta por componentes usando descriptores de directorio
+y `O_NOFOLLOW`, rechaza enlaces simbólicos y solo lee
+`/etc/os-release` como datos (límite de 16 KiB). Nunca ejecuta contenido del
+volumen, abre dispositivos de bloque, monta, escribe o modifica particiones.
+La salida identifica únicamente Linux cuando encuentra metadatos coherentes;
+Windows, recuperación, datos y volúmenes no reconocidos permanecen sin
+identificar. La inspección no se integra aún al flujo de instalación ni
+habilita la selección de discos. La herramienta requiere una prueba en entorno
+controlado antes de conectarse al instalador.
