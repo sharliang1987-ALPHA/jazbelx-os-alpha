@@ -22,6 +22,14 @@ class InstallerPreflightPanelTests(unittest.TestCase):
         self.assertIn("subprocess.run(", source)
         self.assertNotIn("shell=True", source)
 
+    def test_panel_exports_only_after_explicit_user_action(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertIn("asksaveasfilename", source)
+        self.assertIn("approval_status", source)
+        self.assertIn("not-approved-for-application", source)
+        self.assertIn("self.last_report", source)
+        self.assertIn("Exportar plan de adaptación", source)
+
     def test_panel_has_no_disk_mutation_or_partition_commands(self):
         source = APP.read_text(encoding="utf-8").lower()
         for forbidden in ("parted ", "fdisk ", "mkfs.", "wipefs ", "dd if="):
