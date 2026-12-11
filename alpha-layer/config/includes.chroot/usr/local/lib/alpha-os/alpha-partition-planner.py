@@ -121,7 +121,7 @@ def plan_layout(
         cursor += EFI_SIZE
     segments.append({
         "role": "alpha-root", "start_bytes": cursor,
-        "size_bytes": largest[1] - (EFI_SIZE if needs_efi else 0),
+        "size_bytes": largest[1] - (cursor - largest[0]),
         "filesystem": "ext4", "mountpoint": "/",
         "format_required": True,
     })
