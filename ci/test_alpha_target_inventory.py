@@ -20,6 +20,8 @@ class TargetInventoryTests(unittest.TestCase):
         self.sys_block.mkdir(parents=True)
         self.sys_dev.mkdir(parents=True)
         self.proc.mkdir()
+        self.by_id = self.root / "dev/disk/by-id"
+        self.by_id.mkdir(parents=True)
         self.devices = self.root / "sys/devices"
         self.devices.mkdir()
         self._disk("sda", "8:0", "USB Installer")
@@ -36,6 +38,7 @@ class TargetInventoryTests(unittest.TestCase):
         MOD.PROC_CMDLINE = self.proc / "cmdline"
         MOD.PROC_SWAPS = self.proc / "swaps"
         MOD.PROC_MOUNTINFO = self.proc / "mountinfo"
+        MOD.DEV_DISK_BY_ID = self.by_id
 
     def tearDown(self):
         self.temp.cleanup()
@@ -50,6 +53,8 @@ class TargetInventoryTests(unittest.TestCase):
         (real / "device/vendor").write_text("TestVendor")
         (self.sys_block / name).symlink_to(real)
         (self.sys_dev / dev).symlink_to(real)
+        if name == "sdb":
+            (self.by_id / "ata-TEST_TARGET_SSD").symlink_to(real)
 
     def _partition(self, name, dev, parent, number):
         real = self.devices / parent / name
@@ -81,6 +86,31 @@ class TargetInventoryTests(unittest.TestCase):
         disks = {item["name"]: item for item in result["disks"]}
         self.assertFalse(disks["sdb"]["selectable"])
         self.assertIn("Contiene un sistema de archivos montado.", disks["sdb"]["blocked_reasons"])
+
+
+    def test_target_requires_persistent_by_id_identity(self):
+        (self.by_id / "ata-TEST_TARGET_SSD").unlink()
+        result = MOD.inventory()
+        target = next(item for item in result["disks"] if item["name"] == "sdb")
+        self.assertFalse(target["selectable"])
+        self.assertEqual(target["stable_ids"], [])
+        self.assertEqual(target["identity_confidence"], "unstable-kernel-device-name")
+
+    def test_disk_with_sysfs_holder_is_blocked_as_composite_storage(self):
+        holder = self.sys_block / "sdb" / "holders" / "dm-0"
+        holder.parent.mkdir()
+        holder.symlink_to(self.devices / "sda")
+        result = MOD.inventory()
+        target = next(item for item in result["disks"] if item["name"] == "sdb")
+        self.assertFalse(target["selectable"])
+        self.assertTrue(any("volumen compuesto" in reason for reason in target["blocked_reasons"]))
+
+    def test_inventory_exposes_stable_id_and_topology(self):
+        result = MOD.inventory()
+        target = next(item for item in result["disks"] if item["name"] == "sdb")
+        self.assertEqual(target["stable_ids"], ["ata-TEST_TARGET_SSD"])
+        self.assertEqual(target["identity_confidence"], "persistent-by-id")
+        self.assertEqual(target["topology"]["holders"], [])
 
     def test_never_claims_disk_writes_or_automatic_selection(self):
         result = MOD.inventory()
