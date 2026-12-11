@@ -20,6 +20,7 @@ SYS_DEV_BLOCK = Path(os.environ.get("ALPHA_SYS_DEV_BLOCK", "/sys/dev/block"))
 PROC_MOUNTINFO = Path(os.environ.get("ALPHA_PROC_MOUNTINFO", "/proc/self/mountinfo"))
 PROC_SWAPS = Path(os.environ.get("ALPHA_PROC_SWAPS", "/proc/swaps"))
 PROC_CMDLINE = Path(os.environ.get("ALPHA_PROC_CMDLINE", "/proc/cmdline"))
+DEV_DISK_BY_ID = Path(os.environ.get("ALPHA_DEV_DISK_BY_ID", "/dev/disk/by-id"))
 LIVE_MOUNTPOINTS = {"/run/live/medium", "/lib/live/mount/medium", "/lib/live/mount/rootfs"}
 
 def read_text(path: Path) -> str | None:
@@ -58,6 +59,41 @@ def device_ancestors(major_minor: str) -> set[str]:
     except OSError:
         pass
     return result
+
+
+def stable_ids(name: str) -> list[str]:
+    """Return persistent /dev/disk/by-id aliases resolving to this kernel device."""
+    found: list[str] = []
+    try:
+        entries = sorted(DEV_DISK_BY_ID.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return found
+    for entry in entries:
+        try:
+            if entry.resolve(strict=True).name == name:
+                found.append(entry.name)
+        except OSError:
+            continue
+    return found
+
+def topology(name: str) -> dict[str, Any]:
+    """Inspect sysfs holder/slave relationships without opening block devices."""
+    node = sysfs_block_path(name)
+    def names(directory: Path) -> list[str]:
+        try:
+            return sorted(item.name for item in directory.iterdir())
+        except OSError:
+            return []
+    holders = names(node / "holders")
+    slaves = names(node / "slaves")
+    reasons: list[str] = []
+    if holders:
+        reasons.append("La unidad participa en un volumen compuesto (holders: " + ", ".join(holders) + ").")
+    if slaves:
+        reasons.append("La unidad es un dispositivo lógico construido sobre otros discos (slaves: " + ", ".join(slaves) + ").")
+    if name.lower().startswith(("md", "dm-", "loop", "zram")):
+        reasons.append("Es un dispositivo RAID, device-mapper o virtual; no es un disco físico destino.")
+    return {"holders": holders, "slaves": slaves, "reasons": reasons}
 
 def mount_devices() -> tuple[set[str], set[str], list[dict[str, str]]]:
     mounted: set[str] = set()
@@ -144,6 +180,11 @@ def inventory() -> dict[str, Any]:
         except OSError:
             pass
         protected_reasons: list[str] = []
+        aliases = stable_ids(name)
+        layers = topology(name)
+        protected_reasons.extend(layers["reasons"])
+        if not aliases:
+            protected_reasons.append("No se encontró un identificador persistente /dev/disk/by-id para esta unidad.")
         if live_disk == "unknown":
             protected_reasons.append("No se pudo identificar con certeza el medio de arranque Live.")
         elif name == live_disk or name in live:
@@ -162,6 +203,8 @@ def inventory() -> dict[str, Any]:
             "model": model,
             "vendor": vendor,
             "serial": serial,
+            "stable_ids": aliases,
+            "topology": {"holders": layers["holders"], "slaves": layers["slaves"]},
             "transport_hint": transport,
             "size_bytes": size_bytes,
             "removable": removable == "1" if removable in {"0", "1"} else None,
@@ -171,7 +214,7 @@ def inventory() -> dict[str, Any]:
             "swap_active": name in swaps,
             "selectable": not protected_reasons,
             "blocked_reasons": protected_reasons,
-            "identity_confidence": "sysfs-device-name; stable-by-id-alias-not-yet-resolved",
+            "identity_confidence": "persistent-by-id" if aliases else "unstable-kernel-device-name",
         })
     return {
         "schema_version": 1,
@@ -192,10 +235,14 @@ def inventory() -> dict[str, Any]:
             "formatting": False,
             "automatic_selection": False,
             "unknown_live_media_blocks_all_targets": True,
+            "stable_identity_required_for_candidate": True,
+            "composite_storage_is_blocked": True,
         },
         "limitations": [
             "La elegibilidad es preliminar; no certifica salud, compatibilidad ni capacidad de arranque.",
-            "La identidad estable mediante /dev/disk/by-id aún debe incorporarse antes de una instalación real.",
+            "Los alias /dev/disk/by-id se muestran como identidad persistente; si faltan, la unidad queda bloqueada.",
+            "Los dispositivos con relaciones sysfs holders/slaves o nombres RAID/device-mapper quedan bloqueados.",
+            "La detección completa de miembros LVM/RAID, multipath y cifrado requiere validación en hardware real.",
             "Si el medio Live no puede identificarse, todas las unidades quedan bloqueadas.",
             "La interfaz y el backend de instalación todavía no ejecutan operaciones sobre discos.",
         ],
