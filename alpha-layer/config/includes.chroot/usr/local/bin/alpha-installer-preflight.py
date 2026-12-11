@@ -11,6 +11,7 @@ from pathlib import Path
 
 INVENTORY = Path("/usr/local/lib/alpha-os/alpha-hardware-inventory.py")
 PLANNER = Path("/usr/local/lib/alpha-os/alpha-compatibility-planner.py")
+CONTRACT = Path("/usr/local/lib/alpha-os/alpha-profile-contract.py")
 BG = "#080d1c"
 PANEL = "#111a2e"
 FG = "#e8f0ff"
@@ -147,9 +148,19 @@ class PreflightApp:
             "plan": self.last_report,
         }
         try:
-            Path(destination).write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        except OSError as exc:
-            messagebox.showerror("No se pudo guardar", str(exc), parent=self.root)
+            checked = subprocess.run(
+                ["/usr/bin/python3", str(CONTRACT)],
+                input=json.dumps(document), check=True, capture_output=True, text=True, timeout=15
+            )
+            validation = json.loads(checked.stdout)
+            if validation.get("valid") is not True or not isinstance(validation.get("profile"), dict):
+                raise ValueError("El validador no aprobó la estructura del perfil.")
+            Path(destination).write_text(
+                json.dumps(validation["profile"], indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8"
+            )
+        except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError) as exc:
+            messagebox.showerror("No se pudo validar o guardar", str(exc), parent=self.root)
             return
         self.export_status.configure(text=f"Plan exportado: {Path(destination).name} · pendiente de aprobación.")
         messagebox.showinfo("ALPHA OS", "El plan se guardó. Todavía no se ha aplicado ninguna adaptación.", parent=self.root)
