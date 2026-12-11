@@ -164,6 +164,22 @@ class TargetInventoryTests(unittest.TestCase):
         self.assertTrue(target["partitions"][0]["swap_active"])
         self.assertIn("Partición usada como swap.", target["partitions"][0]["blocked_reasons"])
 
+    def test_mount_role_classification_never_claims_an_operating_system(self):
+        cases = [
+            ("/run/live/medium", "vfat", "live-installation-media", "high"),
+            ("/boot/efi", "vfat", "efi-system-partition-mount", "medium"),
+            ("/boot", "ext4", "boot-partition-mount", "medium"),
+            ("/", "ext4", "root-filesystem-mount", "medium"),
+            ("/mnt/archive", "ntfs", "manually-mounted-volume", "low"),
+            ("/unknown", "ext4", "other-mounted-filesystem", "low"),
+        ]
+        for mountpoint, filesystem, expected_role, expected_confidence in cases:
+            with self.subTest(mountpoint=mountpoint):
+                role, confidence = MOD.classify_mount_role(mountpoint, filesystem)
+                self.assertEqual(role, expected_role)
+                self.assertEqual(confidence, expected_confidence)
+        self.assertEqual("not-determined", MOD.mount_devices()[2][0]["operating_system"])
+
     def test_never_claims_disk_writes_or_automatic_selection(self):
         result = MOD.inventory()
         self.assertTrue(result["safety"]["read_only"])
