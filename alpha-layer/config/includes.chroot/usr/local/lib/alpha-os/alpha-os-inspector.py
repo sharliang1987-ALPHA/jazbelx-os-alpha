@@ -199,7 +199,9 @@ def main() -> int:
     args = parser.parse_args()
     result = inspect_mount(args.mountpoint, confirm=args.confirm_read_only_inspection)
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0 if result["status"] == "identified-linux" else 2
+    # A completed inspection is a successful command even when identity is unknown.
+    # Callers must consume the structured status instead of treating uncertainty as a crash.
+    return 0
 
 
 if __name__ == "__main__":
