@@ -1,0 +1,32 @@
+import ast
+import unittest
+from pathlib import Path
+
+APP = Path(__file__).parents[1] / "alpha-layer/config/includes.chroot/usr/local/bin/alpha-installer-preflight.py"
+DESKTOP = Path(__file__).parents[1] / "alpha-layer/config/includes.chroot/usr/share/applications/alpha-installer-preflight.desktop"
+
+
+class InstallerPreflightPanelTests(unittest.TestCase):
+    def test_panel_is_valid_python_syntax(self):
+        ast.parse(APP.read_text(encoding="utf-8"), filename=str(APP))
+
+    def test_launcher_points_to_preflight_panel(self):
+        desktop = DESKTOP.read_text(encoding="utf-8")
+        self.assertIn("Exec=/usr/bin/python3 /usr/local/bin/alpha-installer-preflight.py", desktop)
+        self.assertIn("Terminal=false", desktop)
+
+    def test_panel_runs_inventory_and_planner_without_shell(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertIn("alpha-hardware-inventory.py", source)
+        self.assertIn("alpha-compatibility-planner.py", source)
+        self.assertIn("subprocess.run(", source)
+        self.assertNotIn("shell=True", source)
+
+    def test_panel_has_no_disk_mutation_or_partition_commands(self):
+        source = APP.read_text(encoding="utf-8").lower()
+        for forbidden in ("parted ", "fdisk ", "mkfs.", "wipefs ", "dd if="):
+            self.assertNotIn(forbidden, source)
+
+
+if __name__ == "__main__":
+    unittest.main()
