@@ -31,6 +31,14 @@ def _positive_int(value: Any, label: str, allow_zero: bool = False) -> int:
     return value
 
 
+def _valid_partition_node(device_path: str, part_path: Any) -> bool:
+    if not isinstance(part_path, str):
+        return False
+    suffix = part_path[len(device_path):] if part_path.startswith(device_path) else ""
+    if device_path.startswith("/dev/nvme") or device_path.startswith("/dev/mmcblk"):
+        return bool(re.fullmatch(r"p[1-9][0-9]*", suffix))
+    return bool(re.fullmatch(r"[1-9][0-9]*", suffix))
+
 def parse_sfdisk_document(
     document: dict[str, Any],
     *,
@@ -46,7 +54,7 @@ def parse_sfdisk_document(
         raise PartitionTableError("Solo se admiten tablas GPT o MBR/DOS identificadas.")
     sector_size = _positive_int(partition_table.get("sectorsize", 512), "sectorsize")
     total_sectors = _positive_int(partition_table.get("sectors", disk_size_bytes // sector_size), "sectors")
-    if total_sectors * sector_size > disk_size_bytes + sector_size:
+    if total_sectors * sector_size > disk_size_bytes:
         raise PartitionTableError("La geometría de la tabla excede la capacidad del disco.")
     raw_parts = partition_table.get("partitions", [])
     if not isinstance(raw_parts, list):
@@ -65,9 +73,13 @@ def parse_sfdisk_document(
             raise PartitionTableError("La tabla contiene particiones superpuestas.")
         occupied.append((start, end))
         part_path = raw.get("node")
-        if not isinstance(part_path, str) or not part_path.startswith(device_path):
-            raise PartitionTableError("La ruta de una partición no corresponde al disco solicitado.")
+        if not _valid_partition_node(device_path, part_path):
+            raise PartitionTableError("La ruta de una partición no corresponde exactamente al disco solicitado.")
         ptype = raw.get("type")
+        if label == "dos" and isinstance(ptype, str):
+            mbr_type = ptype.lower().removeprefix("0x").zfill(2)
+            if mbr_type in {"05", "0f", "85"}:
+                raise PartitionTableError("MBR contiene una partición extendida; el lector aún no interpreta de forma segura su contenedor y particiones lógicas.")
         name = raw.get("name")
         role = "unknown"
         if label == "gpt" and isinstance(ptype, str):
