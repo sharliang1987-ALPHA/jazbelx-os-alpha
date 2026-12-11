@@ -122,9 +122,9 @@ def launch(executable: str, *args: str) -> bool:
         return False
 
 
-def adaptive_panel_config(plan: dict[str, Any]) -> tuple[str | None, str]:
+def adaptive_panel_config(plan: dict[str, Any], base_config: Path = Path("/etc/xdg/tint2/tint2rc")) -> tuple[str | None, str]:
     """Create a private per-session tint2 config from trusted system defaults."""
-    source = Path("/etc/xdg/tint2/tint2rc")
+    source = base_config
     adaptive = plan.get("adaptive_experience", {})
     if adaptive.get("status") != "evaluated":
         return None, "adaptive-policy-unavailable"
