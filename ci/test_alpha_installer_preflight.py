@@ -84,6 +84,18 @@ class InstallerPreflightPanelTests(unittest.TestCase):
         self.assertLess(renderer.index('partitions = disk.get("partitions") or []'),
                         renderer.index("for partition in partitions:"))
 
+    def test_panel_integrates_explicit_read_only_partition_table_reader(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertIn("alpha-partition-table-reader.py", source)
+        self.assertIn("read_partition_table", source)
+        self.assertIn("sfdisk --json", source)
+        self.assertIn("typed persistent identity", source)
+        self.assertIn("identity_entry.get().strip() != identity", source)
+        self.assertIn("--confirm-device", source)
+        self.assertIn("--identity-fingerprint", source)
+        self.assertIn("--inventory-json", source)
+        self.assertIn("solo lectura", source.lower())
+
     def test_panel_has_no_disk_mutation_or_partition_commands(self):
         source = APP.read_text(encoding="utf-8").lower()
         for forbidden in ("parted ", "fdisk ", "mkfs.", "wipefs ", "dd if="):
