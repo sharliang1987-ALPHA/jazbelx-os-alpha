@@ -1,36 +1,53 @@
 # ALPHA HARDWARE inventory collector
 
-The first implementation is a read-only, standard-library Python collector.
+The installer hardware inventory is a best-effort, read-only collector implemented with Python's standard library.
 
 ## Runtime
 
-The live-build package list already includes `python3`. The collector is installed by live-build through the existing `alpha-layer/config/includes.chroot` tree at:
+The live-build package list already includes `python3`. The collector is installed through `alpha-layer/config/includes.chroot` at:
 
 `/usr/local/lib/alpha-os/alpha-hardware-inventory.py`
 
-Run it with:
+Run:
 
 ```sh
 python3 /usr/local/lib/alpha-os/alpha-hardware-inventory.py
 ```
 
-It emits JSON with schema version 1. The report includes architecture/kernel, CPU model and flags, memory totals, firmware boot mode, PCI devices (including display/network class and bound driver), block storage, and network interfaces.
+It emits JSON schema version 2.
 
-## Safety and limits
+## Inventory domains
 
-- Read-only; no root privileges are required for the fields normally exposed by sysfs and procfs.
-- Does not load/unload modules, install drivers, change firmware settings, mount disks, or probe raw devices.
-- Secure Boot is deliberately reported as `unknown`; the presence of EFI variables alone is not proof that Secure Boot is enabled.
-- PCI IDs are reported as IDs, not translated into marketing names. GPU capability/acceleration is not inferred from a detected PCI device.
-- Some devices expose incomplete information or hide details behind firmware/permissions. Missing fields are expected and represented as null/empty.
-- This collector is an inventory foundation, not a compatibility certification engine.
+- **CPU:** architecture, model/vendor when exposed, logical CPUs, physical core estimate, instruction flags, 64-bit and virtualization flags.
+- **Memory:** total/available RAM and swap.
+- **Firmware and board:** BIOS/UEFI boot mode, EFI variable availability, DMI board/system/BIOS fields when exposed. Secure Boot remains unknown until positively verified.
+- **PCI:** display, network, multimedia/audio, storage controllers, serial buses and other devices; vendor/device IDs and bound driver status.
+- **Storage:** block device, model/vendor, capacity, removable/read-only state and transport hint (not a definitive protocol certification).
+- **Network:** interfaces, operational state, wireless indicator and device path. MAC addresses are deliberately omitted.
+- **Peripherals:** DRM connectors, sound, input, USB and Bluetooth class devices when exposed.
+- **Thermal and power:** thermal zones and power supplies/battery status when exposed.
+
+## Missing data semantics
+
+Fields can be absent or null because a kernel, firmware, bus, permission or virtualized environment does not expose them. Missing data means **not available / requires verification**, never "hardware absent" and never "compatible". A detected device with no bound driver is not treated as working.
+
+The collector reports identifiers and kernel-visible state; it does not promise human-readable marketing names, GPU acceleration, full Wi-Fi capability, audio functionality or peripheral compatibility. Those require driver/firmware matching and functional tests.
+
+## Safety and privacy
+
+- Read-only; no root privileges required for normal procfs/sysfs fields.
+- No network calls and no telemetry.
+- Does not load/unload modules, install firmware, mount disks, run SMART tests, change firmware, or probe raw devices.
+- MAC addresses are omitted from the inventory.
+- Secure Boot is deliberately reported as unknown; EFI directory presence is not proof of Secure Boot state.
+- PCI identifiers are preserved as IDs and not guessed into model names.
 
 ## Tests
 
-Run from the repository root:
+From repository root:
 
 ```sh
 python3 -m unittest ci/test_alpha_hardware_inventory.py
 ```
 
-The tests use temporary mock procfs/sysfs trees and do not inspect or modify the host hardware.
+Tests use temporary mock procfs/sysfs trees. They have been added but have not yet been executed in a build or hardware environment.
