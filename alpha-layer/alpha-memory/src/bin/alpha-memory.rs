@@ -59,8 +59,25 @@ impl Write for LimitedBuffer {
 fn emit<T: Serialize>(response: &Response<T>) -> io::Result<()> {
     let mut bounded = LimitedBuffer { bytes: Vec::new(), limit: MAX_RESPONSE_BYTES };
     if serde_json::to_writer(&mut bounded, response).is_err() {
-        let fallback = br#"{"protocol_version":1,"request_id":"response-limit","ok":false,"data":null,"error":{"code":"RESPONSE_TOO_LARGE","message":"response exceeds limit"}}"#;
+        let fallback = Response {
+            protocol_version: PROTOCOL_VERSION,
+            request_id: response.request_id.clone(),
+            ok: false,
+            data: None,
+            error: Some(ErrorBody {
+                code: "RESPONSE_TOO_LARGE",
+                message: "response exceeds limit",
+            }),
+        };
+        let mut fallback_bytes = Vec::with_capacity(192);
+        serde_json::to_writer(&mut fallback_bytes, &fallback)?;
         let stdout = io::stdout();
+        let mut out = stdout.lock();
+        out.write_all(&fallback_bytes)?;
+        out.write_all(b"\\n")?;
+        return out.flush();
+    }
+    let stdout = io::stdout();
         let mut out = stdout.lock();
         out.write_all(fallback)?;
         out.write_all(b"\n")?;
