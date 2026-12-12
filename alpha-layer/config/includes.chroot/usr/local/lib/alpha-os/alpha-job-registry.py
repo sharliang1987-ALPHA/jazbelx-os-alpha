@@ -132,19 +132,19 @@ def create_job(title, agent_id="alpha-agent", scope="local", correlation_id=None
     if not SAFE_ID.fullmatch(correlation_id):
         raise ValueError("invalid correlation_id")
     path = _path(path)
-    events = _read_events(path)
-    jobs = _reduce(events)
-    job_id = str(uuid.uuid4())
-    now = _now()
-    event = {"kind": "created", "job_id": job_id, "correlation_id": correlation_id,
-             "agent_id": agent_id, "title": title, "scope": scope, "status": "queued",
-             "progress": 0, "created_at": now, "updated_at": now, "started_at": None,
-             "finished_at": None, "error_code": None, "approval_required": bool(approval_required),
-             "approval_id": None}
-    if len(jobs) >= 1000:
-        raise ValueError("active job registry capacity reached")
-    _append(path, event)
-    return event
+    with _transaction(path):
+        jobs = _reduce(_read_events(path))
+        job_id = str(uuid.uuid4())
+        now = _now()
+        event = {"kind": "created", "job_id": job_id, "correlation_id": correlation_id,
+                 "agent_id": agent_id, "title": title, "scope": scope, "status": "queued",
+                 "progress": 0, "created_at": now, "updated_at": now, "started_at": None,
+                 "finished_at": None, "error_code": None, "approval_required": bool(approval_required),
+                 "approval_id": None}
+        if len(jobs) >= 1000:
+            raise ValueError("job registry capacity reached")
+        _append(path, event)
+        return event
 
 
 def update_job(job_id, status, progress=None, error_code=None, approval_id=None, path=None):
@@ -153,40 +153,41 @@ def update_job(job_id, status, progress=None, error_code=None, approval_id=None,
     if status not in STATUSES:
         raise ValueError("invalid status")
     path = _path(path)
-    jobs = _reduce(_read_events(path))
-    current = jobs.get(job_id)
-    if current is None:
-        raise ValueError("unknown job_id")
-    if current["status"] in TERMINAL or status not in TRANSITIONS.get(current["status"], set()):
-        raise ValueError("invalid or terminal state transition")
-    if progress is None:
-        progress = current["progress"]
-    if not isinstance(progress, int) or isinstance(progress, bool) or not 0 <= progress <= 100:
-        raise ValueError("progress must be an integer from 0 to 100")
-    if progress < current["progress"]:
-        raise ValueError("progress cannot move backwards")
-    if status == "succeeded" and progress != 100:
-        raise ValueError("successful job must report 100 percent")
-    if status != "failed" and error_code is not None:
-        raise ValueError("error_code is only valid for failed jobs")
-    if error_code is not None and not SAFE_CODE.fullmatch(error_code):
-        raise ValueError("invalid error_code")
-    if status == "needs-approval":
-        if not approval_id or not SAFE_ID.fullmatch(approval_id):
-            raise ValueError("needs-approval requires an approval_id")
-    elif approval_id is not None:
-        raise ValueError("approval_id is only valid for needs-approval")
-    now = _now()
-    event = {"kind": "updated", "job_id": job_id, "status": status, "progress": progress,
-             "updated_at": now, "error_code": error_code,
-             "approval_required": status == "needs-approval",
-             "approval_id": approval_id}
-    if status == "running" and current["started_at"] is None:
-        event["started_at"] = now
-    if status in TERMINAL:
-        event["finished_at"] = now
-    _append(path, event)
-    return {**current, **event}
+    with _transaction(path):
+        jobs = _reduce(_read_events(path))
+        current = jobs.get(job_id)
+        if current is None:
+            raise ValueError("unknown job_id")
+        if current["status"] in TERMINAL or status not in TRANSITIONS.get(current["status"], set()):
+            raise ValueError("invalid or terminal state transition")
+        if progress is None:
+            progress = current["progress"]
+        if not isinstance(progress, int) or isinstance(progress, bool) or not 0 <= progress <= 100:
+            raise ValueError("progress must be an integer from 0 to 100")
+        if progress < current["progress"]:
+            raise ValueError("progress cannot move backwards")
+        if status == "succeeded" and progress != 100:
+            raise ValueError("successful job must report 100 percent")
+        if status != "failed" and error_code is not None:
+            raise ValueError("error_code is only valid for failed jobs")
+        if error_code is not None and not SAFE_CODE.fullmatch(error_code):
+            raise ValueError("invalid error_code")
+        if status == "needs-approval":
+            if not approval_id or not SAFE_ID.fullmatch(approval_id):
+                raise ValueError("needs-approval requires an approval_id")
+        elif approval_id is not None:
+            raise ValueError("approval_id is only valid for needs-approval")
+        now = _now()
+        event = {"kind": "updated", "job_id": job_id, "status": status, "progress": progress,
+                 "updated_at": now, "error_code": error_code,
+                 "approval_required": status == "needs-approval",
+                 "approval_id": approval_id}
+        if status == "running" and current["started_at"] is None:
+            event["started_at"] = now
+        if status in TERMINAL:
+            event["finished_at"] = now
+        _append(path, event)
+        return {**current, **event}
 
 
 def list_jobs(path=None, limit=20):
