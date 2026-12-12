@@ -56,7 +56,7 @@ Failure:
 }
 ```
 
-The client verifies protocol version, exact request ID, response JSON, and exactly one response line. It rejects missing, extra, malformed, or mismatched frames.
+The client verifies protocol version, exact request ID, response JSON, and exactly one response line. It rejects missing, extra, malformed, or mismatched frames. The only permitted correlation exception is the fixed `startup` error envelope, emitted before the engine can read stdin; the client accepts it only when `ok=false` and an error object is present. Oversized-response errors preserve the original request ID.
 
 ## Error codes
 
@@ -72,6 +72,10 @@ The engine emits stable machine-readable codes for invalid frames/envelopes/IDs,
 - The Python subprocess wrapper still captures stdout before checking its size; the engine-side hard output cap is the primary bound.
 - Startup/storage errors use a reserved request ID because a valid request may not yet have been read.
 - No idempotency ledger or provenance expansion is included in this protocol patch; those remain subsequent work.
+
+## Source-level tests added
+
+The binary now includes unit tests for protocol-v1 envelope parsing, missing-version and unknown-action rejection, request-ID character/length validation, bounded serialization, and request-ID preservation for oversized-response errors. These tests are committed but have not yet been executed.
 
 ## Required validation before integration
 
