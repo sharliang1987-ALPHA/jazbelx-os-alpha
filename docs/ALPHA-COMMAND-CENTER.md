@@ -114,7 +114,7 @@ The same authorization and audit behavior applies in every layout.
 
 ## Current implementation boundary
 
-The repository contains a read-only resource observer, adaptive layout contracts, and the first two non-executing Command Center primitives:
+The repository contains a read-only resource observer, adaptive layout contracts, and these non-executing Command Center primitives:
 
 - `alpha-command-policy.py` classifies a structured request and returns a decision; it does not execute it, grant permissions, or call a shell.
 - `alpha-event-journal.py` validates and appends bounded operational metadata to a local JSONL journal, and reads a bounded recent-event window. It rejects sensitive fields, uses restrictive file permissions, and takes an advisory file lock while appending.
