@@ -74,6 +74,8 @@ def record_event(
             if stream.tell() > MAX_BYTES:
                 stream.seek(0)
                 retained = stream.readlines()[-MAX_EVENTS:]
+                while retained and sum(len(line.encode("utf-8")) for line in retained) > MAX_BYTES:
+                    retained.pop(0)
                 temp = target.with_suffix(target.suffix + ".tmp")
                 with temp.open("w", encoding="utf-8") as rotated:
                     rotated.writelines(retained)
