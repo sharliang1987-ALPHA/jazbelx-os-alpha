@@ -302,7 +302,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/ci/test-assistant-client.py"
           python3 "$GITHUB_WORKSPACE/ci/test-system-monitor.py"
           python3 "$GITHUB_WORKSPACE/ci/test-activity-log.py"
-          python3 -m py_compile "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_client.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py"
+          python3 -m py_compile "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_client.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/command_center.py"
 
       - name: Build AMD64 live ISO (single attempt)
         shell: bash
