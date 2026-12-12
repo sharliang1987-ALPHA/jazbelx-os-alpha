@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -96,6 +97,7 @@ def _reduce(events):
     return jobs
 
 
+@contextmanager
 def _transaction(path):
     """Acquire a sidecar lock across read/validate/append state transitions."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -104,9 +106,12 @@ def _transaction(path):
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     fd = os.open(lock_path, flags, 0o600)
-    os.fchmod(fd, 0o600)
-    fcntl.flock(fd, fcntl.LOCK_EX)
-    return fd
+    try:
+        os.fchmod(fd, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def _append(path, event):
