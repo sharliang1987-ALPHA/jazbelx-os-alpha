@@ -114,9 +114,15 @@ The same authorization and audit behavior applies in every layout.
 
 ## Current implementation boundary
 
-The repository contains a read-only resource observer, adaptive layout contracts, and these non-executing Command Center primitives:
+The repository contains a read-only resource observer, adaptive layout contracts, and these Command Center components:
 
 - `alpha-command-policy.py` classifies a structured request and returns a decision; it does not execute it, grant permissions, or call a shell.
 - `alpha-event-journal.py` validates and appends bounded operational metadata to a local JSONL journal, and reads a bounded recent-event window. It rejects sensitive fields, uses restrictive file permissions, and takes an advisory file lock while appending.
+- `alpha-command-center-monitor.py` bridges resource observations to the local event journal; it does not change system state.
+- `alpha-command-center.py` is a first GTK3 read-only dashboard for resource metrics and recent events. It starts and stops the monitor within the user session.
+- `alpha-process-inventory.py` reads a bounded set of `/proc` entries and reports PID, process name, state, and resident memory. It deliberately does not read command lines, environment variables, file descriptors, or process memory.
+- The desktop entry `alpha-control-center.desktop` launches the GTK3 dashboard.
 
-The policy planner and event journal have dedicated test files, but those tests have not yet been executed. The journal is not yet connected to the resource observer, session adapter, dashboard, or a live event bus. The dashboard, command parser/executor, speech recognition, and speech synthesis are not implemented. The current work therefore establishes contracts and safe primitives, not a finished Command Center. No GitHub Actions workflow is required or authorized for this work.
+The dashboard now distinguishes monitor-process liveness from observation freshness and labels stale data. Missing RAM metrics are shown as unavailable rather than as zero. Process inventory is limited to 2,000 PID entries per refresh and displays the eight largest resident-memory users.
+
+Dedicated tests exist for the policy planner, event journal, monitor bridge, and process inventory, but they have not yet been executed in this environment. The dashboard has not been built into an ISO or physically validated. Process inventory, service inventory, job tracking, natural-language command parsing/execution, speech recognition, and speech synthesis remain incomplete. The current work is a functioning implementation slice in source, not a certified or finished Command Center. No GitHub Actions workflow is required or authorized for this work.
