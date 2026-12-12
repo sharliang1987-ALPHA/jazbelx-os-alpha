@@ -29,6 +29,7 @@ OBSERVER_PATH = BASE / "alpha-resource-manager.py"
 JOURNAL_PATH = BASE / "alpha-event-journal.py"
 MONITOR_PATH = BASE / "alpha-command-center-monitor.py"
 PROCESS_PATH = BASE / "alpha-process-inventory.py"
+SERVICE_PATH = BASE / "alpha-service-inventory.py"
 
 
 def load_module(name: str, path: Path):
@@ -84,9 +85,11 @@ class CommandCenter(Gtk.Window):
         self.observer = load_module("alpha_cc_observer", OBSERVER_PATH)
         self.journal = load_module("alpha_cc_journal", JOURNAL_PATH)
         self.processes = load_module("alpha_cc_processes", PROCESS_PATH)
+        self.services = load_module("alpha_cc_services", SERVICE_PATH)
         self.monitor_process = None
         self.last_sample_time = None
         self.process_view = None
+        self.service_view = None
         self._apply_style()
         self._build_ui()
         self._start_monitor()
@@ -178,6 +181,24 @@ class CommandCenter(Gtk.Window):
         self.process_view.set_bottom_margin(8)
         process_scroller.add(self.process_view)
         root.pack_start(process_scroller, False, True, 0)
+
+        service_title = Gtk.Label(label="SERVICIOS DEL SISTEMA")
+        service_title.set_xalign(0)
+        service_title.get_style_context().add_class("section")
+        root.pack_start(service_title, False, False, 0)
+        service_scroller = Gtk.ScrolledWindow()
+        service_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        service_scroller.set_min_content_height(110)
+        self.service_view = Gtk.TextView()
+        self.service_view.set_editable(False)
+        self.service_view.set_cursor_visible(False)
+        self.service_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.service_view.set_left_margin(12)
+        self.service_view.set_right_margin(12)
+        self.service_view.set_top_margin(8)
+        self.service_view.set_bottom_margin(8)
+        service_scroller.add(self.service_view)
+        root.pack_start(service_scroller, False, True, 0)
 
         events_title = Gtk.Label(label="ACTIVIDAD RECIENTE")
         events_title.set_xalign(0)
@@ -273,6 +294,32 @@ class CommandCenter(Gtk.Window):
             self.process_view.get_buffer().set_text(f"Inventario de procesos no disponible: {type(exc).__name__}")
 
         try:
+            service_data = self.services.inventory()
+            service_lines = []
+            if service_data.get("status") == "observed":
+                service_lines.append(
+                    f"Servicios observados: {service_data.get('service_count', 0)} · "
+                    f"Fallidos: {service_data.get('failed_count', 0)}"
+                )
+                for item in service_data.get("services", [])[:12]:
+                    service_lines.append(
+                        f"{item.get('unit', '?')} · {item.get('active', '?')}/{item.get('sub', '?')} · "
+                        f"{item.get('description', '')}"
+                    )
+                if service_data.get("scan_truncated"):
+                    service_lines.append("Inventario limitado al máximo configurado.")
+            else:
+                service_lines.append(
+                    f"Servicios: {str(service_data.get('status', 'unknown')).upper()} · "
+                    f"{service_data.get('reason', 'motivo no disponible')}"
+                )
+            self.service_view.get_buffer().set_text("\n".join(service_lines))
+        except Exception as exc:
+            self.service_view.get_buffer().set_text(
+                f"Inventario de servicios no disponible: {type(exc).__name__}"
+            )
+
+        try:
             events = self.journal.read_recent(limit=40)
             lines = []
             for event in reversed(events):
@@ -300,7 +347,7 @@ class CommandCenter(Gtk.Window):
 
 
 def main():
-    missing = [path.name for path in (OBSERVER_PATH, JOURNAL_PATH, PROCESS_PATH) if not path.is_file()]
+    missing = [path.name for path in (OBSERVER_PATH, JOURNAL_PATH, PROCESS_PATH, SERVICE_PATH) if not path.is_file()]
     if missing:
         print("Faltan componentes: " + ", ".join(missing), file=sys.stderr)
         return 2
