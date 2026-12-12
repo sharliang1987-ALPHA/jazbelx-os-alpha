@@ -74,14 +74,14 @@ fn emit<T: Serialize>(response: &Response<T>) -> io::Result<()> {
         let stdout = io::stdout();
         let mut out = stdout.lock();
         out.write_all(&fallback_bytes)?;
-        out.write_all(b"\\n")?;
+        out.write_all(b"\n")?;
         return out.flush();
     }
 
     let stdout = io::stdout();
     let mut out = stdout.lock();
     out.write_all(&bounded.bytes)?;
-    out.write_all(b"\\n")?;
+    out.write_all(b"\n")?;
     out.flush()
 }
 fn success(request_id: String, data: serde_json::Value) -> Response<serde_json::Value> {
