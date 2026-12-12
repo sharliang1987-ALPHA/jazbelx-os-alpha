@@ -1,0 +1,10 @@
+#!/bin/sh
+# Launch the local, read-only ALPHA Command Center for the current desktop user.
+set -eu
+APP_DIR="/usr/local/lib/alpha-os"
+APP="${APP_DIR}/alpha-command-center.py"
+if [ ! -r "$APP" ]; then
+    printf '%s\n' "ALPHA Command Center: no se encontró $APP" >&2
+    exit 2
+fi
+exec /usr/bin/python3 "$APP" "$@"
