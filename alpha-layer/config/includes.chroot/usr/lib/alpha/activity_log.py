@@ -62,23 +62,24 @@ def record_event(
     }
     target = _journal_path(path)
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with target.open("a+", encoding="utf-8") as stream:
-        fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-        stream.seek(0, os.SEEK_END)
-        stream.write(json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n")
-        stream.flush()
-        os.fsync(stream.fileno())
-        if stream.tell() > MAX_BYTES:
-            stream.seek(0)
-            lines = stream.readlines()
-            retained = lines[-MAX_EVENTS:]
-            temp = target.with_suffix(target.suffix + ".tmp")
-            with temp.open("w", encoding="utf-8") as rotated:
-                rotated.writelines(retained)
-                rotated.flush()
-                os.fsync(rotated.fileno())
-            os.replace(temp, target)
-        fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+    lock_path = target.with_suffix(target.suffix + ".lock")
+    with lock_path.open("a", encoding="utf-8") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        with target.open("a+", encoding="utf-8") as stream:
+            stream.seek(0, os.SEEK_END)
+            stream.write(json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+            if stream.tell() > MAX_BYTES:
+                stream.seek(0)
+                retained = stream.readlines()[-MAX_EVENTS:]
+                temp = target.with_suffix(target.suffix + ".tmp")
+                with temp.open("w", encoding="utf-8") as rotated:
+                    rotated.writelines(retained)
+                    rotated.flush()
+                    os.fsync(rotated.fileno())
+                os.replace(temp, target)
+        fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
     try:
         target.chmod(0o600)
     except OSError:
