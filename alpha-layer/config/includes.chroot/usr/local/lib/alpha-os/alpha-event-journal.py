@@ -33,8 +33,13 @@ ALLOWED_TYPES = {
 }
 SENSITIVE_KEYS = {
     "password", "token", "secret", "authorization", "credential",
-    "transcript", "audio", "microphone_audio", "private_key",
+    "transcript", "audio", "microphone", "private_key",
 }
+
+
+def _is_sensitive_key(value: Any) -> bool:
+    normalized = str(value).lower().replace("-", "_")
+    return any(term in normalized for term in SENSITIVE_KEYS)
 
 
 def _short_text(value: Any, field: str, limit: int = 240) -> str:
@@ -49,7 +54,7 @@ def _short_text(value: Any, field: str, limit: int = 240) -> str:
 def normalize_event(document: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(document, dict):
         raise ValueError("event-must-be-an-object")
-    forbidden = SENSITIVE_KEYS.intersection(str(key).lower() for key in document)
+    forbidden = {str(key) for key in document if _is_sensitive_key(key)}
     if forbidden:
         raise ValueError("sensitive-field-not-accepted")
     source = document.get("source")
@@ -85,7 +90,7 @@ def normalize_event(document: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("details-must-be-a-small-object")
         clean_details: dict[str, str | int | float | bool | None] = {}
         for key, value in details.items():
-            if not isinstance(key, str) or key.lower() in SENSITIVE_KEYS:
+            if not isinstance(key, str) or _is_sensitive_key(key):
                 raise ValueError("sensitive-or-invalid-detail-key")
             if not key.replace("_", "").isalnum() or len(key) > 40:
                 raise ValueError("invalid-detail-key")
