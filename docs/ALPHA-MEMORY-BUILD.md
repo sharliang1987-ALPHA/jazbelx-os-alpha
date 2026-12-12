@@ -39,7 +39,7 @@ The ISO preparation step must copy the staged file into the live-build chroot ov
 
 The existing Python client expects exactly `/usr/bin/alpha-memory`. The package list currently does not install Rust/Cargo, so the intended design is host-side compilation followed by binary staging—not installing a toolchain in the final OS image.
 
-Before enabling this in any ISO workflow, add an explicit step that invokes the script and copies the staged executable into the chroot overlay, then add a rootfs assertion that the file exists, is executable, and has the expected architecture. Do not trigger remote Actions as part of this preparation.
+To copy a validated staged binary into an extracted live-build tree, run:\n\n\`\`\`bash\nbash scripts/install-alpha-memory-overlay.sh /tmp/alpha-memory-stage /path/to/jazbelx-os-alpha\n\`\`\`\n\nThe installer verifies ELF64 x86-64 architecture, installs mode 0755 at `build/config/includes.chroot/usr/bin/alpha-memory`, compares the copied bytes, and prints its SHA-256. This is a local preparation step only; it does not invoke live-build or CI. Before enabling it in any ISO workflow, add a rootfs assertion that the file exists, is executable, and has the expected architecture. Do not trigger remote Actions as part of this preparation.
 
 ## Validation still required
 
