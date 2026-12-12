@@ -44,7 +44,7 @@ def _process_record(pid: int, root: Path, page_size: int) -> dict[str, Any] | No
     if not comm or not stat or not statm:
         return None
     # comm is kernel-provided process name, not the command line.
-    name = re.sub(r"[\\x00-\\x1f\\x7f]", "?", comm)[:MAX_NAME_LENGTH]
+    name = re.sub(r"[\x00-\x1f\x7f]", "?", comm)[:MAX_NAME_LENGTH]
     # The comm field in /proc/<pid>/stat is parenthesized and may contain spaces.
     closing = stat.rfind(")")
     if closing < 0:
