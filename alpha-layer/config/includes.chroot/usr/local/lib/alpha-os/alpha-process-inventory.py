@@ -73,18 +73,18 @@ def inventory(proc_root: Path | str = PROC_ROOT, limit: int = MAX_PROCESSES) -> 
     except (OSError, ValueError, AttributeError):
         page_size = 4096
     records: list[dict[str, Any]] = []
-    scanned = 0
     try:
-        entries = sorted(root.iterdir(), key=lambda item: int(item.name) if item.name.isdigit() else MAX_PROCESSES + 1)
+        entries = sorted(
+            (entry for entry in root.iterdir() if _pid_from_name(entry.name) is not None),
+            key=lambda item: int(item.name),
+        )
     except OSError:
         entries = []
-    for entry in entries:
+    selected_entries = entries[:limit]
+    for entry in selected_entries:
         pid = _pid_from_name(entry.name)
         if pid is None:
             continue
-        if scanned >= limit:
-            break
-        scanned += 1
         record = _process_record(pid, root, page_size)
         if record is not None:
             records.append(record)
@@ -107,7 +107,7 @@ def inventory(proc_root: Path | str = PROC_ROOT, limit: int = MAX_PROCESSES) -> 
         },
         "process_count": len(records),
         "scan_limit": limit,
-        "scan_truncated": scanned >= limit,
+        "scan_truncated": len(entries) > limit,
         "top_memory": top_memory,
     }
 
