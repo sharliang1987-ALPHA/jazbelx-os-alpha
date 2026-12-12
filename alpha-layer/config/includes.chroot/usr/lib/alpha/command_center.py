@@ -2,6 +2,8 @@
 """ALPHA Command Center: read-only overview of device telemetry and Alpha activity."""
 from __future__ import annotations
 
+import socket
+import subprocess
 import sys
 import time
 import tkinter as tk
@@ -24,6 +26,54 @@ PANEL = "#111c2e"
 CYAN = "#58e1d4"
 TEXT = "#edf4ff"
 MUTED = "#9aabc4"
+
+SERVICE_UNITS = (
+    ("LightDM", "lightdm.service"),
+    ("NetworkManager", "NetworkManager.service"),
+    ("D-Bus", "dbus.service"),
+    ("systemd-logind", "systemd-logind.service"),
+)
+
+
+def classify_unit_result(returncode, output=""):
+    """Translate systemctl's documented exit states without guessing."""
+    state = output.strip().lower()
+    if returncode == 0:
+        return "ACTIVO"
+    if returncode == 3:
+        return "INACTIVO" if state in ("inactive", "deactivating") else "DETENIDO"
+    if returncode == 4:
+        return "NO DISPONIBLE"
+    return "ERROR"
+
+
+def service_snapshot():
+    """Read service state through fixed, non-mutating systemctl queries."""
+    results = []
+    for label, unit in SERVICE_UNITS:
+        try:
+            result = subprocess.run(
+                ["/usr/bin/systemctl", "is-active", unit],
+                capture_output=True, text=True, timeout=2, check=False,
+            )
+            state = classify_unit_result(result.returncode, result.stdout)
+        except FileNotFoundError:
+            state = "systemctl no instalado"
+        except subprocess.TimeoutExpired:
+            state = "SIN RESPUESTA"
+        except OSError:
+            state = "ERROR DE LECTURA"
+        results.append((label, state))
+    return results
+
+
+def jan_api_status(host="127.0.0.1", port=1337, timeout=0.35):
+    """Check only whether the configured local Jan API TCP port accepts connections."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return "PUERTO DISPONIBLE"
+    except OSError:
+        return "DESCONECTADO"
 
 
 def metric_snapshot(previous_cpu):
@@ -68,6 +118,8 @@ class CommandCenter:
         self.values = {key: tk.StringVar(value="Leyendo…") for key in
                        ("cpu", "ram", "disk", "processes", "uptime")}
         self.updated = tk.StringVar(value="Inicializando supervisión local")
+        self.service_text = tk.StringVar(value="Consultando servicios…")
+        self.agent_text = tk.StringVar(value="Consultando motor local…")
         self._build()
         self.refresh()
 
@@ -116,6 +168,17 @@ class CommandCenter:
         self.activity.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
 
+        services = tk.Frame(right, bg=PANEL, padx=14, pady=12)
+        services.pack(fill="x", pady=(10, 0))
+        tk.Label(services, text="ESTADO DE SERVICIOS", bg=PANEL, fg=CYAN,
+                 font=("DejaVu Sans", 9, "bold")).pack(anchor="w")
+        tk.Label(services, textvariable=self.service_text, bg=PANEL, fg=TEXT,
+                 justify="left", font=("DejaVu Sans", 9), pady=7).pack(anchor="w")
+        tk.Label(services, text="ALPHA AGENT / MOTOR", bg=PANEL, fg=CYAN,
+                 font=("DejaVu Sans", 9, "bold")).pack(anchor="w", pady=(5, 0))
+        tk.Label(services, textvariable=self.agent_text, bg=PANEL, fg=TEXT,
+                 justify="left", font=("DejaVu Sans", 9), pady=7).pack(anchor="w")
+
         apps = tk.Frame(right, bg=PANEL, padx=14, pady=12)
         apps.pack(fill="x", pady=(10, 0))
         tk.Label(apps, text="MÓDULOS ALPHA", bg=PANEL, fg=CYAN,
@@ -149,6 +212,12 @@ class CommandCenter:
         self.activity.delete("1.0", "end")
         self.activity.insert("1.0", "\n\n".join(lines))
         self.activity.configure(state="disabled")
+        service_rows = service_snapshot()
+        self.service_text.set("\\n".join(f"{name}: {state}" for name, state in service_rows))
+        self.agent_text.set(
+            "Jan API local: " + jan_api_status() +
+            "\\nAlpha Agent autónomo: NO IMPLEMENTADO COMO SERVICIO"
+        )
         self.updated.set("Actualizado: " + time.strftime("%H:%M:%S") +
                          "  ·  Solo lectura  ·  Actualización cada 3 s")
         self.root.after(3000, self.refresh)
