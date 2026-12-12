@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""GTK3 read-only ALPHA Command Center dashboard.
+
+Shows live local resource observations and recent journal events. It starts the
+read-only monitor as a child process for this user session. No commands are
+executed and no system settings are changed.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, GLib, Gdk
+except (ImportError, ValueError) as exc:
+    print(f"ALPHA Command Center requiere GTK3/PyGObject: {exc}", file=sys.stderr)
+    raise SystemExit(2)
+
+BASE = Path(__file__).resolve().parent
+OBSERVER_PATH = BASE / "alpha-resource-manager.py"
+JOURNAL_PATH = BASE / "alpha-event-journal.py"
+MONITOR_PATH = BASE / "alpha-command-center-monitor.py"
+
+
+def load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Componente no disponible: {path.name}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fmt(value: Any, suffix: str = "") -> str:
+    return f"{value}{suffix}" if isinstance(value, (int, float)) else "No disponible"
+
+
+def human_bytes(value: Any) -> str:
+    if not isinstance(value, (int, float)):
+        return "No disponible"
+    return f"{value / (1024 ** 3):.1f} GiB"
+
+
+class MetricCard(Gtk.Frame):
+    def __init__(self, heading: str):
+        super().__init__()
+        self.set_shadow_type(Gtk.ShadowType.IN)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        box.set_border_width(14)
+        self.add(box)
+        title = Gtk.Label(label=heading)
+        title.set_xalign(0)
+        title.get_style_context().add_class("metric-heading")
+        box.pack_start(title, False, False, 0)
+        self.value = Gtk.Label(label="Leyendo…")
+        self.value.set_xalign(0)
+        self.value.get_style_context().add_class("metric-value")
+        box.pack_start(self.value, False, False, 0)
+        self.detail = Gtk.Label(label="Esperando observación")
+        self.detail.set_xalign(0)
+        self.detail.get_style_context().add_class("muted")
+        box.pack_start(self.detail, False, False, 0)
+
+    def update(self, value: str, detail: str):
+        self.value.set_text(value)
+        self.detail.set_text(detail)
+
+
+class CommandCenter(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="ALPHA OS — Command Center")
+        self.set_default_size(1080, 720)
+        self.set_border_width(20)
+        self.connect("destroy", self.on_destroy)
+        self.observer = load_module("alpha_cc_observer", OBSERVER_PATH)
+        self.journal = load_module("alpha_cc_journal", JOURNAL_PATH)
+        self.monitor_process = None
+        self.last_sample_time = None
+        self._apply_style()
+        self._build_ui()
+        self._start_monitor()
+        self.refresh()
+        GLib.timeout_add_seconds(5, self.refresh)
+
+    def _apply_style(self):
+        css = b"""
+        window { background: #070b18; color: #e8f1ff; }
+        .hero { color: #f4f8ff; font-size: 23px; font-weight: 700; }
+        .subhero { color: #83a0c7; font-size: 12px; }
+        .metric-heading { color: #8fa8ca; font-size: 12px; }
+        .metric-value { color: #4bdcff; font-size: 25px; font-weight: 700; }
+        .muted { color: #8192ad; font-size: 11px; }
+        .section { color: #dce9ff; font-size: 15px; font-weight: 600; }
+        .status { color: #58e0b0; font-weight: 600; }
+        textview, textview text { background: #0c1426; color: #d7e5fb; }
+        button { background: #142746; color: #eaf4ff; border: 1px solid #24517b; padding: 7px 12px; }
+        """
+        provider = Gtk.CssProvider()
+        provider.load_from_data(css)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+    def _build_ui(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        self.add(root)
+
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        title = Gtk.Label(label="ALPHA COMMAND CENTER")
+        title.set_xalign(0)
+        title.get_style_context().add_class("hero")
+        identity.pack_start(title, False, False, 0)
+        subtitle = Gtk.Label(label="Centro de mando · Supervisión local en tiempo real")
+        subtitle.set_xalign(0)
+        subtitle.get_style_context().add_class("subhero")
+        identity.pack_start(subtitle, False, False, 0)
+        header.pack_start(identity, True, True, 0)
+        self.connection = Gtk.Label(label="INICIANDO MONITOR")
+        self.connection.get_style_context().add_class("status")
+        header.pack_end(self.connection, False, False, 4)
+        root.pack_start(header, False, False, 0)
+
+        grid = Gtk.Grid(column_spacing=12, row_spacing=12)
+        self.cards = {
+            "cpu": MetricCard("CPU · CARGA POR NÚCLEO"),
+            "memory": MetricCard("MEMORIA RAM"),
+            "thermal": MetricCard("TEMPERATURA MÁXIMA"),
+            "power": MetricCard("BATERÍA"),
+        }
+        positions = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        for (name, card), (column, row) in zip(self.cards.items(), positions):
+            card.set_hexpand(True)
+            card.set_vexpand(False)
+            grid.attach(card, column, row, 1, 1)
+        root.pack_start(grid, False, False, 0)
+
+        status_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        status_title = Gtk.Label(label="ESTADO OPERATIVO")
+        status_title.set_xalign(0)
+        status_title.get_style_context().add_class("section")
+        status_row.pack_start(status_title, False, False, 0)
+        self.mode = Gtk.Label(label="Perfil recomendado: calculando…")
+        self.mode.set_xalign(0)
+        self.mode.get_style_context().add_class("status")
+        status_row.pack_start(self.mode, True, True, 0)
+        refresh_button = Gtk.Button(label="Actualizar")
+        refresh_button.connect("clicked", lambda _button: self.refresh())
+        status_row.pack_end(refresh_button, False, False, 0)
+        root.pack_start(status_row, False, False, 0)
+
+        events_title = Gtk.Label(label="ACTIVIDAD RECIENTE")
+        events_title.set_xalign(0)
+        events_title.get_style_context().add_class("section")
+        root.pack_start(events_title, False, False, 0)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        self.events_view = Gtk.TextView()
+        self.events_view.set_editable(False)
+        self.events_view.set_cursor_visible(False)
+        self.events_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.events_view.set_left_margin(12)
+        self.events_view.set_right_margin(12)
+        self.events_view.set_top_margin(10)
+        self.events_view.set_bottom_margin(10)
+        scroller.add(self.events_view)
+        root.pack_start(scroller, True, True, 0)
+
+        footer = Gtk.Label(label="Modo de solo lectura · Las recomendaciones no se ejecutan · Sin telemetría")
+        footer.set_xalign(0)
+        footer.get_style_context().add_class("muted")
+        root.pack_start(footer, False, False, 0)
+
+    def _start_monitor(self):
+        if not MONITOR_PATH.is_file():
+            self.connection.set_text("MONITOR NO DISPONIBLE")
+            return
+        try:
+            self.monitor_process = subprocess.Popen(
+                [sys.executable, str(MONITOR_PATH), "--watch", "--interval", "5", "--heartbeat", "60"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+        except OSError:
+            self.connection.set_text("MONITOR NO INICIADO")
+
+    def refresh(self):
+        try:
+            sample = self.observer.observe()
+            recommendation = self.observer.recommend(sample)
+            cpu = sample.get("cpu") or {}
+            memory = sample.get("memory") or {}
+            thermal = sample.get("thermal") or {}
+            power = sample.get("power") or {}
+            self.cards["cpu"].update(
+                fmt(cpu.get("load_per_cpu")),
+                f"Carga 1 min: {fmt(cpu.get('load_1m'))} · Núcleos: {fmt(cpu.get('logical_cpus'))}",
+            )
+            self.cards["memory"].update(
+                fmt(memory.get("used_percent"), "%"),
+                f"Usada: {human_bytes((memory.get('total_bytes') or 0) - (memory.get('available_bytes') or 0))} · Total: {human_bytes(memory.get('total_bytes'))}",
+            )
+            self.cards["thermal"].update(
+                fmt(thermal.get("max_c"), " °C"),
+                f"Sensores disponibles: {len(thermal.get('temperatures_c') or [])}",
+            )
+            self.cards["power"].update(
+                fmt(power.get("battery_percent"), "%") if power.get("battery_present") else "Sin batería detectada",
+                f"Estado: {power.get('battery_status', 'unknown')}",
+            )
+            self.mode.set_text(
+                f"Perfil recomendado: {str(recommendation.get('mode', 'unknown')).upper()} · "
+                f"{', '.join(recommendation.get('signals') or ['sin alertas detectadas'])}"
+            )
+            self.last_sample_time = sample.get("observed_at_unix")
+            self.connection.set_text("MONITOR ACTIVO · ACTUALIZADO")
+        except Exception as exc:
+            self.connection.set_text(f"DATOS NO DISPONIBLES · {type(exc).__name__}")
+
+        try:
+            events = self.journal.read_recent(limit=40)
+            lines = []
+            for event in reversed(events):
+                timestamp = event.get("timestamp_utc", "hora desconocida")
+                source = event.get("source", "sistema")
+                severity = str(event.get("severity", "info")).upper()
+                summary = event.get("summary", "Evento sin descripción")
+                lines.append(f"{timestamp}  [{severity}]  {source}\n{summary}\n")
+            if not lines:
+                lines = ["Todavía no hay eventos registrados. El monitor está iniciando su primera observación."]
+            self.events_view.get_buffer().set_text("\n".join(lines))
+        except Exception:
+            self.events_view.get_buffer().set_text("No fue posible leer el diario local de eventos.")
+
+        return True
+
+    def on_destroy(self, *_args):
+        if self.monitor_process and self.monitor_process.poll() is None:
+            self.monitor_process.terminate()
+            try:
+                self.monitor_process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self.monitor_process.kill()
+        Gtk.main_quit()
+
+
+def main():
+    missing = [path.name for path in (OBSERVER_PATH, JOURNAL_PATH) if not path.is_file()]
+    if missing:
+        print("Faltan componentes: " + ", ".join(missing), file=sys.stderr)
+        return 2
+    window = CommandCenter()
+    window.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
