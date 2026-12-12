@@ -59,7 +59,7 @@ impl Write for LimitedBuffer {
 fn emit<T: Serialize>(response: &Response<T>) -> io::Result<()> {
     let mut bounded = LimitedBuffer { bytes: Vec::new(), limit: MAX_RESPONSE_BYTES };
     if serde_json::to_writer(&mut bounded, response).is_err() {
-        let fallback = Response {
+        let fallback: Response<serde_json::Value> = Response {
             protocol_version: PROTOCOL_VERSION,
             request_id: response.request_id.clone(),
             ok: false,
