@@ -122,6 +122,23 @@ PYMON
     stop_qemu
     return 1
   fi
+  # The greeter setup hook must export guest-side Xorg/LightDM evidence to serial.
+  diagnostics_ready=0
+  for attempt in $(seq 1 15); do
+    if grep -Fq 'ALPHA BOOT DIAGNOSTICS END' "$log"; then
+      diagnostics_ready=1
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( diagnostics_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no recibió los diagnósticos Xorg/LightDM por consola serie" >&2
+    tail -n 160 "$log" >&2 || true
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode recibió los diagnósticos gráficos del invitado por serial"
   # Service activation is not the same as a visible GTK greeter. Wait for PAM
   # to confirm that LightDM opened the greeter session before taking a frame.
   greeter_session=0
