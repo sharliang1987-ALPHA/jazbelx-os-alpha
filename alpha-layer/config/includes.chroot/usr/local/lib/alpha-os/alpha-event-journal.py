@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-DEFAULT_PATH = Path(os.environ.get("ALPHA_EVENT_JOURNAL", "/var/lib/alpha-os/events.jsonl"))
+STATE_HOME = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local" / "state")))\nDEFAULT_PATH = Path(os.environ.get("ALPHA_EVENT_JOURNAL", str(STATE_HOME / "alpha-os" / "events.jsonl")))
 MAX_RECORD_BYTES = 8192
 MAX_READ_EVENTS = 500
 ALLOWED_SEVERITIES = {"debug", "info", "notice", "warning", "error", "critical"}
