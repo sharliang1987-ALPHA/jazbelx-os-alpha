@@ -29,7 +29,7 @@ OBSERVER_PATH = BASE / "alpha-resource-manager.py"
 JOURNAL_PATH = BASE / "alpha-event-journal.py"
 MONITOR_PATH = BASE / "alpha-command-center-monitor.py"
 PROCESS_PATH = BASE / "alpha-process-inventory.py"
-SERVICE_PATH = BASE / "alpha-service-inventory.py"
+SERVICE_PATH = BASE / "alpha-service-inventory.py"\nJOB_PATH = BASE / "alpha-job-registry.py"
 
 
 def load_module(name: str, path: Path):
@@ -85,7 +85,7 @@ class CommandCenter(Gtk.Window):
         self.observer = load_module("alpha_cc_observer", OBSERVER_PATH)
         self.journal = load_module("alpha_cc_journal", JOURNAL_PATH)
         self.processes = load_module("alpha_cc_processes", PROCESS_PATH)
-        self.services = load_module("alpha_cc_services", SERVICE_PATH)
+        self.services = load_module("alpha_cc_services", SERVICE_PATH)\n        self.jobs = load_module("alpha_cc_jobs", JOB_PATH)
         self.monitor_process = None
         self.last_sample_time = None
         self.process_view = None
@@ -199,6 +199,24 @@ class CommandCenter(Gtk.Window):
         self.service_view.set_bottom_margin(8)
         service_scroller.add(self.service_view)
         root.pack_start(service_scroller, False, True, 0)
+
+        jobs_title = Gtk.Label(label="TAREAS EN SEGUNDO PLANO")
+        jobs_title.set_xalign(0)
+        jobs_title.get_style_context().add_class("section")
+        root.pack_start(jobs_title, False, False, 0)
+        jobs_scroller = Gtk.ScrolledWindow()
+        jobs_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        jobs_scroller.set_min_content_height(105)
+        self.jobs_view = Gtk.TextView()
+        self.jobs_view.set_editable(False)
+        self.jobs_view.set_cursor_visible(False)
+        self.jobs_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.jobs_view.set_left_margin(12)
+        self.jobs_view.set_right_margin(12)
+        self.jobs_view.set_top_margin(8)
+        self.jobs_view.set_bottom_margin(8)
+        jobs_scroller.add(self.jobs_view)
+        root.pack_start(jobs_scroller, False, True, 0)
 
         events_title = Gtk.Label(label="ACTIVIDAD RECIENTE")
         events_title.set_xalign(0)
@@ -347,7 +365,7 @@ class CommandCenter(Gtk.Window):
 
 
 def main():
-    missing = [path.name for path in (OBSERVER_PATH, JOURNAL_PATH, PROCESS_PATH, SERVICE_PATH) if not path.is_file()]
+    missing = [path.name for path in (OBSERVER_PATH, JOURNAL_PATH, PROCESS_PATH, SERVICE_PATH, JOB_PATH) if not path.is_file()]
     if missing:
         print("Faltan componentes: " + ", ".join(missing), file=sys.stderr)
         return 2
