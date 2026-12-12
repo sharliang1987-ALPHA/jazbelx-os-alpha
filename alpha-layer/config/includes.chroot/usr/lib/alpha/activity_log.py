@@ -6,6 +6,7 @@ It does not inspect process arguments, window titles, keystrokes, or user conten
 """
 from __future__ import annotations
 
+import argparse
 import fcntl
 import json
 import os
@@ -110,3 +111,18 @@ def read_events(
         except (json.JSONDecodeError, TypeError):
             continue
     return events
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Registrar eventos explícitos de Alpha.")
+    parser.add_argument("category", choices=sorted(ALLOWED_CATEGORIES))
+    parser.add_argument("source")
+    parser.add_argument("message")
+    parser.add_argument("--severity", choices=sorted(ALLOWED_SEVERITIES), default="info")
+    args = parser.parse_args()
+    record_event(args.category, args.source, args.message, args.severity)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
