@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ALPHA SYSTEM MONITOR
+Comment=Supervisión local del dispositivo en modo de solo lectura
+Exec=alpha-system-monitor
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=true
