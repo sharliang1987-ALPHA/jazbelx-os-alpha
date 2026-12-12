@@ -114,4 +114,9 @@ The same authorization and audit behavior applies in every layout.
 
 ## Current implementation boundary
 
-The repository already contains a read-only resource observer and adaptive layout contracts. This document defines the Command Center product contract; it does not claim that the dashboard, event bus, command executor, speech recognition, or speech synthesis are implemented. Those components must be built and validated incrementally. No GitHub Actions workflow is required or authorized for this work.
+The repository contains a read-only resource observer, adaptive layout contracts, and the first two non-executing Command Center primitives:
+
+- `alpha-command-policy.py` classifies a structured request and returns a decision; it does not execute it, grant permissions, or call a shell.
+- `alpha-event-journal.py` validates and appends bounded operational metadata to a local JSONL journal, and reads a bounded recent-event window. It rejects sensitive fields, uses restrictive file permissions, and takes an advisory file lock while appending.
+
+The policy planner and event journal have dedicated test files, but those tests have not yet been executed. The journal is not yet connected to the resource observer, session adapter, dashboard, or a live event bus. The dashboard, command parser/executor, speech recognition, and speech synthesis are not implemented. The current work therefore establishes contracts and safe primitives, not a finished Command Center. No GitHub Actions workflow is required or authorized for this work.
