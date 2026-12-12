@@ -9,6 +9,15 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
+from activity_log import record_event
+
+
+def log_activity(message: str, severity: str = "info") -> None:
+    try:
+        record_event("agent", "alpha-assistant", message, severity)
+    except (OSError, ValueError):
+        # Logging must never prevent the assistant UI from starting or responding.
+        pass
 
 CONFIG = Path("/etc/alpha/assistant.conf")
 
@@ -31,6 +40,7 @@ class AlphaAssistant:
         self.model_id = ""
         self.messages = []
         self._build()
+        log_activity("Interfaz de Alpha Assistant iniciada")
         self._append("ALPHA", "Estoy listo. Para conversar, abre Jan, carga un modelo e inicia su API local. La interfaz Alpha funciona aunque el motor esté desconectado.")
         self.refresh_models()
 
@@ -94,12 +104,15 @@ class AlphaAssistant:
             self.model_box.current(0)
             self._select_model()
             self.status.configure(text="● Jan conectado", foreground="#5eead4")
+            log_activity("Motor Jan conectado")
         else:
             self.model_id = ""
             self.status.configure(text="● Jan activo, sin modelos", foreground="#ffbf69")
+            log_activity("Motor Jan activo sin modelos", "warning")
 
     def _connection_failed(self, reason):
         self.status.configure(text="● Motor desconectado", foreground="#ffbf69")
+        log_activity("No se pudo conectar con el motor Jan", "warning")
         self._append("SISTEMA", reason)
 
     def _send_shortcut(self, _event):
@@ -115,6 +128,7 @@ class AlphaAssistant:
             return
         self.entry.delete("1.0", "end")
         self._append("TÚ", prompt)
+        log_activity("Solicitud enviada al motor; contenido omitido por privacidad")
         self.messages.append({"role": "user", "content": prompt})
         self.status.configure(text="● Pensando…", foreground="#ffbf69")
         self._append("ALPHA", "Procesando solicitud…")
@@ -138,6 +152,7 @@ class AlphaAssistant:
             self.chat.insert("end", content)
         self.chat.configure(state="disabled")
         self._append("ALPHA", answer)
+        log_activity("Respuesta del motor recibida correctamente", "success")
         self.status.configure(text="● Jan conectado", foreground="#5eead4")
 
 
