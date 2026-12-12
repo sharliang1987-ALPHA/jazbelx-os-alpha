@@ -66,10 +66,17 @@ def request(action: str, **fields):
         raise MemoryError("ALPHA MEMORY devolvió una respuesta inválida.")
     if result.get("protocol_version") != PROTOCOL_VERSION:
         raise MemoryError("Versión de protocolo de ALPHA MEMORY incompatible.")
-    if result.get("request_id") != request_id:
+    error = result.get("error")
+    # Startup can fail before stdin is consumed, so no caller-generated ID
+    # exists yet. Accept only this fixed, error-only startup envelope.
+    startup_error = (
+        result.get("request_id") == "startup"
+        and result.get("ok") is False
+        and isinstance(error, dict)
+    )
+    if result.get("request_id") != request_id and not startup_error:
         raise MemoryError("ALPHA MEMORY devolvió un identificador de solicitud distinto.")
     if result.get("ok") is not True:
-        error = result.get("error")
         if isinstance(error, dict):
             code = error.get("code", "MEMORY_REJECTED")
             message = error.get("message", "Operación de memoria rechazada.")
