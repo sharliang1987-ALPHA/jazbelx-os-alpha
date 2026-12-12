@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Strict one-shot client for the local ALPHA MEMORY stdio engine."""
+"""Strict protocol-v1 client for the local ALPHA MEMORY stdio engine."""
 from __future__ import annotations
 
 import json
 import os
 import subprocess
 from pathlib import Path
+from uuid import uuid4
 
 ENGINE = Path("/usr/bin/alpha-memory")
+PROTOCOL_VERSION = 1
 MAX_REQUEST = 1_048_576
 MAX_RESPONSE = 1_048_576
 
@@ -19,9 +21,15 @@ class MemoryError(RuntimeError):
 def request(action: str, **fields):
     if action not in {"init_project", "save", "search", "delete"}:
         raise MemoryError("Operación de memoria no permitida.")
-    payload = {"action": action, **fields}
+    request_id = uuid4().hex
+    payload = {
+        "protocol_version": PROTOCOL_VERSION,
+        "request_id": request_id,
+        "action": action,
+        **fields,
+    }
     try:
-        encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise MemoryError("Solicitud de memoria no válida.") from exc
     if len(encoded) > MAX_REQUEST:
@@ -29,8 +37,6 @@ def request(action: str, **fields):
     if not ENGINE.is_file():
         raise MemoryError("ALPHA MEMORY todavía no está instalado en este sistema.")
 
-    # Preserve the desktop session environment (notably HOME and locale), while
-    # keeping executable lookup deterministic. Never invoke a shell or proxy.
     child_env = os.environ.copy()
     child_env["PATH"] = "/usr/bin:/bin"
     child_env["HOME"] = os.path.expanduser("~")
@@ -50,12 +56,23 @@ def request(action: str, **fields):
         raise MemoryError("ALPHA MEMORY terminó con un error.")
     try:
         lines = completed.stdout.decode("utf-8").splitlines()
-        result = json.loads(lines[0]) if lines else None
-    except (ValueError, UnicodeError, IndexError) as exc:
+        if len(lines) != 1 or not lines[0]:
+            raise ValueError("expected exactly one response frame")
+        result = json.loads(lines[0])
+    except (ValueError, UnicodeError) as exc:
         raise MemoryError("ALPHA MEMORY devolvió una respuesta inválida.") from exc
-    if not isinstance(result, dict) or result.get("ok") is not True:
-        raise MemoryError(
-            result.get("error", "Operación de memoria rechazada.")
-            if isinstance(result, dict) else "Respuesta inválida."
-        )
+
+    if not isinstance(result, dict):
+        raise MemoryError("ALPHA MEMORY devolvió una respuesta inválida.")
+    if result.get("protocol_version") != PROTOCOL_VERSION:
+        raise MemoryError("Versión de protocolo de ALPHA MEMORY incompatible.")
+    if result.get("request_id") != request_id:
+        raise MemoryError("ALPHA MEMORY devolvió un identificador de solicitud distinto.")
+    if result.get("ok") is not True:
+        error = result.get("error")
+        if isinstance(error, dict):
+            code = error.get("code", "MEMORY_REJECTED")
+            message = error.get("message", "Operación de memoria rechazada.")
+            raise MemoryError(f"{code}: {message}")
+        raise MemoryError("Operación de memoria rechazada.")
     return result.get("data")
