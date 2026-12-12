@@ -28,6 +28,7 @@ BASE = Path(__file__).resolve().parent
 OBSERVER_PATH = BASE / "alpha-resource-manager.py"
 JOURNAL_PATH = BASE / "alpha-event-journal.py"
 MONITOR_PATH = BASE / "alpha-command-center-monitor.py"
+PROCESS_PATH = BASE / "alpha-process-inventory.py"
 
 
 def load_module(name: str, path: Path):
@@ -82,8 +83,10 @@ class CommandCenter(Gtk.Window):
         self.connect("destroy", self.on_destroy)
         self.observer = load_module("alpha_cc_observer", OBSERVER_PATH)
         self.journal = load_module("alpha_cc_journal", JOURNAL_PATH)
+        self.processes = load_module("alpha_cc_processes", PROCESS_PATH)
         self.monitor_process = None
         self.last_sample_time = None
+        self.process_view = None
         self._apply_style()
         self._build_ui()
         self._start_monitor()
@@ -158,6 +161,24 @@ class CommandCenter(Gtk.Window):
         status_row.pack_end(refresh_button, False, False, 0)
         root.pack_start(status_row, False, False, 0)
 
+        process_title = Gtk.Label(label="PROCESOS · MAYOR CONSUMO DE MEMORIA")
+        process_title.set_xalign(0)
+        process_title.get_style_context().add_class("section")
+        root.pack_start(process_title, False, False, 0)
+        process_scroller = Gtk.ScrolledWindow()
+        process_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        process_scroller.set_min_content_height(130)
+        self.process_view = Gtk.TextView()
+        self.process_view.set_editable(False)
+        self.process_view.set_cursor_visible(False)
+        self.process_view.set_wrap_mode(Gtk.WrapMode.NONE)
+        self.process_view.set_left_margin(12)
+        self.process_view.set_right_margin(12)
+        self.process_view.set_top_margin(8)
+        self.process_view.set_bottom_margin(8)
+        process_scroller.add(self.process_view)
+        root.pack_start(process_scroller, False, True, 0)
+
         events_title = Gtk.Label(label="ACTIVIDAD RECIENTE")
         events_title.set_xalign(0)
         events_title.get_style_context().add_class("section")
@@ -209,7 +230,7 @@ class CommandCenter(Gtk.Window):
             )
             self.cards["memory"].update(
                 fmt(memory.get("used_percent"), "%"),
-                f"Usada: {human_bytes((memory.get('total_bytes') or 0) - (memory.get('available_bytes') or 0))} · Total: {human_bytes(memory.get('total_bytes'))}",
+                f"Usada: {human_bytes(memory.get('total_bytes') - memory.get('available_bytes')) if isinstance(memory.get('total_bytes'), (int, float)) and isinstance(memory.get('available_bytes'), (int, float)) else 'No disponible'} · Total: {human_bytes(memory.get('total_bytes'))}",
             )
             self.cards["thermal"].update(
                 fmt(thermal.get("max_c"), " °C"),
@@ -224,9 +245,32 @@ class CommandCenter(Gtk.Window):
                 f"{', '.join(recommendation.get('signals') or ['sin alertas detectadas'])}"
             )
             self.last_sample_time = sample.get("observed_at_unix")
-            self.connection.set_text("MONITOR ACTIVO · ACTUALIZADO")
+            monitor_alive = self.monitor_process is not None and self.monitor_process.poll() is None
+            age = max(0, int(datetime.now().timestamp()) - int(self.last_sample_time)) if isinstance(self.last_sample_time, (int, float)) else None
+            freshness = "DATOS RECIENTES" if age is not None and age <= 15 else "DATOS DESACTUALIZADOS"
+            monitor_state = "MONITOR ACTIVO" if monitor_alive else "MONITOR DETENIDO"
+            self.connection.set_text(f"{monitor_state} · {freshness}")
         except Exception as exc:
-            self.connection.set_text(f"DATOS NO DISPONIBLES · {type(exc).__name__}")
+            monitor_alive = self.monitor_process is not None and self.monitor_process.poll() is None
+            monitor_state = "MONITOR ACTIVO" if monitor_alive else "MONITOR DETENIDO"
+            self.connection.set_text(f"{monitor_state} · OBSERVADOR CON ERROR: {type(exc).__name__}")
+
+        try:
+            process_data = self.processes.inventory(limit=2000)
+            process_lines = [
+                f"Procesos detectados: {process_data.get('process_count', 0)} · Límite de lectura: {process_data.get('scan_limit', 2000)}",
+                "PID     ESTADO   RAM       PROCESO",
+            ]
+            for item in process_data.get("top_memory", []):
+                rss = human_bytes(item.get("rss_bytes"))
+                process_lines.append(f"{item.get('pid', '?'):<7} {item.get('state', '?'):<8} {rss:<9} {item.get('name', 'desconocido')}")
+            if not process_data.get("top_memory"):
+                process_lines.append("No hay datos de memoria de procesos disponibles.")
+            if process_data.get("scan_truncated"):
+                process_lines.append("Inventario limitado: se alcanzó el máximo de procesos por lectura.")
+            self.process_view.get_buffer().set_text("\n".join(process_lines))
+        except Exception as exc:
+            self.process_view.get_buffer().set_text(f"Inventario de procesos no disponible: {type(exc).__name__}")
 
         try:
             events = self.journal.read_recent(limit=40)
@@ -256,7 +300,7 @@ class CommandCenter(Gtk.Window):
 
 
 def main():
-    missing = [path.name for path in (OBSERVER_PATH, JOURNAL_PATH) if not path.is_file()]
+    missing = [path.name for path in (OBSERVER_PATH, JOURNAL_PATH, PROCESS_PATH) if not path.is_file()]
     if missing:
         print("Faltan componentes: " + ", ".join(missing), file=sys.stderr)
         return 2
