@@ -15,6 +15,7 @@ if str(LIB) not in sys.path:
     sys.path.insert(0, str(LIB))
 
 from activity_log import read_events
+from agent_registry import registry_snapshot
 from system_monitor import (
     cpu_percent, format_bytes, format_uptime, memory_info,
     process_count, read_cpu_times, uptime_seconds,
@@ -120,6 +121,7 @@ class CommandCenter:
         self.updated = tk.StringVar(value="Inicializando supervisión local")
         self.service_text = tk.StringVar(value="Consultando servicios…")
         self.agent_text = tk.StringVar(value="Consultando motor local…")
+        self.registry_text = tk.StringVar(value="Consultando registro de componentes…")
         self._build()
         self.refresh()
 
@@ -177,6 +179,13 @@ class CommandCenter:
         tk.Label(services, text="ALPHA AGENT / MOTOR", bg=PANEL, fg=CYAN,
                  font=("DejaVu Sans", 9, "bold")).pack(anchor="w", pady=(5, 0))
         tk.Label(services, textvariable=self.agent_text, bg=PANEL, fg=TEXT,
+                 justify="left", font=("DejaVu Sans", 9), pady=7).pack(anchor="w")
+
+        registry_panel = tk.Frame(right, bg=PANEL, padx=14, pady=12)
+        registry_panel.pack(fill="x", pady=(10, 0))
+        tk.Label(registry_panel, text="REGISTRO DE COMPONENTES ALPHA", bg=PANEL, fg=CYAN,
+                 font=("DejaVu Sans", 9, "bold")).pack(anchor="w")
+        tk.Label(registry_panel, textvariable=self.registry_text, bg=PANEL, fg=TEXT,
                  justify="left", font=("DejaVu Sans", 9), pady=7).pack(anchor="w")
 
         apps = tk.Frame(right, bg=PANEL, padx=14, pady=12)
