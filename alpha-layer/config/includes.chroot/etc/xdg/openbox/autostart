@@ -11,3 +11,6 @@ fi
 
 # CI evidence: Openbox actually executed its desktop autostart.
 logger -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_READY"
+if [ -x /usr/bin/python3 ] && [ -f /usr/lib/alpha/activity_log.py ]; then
+  /usr/bin/python3 /usr/lib/alpha/activity_log.py system openbox "Sesión gráfica Openbox iniciada" >/dev/null 2>&1 || true
+fi
