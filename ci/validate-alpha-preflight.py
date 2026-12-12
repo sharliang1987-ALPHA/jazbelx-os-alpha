@@ -128,11 +128,11 @@ if not diagnostics_config_path.is_file() or not diagnostics_script_path.is_file(
     fail("Falta la configuración o el script de diagnóstico gráfico Alpha")
 diagnostics_config = active_lines(diagnostics_config_path.read_text(encoding="utf-8"))
 diagnostics_script = diagnostics_script_path.read_text(encoding="utf-8")
-require(r"(?m)^\\s*log-level\\s*=\\s*DEBUG\\s*$", diagnostics_config,
+require(r"(?m)^\s*log-level\s*=\s*debug\s*$", diagnostics_config,
         "LightDM activa registros DEBUG")
-require(r"(?m)^\\s*xserver-command\\s*=.*-logfile /var/log/Xorg\\.0\\.log.*-logverbose 6",
+require(r"(?m)^\s*xserver-command\s*=.*-logfile /var/log/Xorg\.0\.log.*-logverbose 6",
         diagnostics_config, "Xorg conserva su registro detallado")
-require(r"(?m)^\\s*greeter-setup-script\\s*=\\s*/bin/sh /usr/local/libexec/alpha-boot-diagnostics\\s*$",
+require(r"(?m)^\s*greeter-setup-script\s*=\s*/bin/sh /usr/local/libexec/alpha-boot-diagnostics\s*$",
         diagnostics_config, "LightDM ejecuta el diagnóstico antes del GTK Greeter")
 if "ALPHA BOOT DIAGNOSTICS BEGIN" not in diagnostics_script or "Xorg.0.log" not in diagnostics_script or "lightdm.service" not in diagnostics_script:
     fail("El script de diagnóstico no recopila los registros de Xorg y LightDM")
