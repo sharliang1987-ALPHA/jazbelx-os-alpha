@@ -220,3 +220,52 @@ fn main() {
         let _ = emit(&response);
     }
 }
+
+
+#[cfg(test)]
+mod protocol_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_protocol_v1_envelope_and_preserves_request_id() {
+        let request: Request = serde_json::from_str(
+            r#"{"protocol_version":1,"request_id":"test-123","action":"search","query":"alpha","limit":8}"#
+        ).unwrap();
+        assert_eq!(request.protocol_version, 1);
+        assert_eq!(request.request_id, "test-123");
+        assert!(matches!(request.operation, Operation::Search { .. }));
+    }
+
+    #[test]
+    fn rejects_missing_version_and_unknown_action() {
+        assert!(serde_json::from_str::<Request>(
+            r#"{"request_id":"x","action":"search","query":"alpha"}"#
+        ).is_err());
+        assert!(serde_json::from_str::<Request>(
+            r#"{"protocol_version":1,"request_id":"x","action":"run_shell"}"#
+        ).is_err());
+    }
+
+    #[test]
+    fn validates_request_id_charset_and_length() {
+        assert!(valid_request_id("alpha-01_test.v1"));
+        assert!(!valid_request_id(""));
+        assert!(!valid_request_id("bad id"));
+        assert!(!valid_request_id(&"a".repeat(129)));
+    }
+
+    #[test]
+    fn response_writer_rejects_oversized_serialization_before_emission() {
+        let mut writer = LimitedBuffer { bytes: Vec::new(), limit: 8 };
+        let result = serde_json::to_writer(&mut writer, &serde_json::json!({"payload":"too long"}));
+        assert!(result.is_err());
+        assert!(writer.bytes.len() <= 8);
+    }
+
+    #[test]
+    fn response_limit_error_retains_original_request_id() {
+        let response = failure("correlation-42".into(), "RESPONSE_TOO_LARGE", "response exceeds limit");
+        assert_eq!(response.request_id, "correlation-42");
+        assert_eq!(response.error.unwrap().code, "RESPONSE_TOO_LARGE");
+    }
+}
