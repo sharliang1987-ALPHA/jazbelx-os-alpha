@@ -4,25 +4,91 @@ use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+const PROTOCOL_VERSION: u16 = 1;
+const MAX_FRAME_BYTES: usize = 1_048_576;
+const MAX_RESPONSE_BYTES: usize = 1_048_576;
+
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
-enum Request {
+enum Operation {
     InitProject { project_id: String, name: String },
     Save { record_id: String, project_id: Option<String>, kind: String, title: String, content: String },
     Search { query: String, project_id: Option<String>, limit: Option<usize> },
     Delete { record_id: String },
 }
 
+#[derive(Deserialize)]
+struct Request {
+    protocol_version: u16,
+    request_id: String,
+    #[serde(flatten)]
+    operation: Operation,
+}
+
+#[derive(Serialize)]
+struct ErrorBody {
+    code: &'static str,
+    message: &'static str,
+}
+
 #[derive(Serialize)]
 struct Response<T: Serialize> {
+    protocol_version: u16,
+    request_id: String,
     ok: bool,
     data: Option<T>,
-    error: Option<String>,
+    error: Option<ErrorBody>,
+}
+
+struct LimitedBuffer {
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+impl Write for LimitedBuffer {
+    fn write(&mut self, input: &[u8]) -> io::Result<usize> {
+        if self.bytes.len().saturating_add(input.len()) > self.limit {
+            return Err(io::Error::new(io::ErrorKind::WriteZero, "response limit exceeded"));
+        }
+        self.bytes.extend_from_slice(input);
+        Ok(input.len())
+    }
+    fn flush(&mut self) -> io::Result<()> { Ok(()) }
+}
+
+fn emit<T: Serialize>(response: &Response<T>) -> io::Result<()> {
+    let mut bounded = LimitedBuffer { bytes: Vec::new(), limit: MAX_RESPONSE_BYTES };
+    if serde_json::to_writer(&mut bounded, response).is_err() {
+        let fallback = br#"{"protocol_version":1,"request_id":"response-limit","ok":false,"data":null,"error":{"code":"RESPONSE_TOO_LARGE","message":"response exceeds limit"}}"#;
+        let stdout = io::stdout();
+        let mut out = stdout.lock();
+        out.write_all(fallback)?;
+        out.write_all(b"\n")?;
+        return out.flush();
+    }
+    let stdout = io::stdout();
+    let mut out = stdout.lock();
+    out.write_all(&bounded.bytes)?;
+    out.write_all(b"\n")?;
+    out.flush()
+}
+
+fn success(request_id: String, data: serde_json::Value) -> Response<serde_json::Value> {
+    Response { protocol_version: PROTOCOL_VERSION, request_id, ok: true, data: Some(data), error: None }
+}
+
+fn failure(request_id: String, code: &'static str, message: &'static str) -> Response<serde_json::Value> {
+    Response { protocol_version: PROTOCOL_VERSION, request_id, ok: false, data: None,
+        error: Some(ErrorBody { code, message }) }
+}
+
+fn valid_request_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 128
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
 }
 
 fn timestamp() -> String {
-    let seconds = SystemTime::now().duration_since(UNIX_EPOCH)
-        .unwrap_or_default().as_secs();
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     format!("unix:{seconds}")
 }
 
@@ -30,14 +96,9 @@ fn database_path() -> Result<PathBuf, String> {
     use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
-
-    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
-    let home = PathBuf::from(home);
-    if !home.is_absolute() {
-        return Err("HOME must be an absolute path".into());
-    }
-    let home_meta = fs::symlink_metadata(&home)
-        .map_err(|_| "HOME directory is unavailable")?;
+    let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+    if !home.is_absolute() { return Err("HOME must be an absolute path".into()); }
+    let home_meta = fs::symlink_metadata(&home).map_err(|_| "HOME directory is unavailable")?;
     if home_meta.file_type().is_symlink() || !home_meta.is_dir() {
         return Err("HOME must be a real directory".into());
     }
@@ -51,11 +112,10 @@ fn database_path() -> Result<PathBuf, String> {
         dir.push(component);
         match fs::create_dir(&dir) {
             Ok(()) => {},
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {},
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {},
             Err(_) => return Err("cannot create ALPHA data directory".into()),
         }
-        let metadata = fs::symlink_metadata(&dir)
-            .map_err(|_| "ALPHA data directory is unavailable")?;
+        let metadata = fs::symlink_metadata(&dir).map_err(|_| "ALPHA data directory is unavailable")?;
         if metadata.file_type().is_symlink() || !metadata.is_dir() {
             return Err("ALPHA data path must not contain a symbolic link".into());
         }
@@ -64,10 +124,9 @@ fn database_path() -> Result<PathBuf, String> {
             return Err("ALPHA data directory is not owned by the current user".into());
         }
     }
-    #[cfg(unix)] {
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
-            .map_err(|_| "cannot secure ALPHA data directory")?;
-    }
+    #[cfg(unix)]
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
+        .map_err(|_| "cannot secure ALPHA data directory")?;
     let database = dir.join("alpha-memory.sqlite3");
     if let Ok(meta) = fs::symlink_metadata(&database) {
         if meta.file_type().is_symlink() || !meta.is_file() {
@@ -81,80 +140,83 @@ fn database_path() -> Result<PathBuf, String> {
     Ok(database)
 }
 
-fn respond<T: Serialize>(response: Response<T>) {
-    if let Ok(line) = serde_json::to_string(&response) {
-        println!("{line}");
-        let _ = io::stdout().flush();
+fn execute(operation: Operation, path: &PathBuf) -> Result<serde_json::Value, (&'static str, &'static str)> {
+    let mut store = MemoryStore::open(path).map_err(|_| ("DATABASE_UNAVAILABLE", "database unavailable"))?;
+    match operation {
+        Operation::InitProject { project_id, name } => {
+            if project_id.trim().is_empty() || project_id.len() > 100 || name.trim().is_empty() || name.len() > 160 {
+                return Err(("INVALID_PROJECT", "invalid project"));
+            }
+            store.register_project(&project_id, &name, &timestamp())
+                .map_err(|_| ("PROJECT_WRITE_FAILED", "project registration failed"))?;
+            Ok(serde_json::json!({"project_id": project_id}))
+        }
+        Operation::Save { record_id, project_id, kind, title, content } => {
+            store.create_record(&record_id, project_id.as_deref(), &kind, &title, &content, "user", &timestamp())
+                .map_err(|_| ("RECORD_REJECTED", "memory record rejected"))?;
+            Ok(serde_json::json!({"record_id": record_id, "saved": true}))
+        }
+        Operation::Search { query, project_id, limit } => {
+            let bounded_limit = limit.unwrap_or(8).clamp(1, 8);
+            let records = store.search_records(&query, project_id.as_deref(), bounded_limit)
+                .map_err(|_| ("SEARCH_FAILED", "memory search failed"))?;
+            Ok(serde_json::Value::Array(records.into_iter().map(|record| {
+                let preview: String = record.content.chars().take(8192).collect();
+                let truncated = record.content.chars().count() > preview.chars().count();
+                serde_json::json!({
+                    "record_id": record.record_id, "project_id": record.project_id,
+                    "kind": record.kind, "status": record.status, "title": record.title,
+                    "content": preview, "content_truncated": truncated, "recorded_at": record.recorded_at
+                })
+            }).collect()))
+        }
+        Operation::Delete { record_id } => {
+            let deleted = store.delete_record(&record_id, "user", &timestamp())
+                .map_err(|_| ("DELETE_FAILED", "memory deletion failed"))?;
+            Ok(serde_json::json!({"record_id": record_id, "deleted": deleted}))
+        }
     }
 }
 
 fn main() {
     let path = match database_path() {
         Ok(path) => path,
-        Err(error) => {
-            respond(Response::<()>{ ok:false, data:None, error:Some(error.into()) });
+        Err(_) => {
+            let _ = emit(&failure("startup".into(), "STORAGE_UNAVAILABLE", "ALPHA MEMORY storage unavailable"));
             return;
         }
     };
     let stdin = io::stdin();
     let mut input = stdin.lock();
     loop {
-        let line = match read_bounded_line(&mut input, 1_048_576) {
+        let line = match read_bounded_line(&mut input, MAX_FRAME_BYTES) {
             Ok(Some(line)) => line,
             Ok(None) => break,
             Err(_) => {
-                respond(Response::<()>{ok:false,data:None,error:Some("request exceeds limit or is invalid UTF-8".into())});
+                let _ = emit(&failure("invalid-frame".into(), "INVALID_FRAME", "request exceeds limit or is invalid UTF-8"));
                 break;
             }
         };
         let request: Request = match serde_json::from_str(&line) {
             Ok(request) => request,
             Err(_) => {
-                respond(Response::<()>{ok:false,data:None,error:Some("invalid request".into())});
+                let _ = emit(&failure("invalid-request".into(), "INVALID_REQUEST", "request envelope is invalid"));
                 continue;
             }
         };
-        let result = (|| -> Result<serde_json::Value, String> {
-            let mut store = MemoryStore::open(&path).map_err(|_| "database unavailable")?;
-            match request {
-                Request::InitProject { project_id, name } => {
-                    if project_id.trim().is_empty() || project_id.len()>100 || name.trim().is_empty() || name.len()>160 {
-                        return Err("invalid project".into());
-                    }
-                    store.register_project(&project_id, &name, &timestamp()).map_err(|_| "project registration failed")?;
-                    Ok(serde_json::json!({"project_id": project_id}))
-                }
-                Request::Save { record_id, project_id, kind, title, content } => {
-                    store.create_record(&record_id, project_id.as_deref(), &kind, &title, &content, "user", &timestamp())
-                        .map_err(|_| "memory record rejected")?;
-                    Ok(serde_json::json!({"record_id": record_id, "saved": true}))
-                }
-                Request::Search { query, project_id, limit } => {
-                    // Bound the response size even when stored records contain maximum-size bodies.
-                    let bounded_limit = limit.unwrap_or(8).clamp(1, 8);
-                    let records = store.search_records(&query, project_id.as_deref(), bounded_limit)
-                        .map_err(|_| "memory search failed")?;
-                    Ok(serde_json::Value::Array(records.into_iter().map(|record| {
-                        let preview: String = record.content.chars().take(8192).collect();
-                        let truncated = record.content.chars().count() > preview.chars().count();
-                        serde_json::json!({
-                            "record_id": record.record_id, "project_id": record.project_id,
-                            "kind": record.kind, "status": record.status, "title": record.title,
-                            "content": preview, "content_truncated": truncated,
-                            "recorded_at": record.recorded_at
-                        })
-                    }).collect()))
-                }
-                Request::Delete { record_id } => {
-                    let deleted = store.delete_record(&record_id, "user", &timestamp())
-                        .map_err(|_| "memory deletion failed")?;
-                    Ok(serde_json::json!({"record_id": record_id, "deleted": deleted}))
-                }
-            }
-        })();
-        match result {
-            Ok(data) => respond(Response{ok:true,data:Some(data),error:None}),
-            Err(error) => respond(Response::<serde_json::Value>{ok:false,data:None,error:Some(error.into())}),
+        let request_id = request.request_id;
+        if !valid_request_id(&request_id) {
+            let _ = emit(&failure("invalid-request-id".into(), "INVALID_REQUEST_ID", "request_id is invalid"));
+            continue;
         }
+        if request.protocol_version != PROTOCOL_VERSION {
+            let _ = emit(&failure(request_id, "UNSUPPORTED_PROTOCOL", "protocol version is not supported"));
+            continue;
+        }
+        let response = match execute(request.operation, &path) {
+            Ok(data) => success(request_id, data),
+            Err((code, message)) => failure(request_id, code, message),
+        };
+        let _ = emit(&response);
     }
 }
