@@ -213,7 +213,7 @@ class CommandCenter:
         self.activity.insert("1.0", "\n\n".join(lines))
         self.activity.configure(state="disabled")
         service_rows = service_snapshot()
-        self.service_text.set("\\n".join(f"{name}: {state}" for name, state in service_rows))
+        self.service_text.set("\n".join(f"{name}: {state}" for name, state in service_rows))
         self.agent_text.set(
             "Jan API local: " + jan_api_status() +
             "\\nAlpha Agent autónomo: NO IMPLEMENTADO COMO SERVICIO"
