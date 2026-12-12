@@ -2,7 +2,7 @@
 Type=Application
 Name=ALPHA SYSTEM MONITOR
 Comment=Supervisión local del dispositivo en modo de solo lectura
-Exec=alpha-system-monitor
+Exec=/usr/bin/python3 /usr/lib/alpha/system_monitor.py
 Icon=utilities-system-monitor
 Terminal=false
 Categories=System;Monitor;
