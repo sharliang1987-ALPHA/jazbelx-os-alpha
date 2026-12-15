@@ -56,7 +56,7 @@ class AlphaAssistant:
             for item in self.messages:
                 self._append("TÚ" if item["role"] == "user" else "ALPHA", item["content"])
         else:
-            self._append("ALPHA", "Estoy listo. El historial se guarda localmente. Inicia Jan, carga un modelo e inicia su API local.")
+            self._append("ALPHA", "Estoy listo. El historial se guarda localmente. Puedes conectarme con Jan o con ALPHA AGENT.")
         self.refresh_models()
 
     def _build(self):
@@ -163,7 +163,7 @@ class AlphaAssistant:
 
     def _connection_failed(self, reason):
         self.status.configure(text="● Motor desconectado", foreground="#ffbf69")
-        log_activity("No se pudo conectar con el motor Jan", "warning")
+        log_activity("No se pudo conectar con el motor seleccionado", "warning")
         self._append("SISTEMA", reason)
 
     def _send_shortcut(self, _event):
@@ -233,7 +233,8 @@ class AlphaAssistant:
         self.chat.configure(state="disabled")
         self._append("ALPHA", answer)
         log_activity("Respuesta del motor recibida correctamente", "success")
-        self.status.configure(text="● Jan conectado", foreground="#5eead4")
+        label = "ALPHA AGENT" if self.engine == "ALPHA AGENT" else "Jan"
+        self.status.configure(text=f"● {label} conectado", foreground="#5eead4")
 
 
 def main():
