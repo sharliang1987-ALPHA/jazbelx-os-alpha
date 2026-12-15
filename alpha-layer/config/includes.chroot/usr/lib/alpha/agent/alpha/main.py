@@ -34,6 +34,7 @@ from .workflow_executor import run_workflow_step as execute_workflow_step
 from .sandbox import SandboxUnavailable
 from .recovery import classify_workflow_failure, recovery_context
 from .github_repository import (normalize_github_repository_url, GitHubRepositoryImporter, RepositoryImportError)
+from .repository_analyzer import RepositoryAnalyzer, RepositoryAnalysisError
 
 settings = get_settings()
 memory: MemoryStore | None = None
@@ -273,16 +274,34 @@ def import_github_repository(
     except OSError:
         raise HTTPException(status_code=503, detail="Repository snapshot could not be written safely.")
     try:
+        analysis = RepositoryAnalyzer(settings.workspace_path).analyze(
+            result["repository"], result["commit_sha"]
+        )
+    except (RepositoryAnalysisError, OSError, ValueError) as exc:
+        analysis = {
+            "analysis_type": "static_metadata_only",
+            "completed": False,
+            "error": str(exc)[:300],
+            "code_executed": False,
+        }
+    try:
         memory_archive.record_event(owner_id, "github.repository.imported", {
             "repository": result["repository"], "commit_sha": result["commit_sha"],
             "ref": result["ref"], "file_count": result["file_count"],
             "total_bytes": result["total_bytes"], "destination": result["destination"],
             "source_code_executed": False, "existing_files_overwritten": False,
         }, project_id=f"repo:{repository}")
+        if analysis.get("integrity_verified") is True:
+            analysis_id = hashlib.sha256(
+                f"repository.analysis:{owner_id}:{repository}:{result['commit_sha']}:{analysis['analyzer_version']}".encode("utf-8")
+            ).hexdigest()[:32]
+            memory_archive.record_event(
+                owner_id, "github.repository.analyzed", analysis,
+                project_id=f"repo:{repository}", event_id=analysis_id,
+            )
     except (MemoryArchiveError, OSError, ValueError):
-        # Imported snapshot is intact; surface journal failure so the operation is not silently forgotten.
-        raise HTTPException(status_code=503, detail="Snapshot imported, but its memory event could not be persisted.")
-    return {"imported": True, **result}
+        raise HTTPException(status_code=503, detail="Snapshot imported, but its memory events could not be persisted.")
+    return {"imported": True, **result, "analysis": analysis}
 
 
 @app.post("/api/v1/repositories/commits", status_code=202)

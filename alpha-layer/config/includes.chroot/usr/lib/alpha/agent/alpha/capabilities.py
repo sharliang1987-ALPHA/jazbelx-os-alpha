@@ -33,6 +33,17 @@ CAPABILITIES = (
         "limits": ["public repositories only", "maximum 250 files", "2 MiB per file", "25 MiB total", "180 seconds", "no symlinks or submodules", "no code execution", "no overwrite"],
     },
     {
+        "id": "github_repository_static_analysis",
+        "name": "Analyze imported GitHub repository snapshot",
+        "category": "repositories",
+        "status": "available",
+        "requires_approval": True,
+        "requires_user_confirmation": True,
+        "input": {"repository": "owner/name", "commit_sha": "40-character Git commit SHA"},
+        "effects": ["verify imported manifest and every Git blob hash", "extract project metadata, languages, dependencies, entry points, tests, documentation, and CI files", "store bounded findings in continuous memory"],
+        "limits": ["static metadata only", "maximum 250 files", "25 MiB total", "no code execution", "no dependency installation", "no source-code interpretation by executing project files"],
+    },
+    {
         "id": "alpha_memory_search",
         "name": "Search ALPHA MEMORY",
         "category": "memory",
