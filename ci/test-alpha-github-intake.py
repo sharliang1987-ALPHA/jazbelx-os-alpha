@@ -1,4 +1,3 @@
-import base64
 import hashlib
 import sys
 import unittest
@@ -27,8 +26,8 @@ class GitHubRepositoryIntakeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_github_repository_url("https://github.com/owner/repo/tree/main")
 
-    def test_rejects_path_traversal(self):
-        for path in ("../secret", "a/../../secret", "/etc/passwd", "a\\b", "a\x00b"):
+    def test_rejects_path_traversal_and_reserved_paths(self):
+        for path in ("../secret", "a/../../secret", "/etc/passwd", "a\\b", "a\x00b", ".git/config", ".alpha-repository-manifest.json"):
             with self.subTest(path=path), self.assertRaises(RepositoryImportError):
                 validate_repository_file_path(path)
 

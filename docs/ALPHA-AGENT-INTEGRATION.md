@@ -152,10 +152,10 @@ file is overwritten, and no GitHub write permission is required.
 ### Controlled GitHub snapshot import
 
 The authenticated endpoint `POST /api/v1/repositories/import` imports a public GitHub
-repository snapshot at a resolved commit SHA. It contacts only the fixed HTTPS GitHub API
-host, disables redirects and environment proxy inheritance, and verifies each downloaded
-blob against the Git object SHA-1 before writing. The recursive tree must be complete.
-Imports are capped at 250 regular files, 2 MiB per file, and 25 MiB total. Symlinks,
+repository snapshot at a resolved commit SHA. It contacts only the fixed HTTPS GitHub API and raw-content hosts, disables redirects
+and environment proxy inheritance, and verifies each downloaded file against its Git
+object SHA-1 before writing. The recursive tree must be complete.
+Imports are capped at 250 regular files, 2 MiB per file, 25 MiB total, and 180 seconds. Symlinks,
 submodules, unsupported Git object modes, traversal paths, duplicate paths, and oversized
 files stop the import before publication.
 

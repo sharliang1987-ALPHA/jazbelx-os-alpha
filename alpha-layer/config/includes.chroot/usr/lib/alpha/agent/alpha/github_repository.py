@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import tempfile
+import time
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -18,6 +19,7 @@ _SHA = re.compile(r"^[0-9a-f]{40}$")
 MAX_FILES = 250
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_BYTES = 25 * 1024 * 1024
+MAX_IMPORT_SECONDS = 180
 
 
 class RepositoryImportError(ValueError):
@@ -49,6 +51,8 @@ def validate_repository_file_path(value: str) -> PurePosixPath:
     if value.startswith("/") or "\\" in value or "\x00" in value:
         raise RepositoryImportError("Repository contains an unsafe file path.")
     parts = value.split("/")
+    if ".git" in parts or value == ".alpha-repository-manifest.json":
+        raise RepositoryImportError("Repository path uses a reserved internal name.")
     if any(part in {"", ".", ".."} for part in parts):
         raise RepositoryImportError("Repository contains a traversal path.")
     if any(ord(ch) < 32 for ch in value):
@@ -157,6 +161,7 @@ class GitHubRepositoryImporter:
             if not files:
                 raise RepositoryImportError("Repository has no supported regular files to import.")
 
+            deadline = time.monotonic() + MAX_IMPORT_SECONDS
             parent = self._safe_parent(self.workspace, owner, name)
             target = parent / commit_sha
             lock_path = parent / ".alpha-import.lock"
@@ -169,6 +174,8 @@ class GitHubRepositoryImporter:
                 try:
                     manifest_files = []
                     for path, sha, size in files:
+                        if time.monotonic() > deadline:
+                            raise RepositoryImportError("Repository import exceeded the 180-second execution limit.")
                         raw_url = f"{raw_base}/{commit_sha}/{quote(str(path), safe='/')}"
                         content = self._raw_file(client, raw_url, size, sha)
                         destination = staging.joinpath(*path.parts)
