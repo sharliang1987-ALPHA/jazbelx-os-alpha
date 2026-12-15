@@ -1,0 +1,207 @@
+"""Owner-scoped chat journal with verified weekly gzip archives."""
+from __future__ import annotations
+import gzip, hashlib, json, os, re, sqlite3, tempfile
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from uuid import uuid4
+
+_SECRET_PATTERNS = (
+    (re.compile(r"(?i)\b(Bearer)\s+[A-Za-z0-9._~+/=-]+"), r"\1 [REDACTED]"),
+    (re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\s*[:=]\s*[^\s,;]+"), r"\1=[REDACTED]"),
+    (re.compile(r"\b(?:ghp_|github_pat_|sk-|sb_secret_|whsec_)[A-Za-z0-9_-]{12,}"), "[REDACTED_CREDENTIAL]"),
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), "[REDACTED_PRIVATE_KEY]"),
+)
+
+class MemoryArchiveError(RuntimeError):
+    pass
+
+def redact_sensitive_text(value: str) -> str:
+    for pattern, replacement in _SECRET_PATTERNS:
+        value = pattern.sub(replacement, value)
+    return value
+
+class MemoryArchive:
+    """Append-only chat journal. Hot rows are cleared only after archive verification."""
+    def __init__(self, database_path, archive_root):
+        self.database_path = Path(database_path)
+        self.archive_root = Path(archive_root)
+        self.database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.archive_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.archive_root, 0o700)
+        with self._connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS memory_events(
+                event_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, project_id TEXT NOT NULL,
+                event_type TEXT NOT NULL, occurred_at TEXT NOT NULL, payload_json TEXT,
+                archive_path TEXT, archive_sha256 TEXT, archived_at TEXT)""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_memory_events_owner_time ON memory_events(owner_id,occurred_at DESC)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_memory_events_compaction ON memory_events(archived_at,occurred_at)")
+
+    def _connect(self):
+        db=sqlite3.connect(self.database_path, timeout=15)
+        db.row_factory=sqlite3.Row
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA synchronous=FULL")
+        return db
+
+    @staticmethod
+    def _owner(owner):
+        if not isinstance(owner,str) or not re.fullmatch(r"[0-9a-f]{64}",owner):
+            raise MemoryArchiveError("Invalid owner identity.")
+
+    @staticmethod
+    def _safe_payload(payload):
+        if not isinstance(payload,dict):
+            raise MemoryArchiveError("Event payload must be an object.")
+        safe={}
+        for key,value in payload.items():
+            name=str(key)
+            if any(part in name.lower() for part in ("password","secret","token","authorization","approval_id")):
+                continue
+            if isinstance(value,str):
+                safe[name]=redact_sensitive_text(value[:100000])
+            elif isinstance(value,(bool,int,float)) or value is None:
+                safe[name]=value
+            elif isinstance(value,(list,dict)):
+                safe[name]=value
+        encoded=json.dumps(safe,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+        if len(encoded.encode("utf-8"))>120000:
+            raise MemoryArchiveError("Event exceeds the journal size limit.")
+        return encoded
+
+    def record_event(self,owner_id,event_type,payload,project_id="personal",occurred_at=None):
+        self._owner(owner_id)
+        if not isinstance(event_type,str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}",event_type):
+            raise MemoryArchiveError("Invalid event type.")
+        if not isinstance(project_id,str) or not project_id.strip() or len(project_id)>100:
+            raise MemoryArchiveError("Invalid project identifier.")
+        stamp=(occurred_at or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat()
+        event_id=uuid4().hex
+        encoded=self._safe_payload(payload)
+        try:
+            with self._connect() as db:
+                db.execute("INSERT INTO memory_events(event_id,owner_id,project_id,event_type,occurred_at,payload_json) VALUES(?,?,?,?,?,?)",
+                           (event_id,owner_id,project_id,event_type,stamp,encoded))
+        except sqlite3.Error as exc:
+            raise MemoryArchiveError("Could not durably record memory event.") from exc
+        return event_id
+
+    def record_chat_message(self,owner_id,conversation_id,role,content):
+        if role not in {"user","assistant"} or not isinstance(content,str):
+            raise MemoryArchiveError("Invalid conversation event.")
+        return self.record_event(owner_id,"chat.message",{"conversation_id":conversation_id,"role":role,"content":content})
+
+    @staticmethod
+    def _week_start(value):
+        day=value.astimezone(timezone.utc).date()
+        return datetime.combine(day-timedelta(days=day.weekday()),datetime.min.time(),timezone.utc)
+
+    def compact_due(self,now=None):
+        now=(now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+        cutoff=self._week_start(now).isoformat()
+        with self._connect() as db:
+            rows=db.execute("""SELECT event_id,owner_id,project_id,event_type,occurred_at,payload_json
+                FROM memory_events WHERE archived_at IS NULL AND occurred_at < ?
+                ORDER BY owner_id,project_id,occurred_at,event_id""",(cutoff,)).fetchall()
+        groups=defaultdict(list)
+        for row in rows:
+            iso=datetime.fromisoformat(row["occurred_at"]).isocalendar()
+            groups[(row["owner_id"],row["project_id"],f"{iso.year}-W{iso.week:02d}")].append(row)
+        count=0
+        for (owner,project,week),batch in groups.items():
+            self._owner(owner)
+            folder=self.archive_root/owner/week[:4]
+            folder.mkdir(parents=True,exist_ok=True,mode=0o700)
+            os.chmod(folder.parent,0o700); os.chmod(folder,0o700)
+            path=folder/f"{week}.jsonl.gz"
+            merged={}
+            if path.exists():
+                self._verify(path)
+                with gzip.open(path,"rt",encoding="utf-8") as stream:
+                    for line in stream:
+                        item=json.loads(line); merged[item["event_id"]]=item
+            for row in batch:
+                merged[row["event_id"]]={"event_id":row["event_id"],"owner_id":owner,
+                    "project_id":project,"event_type":row["event_type"],
+                    "occurred_at":row["occurred_at"],"payload":json.loads(row["payload_json"] or "{}")}
+            fd,tmp=tempfile.mkstemp(prefix=".archive-",suffix=".tmp",dir=folder)
+            try:
+                os.fchmod(fd,0o600)
+                with os.fdopen(fd,"wb") as raw:
+                    with gzip.GzipFile(fileobj=raw,mode="wb",mtime=0,filename="") as zipped:
+                        for event_id in sorted(merged):
+                            zipped.write((json.dumps(merged[event_id],ensure_ascii=False,sort_keys=True,separators=(",",":"))+"\n").encode("utf-8"))
+                    raw.flush(); os.fsync(raw.fileno())
+                os.replace(tmp,path)
+                dfd=os.open(folder,os.O_RDONLY|getattr(os,"O_DIRECTORY",0))
+                try: os.fsync(dfd)
+                finally: os.close(dfd)
+            except Exception:
+                try: os.unlink(tmp)
+                except OSError: pass
+                raise
+            self._verify(path)
+            digest=hashlib.sha256(path.read_bytes()).hexdigest()
+            with self._connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                for row in batch:
+                    db.execute("""UPDATE memory_events SET payload_json=NULL,archive_path=?,archive_sha256=?,archived_at=?
+                        WHERE event_id=? AND archived_at IS NULL""",(str(path),digest,now.isoformat(),row["event_id"]))
+            count+=len(batch)
+        if count:
+            with self._connect() as db:
+                db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                db.execute("VACUUM")
+        return {"events_archived":count}
+
+    def _verify(self,path):
+        root=self.archive_root.resolve()
+        resolved=path.resolve(strict=True)
+        try: resolved.relative_to(root)
+        except ValueError as exc: raise MemoryArchiveError("Archive escaped storage root.") from exc
+        if path.is_symlink() or not resolved.is_file():
+            raise MemoryArchiveError("Archive is not a regular file.")
+        with gzip.open(resolved,"rt",encoding="utf-8") as stream:
+            for line in stream:
+                item=json.loads(line)
+                if not isinstance(item,dict) or not isinstance(item.get("event_id"),str):
+                    raise MemoryArchiveError("Invalid archive event.")
+
+    def search(self,owner_id,query,limit=6):
+        self._owner(owner_id)
+        if not isinstance(query,str) or len(query)>4096:
+            raise MemoryArchiveError("Invalid memory query.")
+        terms=list(dict.fromkeys(re.findall(r"[\w-]{3,}",query.lower())))[:12]
+        if not terms: return []
+        limit=max(1,min(int(limit),10)); found=[]; seen=set()
+        with self._connect() as db:
+            hot=db.execute("""SELECT event_id,project_id,event_type,occurred_at,payload_json
+                FROM memory_events WHERE owner_id=? AND payload_json IS NOT NULL""",(owner_id,)).fetchall()
+            archived=db.execute("SELECT DISTINCT archive_path,archive_sha256 FROM memory_events WHERE owner_id=? AND archive_path IS NOT NULL",(owner_id,)).fetchall()
+        for row in hot:
+            item={"event_id":row["event_id"],"event_type":row["event_type"],"occurred_at":row["occurred_at"],"payload":json.loads(row["payload_json"])}
+            self._score(item,terms,found,seen)
+        checked=set()
+        for row in archived:
+            path=Path(row["archive_path"])
+            if str(path) not in checked:
+                self._verify(path)
+                if hashlib.sha256(path.read_bytes()).hexdigest()!=row["archive_sha256"]:
+                    raise MemoryArchiveError("Archived memory checksum mismatch.")
+                checked.add(str(path))
+            with gzip.open(path,"rt",encoding="utf-8") as stream:
+                for line in stream:
+                    item=json.loads(line)
+                    if item.get("owner_id")==owner_id:
+                        self._score(item,terms,found,seen)
+        found.sort(key=lambda item:(item["score"],item["occurred_at"]),reverse=True)
+        return [{"event_id":x["event_id"],"event_type":x["event_type"],"occurred_at":x["occurred_at"],"payload":x["payload"]} for x in found[:limit]]
+
+    @staticmethod
+    def _score(item,terms,found,seen):
+        event_id=item.get("event_id")
+        if not isinstance(event_id,str) or event_id in seen: return
+        text=json.dumps(item.get("payload",{}),ensure_ascii=False).lower()
+        score=sum(text.count(term) for term in terms)
+        if score:
+            seen.add(event_id); found.append({**item,"score":score})
