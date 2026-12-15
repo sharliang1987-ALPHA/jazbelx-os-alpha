@@ -1,0 +1,90 @@
+name: Validate ALPHA OS before ISO
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alpha-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-source-and-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify immutable source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s jazbelx-os-alpha-0.1.zip
+          unzip -t jazbelx-os-alpha-0.1.zip
+          (cd jazbelx-os-alpha && sha256sum --strict -c FILE-MANIFEST.sha256)
+
+      - name: Validate inherited boot configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/validate-alpha-preflight.py jazbelx-os-alpha-0.1.zip alpha-layer ci/test-iso-qemu.sh
+
+      - name: Prepare product overlay without building an ISO
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q jazbelx-os-alpha-0.1.zip
+          cd jazbelx-os-alpha
+          find build/auto scripts tests -type f \( -name '*.sh' -o -path 'build/auto/*' \) -print0 |
+            while IFS= read -r -d '' file; do sed -i 's/\r$//' "$file"; done
+          for file in build/auto/config build/auto/build build/auto/clean; do
+            test -s "$file"
+            if ! head -n 1 "$file" | grep -q '^#!'; then sed -i '1i#!/bin/sh' "$file"; fi
+            chmod 755 "$file"
+            /bin/sh -n "$file"
+          done
+          chmod 755 scripts/build-iso.sh scripts/sync-desktop.sh
+          install -d build/config/package-lists build/config/includes.chroot
+          install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-core.list.chroot" build/config/package-lists/alpha-core.list.chroot
+          cp -a "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/." build/config/includes.chroot/
+          install -d build/config/includes.chroot/usr/share/pixmaps
+          install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
+
+      - name: Check shell syntax and regression-test runtime validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n ci/validate-project-runtime.sh ci/test-runtime-validator.sh
+          bash ci/test-runtime-validator.sh
+          bash -n jazbelx-os-alpha/scripts/build-iso.sh jazbelx-os-alpha/scripts/sync-desktop.sh
+          /bin/sh -n jazbelx-os-alpha/build/auto/config jazbelx-os-alpha/build/auto/build jazbelx-os-alpha/build/auto/clean
+
+      - name: Validate project overlay and desktop packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash jazbelx-os-alpha/tests/validate-project.sh
+          bash ci/validate-project-runtime.sh jazbelx-os-alpha
+          python3 ci/test-agent-registry.py
+          python3 ci/test-alpha-github-intake.py
+          python3 ci/test-cloud-adapter.py
+          python3 ci/test-assistant-client.py
+          python3 ci/test-system-monitor.py
+          python3 ci/test-activity-log.py
+          python3 ci/test-command-center.py
+          python3 ci/test-alpha-memory-desktop.py
+          python3 ci/test-agent-runtime.py
+          python3 ci/test-alpha-memory-gateway.py
+          python3 ci/test-alpha-memory-archive.py
+          python3 ci/test-alpha-repository-analyzer.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha_memory_*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/memory_archive.py "$GITHUB_WORKSPACE"/scripts/import-chatgpt-export.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent_runtime.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_window.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/command_center.py
