@@ -153,25 +153,7 @@ PYMON
   stop_qemu
   echo "[PASS] QEMU $mode completó el arranque hasta el escritorio Openbox"
   return 0
-  wait "$qemu_pid" || status=$?
-  echo "[INFO] QEMU $mode terminó con código $status (124/137 = límite de tiempo alcanzado)"
-  for item in "$log" "$debug" "$trace" "$LOG_DIR/$mode-"*.ppm; do
-    if [[ -f "$item" ]]; then
-      echo "[INFO] $(basename "$item"): $(wc -c < "$item") bytes"
-    fi
-  done
-  if [[ -s "$LOG_DIR/$mode-openbox-desktop.ppm" ]]; then
-    echo "[PASS] QEMU $mode mostró una pantalla gráfica posterior al greeter tras el login"
-    return 0
-  fi
-  echo "[FAIL] QEMU $mode no confirmó la transición gráfica posterior al greeter" >&2
-  echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
-  [[ -f "$log" ]] && tail -n 160 "$log" >&2
-  echo "----- ÚLTIMAS 100 LÍNEAS DEBUGCON -----" >&2
-  [[ -f "$debug" ]] && tail -n 100 "$debug" >&2
-  echo "----- ÚLTIMAS 100 LÍNEAS QEMU TRACE -----" >&2
-  [[ -f "$trace" ]] && tail -n 100 "$trace" >&2
-  return 1
+
 }
 BIOS_STATUS=0
 run_boot BIOS || BIOS_STATUS=$?
