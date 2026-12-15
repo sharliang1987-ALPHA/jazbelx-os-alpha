@@ -26,6 +26,7 @@ chmod 755 "$ROOT/build/config/includes.chroot/usr/bin/alpha-assistant"
 for file in "$ROOT/build/config/includes.chroot/usr/lib/alpha/assistant_app.py" "$ROOT/build/config/includes.chroot/usr/lib/alpha/agent_runtime.py" "$ROOT/build/config/includes.chroot/usr/lib/alpha/agent/alpha/main.py" "$ROOT/build/config/includes.chroot/usr/lib/alpha/agent/alpha/github_repository.py" "$ROOT/build/config/includes.chroot/usr/lib/alpha/agent/alpha/repository_analyzer.py" "$ROOT/build/config/includes.chroot/usr/lib/alpha/agent/alpha/memory_archive.py" "$ROOT/build/config/includes.chroot/usr/lib/systemd/user/alpha-memory-compact.service" "$ROOT/build/config/includes.chroot/usr/lib/systemd/user/alpha-memory-compact.timer" "$ROOT/build/config/includes.chroot/etc/systemd/user/default.target.wants/alpha-memory-compact.timer" "$ROOT/build/config/package-lists/base.list.chroot" "$ROOT/build/config/package-lists/desktop.list.chroot" "$ROOT/desktop/sources/openbox/autostart" "$ROOT/desktop/sources/openbox/rc.xml" "$ROOT/desktop/sources/tint2/tint2rc" "$ROOT/desktop/sources/rofi/config.rasi" "$ROOT/scripts/build-iso.sh" "$ROOT/scripts/sync-desktop.sh" "$ROOT/tests/validate-project.sh"; do
   printf '# fixture\n' > "$file"
 done
+printf '<openbox_config/>\\n' > "$ROOT/desktop/sources/openbox/rc.xml"
 cat > "$ROOT/build/config/package-lists/alpha.list.chroot" <<'EOF'
 lightdm
 lightdm-gtk-greeter
