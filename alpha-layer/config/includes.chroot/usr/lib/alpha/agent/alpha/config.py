@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     request_timeout_seconds: int = Field(default=90, ge=5, le=180)
     max_message_chars: int = Field(default=8000, ge=100, le=20000)
     history_limit: int = Field(default=12, ge=1, le=50)
+    memory_enabled: bool = False
+    memory_acl_database_path: str = "./data/memory-acl.sqlite3"
 
     @property
     def allowed_origins(self) -> list[str]:

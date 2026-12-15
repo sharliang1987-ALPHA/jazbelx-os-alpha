@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import configparser
+import os
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -65,6 +66,12 @@ class AlphaAssistant:
         self.model_box.pack(side="left", padx=8)
         self.model_box.bind("<<ComboboxSelected>>", self._select_model)
         ttk.Button(controls, text="Comprobar Jan", command=self.refresh_models).pack(side="left")
+        memory_installed = Path("/usr/bin/alpha-memory").is_file() and os.access("/usr/bin/alpha-memory", os.X_OK)
+        self.memory_var = tk.BooleanVar(value=False)
+        self.memory_toggle = ttk.Checkbutton(controls, text="Consultar ALPHA MEMORY", variable=self.memory_var)
+        self.memory_toggle.pack(side="left", padx=(8, 0))
+        if not memory_installed:
+            self.memory_toggle.configure(state="disabled")
         ttk.Button(controls, text="ALPHA MEMORY", command=self.open_memory).pack(side="left", padx=(8, 0))
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
                             relief="flat", padx=14, pady=12, font=("DejaVu Sans", 10), state="disabled")
@@ -140,7 +147,7 @@ class AlphaAssistant:
         self._append("ALPHA", "Iniciando núcleo y procesando solicitud…")
         def worker():
             try:
-                answer = self.agent.chat(prompt, self.model_id)
+                answer = self.agent.chat(prompt, self.model_id, use_memory=self.memory_var.get())
                 self.root.after(0, lambda: self._response_ready(answer))
             except (AgentRuntimeError, AssistantError) as exc:
                 self.root.after(0, lambda: self._agent_failed(str(exc)))

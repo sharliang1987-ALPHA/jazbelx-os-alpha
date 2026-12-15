@@ -121,7 +121,11 @@ class AgentRuntime:
             "ALPHA_APPROVAL_DATABASE_PATH": str(self.data_dir / "approvals.sqlite3"),
             "ALPHA_WORKSPACE_PATH": str(self.workspace), "ALPHA_CORS_ORIGINS": "",
             "ALPHA_REQUEST_TIMEOUT_SECONDS": "90", "ALPHA_MAX_MESSAGE_CHARS": "8000",
-            "ALPHA_HISTORY_LIMIT": "12", "PYTHONPATH": str(self.agent_root),
+            "ALPHA_HISTORY_LIMIT": "12",
+            "ALPHA_MEMORY_ENABLED": "true" if (Path("/usr/bin/alpha-memory").is_file()
+                                                  and os.access("/usr/bin/alpha-memory", os.X_OK)) else "false",
+            "ALPHA_MEMORY_ACL_DATABASE_PATH": str(self.data_dir / "memory-acl.sqlite3"),
+            "PYTHONPATH": str(self.agent_root),
             "PYTHONNOUSERSITE": "1",
         })
         command = [sys.executable, "-m", "uvicorn", "alpha.main:app",
@@ -178,9 +182,9 @@ class AgentRuntime:
         except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise AgentRuntimeError("No se pudo completar la comunicación local con ALPHA AGENT.") from exc
 
-    def chat(self, message: str, model_id: str) -> str:
+    def chat(self, message: str, model_id: str, *, use_memory: bool = False) -> str:
         self.start(model_id)
-        payload = {"message": message}
+        payload = {"message": message, "use_memory": bool(use_memory)}
         if self._conversation_id:
             payload["conversation_id"] = self._conversation_id
         result = self._request("/api/v1/chat", payload)

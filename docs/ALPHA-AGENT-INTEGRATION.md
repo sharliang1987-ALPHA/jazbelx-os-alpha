@@ -34,3 +34,20 @@ El workflow ISO incluye pruebas del runtime local y compilación sintáctica de 
 6. Construir ISO AMD64, verificar checksum y arrancar BIOS/UEFI.
 
 No se han ejecutado GitHub Actions, builds ISO ni pruebas de hardware con este cambio.
+
+
+## ALPHA MEMORY Gateway connection
+
+The Agent API includes the read-only Gateway, trusted identity adapter, SQLite ACL registry,
+strict stdio response validation, and bounded local-engine transport. Memory lookup is opt-in
+per chat request and disabled by default. The desktop checkbox is disabled unless
+`/usr/bin/alpha-memory` is installed and executable.
+
+The authenticated single-owner bearer fingerprint is the only accepted principal. The API
+fixes the project reference to `personal`; the model cannot choose a project or supply identity.
+Search is limited to five records. Retrieved content is passed as explicitly untrusted reference
+data. No Agent save/delete operation is exposed; persistent memory changes remain in the
+separate ALPHA MEMORY interface.
+
+If the engine or ACL initialization is unavailable, ordinary Agent chat remains available,
+but an explicitly requested memory search returns HTTP 503. No silent fallback occurs.
