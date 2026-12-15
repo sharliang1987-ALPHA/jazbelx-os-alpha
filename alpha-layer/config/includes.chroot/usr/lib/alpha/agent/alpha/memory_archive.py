@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
+import zlib
 
 _SECRET_PATTERNS = (
     (re.compile(r"(?i)\b(Bearer)\s+[A-Za-z0-9._~+/=-]+"), r"\1 [REDACTED]"),
@@ -72,9 +73,14 @@ class MemoryArchive:
                 result={}
                 for key,item in value.items():
                     name=str(key)
-                    if any(part in name.lower() for part in ("password","secret","token","authorization","approval_id")):
-                        continue
-                    result[name]=clean(item,depth+1)
+                    normalized=re.sub(r"[^a-z0-9]","",name.lower())
+                    if any(part in normalized for part in (
+                        "password","passwd","secret","token","authorization",
+                        "approvalid","apikey","accesskey","privatekey","credential"
+                    )):
+                        result[name]="[REDACTED]"
+                    else:
+                        result[name]=clean(item,depth+1)
                 return result
             if isinstance(value,list):
                 return [clean(item,depth+1) for item in value[:200]]
@@ -484,17 +490,27 @@ class MemoryArchive:
         return {"events_archived":count}
 
     def _verify(self,path):
-        root=self.archive_root.resolve()
-        resolved=path.resolve(strict=True)
-        try: resolved.relative_to(root)
-        except ValueError as exc: raise MemoryArchiveError("Archive escaped storage root.") from exc
-        if path.is_symlink() or not resolved.is_file():
-            raise MemoryArchiveError("Archive is not a regular file.")
-        with gzip.open(resolved,"rt",encoding="utf-8") as stream:
-            for line in stream:
-                item=json.loads(line)
-                if not isinstance(item,dict) or not isinstance(item.get("event_id"),str):
-                    raise MemoryArchiveError("Invalid archive event.")
+        try:
+            root=self.archive_root.resolve()
+            resolved=path.resolve(strict=True)
+            try:
+                resolved.relative_to(root)
+            except ValueError as exc:
+                raise MemoryArchiveError("Archive escaped storage root.") from exc
+            if path.is_symlink() or not resolved.is_file():
+                raise MemoryArchiveError("Archive is not a regular file.")
+            with gzip.open(resolved,"rt",encoding="utf-8") as stream:
+                for line in stream:
+                    try:
+                        item=json.loads(line)
+                    except (json.JSONDecodeError,UnicodeError) as exc:
+                        raise MemoryArchiveError("Invalid archive event.") from exc
+                    if not isinstance(item,dict) or not isinstance(item.get("event_id"),str):
+                        raise MemoryArchiveError("Invalid archive event.")
+        except MemoryArchiveError:
+            raise
+        except (OSError,EOFError,UnicodeError,zlib.error) as exc:
+            raise MemoryArchiveError("Archive integrity verification failed.") from exc
 
     def search(self,owner_id,query,limit=6):
         with self._archive_lock():
