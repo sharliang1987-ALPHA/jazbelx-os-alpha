@@ -51,3 +51,10 @@ class MemoryArchiveTests(unittest.TestCase):
         with self.assertRaises(MemoryArchiveError): self.store.search(self.owner,"Tamper protected")
 
 if __name__=="__main__": unittest.main(verbosity=2)
+
+
+    def test_nested_credentials_are_redacted(self):
+        payload={"request":{"api_key":"topsecret123456789","content":"keep useful context"}}
+        encoded=self.store._safe_payload(payload)
+        self.assertNotIn("topsecret123456789",encoded)
+        self.assertIn("keep useful context",encoded)

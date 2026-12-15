@@ -1,6 +1,6 @@
 """Owner-scoped chat journal with verified weekly gzip archives."""
 from __future__ import annotations
-import gzip, hashlib, json, os, re, sqlite3, tempfile
+import gzip, hashlib, hmac, json, os, re, sqlite3, tempfile
 from contextlib import contextmanager
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -62,17 +62,25 @@ class MemoryArchive:
     def _safe_payload(payload):
         if not isinstance(payload,dict):
             raise MemoryArchiveError("Event payload must be an object.")
-        safe={}
-        for key,value in payload.items():
-            name=str(key)
-            if any(part in name.lower() for part in ("password","secret","token","authorization","approval_id")):
-                continue
+        def clean(value, depth=0):
+            if depth > 6:
+                return "[MAX_DEPTH]"
+            if isinstance(value, dict):
+                result={}
+                for key,item in value.items():
+                    name=str(key)
+                    if any(part in name.lower() for part in ("password","secret","token","authorization","approval_id")):
+                        continue
+                    result[name]=clean(item,depth+1)
+                return result
+            if isinstance(value,list):
+                return [clean(item,depth+1) for item in value[:200]]
             if isinstance(value,str):
-                safe[name]=redact_sensitive_text(value[:100000])
-            elif isinstance(value,(bool,int,float)) or value is None:
-                safe[name]=value
-            elif isinstance(value,(list,dict)):
-                safe[name]=value
+                return redact_sensitive_text(value[:100000])
+            if isinstance(value,(bool,int,float)) or value is None:
+                return value
+            return str(value)[:1000]
+        safe=clean(payload)
         encoded=json.dumps(safe,ensure_ascii=False,sort_keys=True,separators=(",",":"))
         if len(encoded.encode("utf-8"))>120000:
             raise MemoryArchiveError("Event exceeds the journal size limit.")
@@ -215,3 +223,89 @@ class MemoryArchive:
         score=sum(text.count(term) for term in terms)
         if score:
             seen.add(event_id); found.append({**item,"score":score})
+
+
+class MemoryAuditMiddleware:
+    """Durably journal authenticated Agent API requests and their outcomes."""
+    def __init__(self, app, archive_provider, expected_token):
+        self.app=app
+        self.archive_provider=archive_provider
+        self.expected_token=expected_token or ""
+
+    async def __call__(self,scope,receive,send):
+        if scope["type"]!="http" or not scope.get("path","").startswith("/api/v1/"):
+            await self.app(scope,receive,send)
+            return
+        body=bytearray()
+        total=0
+        while True:
+            message=await receive()
+            if message["type"]!="http.request":
+                continue
+            chunk=message.get("body",b"")
+            total+=len(chunk)
+            if len(body)<262144:
+                body.extend(chunk[:262144-len(body)])
+            if not message.get("more_body",False):
+                break
+        replay=[{"type":"http.request","body":bytes(body),"more_body":False}]
+        async def replay_receive():
+            if replay:
+                return replay.pop(0)
+            return await receive()
+
+        headers={key.lower():value for key,value in scope.get("headers",[])}
+        auth=headers.get(b"authorization",b"").decode("latin1")
+        supplied=auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        authenticated=bool(self.expected_token and supplied and hmac.compare_digest(supplied,self.expected_token))
+        archive=self.archive_provider() if authenticated else None
+        owner=hashlib.sha256(supplied.encode("utf-8")).hexdigest() if authenticated else None
+        path=scope.get("path","")
+        method=scope.get("method","")
+        request_data={}
+        if total<=262144 and body:
+            try:
+                parsed=json.loads(body.decode("utf-8"))
+                if isinstance(parsed,dict):
+                    request_data=parsed
+            except (ValueError,UnicodeError):
+                request_data={"body_sha256":hashlib.sha256(body).hexdigest(),"body_bytes":total}
+        elif total:
+            request_data={"body_sha256":hashlib.sha256(body).hexdigest(),"body_bytes":total,"body_truncated":True}
+        if authenticated:
+            if archive is None:
+                await self._unavailable(send)
+                return
+            try:
+                archive.record_event(owner,"agent.api_request",{
+                    "method":method,"path":path,"request":request_data
+                })
+            except (MemoryArchiveError,OSError):
+                await self._unavailable(send)
+                return
+
+        status={"code":500}
+        async def capture_send(message):
+            if message["type"]=="http.response.start":
+                status["code"]=message["status"]
+            await send(message)
+        try:
+            await self.app(scope,replay_receive,capture_send)
+        finally:
+            if authenticated and archive is not None:
+                try:
+                    archive.record_event(owner,"agent.api_result",{
+                        "method":method,"path":path,"status_code":status["code"]
+                    })
+                except (MemoryArchiveError,OSError):
+                    # The durable request-intent event remains; underlying task/workflow
+                    # stores remain the authoritative execution ledger.
+                    pass
+
+    @staticmethod
+    async def _unavailable(send):
+        payload=b'{"detail":"ALPHA could not durably journal this operation."}'
+        await send({"type":"http.response.start","status":503,
+                    "headers":[(b"content-type",b"application/json"),
+                               (b"content-length",str(len(payload)).encode("ascii"))]})
+        await send({"type":"http.response.body","body":payload})

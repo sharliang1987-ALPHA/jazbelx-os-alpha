@@ -80,3 +80,11 @@ archive checksums before using archived records.
 This initial automatic journal captures ALPHA AGENT conversations. Full action/file/task
 event coverage and one-time import of prior ChatGPT exports are separate ingestion stages;
 the OS cannot read other ChatGPT conversations unless those exports are supplied.
+
+
+The Agent API also journals authenticated operation requests and result status codes. It
+stores request intent before executing an API operation, strips credential-like fields
+recursively, and rejects the operation if the durable journal is unavailable. Chat message
+content is separately recorded as a conversation event. This creates a searchable activity
+trail for task, workflow, approval, and workspace operations without storing bearer tokens
+or approval tickets.

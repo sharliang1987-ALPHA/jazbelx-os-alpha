@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .config import get_settings
 from .memory import MemoryStore
-from .memory_archive import MemoryArchive, MemoryArchiveError
+from .memory_archive import MemoryArchive, MemoryArchiveError, MemoryAuditMiddleware
 from .providers import complete, ProviderError
 from .security import require_owner, token_fingerprint
 from alpha_memory_identity import principal_from_verified_single_owner
@@ -92,6 +92,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ALPHA AGENT API", version="0.26.0", lifespan=lifespan)
+app.add_middleware(
+    MemoryAuditMiddleware,
+    archive_provider=lambda: memory_archive,
+    expected_token=settings.api_token,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
