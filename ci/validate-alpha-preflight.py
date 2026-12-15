@@ -79,7 +79,7 @@ required_hardware = (
     "firmware-amd-graphics", "firmware-nvidia-graphics", "firmware-iwlwifi",
     "firmware-atheros", "firmware-brcm80211", "firmware-realtek",
     "firmware-mediatek", "firmware-sof-signed", "intel-microcode",
-    "amd64-microcode", "xserver-xorg-video-intel",
+    "amd64-microcode", "xserver-xorg-video-all", "xserver-xorg-video-intel",
     "xserver-xorg-video-vesa", "xserver-xorg-video-fbdev",
     "pciutils", "usbutils", "lshw",
 )
