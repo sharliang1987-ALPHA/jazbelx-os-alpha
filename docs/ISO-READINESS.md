@@ -48,3 +48,4 @@ El workflow de construcción es manual (workflow_dispatch) porque consume tiempo
 - Se agregó `ci/test-runtime-validator.sh`, con casos positivos y negativos para impedir regresiones en el lanzador y el perfil systemd.
 - Se agregó `.github/workflows/validate-alpha.yml`, una validación ligera activada por cambios en `main`, solicitudes de integración o ejecución manual. Comprueba la fuente, el preflight, el overlay y las pruebas sin consumir recursos de compilación ISO.
 - La ISO continúa bloqueada hasta que la validación automatizada termine correctamente y después se complete la compilación y el arranque BIOS/UEFI en QEMU.
+- Los runners de validación y construcción instalan `python3-tk` en el host porque las pruebas de los módulos de escritorio importan Tkinter; esto no sustituye las dependencias Tkinter que también se empaquetan en la ISO.
