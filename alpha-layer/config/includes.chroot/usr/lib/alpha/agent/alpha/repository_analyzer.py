@@ -66,8 +66,10 @@ def _safe_snapshot(workspace: Path, repository: str, commit_sha: str) -> Path:
 def _load_manifest(snapshot: Path, repository: str, commit_sha: str) -> list[dict]:
     path = snapshot / ".alpha-repository-manifest.json"
     try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
         with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise RepositoryAnalysisError("Snapshot manifest is not a regular file.")
             raw = stream.read(MAX_MANIFEST_BYTES + 1)
     except OSError as exc:
         raise RepositoryAnalysisError("Snapshot manifest cannot be read safely.") from exc
@@ -116,7 +118,7 @@ def _read_verified(snapshot: Path, item: dict) -> bytes:
     try:
         resolved = path.resolve(strict=True)
         resolved.relative_to(snapshot)
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):

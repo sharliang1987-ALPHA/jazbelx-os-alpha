@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -92,6 +93,12 @@ class RepositoryAnalyzerTests(unittest.TestCase):
         (self.snapshot / ".alpha-repository-manifest.json").write_text(json.dumps({
             "repository": "other/repo", "commit_sha": self.commit, "files": [{"path": "a", "sha": "0" * 40, "size": 0}],
         }))
+        with self.assertRaises(RepositoryAnalysisError):
+            RepositoryAnalyzer(self.workspace).analyze(self.repository, self.commit)
+
+    def test_rejects_fifo_manifest_without_blocking(self):
+        manifest = self.snapshot / ".alpha-repository-manifest.json"
+        os.mkfifo(manifest)
         with self.assertRaises(RepositoryAnalysisError):
             RepositoryAnalyzer(self.workspace).analyze(self.repository, self.commit)
 
