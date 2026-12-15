@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
+from assistant_memory import ConversationMemory
 from activity_log import record_event
 
 
@@ -38,10 +39,21 @@ class AlphaAssistant:
         self.root.configure(bg="#101522")
         self.client = JanClient(load_endpoint())
         self.model_id = ""
+        self.memory = None
+        self.conversation_id = ""
         self.messages = []
+        try:
+            self.memory = ConversationMemory()
+            self.conversation_id, self.messages = self.memory.latest_or_create()
+        except (OSError, ValueError):
+            self.memory = None
         self._build()
         log_activity("Interfaz de Alpha Assistant iniciada")
-        self._append("ALPHA", "Estoy listo. Para conversar, abre Jan, carga un modelo e inicia su API local. La interfaz Alpha funciona aunque el motor esté desconectado.")
+        if self.messages:
+            for item in self.messages:
+                self._append("TÚ" if item["role"] == "user" else "ALPHA", item["content"])
+        else:
+            self._append("ALPHA", "Estoy listo. El historial se guarda localmente. Inicia Jan, carga un modelo e inicia su API local.")
         self.refresh_models()
 
     def _build(self):
@@ -62,6 +74,7 @@ class AlphaAssistant:
         self.model_box.pack(side="left", padx=8)
         self.model_box.bind("<<ComboboxSelected>>", self._select_model)
         ttk.Button(controls, text="Comprobar Jan", command=self.refresh_models).pack(side="left")
+        ttk.Button(controls, text="Nueva conversación", command=self.new_conversation).pack(side="right")
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
                             relief="flat", padx=14, pady=12, font=("DejaVu Sans", 10), state="disabled")
         self.chat.pack(fill="both", expand=True, padx=12, pady=(0, 8))
@@ -130,17 +143,39 @@ class AlphaAssistant:
         self._append("TÚ", prompt)
         log_activity("Solicitud enviada al motor; contenido omitido por privacidad")
         self.messages.append({"role": "user", "content": prompt})
+        conversation_id = self.conversation_id
+        if self.memory:
+            try:
+                self.memory.append(conversation_id, "user", prompt)
+            except (OSError, ValueError):
+                self._append("SISTEMA", "No se pudo guardar este mensaje en el historial local.")
         self.status.configure(text="● Pensando…", foreground="#ffbf69")
         self._append("ALPHA", "Procesando solicitud…")
+        history = list(self.messages[-20:])
+        selected_model = self.model_id
         def worker():
             try:
-                answer = self.client.chat(self.messages[-20:], self.model_id)
+                answer = self.client.chat(history, selected_model)
                 self.messages.append({"role": "assistant", "content": answer})
+                if self.memory:
+                    self.memory.append(conversation_id, "assistant", answer)
                 self.root.after(0, lambda: self._response_ready(answer))
-            except AssistantError as exc:
-                self.messages.pop()
+            except (AssistantError, OSError, ValueError) as exc:
                 self.root.after(0, lambda: self._connection_failed(str(exc)))
         threading.Thread(target=worker, daemon=True).start()
+
+    def new_conversation(self):
+        if self.memory:
+            try:
+                self.conversation_id = self.memory.new_conversation()
+            except (OSError, ValueError):
+                messagebox.showwarning("ALPHA ASSISTANT", "No se pudo crear una conversación nueva.")
+                return
+        self.messages = []
+        self.chat.configure(state="normal")
+        self.chat.delete("1.0", "end")
+        self.chat.configure(state="disabled")
+        self._append("ALPHA", "Nueva conversación. La anterior permanece guardada localmente.")
 
     def _response_ready(self, answer):
         self.chat.configure(state="normal")
