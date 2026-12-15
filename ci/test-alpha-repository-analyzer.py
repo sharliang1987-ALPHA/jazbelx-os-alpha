@@ -56,6 +56,14 @@ class RepositoryAnalyzerTests(unittest.TestCase):
         self.assertEqual(len(result["test_files"]), 1)
         self.assertEqual(len(result["ci_files"]), 1)
 
+    def test_detects_scoped_npm_framework_dependencies(self):
+        self.write_snapshot({
+            "package.json": b'{"dependencies":{"@angular/core":"^17","react":"^18"}}',
+        })
+        result = RepositoryAnalyzer(self.workspace).analyze(self.repository, self.commit)
+        self.assertIn("Angular", result["framework_hints"])
+        self.assertIn("React", result["framework_hints"])
+
     def test_detects_python_project_metadata(self):
         self.write_snapshot({
             "pyproject.toml": b'[project]\nname="demo"\ndependencies=["fastapi>=0.1"]\n',

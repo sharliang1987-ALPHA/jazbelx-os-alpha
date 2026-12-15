@@ -82,6 +82,17 @@ def _load_manifest(snapshot: Path, repository: str, commit_sha: str) -> list[dic
     files = manifest.get("files")
     if not isinstance(files, list) or not files or len(files) > MAX_ANALYZED_FILES:
         raise RepositoryAnalysisError("Snapshot manifest has an invalid file inventory.")
+    seen = set()
+    for item in files:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            raise RepositoryAnalysisError("Snapshot manifest contains an invalid file entry.")
+        try:
+            normalized = str(validate_repository_file_path(item["path"]))
+        except (ValueError, TypeError) as exc:
+            raise RepositoryAnalysisError("Snapshot manifest contains an unsafe path.") from exc
+        if normalized in seen:
+            raise RepositoryAnalysisError("Snapshot manifest contains duplicate paths.")
+        seen.add(normalized)
     return files
 
 
@@ -181,7 +192,14 @@ def _dependencies(path: str, content: bytes) -> list[str]:
 
 
 def _framework_hints(manifests: set[str], dependencies: list[str], paths: list[str]) -> list[str]:
-    names = {item.split("@", 1)[0].lower() for item in dependencies}
+    names = set()
+    for item in dependencies:
+        value = item.strip()
+        if value.startswith("@") and "/" in value and "@" in value[1:]:
+            value = value.rsplit("@", 1)[0]
+        else:
+            value = re.split(r"[@<>=!~;\\[]", value, maxsplit=1)[0]
+        names.add(value.lower())
     hints = []
     checks = (
         ({"next"}, "Next.js"), ({"react"}, "React"), ({"vue"}, "Vue"),
