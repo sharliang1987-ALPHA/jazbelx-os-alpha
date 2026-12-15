@@ -1,0 +1,609 @@
+"""ALPHA AGENT API with explicit, approval-gated workflow execution."""
+from contextlib import asynccontextmanager
+import hashlib
+from dataclasses import asdict
+from pathlib import Path
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, Depends, HTTPException, Header, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, ConfigDict, Field
+
+from .config import get_settings
+from .memory import MemoryStore
+from .providers import complete, ProviderError
+from .security import require_owner
+from .task_queue import TaskQueue, Task
+from .permissions import Action, Decision, Operation, PermissionBroker
+from .planner import PlannerError, propose_task, propose_workflow
+from .capabilities import capability_catalog
+from .workflow_store import WorkflowStore
+from .workflow_executor import run_workflow_step as execute_workflow_step
+from .sandbox import SandboxUnavailable
+from .recovery import classify_workflow_failure, recovery_context
+
+settings = get_settings()
+memory: MemoryStore | None = None
+task_queue: TaskQueue | None = None
+permission_broker: PermissionBroker | None = None
+workflow_store: WorkflowStore | None = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global memory, task_queue, permission_broker, workflow_store
+    settings.validate_runtime()
+    memory = MemoryStore(settings.database_path)
+    task_queue = TaskQueue(settings.task_database_path)
+    workflow_store = WorkflowStore(settings.task_database_path)
+    workspace = Path(settings.workspace_path)
+    workspace.mkdir(parents=True, exist_ok=True)
+    permission_broker = PermissionBroker(workspace, settings.approval_database_path)
+    yield
+    memory = None
+    task_queue = None
+    permission_broker = None
+    workflow_store = None
+
+
+app = FastAPI(title="ALPHA AGENT API", version="0.26.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+)
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=20000)
+    conversation_id: str | None = None
+
+
+class ChatResponse(BaseModel):
+    conversation_id: str
+    response: str
+    provider: str
+
+
+class PlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instruction: str = Field(min_length=1, max_length=4000)
+
+
+class TaskCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    task_type: Literal["workspace_list", "workspace_read_file", "workspace_analyze_text"] = "workspace_list"
+    path: str = Field(default=".", min_length=1, max_length=1024)
+
+
+class WorkspaceWritePreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=1024)
+    content: str = Field(max_length=262144)
+
+
+
+
+class WorkspaceRepairPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=1024)
+    content: str = Field(min_length=1, max_length=262144)
+
+
+class WorkspaceWriteCommitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approval_id: str = Field(min_length=20, max_length=128)
+    path: str = Field(min_length=1, max_length=1024)
+    content: str = Field(max_length=262144)
+
+
+def _task_payload(task: Task) -> dict:
+    return asdict(task)
+
+
+def _require_task_services() -> TaskQueue:
+    if task_queue is None:
+        raise HTTPException(status_code=503, detail="Task service is not ready.")
+    return task_queue
+
+
+@app.get("/api/v1/capabilities")
+async def list_capabilities(owner_id: str = Depends(require_owner)):
+    """Return the server-owned capability catalog; this endpoint never executes work."""
+    return capability_catalog()
+
+
+@app.post("/api/v1/workspace/write-preview")
+async def preview_workspace_file_write(
+    request: WorkspaceWritePreviewRequest,
+    owner_id: str = Depends(require_owner),
+):
+    """Issue an exact-content ticket for a new file; this endpoint never writes."""
+    if permission_broker is None:
+        raise HTTPException(status_code=503, detail="Permission service is not ready.")
+    encoded = request.content.encode("utf-8")
+    if not 1 <= len(encoded) <= 256 * 1024:
+        raise HTTPException(status_code=422, detail="Content must be between 1 byte and 256 KiB.")
+    action = Action(
+        owner_id=owner_id,
+        operation=Operation.WRITE,
+        path=request.path,
+        content_sha256=hashlib.sha256(encoded).hexdigest(),
+    )
+    try:
+        permission_broker.validate_new_file_target(request.path)
+    except FileExistsError:
+        raise HTTPException(status_code=409, detail="Target already exists; replacement is disabled.")
+    except FileNotFoundError:
+        raise HTTPException(status_code=422, detail="Parent directory must already exist.")
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except OSError:
+        raise HTTPException(status_code=503, detail="Safe descriptor-relative path validation is unavailable.")
+    authorization = permission_broker.authorize(action)
+    if authorization.decision is Decision.DENY:
+        raise HTTPException(status_code=403, detail=authorization.reason)
+    return {
+        "approval_id": authorization.approval_id,
+        "path": request.path,
+        "content_sha256": action.content_sha256,
+        "expires_in_seconds": 300,
+        "requires_explicit_confirmation": True,
+        "file_written": False,
+    }
+
+
+@app.post("/api/v1/workspace/write-commit", status_code=201)
+async def commit_workspace_file_write(
+    request: WorkspaceWriteCommitRequest,
+    owner_id: str = Depends(require_owner),
+):
+    """Explicitly confirm and create a new file; existing files are never replaced."""
+    if permission_broker is None:
+        raise HTTPException(status_code=503, detail="Permission service is not ready.")
+    encoded = request.content.encode("utf-8")
+    if not 1 <= len(encoded) <= 256 * 1024:
+        raise HTTPException(status_code=422, detail="Content must be between 1 byte and 256 KiB.")
+    action = Action(
+        owner_id=owner_id,
+        operation=Operation.WRITE,
+        path=request.path,
+        content_sha256=hashlib.sha256(encoded).hexdigest(),
+    )
+    if not permission_broker.approve(request.approval_id, owner_id, action):
+        raise HTTPException(status_code=403, detail="Approval ticket is invalid, expired, or does not match this owner, path, and content.")
+    try:
+        return permission_broker.create_workspace_file(
+            request.approval_id, owner_id, action, encoded
+        )
+    except FileExistsError:
+        raise HTTPException(status_code=409, detail="Target already exists; replacement is disabled.")
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except OSError:
+        raise HTTPException(status_code=500, detail="The file operation could not be completed safely.")
+
+
+
+
+@app.post("/api/v1/workspace/repair-preview")
+async def preview_workspace_file_repair(
+    request: WorkspaceRepairPreviewRequest,
+    owner_id: str = Depends(require_owner),
+):
+    """Inspect an existing file and issue a snapshot-bound repair approval; never mutates."""
+    if permission_broker is None:
+        raise HTTPException(status_code=503, detail="Permission service is not ready.")
+    encoded = request.content.encode("utf-8")
+    if not 1 <= len(encoded) <= 256 * 1024:
+        raise HTTPException(status_code=422, detail="Replacement content must be between 1 byte and 256 KiB.")
+    try:
+        snapshot = permission_broker.inspect_workspace_file(request.path)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Existing file was not found.")
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except OSError:
+        raise HTTPException(status_code=409, detail="File could not be inspected as a stable snapshot.")
+    action = Action(
+        owner_id=owner_id,
+        operation=Operation.WRITE,
+        path=request.path,
+        content_sha256=hashlib.sha256(encoded).hexdigest(),
+        expected_original_sha256=snapshot["sha256"],
+    )
+    authorization = permission_broker.authorize(action)
+    if authorization.decision is Decision.DENY:
+        raise HTTPException(status_code=403, detail=authorization.reason)
+    return {
+        "approval_id": authorization.approval_id,
+        "path": request.path,
+        "original_snapshot": snapshot,
+        "replacement_sha256": action.content_sha256,
+        "approval_binds_original_snapshot": True,
+        "requires_explicit_confirmation": True,
+        "file_modified": False,
+        "repair_executed": False,
+        "limitations": [
+            "This is a preview only; no replacement endpoint exists yet.",
+            "The future commit must re-check the original snapshot before mutation.",
+            "No backup, rollback, or replacement capability is enabled by this preview.",
+        ],
+    }
+
+
+@app.get("/health/live")
+async def live():
+    return {"status": "alive", "service": "alpha-agent"}
+
+
+@app.get("/health/ready")
+async def ready():
+    return {
+        "status": "ready" if memory is not None and task_queue is not None else "not_ready"
+    }
+
+
+@app.post("/api/v1/chat", response_model=ChatResponse)
+async def chat_endpoint(request: ChatRequest, owner_id: str = Depends(require_owner)):
+    if memory is None:
+        raise HTTPException(status_code=503, detail="Memory store is not ready.")
+    if len(request.message) > settings.max_message_chars:
+        raise HTTPException(status_code=413, detail="Message exceeds configured limit.")
+    if request.conversation_id:
+        try:
+            conversation_id = str(UUID(request.conversation_id))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="conversation_id must be a UUID.")
+    else:
+        conversation_id = str(uuid4())
+
+    history = memory.history(owner_id, conversation_id, settings.history_limit)
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are ALPHA AGENT, a precise and helpful assistant. "
+                "Respond in the user's language. Do not claim to have executed actions "
+                "or accessed tools unless the system explicitly provides that capability."
+            ),
+        },
+        *history,
+        {"role": "user", "content": request.message},
+    ]
+    memory.append(owner_id, conversation_id, "user", request.message)
+    try:
+        answer, provider_name = await complete(settings, messages)
+    except ProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    memory.append(owner_id, conversation_id, "assistant", answer)
+    return ChatResponse(conversation_id=conversation_id, response=answer, provider=provider_name)
+
+
+@app.post("/api/v1/agent/plan-preview")
+async def preview_workflow(
+    request: PlanRequest,
+    owner_id: str = Depends(require_owner),
+):
+    """Build a validated multi-step plan without creating or executing tasks."""
+    if permission_broker is None:
+        raise HTTPException(status_code=503, detail="Permission service is not ready.")
+    try:
+        proposal = await propose_workflow(settings, request.instruction)
+        for step in proposal.steps:
+            permission_broker.resolve_workspace_path(step.path)
+    except PlannerError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except ProviderError:
+        raise HTTPException(status_code=503, detail="Configured model provider is unavailable.")
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {
+        "plan": proposal.model_dump(),
+        "step_count": len(proposal.steps),
+        "requires_approval_before_execution": True,
+        "tasks_created": False,
+        "execution_started": False,
+    }
+
+
+def _require_workflow_store() -> WorkflowStore:
+    if workflow_store is None:
+        raise HTTPException(status_code=503, detail="Workflow service is not ready.")
+    return workflow_store
+
+
+class WorkflowRejectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(default="", max_length=500)
+
+
+@app.post("/api/v1/agent/workflows", status_code=201)
+async def create_workflow(request: PlanRequest, owner_id: str = Depends(require_owner)):
+    if permission_broker is None:
+        raise HTTPException(status_code=503, detail="Permission service is not ready.")
+    try:
+        proposal = await propose_workflow(settings, request.instruction)
+        for step in proposal.steps:
+            permission_broker.resolve_workspace_path(step.path)
+        saved = _require_workflow_store().create(owner_id, proposal.model_dump())
+    except PlannerError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except ProviderError:
+        raise HTTPException(status_code=503, detail="Configured model provider is unavailable.")
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {"workflow": saved, "tasks_created": False, "execution_started": False,
+            "approval_required_per_step": True}
+
+
+@app.get("/api/v1/agent/workflows")
+async def list_workflows(limit: int = Query(default=50, ge=1, le=100),
+                         owner_id: str = Depends(require_owner)):
+    items = _require_workflow_store().list_for_owner(owner_id, limit)
+    return {"workflows": items, "count": len(items)}
+
+
+@app.get("/api/v1/agent/workflows/{workflow_id}")
+async def get_workflow(workflow_id: str, owner_id: str = Depends(require_owner)):
+    item = _require_workflow_store().get(workflow_id, owner_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Workflow not found.")
+    return item
+
+
+@app.get("/api/v1/agent/workflows/{workflow_id}/events")
+async def workflow_events(workflow_id: str, limit: int = Query(default=100, ge=1, le=200),
+                          owner_id: str = Depends(require_owner)):
+    store = _require_workflow_store()
+    if store.get(workflow_id, owner_id) is None:
+        raise HTTPException(status_code=404, detail="Workflow not found.")
+    return {"events": store.events(workflow_id, owner_id, limit)}
+
+
+@app.post("/api/v1/agent/workflows/{workflow_id}/steps/{step_id}/approve")
+async def approve_workflow_step(workflow_id: str, step_id: int,
+                                owner_id: str = Depends(require_owner)):
+    try:
+        return _require_workflow_store().approve_step(workflow_id, step_id, owner_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/v1/agent/workflows/{workflow_id}/steps/{step_id}/reject")
+async def reject_workflow_step(workflow_id: str, step_id: int,
+                               request: WorkflowRejectionRequest,
+                               owner_id: str = Depends(require_owner)):
+    try:
+        return _require_workflow_store().reject_step(
+            workflow_id, step_id, owner_id, request.reason
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/v1/agent/workflows/{workflow_id}/steps/{step_id}/run")
+def run_approved_workflow_step(workflow_id: str, step_id: int,
+                               owner_id: str = Depends(require_owner)):
+    store = _require_workflow_store()
+    if store.get(workflow_id, owner_id) is None:
+        raise HTTPException(status_code=404, detail="Workflow not found.")
+    try:
+        return execute_workflow_step(
+            settings, workflow_id=workflow_id, step_id=step_id,
+            owner_id=owner_id, worker_id=f"api-{uuid4()}",
+        )
+    except SandboxUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/v1/agent/workflows/{workflow_id}/cancel")
+async def cancel_workflow(workflow_id: str, owner_id: str = Depends(require_owner)):
+    try:
+        return _require_workflow_store().cancel(workflow_id, owner_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/v1/plan", status_code=201)
+async def create_plan(
+    request: PlanRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    owner_id: str = Depends(require_owner),
+):
+    queue = _require_task_services()
+    if permission_broker is None:
+        raise HTTPException(status_code=503, detail="Permission service is not ready.")
+    try:
+        proposal = await propose_task(settings, request.instruction)
+        permission_broker.resolve_workspace_path(proposal.path)
+        task = queue.enqueue(
+            owner_id,
+            proposal.task_type,
+            {"path": proposal.path},
+            requires_approval=True,
+            idempotency_key=idempotency_key,
+        )
+    except PlannerError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except ProviderError:
+        raise HTTPException(status_code=503, detail="Configured model provider is unavailable.")
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {
+        "proposal": proposal.model_dump(),
+        "task": _task_payload(task),
+        "requires_approval": True,
+        "execution_started": False,
+    }
+
+
+@app.post("/api/v1/tasks", status_code=201)
+async def create_task(
+    request: TaskCreateRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    owner_id: str = Depends(require_owner),
+):
+    queue = _require_task_services()
+    if permission_broker is None:
+        raise HTTPException(status_code=503, detail="Permission service is not ready.")
+    try:
+        permission_broker.resolve_workspace_path(request.path)
+        task = queue.enqueue(
+            owner_id,
+            request.task_type,
+            {"path": request.path},
+            requires_approval=True,
+            idempotency_key=idempotency_key,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return _task_payload(task)
+
+
+@app.get("/api/v1/tasks")
+async def list_tasks(
+    limit: int = Query(default=50, ge=1, le=100),
+    owner_id: str = Depends(require_owner),
+):
+    queue = _require_task_services()
+    return {"tasks": [_task_payload(task) for task in queue.list_for_owner(owner_id, limit=limit)]}
+
+
+@app.get("/api/v1/control/summary")
+async def control_summary(owner_id: str = Depends(require_owner)):
+    """Owner-scoped operational counts; this endpoint never executes tasks."""
+    return _require_task_services().summary_for_owner(owner_id)
+
+
+@app.get("/api/v1/control/approvals")
+async def control_approvals(
+    limit: int = Query(default=50, ge=1, le=100),
+    owner_id: str = Depends(require_owner),
+):
+    """Approval inbox containing only tasks owned by the authenticated user."""
+    tasks = _require_task_services().list_awaiting_approval(owner_id, limit=limit)
+    return {"tasks": [_task_payload(task) for task in tasks], "count": len(tasks)}
+
+
+@app.get("/api/v1/tasks/{task_id}")
+async def get_task(task_id: str, owner_id: str = Depends(require_owner)):
+    task = _require_task_services().get(task_id, owner_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return _task_payload(task)
+
+
+@app.get("/api/v1/tasks/{task_id}/events")
+async def list_task_events(
+    task_id: str,
+    limit: int = Query(default=100, ge=1, le=200),
+    owner_id: str = Depends(require_owner),
+):
+    queue = _require_task_services()
+    if queue.get(task_id, owner_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return {"events": queue.list_events(task_id, owner_id, limit=limit)}
+
+
+@app.post("/api/v1/tasks/{task_id}/approve")
+async def approve_task(task_id: str, owner_id: str = Depends(require_owner)):
+    try:
+        task = _require_task_services().approve(task_id, owner_id)
+    except ValueError:
+        raise HTTPException(status_code=409, detail="Task cannot be approved.")
+    return _task_payload(task)
+
+
+class TaskRejectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(default="", max_length=500)
+
+
+@app.post("/api/v1/tasks/{task_id}/reject")
+async def reject_task(
+    task_id: str,
+    request: TaskRejectionRequest,
+    owner_id: str = Depends(require_owner),
+):
+    try:
+        task = _require_task_services().reject(task_id, owner_id, request.reason)
+    except ValueError:
+        raise HTTPException(status_code=409, detail="Task cannot be rejected.")
+    return _task_payload(task)
+
+
+@app.post("/api/v1/tasks/{task_id}/cancel")
+async def cancel_task(task_id: str, owner_id: str = Depends(require_owner)):
+    try:
+        task = _require_task_services().cancel(task_id, owner_id)
+    except ValueError:
+        raise HTTPException(status_code=409, detail="Task cannot be cancelled.")
+    return _task_payload(task)
+
+
+@app.post("/api/v1/agent/workflows/{workflow_id}/recovery-preview")
+async def preview_workflow_recovery(workflow_id: str, owner_id: str = Depends(require_owner)):
+    """Diagnose a failed step and propose a separate read-only plan; never retries or mutates."""
+    store = _require_workflow_store()
+    workflow = store.get(workflow_id, owner_id)
+    if workflow is None:
+        raise HTTPException(status_code=404, detail="Workflow not found.")
+    failed_steps = [step for step in workflow["steps"] if step["status"] == "failed"]
+    if not failed_steps:
+        raise HTTPException(status_code=409, detail="Workflow has no failed step to diagnose.")
+    failed_step = failed_steps[-1]
+    diagnosis = classify_workflow_failure(failed_step)
+    if permission_broker is None:
+        raise HTTPException(status_code=503, detail="Permission service is not ready.")
+    try:
+        proposal = await propose_workflow(
+            settings, recovery_context(workflow, failed_step)
+        )
+        for step in proposal.steps:
+            permission_broker.resolve_workspace_path(step.path)
+    except PlannerError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except ProviderError:
+        raise HTTPException(status_code=503, detail="Configured model provider is unavailable.")
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {
+        "original_workflow_id": workflow_id,
+        "failed_step_id": failed_step["step_id"],
+        "diagnosis": diagnosis,
+        "proposed_recovery_plan": proposal.model_dump(),
+        "plan_persisted": False,
+        "original_workflow_modified": False,
+        "execution_started": False,
+        "approval_required_before_execution": True,
+        "limitations": [
+            "The current capability catalog is read-only.",
+            "This preview cannot repair files, change permissions, or retry the failed step.",
+            "A new workflow must be explicitly created and each step approved separately.",
+        ],
+    }
