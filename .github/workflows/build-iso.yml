@@ -108,7 +108,7 @@ jobs:
           from pathlib import Path
           p = Path("build/auto/config")
           lines = p.read_text(encoding="utf-8").splitlines()
-          rejected = ("--bootappend-live-failsafe", "--updates")
+          rejected = ("--updates",)
           kept = []
           for line in lines:
               if any(option in line for option in rejected):
@@ -124,6 +124,11 @@ jobs:
               raise SystemExit("No se encontró la invocación lb config noauto")
           # Include Debian 13 non-free-firmware so the hardware profile can install device firmware.
           archive_areas = '  --archive-areas "main contrib non-free non-free-firmware" \\\n'
+          failsafe = '  --bootappend-live-failsafe "boot=live components nomodeset loglevel=7 systemd.log_level=info console=tty0 console=ttyS0,115200n8" \\\n'
+          if "--bootappend-live-failsafe" not in text:
+              text = text.replace(marker, marker + failsafe, 1)
+          if "--bootappend-live-failsafe" not in text or "nomodeset" not in text:
+              raise SystemExit("No se pudo configurar la entrada failsafe gráfica para equipos antiguos")
           if "--archive-areas" not in text:
               text = text.replace(marker, marker + archive_areas, 1)
           mirrors = (
