@@ -68,7 +68,7 @@ def record_event(
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         with target.open("a+", encoding="utf-8") as stream:
             stream.seek(0, os.SEEK_END)
-            stream.write(json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\\n")
+            stream.write(json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
             if stream.tell() > MAX_BYTES:
