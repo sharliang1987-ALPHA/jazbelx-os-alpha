@@ -88,3 +88,13 @@ recursively, and rejects the operation if the durable journal is unavailable. Ch
 content is separately recorded as a conversation event. This creates a searchable activity
 trail for task, workflow, approval, and workspace operations without storing bearer tokens
 or approval tickets.
+
+
+## Importing previous ChatGPT conversations
+
+The repository includes `scripts/import-chatgpt-export.py` for a one-time import of the
+`conversations.json` file from the user's ChatGPT data export. It uses deterministic
+event IDs, so repeating the import does not duplicate already imported messages. It
+validates the local ALPHA identity file and imports only user/assistant text messages.
+The importer does not access ChatGPT accounts or private history on its own; the user
+must explicitly provide their export file.
