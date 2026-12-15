@@ -51,3 +51,13 @@ separate ALPHA MEMORY interface.
 
 If the engine or ACL initialization is unavailable, ordinary Agent chat remains available,
 but an explicitly requested memory search returns HTTP 503. No silent fallback occurs.
+
+
+### Packaging gate still pending
+
+The Gateway integration is source-complete, but the live image will keep the memory
+checkbox disabled until the Rust engine exists at `/usr/bin/alpha-memory`. The current
+offline build script deliberately stops when `alpha-layer/alpha-memory/Cargo.lock` is
+missing. That lockfile must be generated, reviewed, committed, and used to validate the
+offline Rust build before the engine can be staged into the ISO. No ISO build or GitHub
+Actions run has been started as part of this integration.

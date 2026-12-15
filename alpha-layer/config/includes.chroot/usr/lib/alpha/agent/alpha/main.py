@@ -316,6 +316,8 @@ async def chat_endpoint(request: ChatRequest, owner_id: str = Depends(require_ow
         },
     ]
     if request.use_memory:
+        if len(request.message) > 4096:
+            raise HTTPException(status_code=422, detail="ALPHA MEMORY search queries are limited to 4096 characters.")
         if alpha_memory_gateway is None:
             raise HTTPException(status_code=503, detail="ALPHA MEMORY is unavailable or its owner authorization is not valid.")
         principal = principal_from_verified_single_owner(owner_id, authenticated_at=int(time.time()))
