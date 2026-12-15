@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-ROOT="\${1:?Uso: validate-project-runtime.sh <directorio-del-proyecto>}"
+ROOT="$${1:?Uso: validate-project-runtime.sh <directorio-del-proyecto>}"
 fail() { echo "[FAIL] $*" >&2; exit 1; }
 pass() { echo "[PASS] $*"; }
 need_file() { [[ -s "$ROOT/$1" ]] || fail "Falta archivo: $1"; pass "Archivo presente: $1"; }
@@ -8,10 +8,10 @@ PACKAGE_LIST_DIR="$ROOT/build/config/package-lists"
 [[ -d "$PACKAGE_LIST_DIR" ]] || fail "No existe el directorio de listas de paquetes"
 shopt -s nullglob
 PACKAGE_LISTS=("$PACKAGE_LIST_DIR"/*.list.chroot)
-(("\${#PACKAGE_LISTS[@]}" > 0)) || fail "No existen listas *.list.chroot"
+if ((${#PACKAGE_LISTS[@]} == 0)); then fail "No existen listas *.list.chroot"; fi
 need_package() {
   local package="$1"
-  grep -R -Eq "^[[:space:]]*\${package}([[:space:]]|$)" "\${PACKAGE_LISTS[@]}" ||
+  grep -R -Eq "^[[:space:]]*${package}([[:space:]]|$)" "${PACKAGE_LISTS[@]}" ||
     fail "Paquete no declarado: $package"
   pass "Paquete declarado: $package"
 }
@@ -53,7 +53,7 @@ grep -Eq '^exec /usr/bin/python3 /usr/lib/alpha/assistant_app\.py([[:space:]]|$)
 [[ -x "$ALPHA_RUNTIME" ]] || fail "El lanzador alpha-assistant no conserva permiso de ejecución"
 bash -n "$ALPHA_RUNTIME" || fail "El lanzador alpha-assistant contiene sintaxis inválida"
 pass "Lanzador ejecutable y conectado a ALPHA ASSISTANT"
-if grep -R -Eq '^[[:space:]]*(initscripts|sysvinit-core|live-config-sysvinit)[[:space:]]*$' "\${PACKAGE_LISTS[@]}"; then
+if grep -R -Eq '^[[:space:]]*(initscripts|sysvinit-core|live-config-sysvinit)[[:space:]]*$' "${PACKAGE_LISTS[@]}"; then
   fail "Se detectó un paquete SysV incompatible con el perfil systemd"
 fi
 pass "Sin paquetes SysV heredados en listas chroot"
