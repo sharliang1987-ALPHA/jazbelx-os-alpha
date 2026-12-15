@@ -1,4 +1,4 @@
-# JAZBELX OS Alpha — mapa maestro de integración
+# ALPHA OS — mapa maestro de integración
 
 **Documento de coordinación:** 1.0  
 **Base de referencia:** rama `main`  

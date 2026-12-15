@@ -1,8 +1,8 @@
-# JAZBELX OS Alpha — Arquitectura de producto
+# ALPHA OS — Arquitectura de producto
 
 ## Propósito
 
-JAZBELX OS Alpha es un sistema operativo de escritorio basado en Debian 13 Trixie, con identidad visual, experiencia de usuario, servicios y asistente propios de JAZBELX. Debian es la base técnica; no es la identidad del producto.
+ALPHA OS es un sistema operativo de escritorio basado en Debian 13 Trixie, con identidad visual, experiencia de usuario, servicios y asistente propios de JAZBELX. Debian es la base técnica; no es la identidad del producto.
 
 La meta no es entregar una instalación de Debian con un tema. Alpha debe sentirse como un producto coherente desde el encendido hasta el apagado y ofrecer una plataforma de trabajo asistida por IA.
 
