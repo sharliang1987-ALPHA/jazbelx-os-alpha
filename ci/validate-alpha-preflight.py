@@ -72,9 +72,12 @@ require(r"(?m)^\s*greeter-session\s*=\s*lightdm-gtk-greeter\s*$",
         lightdm_active, "LightDM heredado selecciona lightdm-gtk-greeter")
 require(r"(?m)^\s*user-session\s*=\s*openbox\s*$",
         lightdm_active, "LightDM heredado selecciona la sesión Openbox")
-if re.search(r"(?m)^\s*autologin-user\s*=", lightdm_active):
-    fail("LightDM tiene autologin-user activo; contradice la prueba de login manual")
-print("[PASS] No se detectó autologin-user activo en LightDM")
+require(r"(?m)^\\s*autologin-user\\s*=\\s*user\\s*$",
+        lightdm_active, "LightDM inicia automáticamente el usuario Live")
+require(r"(?m)^\\s*autologin-user-timeout\\s*=\\s*0\\s*$",
+        lightdm_active, "El inicio automático no espera interacción")
+require(r"(?m)^\\s*autologin-session\\s*=\\s*openbox\\s*$",
+        lightdm_active, "LightDM abre directamente la sesión Openbox")
 
 combined_packages = source_packages + overlay_packages
 for package, packages, label in (
@@ -95,9 +98,9 @@ if "ALPHA_OS_OPENBOX_SESSION_READY" not in overlay_autostart:
 if "ALPHA_OS_OPENBOX_SESSION_READY" not in qemu_test:
     fail("La prueba QEMU no verifica el marcador de sesión Openbox")
 print("[PASS] El autostart Alpha y la prueba QEMU comparten el marcador Openbox")
-if not re.search(r"(?i)user/live", qemu_test):
-    fail("La prueba QEMU ya no declara explícitamente las credenciales esperadas user/live")
-print("[PASS] La prueba QEMU declara el acceso esperado user/live")
+if "ALPHA_OS_OPENBOX_SESSION_READY" not in qemu_test:
+    fail("La prueba QEMU no espera el marcador de sesión real Openbox")
+print("[PASS] La prueba QEMU verifica el inicio real de Openbox sin simular credenciales")
 
 # El workflow normaliza la lista de paquetes después del preflight y antes del build.
 # Aceptar el paquete en la fuente o exigir la inyección explícita y comprobable.
@@ -128,8 +131,9 @@ if not diagnostics_config_path.is_file() or not diagnostics_script_path.is_file(
     fail("Falta la configuración o el script de diagnóstico gráfico Alpha")
 diagnostics_config = active_lines(diagnostics_config_path.read_text(encoding="utf-8"))
 diagnostics_script = diagnostics_script_path.read_text(encoding="utf-8")
-require(r"(?m)^\s*log-level\s*=\s*debug\s*$", diagnostics_config,
-        "LightDM activa registros DEBUG")
+if re.search(r"(?m)^\\s*log-level\\s*=", diagnostics_config):
+    fail("La configuración contiene la opción LightDM no reconocida log-level")
+print("[PASS] Sin opciones LightDM no reconocidas en el overlay")
 require(r"(?m)^\s*xserver-command\s*=.*-logfile /var/log/Xorg\.0\.log.*-logverbose 6",
         diagnostics_config, "Xorg conserva su registro detallado")
 require(r"(?m)^\s*greeter-setup-script\s*=\s*/bin/sh /usr/local/libexec/alpha-boot-diagnostics\s*$",
