@@ -32,6 +32,7 @@ from .workflow_store import WorkflowStore
 from .workflow_executor import run_workflow_step as execute_workflow_step
 from .sandbox import SandboxUnavailable
 from .recovery import classify_workflow_failure, recovery_context
+from .github_repository import normalize_github_repository_url
 
 settings = get_settings()
 memory: MemoryStore | None = None
@@ -145,6 +146,12 @@ class RepositoryFileChange(BaseModel):
     previous_path: str | None = Field(default=None, max_length=1024)
 
 
+class RepositoryRegistrationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    repository_url: str = Field(min_length=12, max_length=512)
+    default_branch: str = Field(default="main", min_length=1, max_length=200)
+
+
 class RepositoryCommitRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     repository: str = Field(min_length=3, max_length=140)
@@ -196,6 +203,47 @@ def _require_task_services() -> TaskQueue:
     if task_queue is None:
         raise HTTPException(status_code=503, detail="Task service is not ready.")
     return task_queue
+
+
+@app.post("/api/v1/repositories/register", status_code=202)
+async def register_github_repository(
+    request: RepositoryRegistrationRequest,
+    owner_id: str = Depends(require_owner),
+):
+    """Persist a GitHub repository intake request; fetching and importing are separate gated stages."""
+    if memory_archive is None:
+        raise HTTPException(status_code=503, detail="Persistent memory journal is not ready.")
+    try:
+        repository = normalize_github_repository_url(request.repository_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    branch = request.default_branch.strip()
+    if not branch or branch.startswith("-") or ".." in branch or "\\\\" in branch or any(ord(ch) < 32 for ch in branch):
+        raise HTTPException(status_code=422, detail="Default branch name is invalid.")
+    event_id = hashlib.sha256(
+        f"github.repository.registered:{owner_id}:{repository}:{branch}".encode("utf-8")
+    ).hexdigest()[:32]
+    try:
+        memory_archive.record_event(owner_id, "github.repository.registered", {
+            "repository": repository,
+            "repository_url": f"https://github.com/{repository}",
+            "default_branch": branch,
+            "intake_status": "registered_pending_fetch",
+            "source": "user_supplied_github_url",
+            "code_executed": False,
+        }, project_id=f"repo:{repository}", event_id=event_id)
+    except (MemoryArchiveError, OSError, ValueError):
+        raise HTTPException(status_code=503, detail="Repository registration could not be persisted.")
+    return {
+        "registered": True,
+        "repository": repository,
+        "default_branch": branch,
+        "status": "registered_pending_fetch",
+        "next_stage": "trusted GitHub fetch and manifest validation",
+        "repository_cloned": False,
+        "files_imported": False,
+        "code_executed": False,
+    }
 
 
 @app.post("/api/v1/repositories/commits", status_code=202)

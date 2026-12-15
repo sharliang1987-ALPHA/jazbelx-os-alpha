@@ -131,3 +131,19 @@ small randomized delay). If the computer is powered off at the scheduled time,
 `Persistent=true` catches up when the user's systemd session next starts. The Agent
 also runs compaction at startup and before memory recall. A filesystem lock prevents
 the timer and the live Agent from rewriting the same weekly archive simultaneously.
+
+
+### GitHub repository URL intake (initial connector stage)
+
+The authenticated endpoint `POST /api/v1/repositories/register` accepts only canonical
+HTTPS GitHub repository URLs (`github.com/owner/name`, optionally ending in `.git`).
+It rejects credentials, alternate hosts, ports, query strings, fragments, and path
+shapes other than one repository. The normalized repository identity and selected
+branch are persisted in the owner-scoped continuous memory journal with a deterministic
+event ID, so repeated registration is idempotent.
+
+This stage records the requested repository; it does not claim to have fetched, cloned,
+or imported files. The next connector stage must fetch GitHub metadata/tree through a
+trusted read-only integration, validate every path and size, then stage files in an
+isolated repository workspace. No repository source is executed, no existing workspace
+file is overwritten, and no GitHub write permission is required.
