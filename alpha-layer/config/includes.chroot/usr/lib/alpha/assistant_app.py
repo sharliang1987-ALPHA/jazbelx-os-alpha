@@ -10,6 +10,7 @@ from tkinter import messagebox, ttk
 
 from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
 from assistant_memory import ConversationMemory
+from agent_client import AgentError, AlphaAgentClient, DEFAULT_AGENT_URL
 from activity_log import record_event
 
 
@@ -38,6 +39,8 @@ class AlphaAssistant:
         self.root.minsize(600, 440)
         self.root.configure(bg="#101522")
         self.client = JanClient(load_endpoint())
+        self.agent_client = None
+        self.engine = "Jan"
         self.model_id = ""
         self.memory = None
         self.conversation_id = ""
@@ -69,11 +72,16 @@ class AlphaAssistant:
         self.status.pack(side="right")
         controls = ttk.Frame(self.root, padding=(12, 0, 12, 8))
         controls.pack(fill="x")
+        ttk.Label(controls, text="Motor:").pack(side="left")
+        self.engine_box = ttk.Combobox(controls, state="readonly", width=14, values=["Jan", "ALPHA AGENT"])
+        self.engine_box.set("Jan")
+        self.engine_box.pack(side="left", padx=(6, 10))
+        self.engine_box.bind("<<ComboboxSelected>>", self._select_engine)
         ttk.Label(controls, text="Modelo:").pack(side="left")
-        self.model_box = ttk.Combobox(controls, state="readonly", width=34)
+        self.model_box = ttk.Combobox(controls, state="readonly", width=24)
         self.model_box.pack(side="left", padx=8)
         self.model_box.bind("<<ComboboxSelected>>", self._select_model)
-        ttk.Button(controls, text="Comprobar Jan", command=self.refresh_models).pack(side="left")
+        ttk.Button(controls, text="Comprobar conexión", command=self.refresh_models).pack(side="left")
         ttk.Button(controls, text="Nueva conversación", command=self.new_conversation).pack(side="right")
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
                             relief="flat", padx=14, pady=12, font=("DejaVu Sans", 10), state="disabled")
@@ -100,8 +108,33 @@ class AlphaAssistant:
         selected = self.model_box.get()
         self.model_id = self.model_map.get(selected, "")
 
+    def _select_engine(self, _event=None):
+        self.engine = self.engine_box.get()
+        self.model_box.configure(state="readonly" if self.engine == "Jan" else "disabled")
+        self.model_box.set("" if self.engine != "Jan" else self.model_box.get())
+        self.refresh_models()
+
+    def _get_agent_client(self):
+        if self.agent_client is None:
+            parser = configparser.ConfigParser()
+            parser.read(CONFIG)
+            url = parser.get("assistant", "agent_url", fallback=DEFAULT_AGENT_URL)
+            self.agent_client = AlphaAgentClient(url)
+        return self.agent_client
+
     def refresh_models(self):
         self.status.configure(text="● Comprobando motor…", foreground="#ffbf69")
+        if self.engine == "ALPHA AGENT":
+            def check_agent():
+                try:
+                    result = self._get_agent_client().health()
+                    if result.get("status") != "ready":
+                        raise AgentError("ALPHA AGENT aún no está listo.")
+                    self.root.after(0, lambda: self._agent_ready())
+                except AgentError as exc:
+                    self.root.after(0, lambda: self._connection_failed(str(exc)))
+            threading.Thread(target=check_agent, daemon=True).start()
+            return
         def worker():
             try:
                 models = self.client.models()
@@ -110,13 +143,18 @@ class AlphaAssistant:
                 self.root.after(0, lambda: self._connection_failed(str(exc)))
         threading.Thread(target=worker, daemon=True).start()
 
+    def _agent_ready(self):
+        self.status.configure(text="● ALPHA AGENT conectado", foreground="#5eead4")
+        log_activity("Backend ALPHA AGENT conectado")
+        self._append("SISTEMA", "Conectado al cerebro ALPHA AGENT.")
+
     def _models_ready(self, models):
         self.model_map = {item["id"]: item["id"] for item in models}
         self.model_box["values"] = list(self.model_map)
         if models:
             self.model_box.current(0)
             self._select_model()
-            self.status.configure(text="● Jan conectado", foreground="#5eead4")
+            self.status.configure(text=("● ALPHA AGENT conectado" if self.engine == "ALPHA AGENT" else "● Jan conectado"), foreground="#5eead4")
             log_activity("Motor Jan conectado")
         else:
             self.model_id = ""
@@ -136,7 +174,7 @@ class AlphaAssistant:
         prompt = self.entry.get("1.0", "end").strip()
         if not prompt:
             return
-        if not self.model_id:
+        if self.engine == "Jan" and not self.model_id:
             messagebox.showinfo("ALPHA ASSISTANT", "No hay un modelo disponible. Abre Jan, carga un modelo e inicia la API local.")
             return
         self.entry.delete("1.0", "end")
@@ -153,14 +191,21 @@ class AlphaAssistant:
         self._append("ALPHA", "Procesando solicitud…")
         history = list(self.messages[-20:])
         selected_model = self.model_id
+        selected_engine = self.engine
         def worker():
             try:
-                answer = self.client.chat(history, selected_model)
+                if selected_engine == "ALPHA AGENT":
+                    result = self._get_agent_client().chat(prompt, conversation_id)
+                    answer = result["response"]
+                    provider = result.get("provider", "ALPHA AGENT")
+                else:
+                    answer = self.client.chat(history, selected_model)
+                    provider = "Jan"
                 self.messages.append({"role": "assistant", "content": answer})
                 if self.memory:
                     self.memory.append(conversation_id, "assistant", answer)
-                self.root.after(0, lambda: self._response_ready(answer))
-            except (AssistantError, OSError, ValueError) as exc:
+                self.root.after(0, lambda: self._response_ready(answer, provider))
+            except (AssistantError, AgentError, OSError, ValueError) as exc:
                 self.root.after(0, lambda: self._connection_failed(str(exc)))
         threading.Thread(target=worker, daemon=True).start()
 
@@ -177,7 +222,7 @@ class AlphaAssistant:
         self.chat.configure(state="disabled")
         self._append("ALPHA", "Nueva conversación. La anterior permanece guardada localmente.")
 
-    def _response_ready(self, answer):
+    def _response_ready(self, answer, provider="Jan"):
         self.chat.configure(state="normal")
         content = self.chat.get("1.0", "end-1c")
         marker = "ALPHA\nProcesando solicitud…\n\n"
