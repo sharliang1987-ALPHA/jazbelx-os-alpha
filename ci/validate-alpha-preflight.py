@@ -57,10 +57,12 @@ except zipfile.BadZipFile as exc:
     fail(f"ZIP inválido: {exc}")
 
 core_path = OVERLAY / "config/package-lists/alpha-core.list.chroot"
+hardware_path = OVERLAY / "config/package-lists/alpha-hardware.list.chroot"
 greeter_path = OVERLAY / "config/includes.chroot/etc/lightdm/lightdm-gtk-greeter.conf"
-if not core_path.is_file() or not greeter_path.is_file():
-    fail("Falta la lista de paquetes Alpha o la configuración GTK Greeter")
+if not core_path.is_file() or not hardware_path.is_file() or not greeter_path.is_file():
+    fail("Falta una lista de paquetes Alpha/hardware o la configuración GTK Greeter")
 core = core_path.read_text(encoding="utf-8")
+hardware = active_lines(hardware_path.read_text(encoding="utf-8")).splitlines()
 greeter = greeter_path.read_text(encoding="utf-8")
 qemu_test = TEST.read_text(encoding="utf-8")
 workflow = WORKFLOW.read_text(encoding="utf-8")
@@ -70,6 +72,27 @@ if not lightdm_overlay_path.is_file():
 lightdm_active = active_lines(lightdm + "\n" + lightdm_overlay_path.read_text(encoding="utf-8"))
 source_packages = active_lines(base + "\n" + desktop).splitlines()
 overlay_packages = active_lines(core).splitlines()
+
+# Hardware baseline: common firmware families, legacy Xorg fallbacks, and inventory tools.
+required_hardware = (
+    "firmware-linux-free", "firmware-misc-nonfree", "firmware-intel-graphics",
+    "firmware-amd-graphics", "firmware-nvidia-graphics", "firmware-iwlwifi",
+    "firmware-atheros", "firmware-brcm80211", "firmware-realtek",
+    "firmware-mediatek", "firmware-sof-signed", "intel-microcode",
+    "amd64-microcode", "xserver-xorg-video-intel",
+    "xserver-xorg-video-vesa", "xserver-xorg-video-fbdev",
+    "pciutils", "usbutils", "lshw",
+)
+missing_hardware = [package for package in required_hardware if package not in hardware]
+if missing_hardware:
+    fail("Faltan paquetes de compatibilidad de hardware: " + ", ".join(missing_hardware))
+print("[PASS] Perfil de firmware, gráficos heredados e inventario de hardware completo")
+if "alpha-hardware.list.chroot" not in workflow:
+    fail("El workflow no incorpora alpha-hardware.list.chroot al árbol live-build")
+print("[PASS] El workflow incorpora el perfil de hardware a la imagen")
+if '--archive-areas "main contrib non-free non-free-firmware"' not in workflow:
+    fail("El workflow no habilita non-free-firmware para los paquetes de dispositivos")
+print("[PASS] live-build habilita el componente Debian non-free-firmware")
 
 require(r"(?m)^\s*greeter-session\s*=\s*lightdm-gtk-greeter\s*$",
         lightdm_active, "LightDM heredado selecciona lightdm-gtk-greeter")
