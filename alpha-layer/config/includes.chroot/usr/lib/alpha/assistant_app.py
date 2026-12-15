@@ -7,7 +7,7 @@ import os
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
 from agent_runtime import AgentRuntime, AgentRuntimeError
@@ -73,6 +73,8 @@ class AlphaAssistant:
         if not memory_installed:
             self.memory_toggle.configure(state="disabled")
         ttk.Button(controls, text="ALPHA MEMORY", command=self.open_memory).pack(side="left", padx=(8, 0))
+        self.github_button = ttk.Button(controls, text="Importar GitHub", command=self.import_github_repository)
+        self.github_button.pack(side="left", padx=(8, 0))
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
                             relief="flat", padx=14, pady=12, font=("DejaVu Sans", 10), state="disabled")
         self.chat.pack(fill="both", expand=True, padx=12, pady=(0, 8))
@@ -89,6 +91,68 @@ class AlphaAssistant:
 
     def open_memory(self):
         MemoryWindow(self.root)
+
+    def import_github_repository(self):
+        if not self.model_id:
+            messagebox.showinfo("ALPHA ASSISTANT", "Selecciona un modelo local para iniciar ALPHA AGENT.")
+            return
+        repository_url = simpledialog.askstring(
+            "Importar repositorio GitHub",
+            "Pega el enlace HTTPS del repositorio público de GitHub:",
+            parent=self.root,
+        )
+        if not repository_url:
+            return
+        ref = simpledialog.askstring(
+            "Rama o referencia",
+            "Rama o referencia que deseas copiar:",
+            initialvalue="main",
+            parent=self.root,
+        )
+        if not ref:
+            return
+        confirmed = messagebox.askyesno(
+            "Confirmar importación",
+            "Alpha descargará una copia de solo lectura del repositorio.\n"
+            "No ejecutará su código ni sobrescribirá copias existentes.\n\n"
+            "Límites: 250 archivos, 2 MiB por archivo, 25 MiB total y 180 segundos.\n\n"
+            "¿Deseas continuar?",
+            parent=self.root,
+        )
+        if not confirmed:
+            return
+        self.github_button.configure(state="disabled")
+        self.status.configure(text="● Importando repositorio GitHub…", foreground="#ffbf69")
+        self._append("SISTEMA", "Validando repositorio y preparando una copia aislada…")
+
+        def worker():
+            try:
+                result = self.agent.import_github_repository(repository_url.strip(), self.model_id, ref.strip())
+                self.root.after(0, lambda: self._github_import_ready(result))
+            except (AgentRuntimeError, AssistantError) as exc:
+                self.root.after(0, lambda: self._github_import_failed(str(exc)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _github_import_ready(self, result):
+        self.github_button.configure(state="normal")
+        self.status.configure(text="● Repositorio importado", foreground="#5eead4")
+        self._append(
+            "ALPHA",
+            f"Repositorio importado y verificado.\n"
+            f"Proyecto: {result.get('repository')}\n"
+            f"Commit: {result.get('commit_sha')}\n"
+            f"Archivos: {result.get('file_count')} · Bytes: {result.get('total_bytes')}\n"
+            f"Ubicación: {result.get('destination')}\n"
+            "El código se guardó sin ejecutarse.",
+        )
+        log_activity("Snapshot de repositorio GitHub importado", "success")
+
+    def _github_import_failed(self, reason):
+        self.github_button.configure(state="normal")
+        self.status.configure(text="● Importación no completada", foreground="#ffbf69")
+        self._append("SISTEMA", reason)
+        log_activity("Importación de repositorio GitHub no completada", "warning")
 
     def _append(self, speaker: str, text: str):
         self.chat.configure(state="normal")
