@@ -72,11 +72,11 @@ require(r"(?m)^\s*greeter-session\s*=\s*lightdm-gtk-greeter\s*$",
         lightdm_active, "LightDM heredado selecciona lightdm-gtk-greeter")
 require(r"(?m)^\s*user-session\s*=\s*openbox\s*$",
         lightdm_active, "LightDM heredado selecciona la sesión Openbox")
-require(r"(?m)^\\s*autologin-user\\s*=\\s*user\\s*$",
+require(r"(?m)^\s*autologin-user\s*=\s*user\s*$",
         lightdm_active, "LightDM inicia automáticamente el usuario Live")
-require(r"(?m)^\\s*autologin-user-timeout\\s*=\\s*0\\s*$",
+require(r"(?m)^\s*autologin-user-timeout\s*=\s*0\s*$",
         lightdm_active, "El inicio automático no espera interacción")
-require(r"(?m)^\\s*autologin-session\\s*=\\s*openbox\\s*$",
+require(r"(?m)^\s*autologin-session\s*=\s*openbox\s*$",
         lightdm_active, "LightDM abre directamente la sesión Openbox")
 
 combined_packages = source_packages + overlay_packages
@@ -131,7 +131,7 @@ if not diagnostics_config_path.is_file() or not diagnostics_script_path.is_file(
     fail("Falta la configuración o el script de diagnóstico gráfico Alpha")
 diagnostics_config = active_lines(diagnostics_config_path.read_text(encoding="utf-8"))
 diagnostics_script = diagnostics_script_path.read_text(encoding="utf-8")
-if re.search(r"(?m)^\\s*log-level\\s*=", diagnostics_config):
+if re.search(r"(?m)^\s*log-level\s*=", diagnostics_config):
     fail("La configuración contiene la opción LightDM no reconocida log-level")
 print("[PASS] Sin opciones LightDM no reconocidas en el overlay")
 require(r"(?m)^\s*xserver-command\s*=.*-logfile /var/log/Xorg\.0\.log.*-logverbose 6",
