@@ -2,6 +2,7 @@
 from contextlib import asynccontextmanager
 import hashlib
 import json
+import logging
 import os
 import sqlite3
 import time
@@ -40,6 +41,21 @@ permission_broker: PermissionBroker | None = None
 workflow_store: WorkflowStore | None = None
 alpha_memory_gateway: AlphaMemoryGateway | None = None
 memory_gateway_error: str | None = None
+
+
+def _remember_agent_event(owner_id: str, event_type: str, payload: dict) -> bool:
+    """Append a bounded operational fact to the continuous owner-scoped journal."""
+    archive = memory_archive
+    if archive is None:
+        return False
+    try:
+        archive.record_event(owner_id, event_type, payload, project_id="alpha-agent")
+        return True
+    except (MemoryArchiveError, OSError, ValueError):
+        logging.getLogger(__name__).exception(
+            "Could not append operational memory event: %s", event_type
+        )
+        return False
 
 
 @asynccontextmanager
@@ -456,6 +472,13 @@ async def create_workflow(request: PlanRequest, owner_id: str = Depends(require_
         raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    _remember_agent_event(owner_id, "agent.workflow.created", {
+        "workflow_id": saved["workflow_id"], "objective": saved["objective"],
+        "summary": saved["summary"], "status": saved["status"],
+        "steps": [{"step_id": step["step_id"], "task_type": step["task_type"],
+                   "path": step["path"], "status": step["status"],
+                   "depends_on": step["depends_on"]} for step in saved["steps"]],
+    })
     return {"workflow": saved, "tasks_created": False, "execution_started": False,
             "approval_required_per_step": True}
 
@@ -488,7 +511,12 @@ async def workflow_events(workflow_id: str, limit: int = Query(default=100, ge=1
 async def approve_workflow_step(workflow_id: str, step_id: int,
                                 owner_id: str = Depends(require_owner)):
     try:
-        return _require_workflow_store().approve_step(workflow_id, step_id, owner_id)
+        updated = _require_workflow_store().approve_step(workflow_id, step_id, owner_id)
+        _remember_agent_event(owner_id, "agent.workflow.step_approved", {
+            "workflow_id": workflow_id, "step_id": step_id,
+            "workflow_status": updated["status"],
+        })
+        return updated
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
@@ -498,9 +526,14 @@ async def reject_workflow_step(workflow_id: str, step_id: int,
                                request: WorkflowRejectionRequest,
                                owner_id: str = Depends(require_owner)):
     try:
-        return _require_workflow_store().reject_step(
+        updated = _require_workflow_store().reject_step(
             workflow_id, step_id, owner_id, request.reason
         )
+        _remember_agent_event(owner_id, "agent.workflow.step_rejected", {
+            "workflow_id": workflow_id, "step_id": step_id,
+            "reason": request.reason, "workflow_status": updated["status"],
+        })
+        return updated
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
@@ -512,22 +545,62 @@ def run_approved_workflow_step(workflow_id: str, step_id: int,
     if store.get(workflow_id, owner_id) is None:
         raise HTTPException(status_code=404, detail="Workflow not found.")
     try:
-        return execute_workflow_step(
+        updated = execute_workflow_step(
             settings, workflow_id=workflow_id, step_id=step_id,
             owner_id=owner_id, worker_id=f"api-{uuid4()}",
         )
+        step = next((item for item in updated.get("steps", [])
+                     if item.get("step_id") == step_id), {})
+        result = step.get("result") or {}
+        result_summary = {
+            key: result[key] for key in ("operation", "path", "format", "encoding",
+                                         "bytes_read", "characters", "lines",
+                                         "words", "paragraphs", "truncated")
+            if key in result
+        } if isinstance(result, dict) else {}
+        if isinstance(result, dict) and isinstance(result.get("content"), str):
+            content = result["content"]
+            result_summary.update({
+                "content_bytes": len(content.encode("utf-8")),
+                "content_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+                "content_preview": content[:1000],
+                "content_preview_truncated": len(content) > 1000,
+            })
+        _remember_agent_event(owner_id, "agent.workflow.step_completed", {
+            "workflow_id": workflow_id, "step_id": step_id,
+            "task_type": step.get("task_type"), "path": step.get("path"),
+            "status": step.get("status"), "attempts": step.get("attempts"),
+            "result_summary": result_summary,
+        })
+        return updated
     except SandboxUnavailable as exc:
+        _remember_agent_event(owner_id, "agent.workflow.step_failed", {
+            "workflow_id": workflow_id, "step_id": step_id,
+            "failure_type": type(exc).__name__, "http_status": 503,
+        })
         raise HTTPException(status_code=503, detail=str(exc))
     except PermissionError as exc:
+        _remember_agent_event(owner_id, "agent.workflow.step_failed", {
+            "workflow_id": workflow_id, "step_id": step_id,
+            "failure_type": type(exc).__name__, "http_status": 403,
+        })
         raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
+        _remember_agent_event(owner_id, "agent.workflow.step_failed", {
+            "workflow_id": workflow_id, "step_id": step_id,
+            "failure_type": type(exc).__name__, "http_status": 409,
+        })
         raise HTTPException(status_code=409, detail=str(exc))
 
 
 @app.post("/api/v1/agent/workflows/{workflow_id}/cancel")
 async def cancel_workflow(workflow_id: str, owner_id: str = Depends(require_owner)):
     try:
-        return _require_workflow_store().cancel(workflow_id, owner_id)
+        updated = _require_workflow_store().cancel(workflow_id, owner_id)
+        _remember_agent_event(owner_id, "agent.workflow.cancelled", {
+            "workflow_id": workflow_id, "status": updated["status"],
+        })
+        return updated
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
@@ -559,6 +632,11 @@ async def create_plan(
         raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    _remember_agent_event(owner_id, "agent.task.created", {
+        "task_id": task.task_id, "task_type": task.task_type,
+        "status": task.status, "path": task.payload.get("path"),
+        "source": "planner",
+    })
     return {
         "proposal": proposal.model_dump(),
         "task": _task_payload(task),
@@ -589,6 +667,11 @@ async def create_task(
         raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    _remember_agent_event(owner_id, "agent.task.created", {
+        "task_id": task.task_id, "task_type": task.task_type,
+        "status": task.status, "path": task.payload.get("path"),
+        "source": "direct_request",
+    })
     return _task_payload(task)
 
 
@@ -643,6 +726,10 @@ async def approve_task(task_id: str, owner_id: str = Depends(require_owner)):
         task = _require_task_services().approve(task_id, owner_id)
     except ValueError:
         raise HTTPException(status_code=409, detail="Task cannot be approved.")
+    _remember_agent_event(owner_id, "agent.task.approved", {
+        "task_id": task.task_id, "task_type": task.task_type,
+        "status": task.status, "path": task.payload.get("path"),
+    })
     return _task_payload(task)
 
 
@@ -661,6 +748,10 @@ async def reject_task(
         task = _require_task_services().reject(task_id, owner_id, request.reason)
     except ValueError:
         raise HTTPException(status_code=409, detail="Task cannot be rejected.")
+    _remember_agent_event(owner_id, "agent.task.rejected", {
+        "task_id": task.task_id, "task_type": task.task_type,
+        "status": task.status, "reason": request.reason,
+    })
     return _task_payload(task)
 
 
@@ -670,6 +761,10 @@ async def cancel_task(task_id: str, owner_id: str = Depends(require_owner)):
         task = _require_task_services().cancel(task_id, owner_id)
     except ValueError:
         raise HTTPException(status_code=409, detail="Task cannot be cancelled.")
+    _remember_agent_event(owner_id, "agent.task.cancelled", {
+        "task_id": task.task_id, "task_type": task.task_type,
+        "status": task.status,
+    })
     return _task_payload(task)
 
 
