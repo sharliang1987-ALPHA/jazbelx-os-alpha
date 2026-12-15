@@ -48,3 +48,42 @@ El ID UUID de conversación local se reutiliza al llamar al backend, que mantien
 - El chat conectado no habilita por sí mismo herramientas, terminal ni ejecución autónoma.
 - No se ha probado el intercambio real contra un backend activo ni en hardware.
 - La suite offline de clientes está escrita, pero no ejecutada en esta sesión.
+
+## Preparación del servicio local ALPHA AGENT
+
+Esta rama incorpora la infraestructura de instalación, pero no activa el servicio durante la creación de la ISO:
+
+- Unidad systemd `alpha-agent.service`, limitada a `127.0.0.1:8000`.
+- Instalador `/usr/lib/alpha/install-agent.sh`, que descarga el backend desde el commit fijado `dcad12baef3c195bb65627c8eae15a98d706039a`.
+- Entorno virtual Python separado en `/opt/alpha-agent/venv`.
+- Datos persistentes bajo `/var/lib/alpha-agent`.
+- Token aleatorio de 256 bits, separado entre el servicio y el usuario de escritorio, con permisos privados.
+- Preflight `/usr/lib/alpha/check_agent_model.py`: el servicio no inicia si el endpoint local no anuncia el ID de modelo configurado en `GET /v1/models`.
+- El servicio escucha solo en loopback; no se publica en la LAN.
+
+### Instalación manual después de iniciar ALPHA OS
+
+Con un proveedor local compatible con la API OpenAI ya iniciado y un modelo cargado:
+
+```bash
+sudo bash /usr/lib/alpha/install-agent.sh USUARIO URL_BASE_MODELO ID_MODELO
+```
+
+Ejemplo de URL base: `http://127.0.0.1:11434/v1`. El ID debe coincidir exactamente con uno devuelto por `GET /v1/models`. La URL debe ser HTTP loopback; no se permite un host remoto.
+
+Comprobación posterior:
+
+```bash
+systemctl status alpha-agent
+journalctl -u alpha-agent -n 80 --no-pager
+curl http://127.0.0.1:8000/health/ready
+```
+
+### Estado y límites
+
+- Los archivos de instalación y la unidad systemd están preparados en esta rama.
+- El backend se descarga desde un commit fijado y se instala en un entorno virtual; la instalación requiere conexión a Internet y espacio disponible.
+- No se instala ni descarga automáticamente un modelo de IA. El proveedor local debe estar instalado, activo y tener el modelo cargado antes de ejecutar el instalador.
+- Jan puede utilizarse si su servidor API local expone `/v1/models` y `/v1/chat/completions`; no se presupone que esté activo automáticamente.
+- El instalador no configura proveedor cloud ni introduce claves de pago.
+- No se ha ejecutado en una máquina ALPHA OS ni se ha construido una ISO. La integración requiere pruebas reales de instalación, permisos, servicio y conversación.
