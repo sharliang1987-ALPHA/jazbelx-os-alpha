@@ -337,6 +337,7 @@ async def chat_endpoint(request: ChatRequest, owner_id: str = Depends(require_ow
     if memory_archive is None:
         raise HTTPException(status_code=503, detail="Persistent memory journal is not ready.")
     try:
+        memory_archive.sync_operational_events(settings.task_database_path, owner_id)
         try:
             memory_archive.compact_due()
         except (MemoryArchiveError, OSError):

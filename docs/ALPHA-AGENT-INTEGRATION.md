@@ -86,10 +86,13 @@ count plus SHA-256 and a short preview for file reads. It does not copy complete
 files into conversational memory.
 
 The authenticated API middleware continues to record request intent and HTTP outcome.
-The TaskQueue's own event table remains the authoritative detailed queue ledger; direct
-bridging of every background worker completion/retry event into the continuous journal
-is still pending. The OS cannot read other ChatGPT conversations unless the user supplies
-their export file.
+Before each chat recall, Alpha synchronizes the authenticated owner's task and
+workflow event tables from the local task database into the continuous journal. It also
+imports deterministic snapshots of current task/workflow/step states, including bounded
+worker results and failure metadata. Source event IDs and snapshot fingerprints make
+repeated synchronization idempotent; a per-owner cursor avoids rescanning old event rows.
+The source SQLite database remains the authoritative execution ledger. The OS cannot read
+other ChatGPT conversations unless the user supplies their export file.
 
 
 The Agent API also journals authenticated operation requests and result status codes. It

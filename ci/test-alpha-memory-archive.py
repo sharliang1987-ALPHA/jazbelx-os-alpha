@@ -1,4 +1,5 @@
 import hashlib
+import sqlite3
 import tempfile
 import sys
 from pathlib import Path
@@ -61,11 +62,54 @@ class MemoryArchiveTests(unittest.TestCase):
         path.write_bytes(path.read_bytes()+b"tamper")
         with self.assertRaises(MemoryArchiveError): self.store.search(self.owner,"Tamper protected")
 
-if __name__=="__main__": unittest.main(verbosity=2)
-
-
     def test_nested_credentials_are_redacted(self):
         payload={"request":{"api_key":"topsecret123456789","content":"keep useful context"}}
         encoded=self.store._safe_payload(payload)
         self.assertNotIn("topsecret123456789",encoded)
         self.assertIn("keep useful context",encoded)
+
+    def test_syncs_task_and_workflow_ledgers_idempotently(self):
+        task_db=Path(self.tmp.name)/"tasks.sqlite3"
+        with sqlite3.connect(task_db) as db:
+            db.executescript("""
+                CREATE TABLE tasks(task_id TEXT,owner_id TEXT,task_type TEXT,payload_json TEXT,
+                    status TEXT,attempts INTEGER,result_json TEXT,error TEXT,created_at TEXT,updated_at TEXT);
+                CREATE TABLE task_events(event_id INTEGER PRIMARY KEY,task_id TEXT,owner_id TEXT,
+                    event TEXT,details_json TEXT,created_at TEXT);
+                CREATE TABLE workflows(workflow_id TEXT,owner_id TEXT,objective TEXT,summary TEXT,
+                    status TEXT,created_at TEXT,updated_at TEXT);
+                CREATE TABLE workflow_steps(workflow_id TEXT,step_id INTEGER,task_type TEXT,path TEXT,
+                    explanation TEXT,depends_on_json TEXT,status TEXT,decision_reason TEXT,
+                    result_json TEXT,error TEXT,attempts INTEGER,updated_at TEXT);
+                CREATE TABLE workflow_events(event_id INTEGER PRIMARY KEY,workflow_id TEXT,
+                    owner_id TEXT,step_id INTEGER,event TEXT,details_json TEXT,created_at TEXT);
+            """)
+            stamp="2026-12-14T12:00:00+00:00"
+            db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?)",
+                ("task-1",self.owner,"workspace_read_file",'{"path":"notes.md"}',
+                 "succeeded",1,'{"operation":"workspace_read_file","path":"notes.md","content":"Alpha task result","bytes_read":17}',
+                 None,stamp,stamp))
+            db.execute("INSERT INTO task_events VALUES(?,?,?,?,?,?)",
+                (1,"task-1",self.owner,"succeeded",'{"worker_id":"worker-1"}',stamp))
+            db.execute("INSERT INTO workflows VALUES(?,?,?,?,?,?,?)",
+                ("flow-1",self.owner,"Review project","Read-only review","active",stamp,stamp))
+            db.execute("INSERT INTO workflow_steps VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                ("flow-1",1,"workspace_read_file","notes.md","Read note","[]","succeeded",
+                 None,'{"operation":"workspace_read_file","path":"notes.md","content":"Workflow output","bytes_read":15}',
+                 None,1,stamp))
+            db.execute("INSERT INTO workflow_events VALUES(?,?,?,?,?,?,?)",
+                (1,"flow-1",self.owner,1,"step_succeeded","{}",stamp))
+        first=self.store.sync_operational_events(task_db,self.owner)
+        self.assertEqual(first["task_events"],1)
+        self.assertEqual(first["workflow_events"],1)
+        self.assertEqual(first["task_snapshots"],1)
+        self.assertEqual(first["workflow_step_snapshots"],1)
+        self.assertTrue(self.store.search(self.owner,"worker-1"))
+        self.assertTrue(self.store.search(self.owner,"Workflow output"))
+        before=self.store.search(self.owner,"Alpha task result")
+        second=self.store.sync_operational_events(task_db,self.owner)
+        after=self.store.search(self.owner,"Alpha task result")
+        self.assertEqual(second["task_events"],0)
+        self.assertEqual(len(before),len(after))
+
+if __name__=="__main__": unittest.main(verbosity=2)

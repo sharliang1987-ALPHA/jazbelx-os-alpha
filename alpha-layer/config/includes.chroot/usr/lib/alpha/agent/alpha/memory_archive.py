@@ -37,6 +37,9 @@ class MemoryArchive:
                 archive_path TEXT, archive_sha256 TEXT, archived_at TEXT)""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_memory_events_owner_time ON memory_events(owner_id,occurred_at DESC)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_memory_events_compaction ON memory_events(archived_at,occurred_at)")
+            db.execute("""CREATE TABLE IF NOT EXISTS memory_import_cursors(
+                source TEXT NOT NULL, owner_id TEXT NOT NULL, last_event_id INTEGER NOT NULL,
+                PRIMARY KEY(source,owner_id))""")
 
     @contextmanager
     def _connect(self):
@@ -114,6 +117,200 @@ class MemoryArchive:
         if role not in {"user","assistant"} or not isinstance(content,str):
             raise MemoryArchiveError("Invalid conversation event.")
         return self.record_event(owner_id,"chat.message",{"conversation_id":conversation_id,"role":role,"content":content})
+
+    def sync_operational_events(self, task_database, owner_id, *, batch_size=500):
+        """Idempotently import this owner's task/workflow ledgers and current outcomes."""
+        self._owner(owner_id)
+        source_path = Path(task_database)
+        if not source_path.is_file():
+            raise MemoryArchiveError("Operational task database is unavailable.")
+        if not 1 <= batch_size <= 2000:
+            raise MemoryArchiveError("Invalid operational import batch size.")
+
+        imported = {"task_events": 0, "workflow_events": 0,
+                    "task_snapshots": 0, "workflow_snapshots": 0,
+                    "workflow_step_snapshots": 0}
+        uri = source_path.resolve().as_uri() + "?mode=ro"
+        try:
+            with sqlite3.connect(uri, uri=True, timeout=5) as source:
+                source.row_factory = sqlite3.Row
+                tables = {row["name"] for row in source.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )}
+
+                for table, event_type, id_field, related_fields in (
+                    ("task_events", "agent.task_event", "task_id", ("task_id",)),
+                    ("workflow_events", "agent.workflow_event", "workflow_id",
+                     ("workflow_id", "step_id")),
+                ):
+                    if table not in tables:
+                        continue
+                    with self._connect() as db:
+                        cursor = db.execute(
+                            "SELECT last_event_id FROM memory_import_cursors WHERE source=? AND owner_id=?",
+                            (table, owner_id),
+                        ).fetchone()
+                    last_id = cursor["last_event_id"] if cursor else 0
+                    rows = source.execute(
+                        f"SELECT * FROM {table} WHERE owner_id=? AND event_id>? "
+                        "ORDER BY event_id LIMIT ?",
+                        (owner_id, last_id, batch_size),
+                    ).fetchall()
+                    for row in rows:
+                        try:
+                            details = json.loads(row["details_json"] or "{}")
+                        except (TypeError, ValueError):
+                            details = {"details_unavailable": True}
+                        if not isinstance(details, dict):
+                            details = {"value": details}
+                        payload = {
+                            "source_event_id": row["event_id"],
+                            "event": row["event"],
+                            "details": details,
+                            "occurred_at": row["created_at"],
+                        }
+                        for field in related_fields:
+                            if field in row.keys():
+                                payload[field] = row[field]
+                        stamp = datetime.fromisoformat(
+                            str(row["created_at"]).replace("Z", "+00:00")
+                        )
+                        if stamp.tzinfo is None:
+                            stamp = stamp.replace(tzinfo=timezone.utc)
+                        deterministic_id = hashlib.sha256(
+                            f"{table}:{owner_id}:{row['event_id']}".encode("utf-8")
+                        ).hexdigest()[:32]
+                        self.record_event(
+                            owner_id, event_type, payload, project_id="alpha-agent",
+                            occurred_at=stamp, event_id=deterministic_id,
+                        )
+                    if rows:
+                        new_cursor = max(int(row["event_id"]) for row in rows)
+                        with self._connect() as db:
+                            db.execute(
+                                """INSERT INTO memory_import_cursors(source,owner_id,last_event_id)
+                                   VALUES(?,?,?) ON CONFLICT(source,owner_id)
+                                   DO UPDATE SET last_event_id=MAX(last_event_id,excluded.last_event_id)""",
+                                (table, owner_id, new_cursor),
+                            )
+                        imported[table] += len(rows)
+
+                def decode_object(raw):
+                    try:
+                        value = json.loads(raw) if raw else {}
+                    except (TypeError, ValueError):
+                        return {}
+                    return value if isinstance(value, dict) else {"value": value}
+
+                def summarize_result(raw):
+                    result = decode_object(raw)
+                    keys = ("operation", "path", "format", "encoding", "bytes_read",
+                            "characters", "lines", "words", "paragraphs", "truncated",
+                            "headings", "preview", "preview_truncated", "files")
+                    summary = {key: result[key] for key in keys if key in result}
+                    content = result.get("content")
+                    if isinstance(content, str):
+                        encoded = content.encode("utf-8")
+                        summary.update({
+                            "content_bytes": len(encoded),
+                            "content_sha256": hashlib.sha256(encoded).hexdigest(),
+                            "content_preview": content[:1000],
+                            "content_preview_truncated": len(content) > 1000,
+                        })
+                    return summary
+
+                if "tasks" in tables:
+                    rows = source.execute(
+                        """SELECT task_id,task_type,payload_json,status,attempts,result_json,
+                                  error,created_at,updated_at
+                           FROM tasks WHERE owner_id=?""", (owner_id,)
+                    ).fetchall()
+                    for row in rows:
+                        payload = {
+                            "task_id": row["task_id"], "task_type": row["task_type"],
+                            "payload": decode_object(row["payload_json"]),
+                            "status": row["status"], "attempts": row["attempts"],
+                            "result_summary": summarize_result(row["result_json"]),
+                            "error": row["error"], "created_at": row["created_at"],
+                            "updated_at": row["updated_at"],
+                        }
+                        snapshot_id = hashlib.sha256(
+                            f"task-snapshot:{row['task_id']}:{row['updated_at']}:{row['status']}".encode()
+                        ).hexdigest()[:32]
+                        stamp = datetime.fromisoformat(
+                            str(row["updated_at"]).replace("Z", "+00:00")
+                        )
+                        if stamp.tzinfo is None:
+                            stamp = stamp.replace(tzinfo=timezone.utc)
+                        self.record_event(
+                            owner_id, "agent.task_snapshot", payload,
+                            project_id="alpha-agent", occurred_at=stamp,
+                            event_id=snapshot_id,
+                        )
+                        imported["task_snapshots"] += 1
+
+                if "workflows" in tables:
+                    rows = source.execute(
+                        """SELECT workflow_id,objective,summary,status,created_at,updated_at
+                           FROM workflows WHERE owner_id=?""", (owner_id,)
+                    ).fetchall()
+                    for row in rows:
+                        payload = dict(row)
+                        snapshot_id = hashlib.sha256(
+                            f"workflow-snapshot:{row['workflow_id']}:{row['updated_at']}:{row['status']}".encode()
+                        ).hexdigest()[:32]
+                        stamp = datetime.fromisoformat(
+                            str(row["updated_at"]).replace("Z", "+00:00")
+                        )
+                        if stamp.tzinfo is None:
+                            stamp = stamp.replace(tzinfo=timezone.utc)
+                        self.record_event(
+                            owner_id, "agent.workflow_snapshot", payload,
+                            project_id="alpha-agent", occurred_at=stamp,
+                            event_id=snapshot_id,
+                        )
+                        imported["workflow_snapshots"] += 1
+
+                if "workflow_steps" in tables and "workflows" in tables:
+                    rows = source.execute(
+                        """SELECT s.workflow_id,s.step_id,s.task_type,s.path,s.explanation,
+                                  s.depends_on_json,s.status,s.decision_reason,s.result_json,
+                                  s.error,s.attempts,s.updated_at
+                           FROM workflow_steps s JOIN workflows w
+                             ON w.workflow_id=s.workflow_id
+                           WHERE w.owner_id=?""", (owner_id,)
+                    ).fetchall()
+                    for row in rows:
+                        try:
+                            dependencies = json.loads(row["depends_on_json"] or "[]")
+                        except (TypeError, ValueError):
+                            dependencies = []
+                        payload = {
+                            "workflow_id": row["workflow_id"], "step_id": row["step_id"],
+                            "task_type": row["task_type"], "path": row["path"],
+                            "explanation": row["explanation"], "depends_on": dependencies,
+                            "status": row["status"], "decision_reason": row["decision_reason"],
+                            "result_summary": summarize_result(row["result_json"]),
+                            "error": row["error"], "attempts": row["attempts"],
+                            "updated_at": row["updated_at"],
+                        }
+                        snapshot_id = hashlib.sha256(
+                            f"workflow-step:{row['workflow_id']}:{row['step_id']}:{row['updated_at']}:{row['status']}".encode()
+                        ).hexdigest()[:32]
+                        stamp = datetime.fromisoformat(
+                            str(row["updated_at"]).replace("Z", "+00:00")
+                        )
+                        if stamp.tzinfo is None:
+                            stamp = stamp.replace(tzinfo=timezone.utc)
+                        self.record_event(
+                            owner_id, "agent.workflow_step_snapshot", payload,
+                            project_id="alpha-agent", occurred_at=stamp,
+                            event_id=snapshot_id,
+                        )
+                        imported["workflow_step_snapshots"] += 1
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            raise MemoryArchiveError("Could not synchronize operational memory.") from exc
+        return imported
 
     @staticmethod
     def _week_start(value):
