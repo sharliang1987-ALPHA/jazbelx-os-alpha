@@ -2,8 +2,10 @@
 
 Capa versionada de personalización que se superpone al archivo fuente upstream extraído durante CI. No modifica directamente la fuente original del ZIP: se aplica como overlay y se valida antes de construir.
 
-La marca del producto es ALPHA OS, con la firma by Jazbelx Labs. Incluye identidad visual, manifiesto de paquetes, escritorio ligero, cliente Cloud read-only desactivado y la primera aplicación ejecutable de ALPHA ASSISTANT.
+La marca del producto es ALPHA OS, con la firma by Jazbelx Labs. Incluye identidad visual, manifiesto de paquetes, escritorio ligero, ALPHA ASSISTANT y el núcleo local ALPHA AGENT.
 
-La aplicación usa Tkinter y puede conectarse a la API local compatible con OpenAI de Jan cuando Jan Desktop esté abierto, tenga un modelo cargado y su API esté iniciada.
+ALPHA ASSISTANT usa Tkinter y se conecta al API local del Agent; este enruta las conversaciones al endpoint OpenAI-compatible de Jan en loopback. Jan Desktop, los modelos y sus pesos no se instalan ni descargan automáticamente: deben estar disponibles y configurarse aparte.
 
-La aplicación todavía no incluye voz, memoria persistente, herramientas del sistema, integración móvil ni Cloud activa. Jan no se instala ni descarga automáticamente. Los dos videos MP4 del usuario tampoco están incorporados todavía.
+El Agent integra memoria continua SQLite con compactación semanal, registro de tareas/workflows, permisos iniciales y lectura controlada del workspace. Puede importar snapshots públicos de GitHub y analizar sus metadatos sin ejecutar su código. La ejecución arbitraria de shell, navegador, voz, percepción de imágenes, sincronización móvil y Cloud permanecen desactivados.
+
+El motor Rust curado ALPHA MEMORY no se incluye todavía en la imagen; su lockfile y build offline siguen pendientes. La memoria continua del Agent funciona de forma independiente. Los dos videos MP4 del usuario tampoco están incorporados todavía.

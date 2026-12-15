@@ -20,12 +20,12 @@
 |---|---|---|---|
 | Alpha OS Base | Debian 13, arranque, sesión, paquetes y hardware | ISO pipeline y capa inicial; CI en ejecución en la referencia actual | ISO reproducible, instalación y pruebas en hardware físico |
 | Alpha Experience | Identidad, login, escritorio, paneles, aplicaciones y ajustes | Branding vectorial, LightDM/Openbox, Tint2/Rofi y wallpaper inicial | Shell coherente, menú, explorador, ajustes, bienvenida e instalador |
-| ALPHA ASSISTANT UI | Chat persistente, voz, proyectos, actividad y configuración | Primera aplicación Tkinter y cliente Jan API local implementados; CI pendiente. Sin voz, memoria ni herramientas | Validar build/paquetes, probar Jan real y añadir streaming/cancelación |
-| Model Router | Seleccionar motor local/remoto y administrar fallos | Contrato documentado; no implementado | Interfaz de proveedor y pruebas con backend simulado |
+| ALPHA ASSISTANT UI | Chat persistente, proyectos, actividad y configuración | UI Tkinter conectada a ALPHA AGENT local; memoria continua, registro de operaciones, importación y análisis estático GitHub integrados en código. Pruebas y ejecución real pendientes | Validar CI/ISO, probar Jan real y completar streaming/cancelación |
+| Model Router | Seleccionar motor local/remoto y administrar fallos | Proveedor local OpenAI-compatible conectado a Jan; cloud desactivado. No existe aún router multi-proveedor | Validar Jan real, errores/timeouts y diseñar proveedores alternativos con opt-in |
 | Jan Engine | Motor opcional para modelos locales y API compatible | Decisión arquitectónica; no instalado ni integrado | Evaluación de versión/paquete, dependencias, huella y API en perfil opcional |
-| Tool Broker | Ejecutar herramientas aisladas (archivos, terminal, navegador, Git) | Contrato conceptual; no hay broker funcional | Registro de herramientas, esquema de entrada/salida y sandbox |
-| Permission Broker | Autorizar acciones por alcance y riesgo | Contrato conceptual; no hay broker funcional | Matriz de permisos, aprobación, caducidad y auditoría |
-| Project Memory | Contexto e historial separados por proyecto | Diseñado; no implementado | Almacén local cifrado, exportación y límites de retención |
+| Tool Broker | Ejecutar herramientas aisladas (archivos, terminal, navegador, Git) | Catálogo de capacidades, planner/workflows y ejecución limitada de tareas de lectura; no hay shell arbitrario ni navegador | Ampliar herramientas mediante adaptadores tipados y pruebas de sandbox/aislamiento |
+| Permission Broker | Autorizar acciones por alcance y riesgo | Broker inicial para operaciones de workspace y aprobaciones por paso; escritura nueva supervisada, sin reemplazo ni borrado libre | Completar matriz de riesgo, caducidad, revocación y pruebas de carrera/rollback |
+| Project Memory | Contexto e historial separados por proyecto | Memoria continua SQLite owner-scoped, búsqueda histórica y compactación semanal verificable; motor Rust curado separado aún no empaquetado | Validar restauración/retención, cifrado y empaquetado del motor Rust cuando exista Cargo.lock |
 | ALPHA MOBILE | Consola Android, emparejamiento y aprobaciones | Contrato API documentado; aplicación y servicio no implementados | API de sesión segura, pairing temporal y prototipo móvil |
 | JAZBELX CLOUD Adapter | Lectura controlada de recursos Cloud Control | Scaffold Python read-only, desactivado por defecto; pruebas añadidas a CI | Ejecutar pruebas, validar contrato real y mantener feature flag apagado |
 | JAZBELX CLOUD | Plano de control de proyectos, entornos, bases y auditoría | Diseño/contrato en repositorio Cloud; API e infraestructura no disponibles | Implementar API/auth/RBAC/auditoría y pruebas antes de conectar Alpha |
@@ -164,3 +164,8 @@ No se debe elevar un estado sin evidencia adjunta: commit, ejecución de CI, log
 - No permitir borrados, pagos, despliegues, publicación o cambios de producción sin autorización específica.
 - No sincronizar automáticamente acciones ejecutables pendientes.
 - No conectar bases de datos de productos reales a JAZBELX CLOUD hasta superar las puertas de seguridad y restauración.
+
+
+## Estado actualizado de ALPHA AGENT y primera ISO
+
+El núcleo Agent, la memoria continua y la importación/análisis estático de repositorios están integrados en el overlay de main. La integración de Jan sigue dependiendo de una instalación externa del motor y de un modelo local; el sistema no descarga pesos en la ISO. El motor Rust curado ALPHA MEMORY no está incluido todavía porque falta Cargo.lock y una compilación offline verificada. El workflow de ISO contiene pruebas automatizadas y validación BIOS/UEFI QEMU, pero no se ha ejecutado sobre el último commit. Por tanto, estos componentes se consideran integrados en código, no validados en una imagen arrancable.
