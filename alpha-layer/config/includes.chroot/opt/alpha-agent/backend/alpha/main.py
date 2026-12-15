@@ -7,6 +7,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Depends, HTTPException, Header, Query
+import httpx
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -249,9 +250,24 @@ async def live():
 
 @app.get("/health/ready")
 async def ready():
-    return {
-        "status": "ready" if memory is not None and task_queue is not None else "not_ready"
-    }
+    if memory is None or task_queue is None:
+        return {"status": "not_ready", "reason": "backend_initializing"}
+    if settings.provider == "local":
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                response = await client.get(settings.local_base_url.rstrip("/") + "/models")
+                response.raise_for_status()
+                payload = response.json()
+            models = payload.get("data", []) if isinstance(payload, dict) else []
+            available = {
+                item.get("id") for item in models
+                if isinstance(item, dict) and isinstance(item.get("id"), str)
+            } if isinstance(models, list) else set()
+            if settings.local_model not in available:
+                return {"status": "not_ready", "reason": "configured_model_missing"}
+        except (httpx.HTTPError, ValueError, TypeError):
+            return {"status": "not_ready", "reason": "local_model_unavailable"}
+    return {"status": "ready", "provider": settings.provider}
 
 
 @app.post("/api/v1/chat", response_model=ChatResponse)
