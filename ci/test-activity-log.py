@@ -24,6 +24,15 @@ class ActivityLogTests(unittest.TestCase):
             events = activity.read_events(path=path)
             self.assertEqual([event["timestamp"] for event in events], [11.0, 10.0])
 
+    def test_journal_is_one_json_object_per_line(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "activity.jsonl"
+            activity.record_event("system", "boot", "first", path=path, timestamp=1)
+            activity.record_event("system", "boot", "second", path=path, timestamp=2)
+            lines = path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertEqual([json.loads(line)["message"] for line in lines], ["first", "second"])
+
     def test_redacts_secrets_and_limits_fields(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "activity.jsonl"
