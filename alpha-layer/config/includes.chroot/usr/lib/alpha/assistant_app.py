@@ -68,7 +68,7 @@ class AlphaAssistant:
         ttk.Button(controls, text="Comprobar Jan", command=self.refresh_models).pack(side="left")
         memory_installed = Path("/usr/bin/alpha-memory").is_file() and os.access("/usr/bin/alpha-memory", os.X_OK)
         self.memory_var = tk.BooleanVar(value=False)
-        self.memory_toggle = ttk.Checkbutton(controls, text="Consultar ALPHA MEMORY", variable=self.memory_var)
+        self.memory_toggle = ttk.Checkbutton(controls, text="Consultar registros ALPHA MEMORY", variable=self.memory_var)
         self.memory_toggle.pack(side="left", padx=(8, 0))
         if not memory_installed:
             self.memory_toggle.configure(state="disabled")

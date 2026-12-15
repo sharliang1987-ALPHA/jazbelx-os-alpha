@@ -42,6 +42,13 @@ class MemoryArchiveTests(unittest.TestCase):
     def test_current_week_not_compacted(self):
         self.store.record_chat_message(self.owner,"c3","user","Still hot.")
         self.assertEqual(self.store.compact_due(datetime.now(timezone.utc))["events_archived"],0)
+    def test_event_idempotency(self):
+        event_id="f"*32
+        self.store.record_event(self.owner,"chat.message",{"content":"import once"},event_id=event_id)
+        self.store.record_event(self.owner,"chat.message",{"content":"import once"},event_id=event_id)
+        with self.store._connect() as db:
+            count=db.execute("SELECT COUNT(*) FROM memory_events WHERE event_id=?",(event_id,)).fetchone()[0]
+        self.assertEqual(count,1)
     def test_owner_isolation(self):
         self.store.record_chat_message(self.owner,"c4","user","Private project context.")
         self.assertEqual(self.store.search("b"*64,"Private project"),[])

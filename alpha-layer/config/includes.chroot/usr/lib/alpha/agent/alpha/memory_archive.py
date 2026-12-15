@@ -169,6 +169,8 @@ class MemoryArchive:
             digest=hashlib.sha256(path.read_bytes()).hexdigest()
             with self._connect() as db:
                 db.execute("BEGIN IMMEDIATE")
+                db.execute("UPDATE memory_events SET archive_sha256=? WHERE archive_path=?",
+                           (digest,str(path)))
                 for row in batch:
                     db.execute("""UPDATE memory_events SET payload_json=NULL,archive_path=?,archive_sha256=?,archived_at=?
                         WHERE event_id=? AND archived_at IS NULL""",(str(path),digest,now.isoformat(),row["event_id"]))
