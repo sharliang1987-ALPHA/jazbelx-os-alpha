@@ -19,3 +19,7 @@ python3
 python3-tk
 accountsservice
 polkitd
+curl
+ca-certificates
+openssl
+python3-venv
