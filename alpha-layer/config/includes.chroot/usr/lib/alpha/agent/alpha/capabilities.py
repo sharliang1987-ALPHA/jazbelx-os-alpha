@@ -22,6 +22,17 @@ CAPABILITIES = (
         "limits": ["UTF-8 only", "256 KiB maximum", "regular files only", "symlinks rejected"],
     },
     {
+        "id": "alpha_memory_search",
+        "name": "Search ALPHA MEMORY",
+        "category": "memory",
+        "status": "optional",
+        "requires_approval": False,
+        "requires_user_opt_in": True,
+        "input": {"query": "current user message"},
+        "effects": ["read matching records from the authenticated personal memory project"],
+        "limits": ["read-only", "owner-scoped", "maximum 5 records", "disabled when the local memory engine or authorization registry is unavailable"],
+    },
+    {
         "id": "workspace_analyze_text",
         "name": "Analyze text document structure",
         "category": "documents",
