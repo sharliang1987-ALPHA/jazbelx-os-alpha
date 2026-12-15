@@ -1,0 +1,12 @@
+[Unit]
+Description=Compact ALPHA's verified project memory archives
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m alpha.compact_memory
+Environment=PYTHONPATH=/usr/lib/alpha/agent
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/share/alpha/agent

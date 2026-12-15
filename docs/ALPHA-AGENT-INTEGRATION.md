@@ -99,3 +99,12 @@ event IDs, so repeating the import does not duplicate already imported messages.
 validates the local ALPHA identity file and imports only user/assistant text messages.
 The importer does not access ChatGPT accounts or private history on its own; the user
 must explicitly provide their export file.
+
+
+## Scheduled weekly compaction
+
+A persistent systemd user timer runs the compactor every Monday at 03:15 (with a
+small randomized delay). If the computer is powered off at the scheduled time,
+`Persistent=true` catches up when the user's systemd session next starts. The Agent
+also runs compaction at startup and before memory recall. A filesystem lock prevents
+the timer and the live Agent from rewriting the same weekly archive simultaneously.

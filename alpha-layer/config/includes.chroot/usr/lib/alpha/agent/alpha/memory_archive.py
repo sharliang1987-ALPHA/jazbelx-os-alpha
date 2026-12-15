@@ -1,6 +1,6 @@
 """Owner-scoped chat journal with verified weekly gzip archives."""
 from __future__ import annotations
-import gzip, hashlib, hmac, json, os, re, sqlite3, tempfile
+import gzip, hashlib, hmac, json, os, re, sqlite3, tempfile, fcntl
 from contextlib import contextmanager
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -120,7 +120,25 @@ class MemoryArchive:
         day=value.astimezone(timezone.utc).date()
         return datetime.combine(day-timedelta(days=day.weekday()),datetime.min.time(),timezone.utc)
 
+    @contextmanager
+    def _archive_lock(self):
+        lock_path=self.archive_root/".memory.lock"
+        fd=os.open(lock_path,os.O_CREAT|os.O_RDWR|getattr(os,"O_NOFOLLOW",0),0o600)
+        try:
+            info=os.fstat(fd)
+            if not os.path.isfile(lock_path) or info.st_uid!=os.getuid() or info.st_mode&0o077:
+                raise MemoryArchiveError("Archive lock permissions are unsafe.")
+            fcntl.flock(fd,fcntl.LOCK_EX)
+            yield
+        finally:
+            try: fcntl.flock(fd,fcntl.LOCK_UN)
+            finally: os.close(fd)
+
     def compact_due(self,now=None):
+        with self._archive_lock():
+            return self._compact_due_locked(now)
+
+    def _compact_due_locked(self,now=None):
         now=(now or datetime.now(timezone.utc)).astimezone(timezone.utc)
         cutoff=self._week_start(now).isoformat()
         with self._connect() as db:
@@ -195,6 +213,10 @@ class MemoryArchive:
                     raise MemoryArchiveError("Invalid archive event.")
 
     def search(self,owner_id,query,limit=6):
+        with self._archive_lock():
+            return self._search_locked(owner_id,query,limit)
+
+    def _search_locked(self,owner_id,query,limit=6):
         self._owner(owner_id)
         if not isinstance(query,str) or len(query)>4096:
             raise MemoryArchiveError("Invalid memory query.")

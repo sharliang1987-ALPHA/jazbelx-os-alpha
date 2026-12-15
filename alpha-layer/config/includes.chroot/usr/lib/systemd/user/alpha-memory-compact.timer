@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly ALPHA memory compaction
+
+[Timer]
+OnCalendar=Mon *-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=15m
+Unit=alpha-memory-compact.service
+
+[Install]
+WantedBy=default.target
