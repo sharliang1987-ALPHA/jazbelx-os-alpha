@@ -94,6 +94,10 @@ if '--archive-areas "main contrib non-free non-free-firmware"' not in workflow:
     fail("El workflow no habilita non-free-firmware para los paquetes de dispositivos")
 print("[PASS] live-build habilita el componente Debian non-free-firmware")
 
+# A separate failsafe menu entry must disable KMS without weakening the normal boot.
+require(r'--bootappend-live-failsafe\s+"[^"]*nomodeset[^"]*loglevel=7[^"]*"',
+        workflow, "El workflow conserva una entrada failsafe con nomodeset y diagnóstico detallado")
+
 require(r"(?m)^\s*greeter-session\s*=\s*lightdm-gtk-greeter\s*$",
         lightdm_active, "LightDM heredado selecciona lightdm-gtk-greeter")
 require(r"(?m)^\s*user-session\s*=\s*openbox\s*$",
