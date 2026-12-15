@@ -20,7 +20,7 @@
 - El catálogo de tareas sigue limitado a `workspace_list`, `workspace_read_file` y `workspace_analyze_text`. El planner puede producir vistas previas y los workflows requieren aprobación explícita por paso.
 - No se habilitan shell arbitrario, navegador, acceso general a red, borrado ni reemplazo libre de archivos.
 - El API local se inicia al enviar el primer mensaje y se cierra al cerrar la aplicación.
-- ALPHA MEMORY continúa como almacén explícito separado: esta integración todavía no inyecta recuerdos automáticamente en el chat ni conecta el nuevo Memory Gateway del laboratorio.
+- ALPHA MEMORY mantiene un almacén curado separado, y el diario continuo de conversaciones y operaciones se consulta automáticamente en cada turno.
 - Voz, móvil, sincronización y proveedores cloud siguen desactivados.
 
 ## Validación requerida
@@ -39,15 +39,16 @@ No se han ejecutado GitHub Actions, builds ISO ni pruebas de hardware con este c
 ## ALPHA MEMORY Gateway connection
 
 The Agent API includes the read-only Gateway, trusted identity adapter, SQLite ACL registry,
-strict stdio response validation, and bounded local-engine transport. Memory lookup is opt-in
-per chat request and disabled by default. The desktop checkbox is disabled unless
-`/usr/bin/alpha-memory` is installed and executable.
+strict stdio response validation, and bounded local-engine transport. This curated Rust
+memory source is an optional additional source; the continuous Python conversation and
+activity journal is always queried automatically. The desktop checkbox controls only the
+curated Rust records and is disabled unless `/usr/bin/alpha-memory` is installed and executable.
 
 The authenticated single-owner bearer fingerprint is the only accepted principal. The API
 fixes the project reference to `personal`; the model cannot choose a project or supply identity.
 Search is limited to five records. Retrieved content is passed as explicitly untrusted reference
-data. No Agent save/delete operation is exposed; persistent memory changes remain in the
-separate ALPHA MEMORY interface.
+data. No Agent save/delete operation is exposed for this curated store; explicit record edits
+remain in the separate ALPHA MEMORY interface.
 
 If the engine or ACL initialization is unavailable, ordinary Agent chat remains available,
 but an explicitly requested memory search returns HTTP 503. No silent fallback occurs.
