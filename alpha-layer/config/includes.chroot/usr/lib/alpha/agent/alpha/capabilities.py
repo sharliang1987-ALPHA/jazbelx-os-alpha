@@ -22,6 +22,17 @@ CAPABILITIES = (
         "limits": ["UTF-8 only", "256 KiB maximum", "regular files only", "symlinks rejected"],
     },
     {
+        "id": "github_repository_import",
+        "name": "Import public GitHub repository snapshot",
+        "category": "repositories",
+        "status": "available",
+        "requires_approval": True,
+        "requires_user_confirmation": True,
+        "input": {"repository_url": "HTTPS GitHub repository URL", "ref": "branch, tag, or commit"},
+        "effects": ["fetch repository metadata and regular file contents from fixed GitHub hosts", "create an isolated immutable snapshot in the workspace"],
+        "limits": ["public repositories only", "maximum 250 files", "2 MiB per file", "25 MiB total", "180 seconds", "no symlinks or submodules", "no code execution", "no overwrite"],
+    },
+    {
         "id": "alpha_memory_search",
         "name": "Search ALPHA MEMORY",
         "category": "memory",

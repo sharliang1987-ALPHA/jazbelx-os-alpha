@@ -36,6 +36,13 @@ class GitHubRepositoryIntakeTests(unittest.TestCase):
         sha = hashlib.sha1(b"blob " + str(len(content)).encode() + b"\x00" + content).hexdigest()
         self.assertEqual(decode_verified_blob(content, sha, len(content)), content)
 
+    def test_github_import_is_exposed_as_confirmed_capability(self):
+        from capabilities import capability_catalog
+        item = next(x for x in capability_catalog()["available"] if x["id"] == "github_repository_import")
+        self.assertTrue(item["requires_approval"])
+        self.assertTrue(item["requires_user_confirmation"])
+        self.assertIn("no code execution", item["limits"])
+
     def test_rejects_blob_digest_mismatch(self):
         with self.assertRaises(RepositoryImportError):
             decode_verified_blob(b"tampered", "0" * 40, len(b"tampered"))
