@@ -198,7 +198,8 @@ def _framework_hints(manifests: set[str], dependencies: list[str], paths: list[s
         if value.startswith("@") and "/" in value and "@" in value[1:]:
             value = value.rsplit("@", 1)[0]
         else:
-            value = re.split(r"[@<>=!~;\\[]", value, maxsplit=1)[0]
+            value = re.split(r"[@<>=!~;]", value, maxsplit=1)[0]
+            value = value.split("[", 1)[0]
         names.add(value.lower())
     hints = []
     checks = (
