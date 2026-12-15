@@ -292,9 +292,20 @@ async def commit_workspace_file_write(
     if not permission_broker.approve(request.approval_id, owner_id, action):
         raise HTTPException(status_code=403, detail="Approval ticket is invalid, expired, or does not match this owner, path, and content.")
     try:
-        return permission_broker.create_workspace_file(
+        result = permission_broker.create_workspace_file(
             request.approval_id, owner_id, action, encoded
         )
+        _remember_agent_event(owner_id, "agent.workspace.file_created", {
+            "path": request.path,
+            "bytes_written": len(encoded),
+            "content_sha256": action.content_sha256,
+            "approval_confirmed": True,
+            "result": {
+                key: result[key] for key in ("created", "status", "operation")
+                if isinstance(result, dict) and key in result
+            },
+        })
+        return result
     except FileExistsError:
         raise HTTPException(status_code=409, detail="Target already exists; replacement is disabled.")
     except PermissionError as exc:
