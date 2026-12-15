@@ -60,7 +60,8 @@ echo "[INFO] Estas comprobaciones validan configuración y dependencias; no demu
 pass "Lanzador de ALPHA ASSISTANT conectado al ejecutable del sistema"
 ALPHA_RUNTIME="$ROOT/build/config/includes.chroot/usr/bin/alpha-assistant"
 grep -Fq '/usr/lib/alpha/assistant_app.py' "$ALPHA_RUNTIME" || fail "El ejecutable alpha-assistant no apunta a la interfaz instalada"
-pass "Ejecutable ALPHA conectado a la interfaz de escritorio"
+[[ -x "$ALPHA_RUNTIME" ]] || fail "El ejecutable alpha-assistant no conserva permiso de ejecución"
+pass "Ejecutable ALPHA conectado a la interfaz de escritorio y marcado ejecutable"
 if grep -R -Eq '^[[:space:]]*(initscripts|sysvinit-core|live-config-sysvinit)[[:space:]]*$' "$ROOT/build/config/package-lists"/*.list.chroot; then
   fail "Se detectó un paquete SysV incompatible con el perfil systemd"
 fi
