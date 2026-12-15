@@ -55,6 +55,7 @@ jobs:
           # Apply the versioned Alpha product layer over the immutable source archive.
           install -d build/config/package-lists build/config/includes.chroot
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-core.list.chroot" build/config/package-lists/alpha-core.list.chroot
+          install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-hardware.list.chroot" build/config/package-lists/alpha-hardware.list.chroot
           cp -a "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/." build/config/includes.chroot/
           install -d build/config/includes.chroot/usr/share/pixmaps
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
@@ -121,6 +122,10 @@ jobs:
           marker = "lb config noauto \\\n"
           if marker not in text:
               raise SystemExit("No se encontró la invocación lb config noauto")
+          # Include Debian 13 non-free-firmware so the hardware profile can install device firmware.
+          archive_areas = '  --archive-areas "main contrib non-free non-free-firmware" \\\n'
+          if "--archive-areas" not in text:
+              text = text.replace(marker, marker + archive_areas, 1)
           mirrors = (
               "  --mode debian \\\n"
               "  --mirror-bootstrap http://deb.debian.org/debian \\\n"
