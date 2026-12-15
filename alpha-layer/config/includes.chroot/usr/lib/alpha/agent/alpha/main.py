@@ -558,6 +558,21 @@ def run_approved_workflow_step(workflow_id: str, step_id: int,
                                          "words", "paragraphs", "truncated")
             if key in result
         } if isinstance(result, dict) else {}
+        if isinstance(result, dict) and result.get("operation") == "workspace_list":
+            files = result.get("files", [])
+            result_summary.update({
+                "file_count": len(files) if isinstance(files, list) else 0,
+                "files_sample": files[:100] if isinstance(files, list) else [],
+                "files_sample_truncated": bool(result.get("truncated"))
+                    or (isinstance(files, list) and len(files) > 100),
+            })
+        if isinstance(result, dict) and result.get("operation") == "workspace_analyze_text":
+            result_summary.update({
+                "headings": result.get("headings", [])[:50],
+                "preview": result.get("preview", "")[:1000],
+                "preview_truncated": bool(result.get("preview_truncated"))
+                    or len(result.get("preview", "")) > 1000,
+            })
         if isinstance(result, dict) and isinstance(result.get("content"), str):
             content = result["content"]
             result_summary.update({

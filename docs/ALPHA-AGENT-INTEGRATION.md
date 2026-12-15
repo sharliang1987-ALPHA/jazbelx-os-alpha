@@ -78,9 +78,18 @@ is written atomically, fsynced, read back, and hash-verified before duplicate pa
 cleared from SQLite. If compaction fails, original rows remain available. Search verifies
 archive checksums before using archived records.
 
-This initial automatic journal captures ALPHA AGENT conversations. Full action/file/task
-event coverage and one-time import of prior ChatGPT exports are separate ingestion stages;
-the OS cannot read other ChatGPT conversations unless those exports are supplied.
+The operational journal now also records task creation, approval, rejection and
+cancellation; workflow creation, per-step approval/rejection, execution success/failure,
+and cancellation. Workflow execution records bounded result metadata: file counts and a
+sample of paths for listings, headings and a short preview for text analysis, and byte
+count plus SHA-256 and a short preview for file reads. It does not copy complete workspace
+files into conversational memory.
+
+The authenticated API middleware continues to record request intent and HTTP outcome.
+The TaskQueue's own event table remains the authoritative detailed queue ledger; direct
+bridging of every background worker completion/retry event into the continuous journal
+is still pending. The OS cannot read other ChatGPT conversations unless the user supplies
+their export file.
 
 
 The Agent API also journals authenticated operation requests and result status codes. It
