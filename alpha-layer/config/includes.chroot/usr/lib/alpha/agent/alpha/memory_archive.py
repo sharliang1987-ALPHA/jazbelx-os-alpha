@@ -118,6 +118,81 @@ class MemoryArchive:
             raise MemoryArchiveError("Invalid conversation event.")
         return self.record_event(owner_id,"chat.message",{"conversation_id":conversation_id,"role":role,"content":content})
 
+    def record_repository_commit(self, owner_id, repository, commit_sha, message,
+                                 author, committed_at, files, *, branch=""):
+        """Persist a bounded, idempotent Git commit summary without storing source diffs."""
+        self._owner(owner_id)
+        if not isinstance(repository, str) or not re.fullmatch(
+            r"[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}", repository
+        ):
+            raise MemoryArchiveError("Invalid GitHub repository name.")
+        if not isinstance(commit_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
+            raise MemoryArchiveError("Invalid Git commit SHA.")
+        if not isinstance(message, str) or len(message) > 8000:
+            raise MemoryArchiveError("Invalid Git commit message.")
+        if not isinstance(author, str) or len(author) > 200:
+            raise MemoryArchiveError("Invalid Git commit author.")
+        if not isinstance(branch, str) or len(branch) > 200:
+            raise MemoryArchiveError("Invalid Git branch.")
+        if not isinstance(files, list) or len(files) > 500:
+            raise MemoryArchiveError("A commit may include at most 500 file changes.")
+        if isinstance(committed_at, str):
+            try:
+                stamp = datetime.fromisoformat(committed_at.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise MemoryArchiveError("Invalid Git commit timestamp.") from exc
+        elif isinstance(committed_at, datetime):
+            stamp = committed_at
+        else:
+            raise MemoryArchiveError("Invalid Git commit timestamp.")
+        if stamp.tzinfo is None:
+            raise MemoryArchiveError("Git commit timestamp must include a timezone.")
+
+        clean_files = []
+        for item in files:
+            if not isinstance(item, dict):
+                raise MemoryArchiveError("Invalid Git file change.")
+            path = item.get("path")
+            status = item.get("status")
+            if not isinstance(path, str) or not path or len(path) > 1024:
+                raise MemoryArchiveError("Invalid Git file path.")
+            if path.startswith("/") or "\\" in path or any(part in {".", ".."} for part in path.split("/")):
+                raise MemoryArchiveError("Unsafe Git file path.")
+            if status not in {"added", "modified", "removed", "renamed", "copied", "changed", "unknown"}:
+                raise MemoryArchiveError("Invalid Git file status.")
+            change = {"path": path, "status": status}
+            for key in ("additions", "deletions", "changes"):
+                value = item.get(key)
+                if value is not None:
+                    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                        raise MemoryArchiveError("Invalid Git file change count.")
+                    change[key] = value
+            previous = item.get("previous_path")
+            if previous is not None:
+                if not isinstance(previous, str) or len(previous) > 1024:
+                    raise MemoryArchiveError("Invalid previous Git file path.")
+                change["previous_path"] = previous
+            clean_files.append(change)
+
+        event_id = hashlib.sha256(
+            f"github-commit:{repository.lower()}:{commit_sha}".encode("utf-8")
+        ).hexdigest()[:32]
+        payload = {
+            "repository": repository,
+            "commit_sha": commit_sha,
+            "message": message,
+            "author": author,
+            "branch": branch,
+            "committed_at": stamp.astimezone(timezone.utc).isoformat(),
+            "file_count": len(clean_files),
+            "files": clean_files,
+            "diffs_stored": False,
+        }
+        return self.record_event(
+            owner_id, "repository.commit", payload,
+            project_id=f"repo:{repository}", occurred_at=stamp, event_id=event_id,
+        )
+
     def sync_operational_events(self, task_database, owner_id, *, batch_size=500):
         """Idempotently import this owner's task/workflow ledgers and current outcomes."""
         self._owner(owner_id)

@@ -112,4 +112,29 @@ class MemoryArchiveTests(unittest.TestCase):
         self.assertEqual(second["task_events"],0)
         self.assertEqual(len(before),len(after))
 
+
+    def test_repository_commit_is_searchable_and_idempotent(self):
+        files=[{"path":"alpha/main.py","status":"modified","additions":12,"deletions":2}]
+        first=self.store.record_repository_commit(
+            self.owner,"jazbelx/alpha-os","a"*40,
+            "Connect repository history to Alpha memory","Shar Liang",
+            "2026-12-15T08:00:00Z",files,branch="main")
+        second=self.store.record_repository_commit(
+            self.owner,"jazbelx/alpha-os","a"*40,
+            "Connect repository history to Alpha memory","Shar Liang",
+            "2026-12-15T08:00:00Z",files,branch="main")
+        self.assertEqual(first,second)
+        self.assertTrue(self.store.search(self.owner,"alpha/main.py"))
+        self.assertEqual(self.store.search("b"*64,"alpha/main.py"),[])
+        with self.store._connect() as db:
+            count=db.execute("SELECT COUNT(*) FROM memory_events WHERE event_id=?",(first,)).fetchone()[0]
+        self.assertEqual(count,1)
+
+    def test_repository_commit_rejects_unsafe_paths(self):
+        with self.assertRaises(MemoryArchiveError):
+            self.store.record_repository_commit(
+                self.owner,"jazbelx/alpha-os","b"*40,"unsafe path","author",
+                "2026-12-15T08:00:00Z",
+                [{"path":"../../etc/passwd","status":"modified"}])
+
 if __name__=="__main__": unittest.main(verbosity=2)

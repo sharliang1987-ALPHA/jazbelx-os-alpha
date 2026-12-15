@@ -103,6 +103,17 @@ trail for task, workflow, approval, and workspace operations without storing bea
 or approval tickets.
 
 
+### Git repository continuity ingestion
+
+The authenticated Agent API exposes `POST /api/v1/repositories/commits` for a
+trusted repository connector or an explicitly approved local Git adapter to submit
+commit metadata. Alpha records repository, commit SHA, branch, author, timestamp,
+message, and bounded changed-file summaries. Commit SHA plus repository identity
+forms a deterministic event ID, so repeated delivery is idempotent. Diffs and full
+source files are not stored in memory; they remain in Git. The endpoint does not
+clone repositories, execute repository code, or grant arbitrary network access.
+The caller is responsible for obtaining commit metadata from a trusted Git source.
+
 ## Importing previous ChatGPT conversations
 
 The repository includes `scripts/import-chatgpt-export.py` for a one-time import of the

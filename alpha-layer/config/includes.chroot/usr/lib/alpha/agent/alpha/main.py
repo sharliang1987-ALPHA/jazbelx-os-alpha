@@ -135,6 +135,27 @@ class ChatResponse(BaseModel):
     provider: str
 
 
+class RepositoryFileChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=1024)
+    status: Literal["added", "modified", "removed", "renamed", "copied", "changed", "unknown"]
+    additions: int | None = Field(default=None, ge=0)
+    deletions: int | None = Field(default=None, ge=0)
+    changes: int | None = Field(default=None, ge=0)
+    previous_path: str | None = Field(default=None, max_length=1024)
+
+
+class RepositoryCommitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    repository: str = Field(min_length=3, max_length=140)
+    commit_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    message: str = Field(max_length=8000)
+    author: str = Field(max_length=200)
+    committed_at: str = Field(min_length=20, max_length=40)
+    branch: str = Field(default="", max_length=200)
+    files: list[RepositoryFileChange] = Field(default_factory=list, max_length=500)
+
+
 class PlanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     instruction: str = Field(min_length=1, max_length=4000)
@@ -175,6 +196,32 @@ def _require_task_services() -> TaskQueue:
     if task_queue is None:
         raise HTTPException(status_code=503, detail="Task service is not ready.")
     return task_queue
+
+
+@app.post("/api/v1/repositories/commits", status_code=202)
+async def record_repository_commit(
+    request: RepositoryCommitRequest,
+    owner_id: str = Depends(require_owner),
+):
+    """Ingest a verified-by-caller Git commit summary; no repository code is executed."""
+    if memory_archive is None:
+        raise HTTPException(status_code=503, detail="Persistent memory journal is not ready.")
+    try:
+        event_id = memory_archive.record_repository_commit(
+            owner_id, request.repository, request.commit_sha, request.message,
+            request.author, request.committed_at,
+            [item.model_dump(exclude_none=True) for item in request.files],
+            branch=request.branch,
+        )
+    except MemoryArchiveError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except (OSError, ValueError):
+        raise HTTPException(status_code=503, detail="Repository event could not be persisted.")
+    return {
+        "accepted": True, "event_id": event_id,
+        "repository": request.repository, "commit_sha": request.commit_sha,
+        "files_recorded": len(request.files), "diffs_stored": False,
+    }
 
 
 @app.get("/api/v1/capabilities")
