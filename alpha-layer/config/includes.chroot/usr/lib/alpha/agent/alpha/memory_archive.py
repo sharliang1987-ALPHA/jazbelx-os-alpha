@@ -138,10 +138,9 @@ class MemoryArchive:
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 )}
 
-                for table, event_type, id_field, related_fields in (
-                    ("task_events", "agent.task_event", "task_id", ("task_id",)),
-                    ("workflow_events", "agent.workflow_event", "workflow_id",
-                     ("workflow_id", "step_id")),
+                for table, event_type, related_fields in (
+                    ("task_events", "agent.task_event", ("task_id",)),
+                    ("workflow_events", "agent.workflow_event", ("workflow_id", "step_id")),
                 ):
                     if table not in tables:
                         continue
@@ -204,10 +203,23 @@ class MemoryArchive:
 
                 def summarize_result(raw):
                     result = decode_object(raw)
-                    keys = ("operation", "path", "format", "encoding", "bytes_read",
-                            "characters", "lines", "words", "paragraphs", "truncated",
-                            "headings", "preview", "preview_truncated", "files")
-                    summary = {key: result[key] for key in keys if key in result}
+                    scalar_keys = ("operation", "path", "format", "encoding", "bytes_read",
+                                   "characters", "lines", "words", "paragraphs", "truncated",
+                                   "preview_truncated")
+                    summary = {key: result[key] for key in scalar_keys if key in result}
+                    headings = result.get("headings")
+                    if isinstance(headings, list):
+                        summary["headings"] = [str(item)[:500] for item in headings[:20]]
+                        summary["headings_truncated"] = len(headings) > 20
+                    preview = result.get("preview")
+                    if isinstance(preview, str):
+                        summary["preview"] = preview[:1000]
+                        summary["preview_truncated"] = bool(result.get("preview_truncated")) or len(preview) > 1000
+                    files = result.get("files")
+                    if isinstance(files, list):
+                        summary["file_count"] = len(files)
+                        summary["files_sample"] = [str(item)[:512] for item in files[:50]]
+                        summary["files_sample_truncated"] = bool(result.get("truncated")) or len(files) > 50
                     content = result.get("content")
                     if isinstance(content, str):
                         encoded = content.encode("utf-8")
