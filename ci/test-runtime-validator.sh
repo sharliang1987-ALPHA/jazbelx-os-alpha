@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-REPO_ROOT="$(cd "$(dirname "$${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VALIDATOR="$REPO_ROOT/ci/validate-project-runtime.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
