@@ -91,18 +91,20 @@ class MemoryArchive:
             raise MemoryArchiveError("Event exceeds the journal size limit.")
         return encoded
 
-    def record_event(self,owner_id,event_type,payload,project_id="personal",occurred_at=None):
+    def record_event(self,owner_id,event_type,payload,project_id="personal",occurred_at=None,event_id=None):
         self._owner(owner_id)
         if not isinstance(event_type,str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}",event_type):
             raise MemoryArchiveError("Invalid event type.")
         if not isinstance(project_id,str) or not project_id.strip() or len(project_id)>100:
             raise MemoryArchiveError("Invalid project identifier.")
         stamp=(occurred_at or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat()
-        event_id=uuid4().hex
+        event_id=event_id or uuid4().hex
+        if not re.fullmatch(r"[0-9a-f]{32}",event_id):
+            raise MemoryArchiveError("Invalid event identifier.")
         encoded=self._safe_payload(payload)
         try:
             with self._connect() as db:
-                db.execute("INSERT INTO memory_events(event_id,owner_id,project_id,event_type,occurred_at,payload_json) VALUES(?,?,?,?,?,?)",
+                db.execute("INSERT OR IGNORE INTO memory_events(event_id,owner_id,project_id,event_type,occurred_at,payload_json) VALUES(?,?,?,?,?,?)",
                            (event_id,owner_id,project_id,event_type,stamp,encoded))
         except sqlite3.Error as exc:
             raise MemoryArchiveError("Could not durably record memory event.") from exc
@@ -238,7 +240,8 @@ class MemoryAuditMiddleware:
         self.expected_token=expected_token or ""
 
     async def __call__(self,scope,receive,send):
-        if scope["type"]!="http" or not scope.get("path","").startswith("/api/v1/"):
+        if (scope["type"]!="http" or not scope.get("path","").startswith("/api/v1/")
+                or scope.get("path")=="/api/v1/chat"):
             await self.app(scope,receive,send)
             return
         body=bytearray()
