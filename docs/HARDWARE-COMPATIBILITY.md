@@ -38,11 +38,20 @@ The user also reports that an earlier unmodified Debian-only ISO did not boot on
 ## Required diagnostic gates before the next ISO
 
 - Keep the current known ISO and USB as a reference; do not overwrite them during diagnosis.
-- Add an explicit verbose boot entry that enables kernel initcall diagnostics and systemd console logging, without making normal boots noisy.
+- Keep a separate verbose failsafe entry with `nomodeset` and console logging, without making normal boots noisy.
 - Capture early boot logs to a persistent diagnostic location or a second console where hardware permits.
 - Test a known-good official Debian live image on the same PC and USB port, recording BIOS/UEFI mode and exact failure point.
 - Test the ALPHA image on at least one independent modern UEFI PC and one independent legacy BIOS/CSM PC.
 - Require BIOS and UEFI QEMU tests, then physical-hardware tests, before calling the image broadly compatible.
+
+## Legacy graphics recovery entry
+
+The ISO build must retain two distinct boot paths:
+
+- Normal live entry: keeps the standard kernel graphics initialization.
+- Failsafe live entry: adds `nomodeset` and verbose kernel/systemd logging. This disables kernel mode setting for the diagnostic boot without imposing that limitation on every machine.
+
+The failsafe entry is not a universal ACPI workaround. Do not add `acpi=off`, `noapic` or similar disruptive parameters to the default entry. Test those individually only when logs justify them. The release preflight verifies that the build workflow preserves the failsafe entry.
 
 ## Current implementation in this repository
 
