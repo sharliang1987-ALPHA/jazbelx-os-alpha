@@ -1,7 +1,10 @@
 name: Build JAZBELX OS Alpha ISO
 
 on:
-  # La compilación completa consume muchos minutos. Solo se ejecuta bajo demanda.
+  # Activación temporal de una compilación de validación; se restaura a manual al iniciar.
+  push:
+    branches: [main]
+    paths: [.github/workflows/build-iso.yml]
   workflow_dispatch:
 
 concurrency:
