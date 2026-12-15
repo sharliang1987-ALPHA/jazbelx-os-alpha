@@ -41,3 +41,10 @@ Este documento distingue código integrado, validación ejecutada y artefactos r
 ## Política de ejecución
 
 El workflow de construcción es manual (workflow_dispatch) porque consume tiempo y recursos. No se debe iniciar una compilación completa hasta que las pruebas/preflight estén listos y exista autorización explícita. La creación de una ISO por sí sola no equivale a una versión validada.
+
+## Correcciones de validación incorporadas
+
+- Se reparó el validador `ci/validate-project-runtime.sh`: ahora verifica por separado la entrada del menú, el lanzador ejecutable de ALPHA ASSISTANT, las dependencias del escritorio y la ausencia de paquetes SysV incompatibles.
+- Se agregó `ci/test-runtime-validator.sh`, con casos positivos y negativos para impedir regresiones en el lanzador y el perfil systemd.
+- Se agregó `.github/workflows/validate-alpha.yml`, una validación ligera activada por cambios en `main`, solicitudes de integración o ejecución manual. Comprueba la fuente, el preflight, el overlay y las pruebas sin consumir recursos de compilación ISO.
+- La ISO continúa bloqueada hasta que la validación automatizada termine correctamente y después se complete la compilación y el arranque BIOS/UEFI en QEMU.
