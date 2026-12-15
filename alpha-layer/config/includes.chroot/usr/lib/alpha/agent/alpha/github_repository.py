@@ -1,4 +1,6 @@
 """Read-only, bounded GitHub repository importer. Never executes repository content."""
+from __future__ import annotations
+
 import base64
 import binascii
 import fcntl
@@ -12,7 +14,6 @@ import tempfile
 import time
 from urllib.parse import quote, urlsplit
 
-import httpx
 
 _REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -118,6 +119,7 @@ class GitHubRepositoryImporter:
         return current
 
     def import_repository(self, repository: str, ref: str = "main") -> dict:
+        import httpx
         if not _REPOSITORY.fullmatch(repository or ""):
             raise RepositoryImportError("Repository identity must be owner/name.")
         if (not isinstance(ref, str) or not ref or len(ref) > 200 or ref.startswith("-")
