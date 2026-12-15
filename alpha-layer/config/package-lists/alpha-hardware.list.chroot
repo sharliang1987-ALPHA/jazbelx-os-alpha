@@ -1,0 +1,23 @@
+# ALPHA OS hardware compatibility baseline for Debian 13 amd64.
+# Open firmware packages cover common Intel/AMD/NVIDIA graphics and network devices.
+firmware-linux-free
+firmware-misc-nonfree
+firmware-intel-graphics
+firmware-amd-graphics
+firmware-nvidia-graphics
+firmware-iwlwifi
+firmware-atheros
+firmware-brcm80211
+firmware-realtek
+firmware-mediatek
+firmware-sof-signed
+intel-microcode
+amd64-microcode
+# Generic Xorg fallback drivers for older adapters and software-rendered systems.
+xserver-xorg-video-intel
+xserver-xorg-video-vesa
+xserver-xorg-video-fbdev
+# Hardware inventory and troubleshooting tools.
+pciutils
+usbutils
+lshw
