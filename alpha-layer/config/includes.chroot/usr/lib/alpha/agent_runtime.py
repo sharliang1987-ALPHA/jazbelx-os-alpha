@@ -158,7 +158,7 @@ class AgentRuntime:
         self.close()
         raise AgentRuntimeError("ALPHA AGENT no alcanzó el estado listo dentro del tiempo permitido.")
 
-    def _request(self, path, payload):
+    def _request(self, path, payload, *, timeout=100):
         if self._port is None or self._token is None:
             raise AgentRuntimeError("ALPHA AGENT no está iniciado.")
         data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -169,7 +169,7 @@ class AgentRuntime:
             headers={"Authorization": f"Bearer {self._token}",
                      "Content-Type": "application/json", "Accept": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=100) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read(1024 * 1024 + 1)
             if len(raw) > 1024 * 1024:
                 raise AgentRuntimeError("La respuesta de ALPHA AGENT supera el límite permitido.")
@@ -193,6 +193,18 @@ class AgentRuntime:
             raise AgentRuntimeError("ALPHA AGENT devolvió una respuesta incompleta.")
         self._save_conversation_id(conversation_id)
         return answer.strip()
+
+    def import_github_repository(self, repository_url: str, model_id: str, ref: str = "main") -> dict:
+        """Import a bounded, verified public GitHub snapshot through the local Agent API."""
+        self.start(model_id)
+        result = self._request(
+            "/api/v1/repositories/import",
+            {"repository_url": repository_url, "ref": ref},
+            timeout=220,
+        )
+        if result.get("imported") is not True:
+            raise AgentRuntimeError("ALPHA AGENT no confirmó la importación del repositorio.")
+        return result
 
     def close(self):
         process, self._process = self._process, None

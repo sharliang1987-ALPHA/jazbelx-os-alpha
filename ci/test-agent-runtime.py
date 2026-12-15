@@ -30,6 +30,19 @@ class AgentRuntimeTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(info.st_mode), 0o600)
             self.assertEqual(info.st_uid, os.getuid())
 
+    def test_github_import_uses_authenticated_local_api(self):
+        runtime = MODULE.AgentRuntime("http://127.0.0.1:1337/v1", agent_root="/tmp")
+        calls = []
+        runtime.start = lambda model_id: calls.append(("start", model_id))
+        runtime._request = lambda path, payload, timeout=100: calls.append((path, payload, timeout)) or {
+            "imported": True, "repository": "owner/repo", "file_count": 1
+        }
+        result = runtime.import_github_repository("https://github.com/owner/repo", "local-model", "main")
+        self.assertTrue(result["imported"])
+        self.assertEqual(calls[0], ("start", "local-model"))
+        self.assertEqual(calls[1][0], "/api/v1/repositories/import")
+        self.assertEqual(calls[1][2], 220)
+
     def test_agent_server_is_bound_to_loopback(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertIn('"--host", "127.0.0.1"', source)
