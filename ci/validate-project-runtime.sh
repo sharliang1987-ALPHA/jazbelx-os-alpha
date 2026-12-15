@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-ROOT="$${1:?Uso: validate-project-runtime.sh <directorio-del-proyecto>}"
+ROOT="${1:?Uso: validate-project-runtime.sh <directorio-del-proyecto>}"
 fail() { echo "[FAIL] $*" >&2; exit 1; }
 pass() { echo "[PASS] $*"; }
 need_file() { [[ -s "$ROOT/$1" ]] || fail "Falta archivo: $1"; pass "Archivo presente: $1"; }
