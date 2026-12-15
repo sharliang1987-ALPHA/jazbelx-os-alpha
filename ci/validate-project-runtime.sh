@@ -57,7 +57,9 @@ if grep -R -Eq '^[[:space:]]*(initscripts|sysvinit-core|live-config-sysvinit)[[:
   fail "Se detectó un paquete SysV incompatible con el perfil systemd"
 fi
 pass "Sin paquetes SysV heredados en listas chroot"
-bash -n "$ROOT/scripts/build-iso.sh" "$ROOT/scripts/sync-desktop.sh" "$ROOT/tests/validate-project.sh"
+for script in "$ROOT/scripts/build-iso.sh" "$ROOT/scripts/sync-desktop.sh" "$ROOT/tests/validate-project.sh"; do
+  bash -n "$script" || fail "Sintaxis Bash inválida: $script"
+done
 pass "Sintaxis Bash de scripts del proyecto"
 if command -v xmllint >/dev/null 2>&1; then
   xmllint --noout "$ROOT/desktop/sources/openbox/rc.xml"
