@@ -239,7 +239,7 @@ async def register_github_repository(
             "intake_status": "registered_pending_fetch",
             "source": "user_supplied_github_url",
             "code_executed": False,
-        }, project_id=f"repo:{repository}", event_id=event_id)
+        }, project_id="repo:" + hashlib.sha256(repository.lower().encode("utf-8")).hexdigest()[:32], event_id=event_id)
     except (MemoryArchiveError, OSError, ValueError):
         raise HTTPException(status_code=503, detail="Repository registration could not be persisted.")
     return {
@@ -290,14 +290,14 @@ def import_github_repository(
             "ref": result["ref"], "file_count": result["file_count"],
             "total_bytes": result["total_bytes"], "destination": result["destination"],
             "source_code_executed": False, "existing_files_overwritten": False,
-        }, project_id=f"repo:{repository}")
+        }, project_id="repo:" + hashlib.sha256(repository.lower().encode("utf-8")).hexdigest()[:32])
         if analysis.get("integrity_verified") is True:
             analysis_id = hashlib.sha256(
                 f"repository.analysis:{owner_id}:{repository}:{result['commit_sha']}:{analysis['analyzer_version']}".encode("utf-8")
             ).hexdigest()[:32]
             memory_archive.record_event(
                 owner_id, "github.repository.analyzed", analysis,
-                project_id=f"repo:{repository}", event_id=analysis_id,
+                project_id="repo:" + hashlib.sha256(repository.lower().encode("utf-8")).hexdigest()[:32], event_id=analysis_id,
             )
     except (MemoryArchiveError, OSError, ValueError):
         raise HTTPException(status_code=503, detail="Snapshot imported, but its memory events could not be persisted.")

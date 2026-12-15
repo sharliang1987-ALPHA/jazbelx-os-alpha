@@ -142,9 +142,9 @@ shapes other than one repository. The normalized repository identity and selecte
 branch are persisted in the owner-scoped continuous memory journal with a deterministic
 event ID, so repeated registration is idempotent.
 
-This stage records the requested repository; it does not claim to have fetched, cloned,
-or imported files. The next connector stage must fetch GitHub metadata/tree through a
-trusted read-only integration, validate every path and size, then stage files in an
+This stage records the requested repository. The controlled snapshot importer
+described below now fetches public GitHub metadata and files through fixed HTTPS hosts,
+validates paths, sizes, and Git object hashes, then stages an immutable snapshot in the
 isolated repository workspace. No repository source is executed, no existing workspace
 file is overwritten, and no GitHub write permission is required.
 
