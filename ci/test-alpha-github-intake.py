@@ -28,21 +28,18 @@ class GitHubRepositoryIntakeTests(unittest.TestCase):
             normalize_github_repository_url("https://github.com/owner/repo/tree/main")
 
     def test_rejects_path_traversal(self):
-        for path in ("../secret", "a/../../secret", "/etc/passwd", "a\\\\b"):
+        for path in ("../secret", "a/../../secret", "/etc/passwd", "a\\b", "a\x00b"):
             with self.subTest(path=path), self.assertRaises(RepositoryImportError):
                 validate_repository_file_path(path)
 
     def test_verifies_git_blob_digest(self):
         content = b"Alpha repository snapshot"
-        sha = hashlib.sha1(b"blob " + str(len(content)).encode() + b"\\x00" + content).hexdigest()
-        payload = {"sha": sha, "encoding": "base64", "content": base64.b64encode(content).decode()}
-        self.assertEqual(decode_verified_blob(payload, sha, len(content)), content)
+        sha = hashlib.sha1(b"blob " + str(len(content)).encode() + b"\x00" + content).hexdigest()
+        self.assertEqual(decode_verified_blob(content, sha, len(content)), content)
 
     def test_rejects_blob_digest_mismatch(self):
-        content = b"tampered"
-        payload = {"sha": "0" * 40, "encoding": "base64", "content": base64.b64encode(content).decode()}
         with self.assertRaises(RepositoryImportError):
-            decode_verified_blob(payload, "0" * 40, len(content))
+            decode_verified_blob(b"tampered", "0" * 40, len(b"tampered"))
 
 
 if __name__ == "__main__":

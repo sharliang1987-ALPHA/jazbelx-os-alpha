@@ -1,13 +1,15 @@
 """Read-only, bounded GitHub repository importer. Never executes repository content."""
 import base64
+import binascii
 import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import tempfile
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -25,7 +27,6 @@ class RepositoryImportError(ValueError):
 def normalize_github_repository_url(value: str) -> str:
     if not isinstance(value, str) or len(value) > 512:
         raise ValueError("Repository URL is invalid or too long.")
-    from urllib.parse import urlsplit
     parsed = urlsplit(value.strip())
     if parsed.scheme != "https" or parsed.hostname != "github.com":
         raise ValueError("Only HTTPS URLs from github.com are accepted.")
@@ -45,7 +46,7 @@ def normalize_github_repository_url(value: str) -> str:
 def validate_repository_file_path(value: str) -> PurePosixPath:
     if not isinstance(value, str) or not value or len(value) > 1024:
         raise RepositoryImportError("Repository contains an invalid file path.")
-    if value.startswith("/") or "\\\\" in value or "\\x00" in value:
+    if value.startswith("/") or "\\" in value or "\x00" in value:
         raise RepositoryImportError("Repository contains an unsafe file path.")
     parts = value.split("/")
     if any(part in {"", ".", ".."} for part in parts):
@@ -55,20 +56,12 @@ def validate_repository_file_path(value: str) -> PurePosixPath:
     return PurePosixPath(*parts)
 
 
-def decode_verified_blob(payload: dict, expected_sha: str, expected_size: int) -> bytes:
-    if not isinstance(payload, dict) or payload.get("sha") != expected_sha:
-        raise RepositoryImportError("GitHub blob identity does not match the repository tree.")
-    if payload.get("encoding") != "base64" or not isinstance(payload.get("content"), str):
-        raise RepositoryImportError("GitHub did not return a supported base64 blob.")
-    try:
-        content = base64.b64decode(payload["content"], validate=True)
-    except (ValueError, base64.binascii.Error) as exc:
-        raise RepositoryImportError("GitHub returned invalid base64 content.") from exc
-    if len(content) != expected_size or len(content) > MAX_FILE_BYTES:
+def decode_verified_blob(content: bytes, expected_sha: str, expected_size: int) -> bytes:
+    if not isinstance(content, bytes) or len(content) != expected_size or len(content) > MAX_FILE_BYTES:
         raise RepositoryImportError("Repository file size is invalid or exceeds the per-file limit.")
-    digest = hashlib.sha1(b"blob " + str(len(content)).encode("ascii") + b"\\x00" + content).hexdigest()
+    digest = hashlib.sha1(b"blob " + str(len(content)).encode("ascii") + b"\x00" + content).hexdigest()
     if digest != expected_sha:
-        raise RepositoryImportError("Downloaded blob failed Git SHA-1 integrity verification.")
+        raise RepositoryImportError("Downloaded file failed Git SHA-1 integrity verification.")
     return content
 
 
@@ -78,7 +71,10 @@ class GitHubRepositoryImporter:
 
     @staticmethod
     def _json(client: httpx.Client, url: str) -> dict:
-        response = client.get(url, headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+        response = client.get(url, headers={
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        })
         if response.status_code != 200:
             raise RepositoryImportError(f"GitHub API returned HTTP {response.status_code}.")
         if len(response.content) > 3 * 1024 * 1024:
@@ -91,14 +87,43 @@ class GitHubRepositoryImporter:
             raise RepositoryImportError("GitHub API response has an unexpected shape.")
         return data
 
+    @staticmethod
+    def _raw_file(client: httpx.Client, url: str, expected_size: int, expected_sha: str) -> bytes:
+        response = client.get(url, headers={"Accept": "application/octet-stream"})
+        if response.status_code != 200:
+            raise RepositoryImportError(f"GitHub raw content returned HTTP {response.status_code}.")
+        if len(response.content) > MAX_FILE_BYTES:
+            raise RepositoryImportError("Repository file exceeded the per-file limit.")
+        return decode_verified_blob(response.content, expected_sha, expected_size)
+
+    @staticmethod
+    def _safe_parent(root: Path, owner: str, name: str) -> Path:
+        current = root
+        current.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if current.is_symlink() or not current.is_dir():
+            raise RepositoryImportError("Workspace root is not a safe directory.")
+        for component in ("repositories", owner, name):
+            current = current / component
+            try:
+                current.mkdir(mode=0o700)
+            except FileExistsError:
+                pass
+            if current.is_symlink() or not current.is_dir():
+                raise RepositoryImportError("Repository destination contains a symlink or non-directory.")
+            os.chmod(current, 0o700)
+        return current
+
     def import_repository(self, repository: str, ref: str = "main") -> dict:
         if not _REPOSITORY.fullmatch(repository or ""):
             raise RepositoryImportError("Repository identity must be owner/name.")
-        if not isinstance(ref, str) or not ref or len(ref) > 200 or ref.startswith("-") or ".." in ref or "\\\\" in ref:
+        if (not isinstance(ref, str) or not ref or len(ref) > 200 or ref.startswith("-")
+                or ".." in ref or "\\" in ref or "\x00" in ref):
             raise RepositoryImportError("Git reference is invalid.")
         owner, name = repository.split("/", 1)
         api = f"https://api.github.com/repos/{quote(owner, safe='')}/{quote(name, safe='')}"
-        with httpx.Client(timeout=httpx.Timeout(20.0, connect=8.0), follow_redirects=False, trust_env=False) as client:
+        raw_base = f"https://raw.githubusercontent.com/{quote(owner, safe='')}/{quote(name, safe='')}"
+        with httpx.Client(timeout=httpx.Timeout(20.0, connect=8.0),
+                          follow_redirects=False, trust_env=False) as client:
             commit = self._json(client, f"{api}/commits/{quote(ref, safe='')}")
             commit_sha = commit.get("sha")
             if not isinstance(commit_sha, str) or not _SHA.fullmatch(commit_sha):
@@ -111,7 +136,9 @@ class GitHubRepositoryImporter:
             total = 0
             seen = set()
             for item in entries:
-                if not isinstance(item, dict) or item.get("type") == "tree":
+                if not isinstance(item, dict):
+                    raise RepositoryImportError("Repository tree contains an invalid entry.")
+                if item.get("type") == "tree" and item.get("mode") == "040000":
                     continue
                 mode, kind = item.get("mode"), item.get("type")
                 if mode not in {"100644", "100755"} or kind != "blob":
@@ -130,9 +157,7 @@ class GitHubRepositoryImporter:
             if not files:
                 raise RepositoryImportError("Repository has no supported regular files to import.")
 
-            parent = self.workspace / "repositories" / owner / name
-            parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            os.chmod(parent, 0o700)
+            parent = self._safe_parent(self.workspace, owner, name)
             target = parent / commit_sha
             lock_path = parent / ".alpha-import.lock"
             lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
@@ -144,19 +169,22 @@ class GitHubRepositoryImporter:
                 try:
                     manifest_files = []
                     for path, sha, size in files:
-                        blob = self._json(client, f"{api}/git/blobs/{sha}")
-                        content = decode_verified_blob(blob, sha, size)
+                        raw_url = f"{raw_base}/{commit_sha}/{quote(str(path), safe='/')}"
+                        content = self._raw_file(client, raw_url, size, sha)
                         destination = staging.joinpath(*path.parts)
                         destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                        fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+                        fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                                     getattr(os, "O_NOFOLLOW", 0), 0o600)
                         with os.fdopen(fd, "wb") as stream:
                             stream.write(content)
                             stream.flush()
                             os.fsync(stream.fileno())
                         manifest_files.append({"path": str(path), "sha": sha, "size": size})
-                    manifest = {"repository": repository, "commit_sha": commit_sha, "ref": ref,
-                                "file_count": len(manifest_files), "total_bytes": total,
-                                "files": manifest_files, "source_code_executed": False}
+                    manifest = {
+                        "repository": repository, "commit_sha": commit_sha, "ref": ref,
+                        "file_count": len(manifest_files), "total_bytes": total,
+                        "files": manifest_files, "source_code_executed": False,
+                    }
                     manifest_path = staging / ".alpha-repository-manifest.json"
                     with manifest_path.open("x", encoding="utf-8") as stream:
                         json.dump(manifest, stream, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -164,13 +192,14 @@ class GitHubRepositoryImporter:
                         os.fsync(stream.fileno())
                     os.rename(staging, target)
                 except Exception:
-                    import shutil
                     shutil.rmtree(staging, ignore_errors=True)
                     raise
             finally:
                 fcntl.flock(lock_fd, fcntl.LOCK_UN)
                 os.close(lock_fd)
-        return {"repository": repository, "commit_sha": commit_sha, "ref": ref,
-                "file_count": len(files), "total_bytes": total,
-                "destination": str(target), "source_code_executed": False,
-                "existing_files_overwritten": False}
+        return {
+            "repository": repository, "commit_sha": commit_sha, "ref": ref,
+            "file_count": len(files), "total_bytes": total,
+            "destination": str(target), "source_code_executed": False,
+            "existing_files_overwritten": False,
+        }
