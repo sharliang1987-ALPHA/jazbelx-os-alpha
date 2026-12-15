@@ -43,6 +43,14 @@ class GitHubRepositoryIntakeTests(unittest.TestCase):
         self.assertTrue(item["requires_user_confirmation"])
         self.assertIn("no code execution", item["limits"])
 
+    def test_static_repository_analysis_is_exposed_as_confirmed_capability(self):
+        from capabilities import capability_catalog
+        item = next(x for x in capability_catalog()["available"]
+                    if x["id"] == "github_repository_static_analysis")
+        self.assertTrue(item["requires_approval"])
+        self.assertTrue(item["requires_user_confirmation"])
+        self.assertIn("no code execution", item["limits"])
+
     def test_rejects_blob_digest_mismatch(self):
         with self.assertRaises(RepositoryImportError):
             decode_verified_blob(b"tampered", "0" * 40, len(b"tampered"))
