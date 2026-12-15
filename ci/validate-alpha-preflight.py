@@ -64,7 +64,10 @@ core = core_path.read_text(encoding="utf-8")
 greeter = greeter_path.read_text(encoding="utf-8")
 qemu_test = TEST.read_text(encoding="utf-8")
 workflow = WORKFLOW.read_text(encoding="utf-8")
-lightdm_active = active_lines(lightdm)
+lightdm_overlay_path = OVERLAY / "config/includes.chroot/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf"
+if not lightdm_overlay_path.is_file():
+    fail("Falta el override LightDM de Alpha")
+lightdm_active = active_lines(lightdm + "\n" + lightdm_overlay_path.read_text(encoding="utf-8"))
 source_packages = active_lines(base + "\n" + desktop).splitlines()
 overlay_packages = active_lines(core).splitlines()
 
@@ -96,11 +99,8 @@ overlay_autostart = overlay_autostart_path.read_text(encoding="utf-8")
 if "ALPHA_OS_OPENBOX_SESSION_READY" not in overlay_autostart:
     fail("El autostart Alpha no registra el marcador de sesión Openbox esperado por QEMU")
 if "ALPHA_OS_OPENBOX_SESSION_READY" not in qemu_test:
-    fail("La prueba QEMU no verifica el marcador de sesión Openbox")
-print("[PASS] El autostart Alpha y la prueba QEMU comparten el marcador Openbox")
-if "ALPHA_OS_OPENBOX_SESSION_READY" not in qemu_test:
     fail("La prueba QEMU no espera el marcador de sesión real Openbox")
-print("[PASS] La prueba QEMU verifica el inicio real de Openbox sin simular credenciales")
+print("[PASS] El autostart Alpha y la prueba QEMU comparten el marcador Openbox")
 
 # El workflow normaliza la lista de paquetes después del preflight y antes del build.
 # Aceptar el paquete en la fuente o exigir la inyección explícita y comprobable.
