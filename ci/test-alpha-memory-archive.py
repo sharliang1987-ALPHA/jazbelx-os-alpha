@@ -1,5 +1,9 @@
 import hashlib
 import tempfile
+import sys
+from pathlib import Path
+AGENT_ROOT = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha"
+sys.path.insert(0, str(AGENT_ROOT))
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path

@@ -84,7 +84,7 @@ class AlphaAssistant:
         self.entry.pack(side="left", fill="x", expand=True)
         self.entry.bind("<Control-Return>", self._send_shortcut)
         ttk.Button(compose, text="Enviar", command=self.send).pack(side="left", padx=(8, 0))
-        ttk.Label(self.root, text="La memoria es independiente del chat: solo guarda información cuando la registras expresamente.",
+        ttk.Label(self.root, text="Memoria continua activa: Alpha conserva conversaciones y operaciones; cada semana comprime el historial en archivos verificables.",
                   padding=(12, 0, 12, 10), foreground="#aab8ce").pack(anchor="w")
 
     def open_memory(self):
