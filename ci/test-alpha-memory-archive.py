@@ -63,10 +63,17 @@ class MemoryArchiveTests(unittest.TestCase):
         with self.assertRaises(MemoryArchiveError): self.store.search(self.owner,"Tamper protected")
 
     def test_nested_credentials_are_redacted(self):
-        payload={"request":{"api_key":"topsecret123456789","content":"keep useful context"}}
+        payload={"request":{
+            "api_key":"topsecret123456789",
+            "access_token":"nestedtoken123456789",
+            "content":"keep useful context",
+            "child":{"client_secret":"clientsecret123456789"}
+        }}
         encoded=self.store._safe_payload(payload)
-        self.assertNotIn("topsecret123456789",encoded)
+        for secret in ("topsecret123456789","nestedtoken123456789","clientsecret123456789"):
+            self.assertNotIn(secret,encoded)
         self.assertIn("keep useful context",encoded)
+        self.assertIn("[REDACTED]",encoded)
 
     def test_syncs_task_and_workflow_ledgers_idempotently(self):
         task_db=Path(self.tmp.name)/"tasks.sqlite3"
