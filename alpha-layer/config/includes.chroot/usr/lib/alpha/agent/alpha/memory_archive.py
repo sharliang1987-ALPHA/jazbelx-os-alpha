@@ -76,7 +76,12 @@ class MemoryArchive:
             if isinstance(value,list):
                 return [clean(item,depth+1) for item in value[:200]]
             if isinstance(value,str):
-                return redact_sensitive_text(value[:100000])
+                if len(value)>32000:
+                    encoded=value.encode("utf-8")
+                    return {"content_sha256":hashlib.sha256(encoded).hexdigest(),
+                            "bytes":len(encoded),
+                            "preview":redact_sensitive_text(value[:2000])}
+                return redact_sensitive_text(value)
             if isinstance(value,(bool,int,float)) or value is None:
                 return value
             return str(value)[:1000]
@@ -238,14 +243,20 @@ class MemoryAuditMiddleware:
             return
         body=bytearray()
         total=0
+        digest=hashlib.sha256()
         while True:
             message=await receive()
+            if message["type"]=="http.disconnect":
+                return
             if message["type"]!="http.request":
                 continue
             chunk=message.get("body",b"")
             total+=len(chunk)
-            if len(body)<262144:
-                body.extend(chunk[:262144-len(body)])
+            digest.update(chunk)
+            if total>1_048_576:
+                await self._too_large(send)
+                return
+            body.extend(chunk)
             if not message.get("more_body",False):
                 break
         replay=[{"type":"http.request","body":bytes(body),"more_body":False}]
@@ -269,9 +280,9 @@ class MemoryAuditMiddleware:
                 if isinstance(parsed,dict):
                     request_data=parsed
             except (ValueError,UnicodeError):
-                request_data={"body_sha256":hashlib.sha256(body).hexdigest(),"body_bytes":total}
+                request_data={"body_sha256":digest.hexdigest(),"body_bytes":total}
         elif total:
-            request_data={"body_sha256":hashlib.sha256(body).hexdigest(),"body_bytes":total,"body_truncated":True}
+            request_data={"body_sha256":digest.hexdigest(),"body_bytes":total,"body_truncated":True}
         if authenticated:
             if archive is None:
                 await self._unavailable(send)
@@ -301,6 +312,14 @@ class MemoryAuditMiddleware:
                     # The durable request-intent event remains; underlying task/workflow
                     # stores remain the authoritative execution ledger.
                     pass
+
+    @staticmethod
+    async def _too_large(send):
+        payload=b'{"detail":"Request body exceeds the Agent journal limit."}'
+        await send({"type":"http.response.start","status":413,
+                    "headers":[(b"content-type",b"application/json"),
+                               (b"content-length",str(len(payload)).encode("ascii"))]})
+        await send({"type":"http.response.body","body":payload})
 
     @staticmethod
     async def _unavailable(send):
