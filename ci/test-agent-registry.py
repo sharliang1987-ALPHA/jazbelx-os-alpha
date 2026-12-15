@@ -31,7 +31,8 @@ class AgentRegistryTests(unittest.TestCase):
             self.assertEqual(assistant["runtime_state"], "online")
             self.assertEqual(assistant["permissions"], ["network.loopback_only", "filesystem.activity_log_append"])
             core = next(x for x in snapshot["components"] if x["id"] == "alpha-agent-core")
-            self.assertEqual(core["runtime_state"], "not_implemented")
+            self.assertEqual(core["status"], "integrated_component")
+            self.assertEqual(core["runtime_state"], "not_reporting")
 
     def test_stale_heartbeat_is_not_online(self):
         with tempfile.TemporaryDirectory() as tmp:

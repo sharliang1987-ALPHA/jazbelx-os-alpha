@@ -1,0 +1,58 @@
+"""Server-owned capability catalog exposed to clients and ALPHA OS adapters."""
+
+CAPABILITIES = (
+    {
+        "id": "workspace_list",
+        "name": "List workspace files",
+        "category": "files",
+        "status": "available",
+        "requires_approval": True,
+        "input": {"path": "relative workspace directory"},
+        "effects": ["read workspace metadata"],
+        "limits": ["Linux sandbox", "maximum depth 2", "maximum 1000 entries"],
+    },
+    {
+        "id": "workspace_read_file",
+        "name": "Read text file",
+        "category": "files",
+        "status": "available",
+        "requires_approval": True,
+        "input": {"path": "relative workspace file"},
+        "effects": ["read file content"],
+        "limits": ["UTF-8 only", "256 KiB maximum", "regular files only", "symlinks rejected"],
+    },
+    {
+        "id": "workspace_analyze_text",
+        "name": "Analyze text document structure",
+        "category": "documents",
+        "status": "available",
+        "requires_approval": True,
+        "input": {"path": "relative workspace text or Markdown file"},
+        "effects": ["read file content", "extract deterministic structure"],
+        "limits": ["UTF-8 only", "256 KiB maximum", "no semantic AI analysis", "no PDF or Office parsing"],
+    },
+)
+
+DISABLED_CAPABILITIES = (
+    {"id": "workspace_write_file", "category": "files", "status": "disabled", "reason": "A supervised new-file API exists, but controlled replacement, backup, rollback, and broader write-capability validation are not implemented."},
+    {"id": "workspace_delete_file", "category": "files", "status": "disabled", "reason": "Safe unlink and object-bound approval are not implemented."},
+    {"id": "shell", "category": "system", "status": "disabled", "reason": "Arbitrary shell execution is prohibited."},
+    {"id": "browser_control", "category": "automation", "status": "planned", "reason": "No browser automation adapter is integrated."},
+    {"id": "voice_io", "category": "multimodal", "status": "planned", "reason": "No speech input/output pipeline is integrated."},
+    {"id": "image_understanding", "category": "multimodal", "status": "planned", "reason": "No image perception pipeline is integrated."},
+)
+
+
+def capability_catalog() -> dict:
+    """Return a fresh JSON-serializable catalog; callers cannot mutate constants."""
+    return {
+        "product": "ALPHA AGENT",
+        "catalog_version": "1.0",
+        "available": [dict(item, input=dict(item["input"]), effects=list(item["effects"]), limits=list(item["limits"])) for item in CAPABILITIES],
+        "not_available": [dict(item) for item in DISABLED_CAPABILITIES],
+        "execution_policy": {
+            "approval_required": True,
+            "automatic_execution": False,
+            "cloud_fallback": False,
+        },
+    }

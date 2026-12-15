@@ -42,10 +42,17 @@ COMPONENTS = (
         "id": "alpha-agent-core",
         "name": "Alpha Agent Core",
         "kind": "orchestrator",
-        "install_path": "/usr/lib/alpha/agent_core.py",
-        "capabilities": ["agent.registry.read", "task.plan"],
-        "permissions": ["registry.read"],
-        "status": "not_implemented",
+        "install_path": "/usr/lib/alpha/agent/alpha/main.py",
+        "capabilities": [
+            "chat.local_model", "conversation.sqlite_memory",
+            "task.plan_preview", "workflow.approval_gated",
+            "workspace.read",
+        ],
+        "permissions": [
+            "network.loopback_only", "filesystem.workspace_scoped",
+            "permission_broker.approval_gated",
+        ],
+        "status": "integrated_component",
     },
 )
 

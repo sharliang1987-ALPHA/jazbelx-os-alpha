@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
+from agent_runtime import AgentRuntime, AgentRuntimeError
 from memory_window import MemoryWindow
 from activity_log import record_event
 
@@ -38,11 +39,12 @@ class AlphaAssistant:
         self.root.minsize(600, 440)
         self.root.configure(bg="#101522")
         self.client = JanClient(load_endpoint())
+        self.agent = AgentRuntime(self.client.base_url)
         self.model_id = ""
-        self.messages = []
         self._build()
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
         log_activity("Interfaz de Alpha Assistant iniciada")
-        self._append("ALPHA", "Estoy listo. Para conversar, abre Jan, carga un modelo e inicia su API local. La interfaz Alpha funciona aunque el motor esté desconectado.")
+        self._append("ALPHA", "Estoy listo. Conecta el motor local y selecciona un modelo. Al enviar tu primer mensaje iniciaré el núcleo ALPHA AGENT de forma local.")
         self.refresh_models()
 
     def _build(self):
@@ -133,19 +135,35 @@ class AlphaAssistant:
             return
         self.entry.delete("1.0", "end")
         self._append("TÚ", prompt)
-        log_activity("Solicitud enviada al motor; contenido omitido por privacidad")
-        self.messages.append({"role": "user", "content": prompt})
-        self.status.configure(text="● Pensando…", foreground="#ffbf69")
-        self._append("ALPHA", "Procesando solicitud…")
+        log_activity("Solicitud enviada a ALPHA AGENT; contenido omitido por privacidad")
+        self.status.configure(text="● ALPHA AGENT pensando…", foreground="#ffbf69")
+        self._append("ALPHA", "Iniciando núcleo y procesando solicitud…")
         def worker():
             try:
-                answer = self.client.chat(self.messages[-20:], self.model_id)
-                self.messages.append({"role": "assistant", "content": answer})
+                answer = self.agent.chat(prompt, self.model_id)
                 self.root.after(0, lambda: self._response_ready(answer))
-            except AssistantError as exc:
-                self.messages.pop()
-                self.root.after(0, lambda: self._connection_failed(str(exc)))
+            except (AgentRuntimeError, AssistantError) as exc:
+                self.root.after(0, lambda: self._agent_failed(str(exc)))
         threading.Thread(target=worker, daemon=True).start()
+
+    def _agent_failed(self, reason):
+        self.chat.configure(state="normal")
+        content = self.chat.get("1.0", "end-1c")
+        marker = "ALPHA\\nIniciando núcleo y procesando solicitud…\\n\\n"
+        if marker in content:
+            content = content.rsplit(marker, 1)[0]
+            self.chat.delete("1.0", "end")
+            self.chat.insert("end", content)
+        self.chat.configure(state="disabled")
+        self._append("SISTEMA", reason)
+        log_activity("ALPHA AGENT no pudo completar la solicitud", "warning")
+        self.status.configure(text="● ALPHA AGENT no disponible", foreground="#ffbf69")
+
+    def close(self):
+        try:
+            self.agent.close()
+        finally:
+            self.root.destroy()
 
     def _response_ready(self, answer):
         self.chat.configure(state="normal")
@@ -158,7 +176,7 @@ class AlphaAssistant:
         self.chat.configure(state="disabled")
         self._append("ALPHA", answer)
         log_activity("Respuesta del motor recibida correctamente", "success")
-        self.status.configure(text="● Jan conectado", foreground="#5eead4")
+        self.status.configure(text="● ALPHA activo · Jan conectado", foreground="#5eead4")
 
 
 def main():

@@ -1,0 +1,36 @@
+# ALPHA AGENT — integración en ALPHA OS
+
+**Estado:** código del núcleo integrado en el overlay de escritorio; ejecución y pruebas de extremo a extremo pendientes.  
+**Origen:** `jazbelx-cloud-admin/jazbelx-ai-lab`, ref `alpha-agent/0.34-readonly-file-inspection`, commit `ba1bc44668e79a2cf5b1f37d9cf9113e33087075`.  
+**Destino:** `jazbelx-cloud-admin/jazbelx-os-alpha:main`.
+
+## Qué se integra
+
+- Núcleo FastAPI ALPHA AGENT y módulos de configuración, autenticación, memoria conversacional SQLite, proveedores, planner, cola de tareas, workflows, Permission Broker, sandbox y recuperación.
+- ALPHA ASSISTANT conserva su interfaz y selector de modelos, pero las conversaciones pasan por ALPHA AGENT en lugar de enviar el historial directamente a Jan.
+- El supervisor local inicia el API como el usuario de escritorio, en un puerto efímero ligado exclusivamente a `127.0.0.1`.
+- La autenticación usa un token local aleatorio, persistido en `~/.local/share/alpha/agent/api.token` con permisos `0600`; las bases SQLite y la conversación se guardan en el mismo directorio privado.
+- El workspace queda en `~/.local/share/alpha/agent/workspace`.
+- Dependencias Debian Trixie: FastAPI, Uvicorn, HTTPX, Pydantic Settings, dotenv y Bubblewrap.
+- El registro de componentes identifica ALPHA AGENT como componente integrado, sin declararlo operativo antes de sus pruebas.
+
+## Límites vigentes
+
+- El proveedor inicial es local y compatible con OpenAI; la lista de modelos se obtiene del endpoint local configurado (Jan por defecto). No se activa proveedor cloud ni fallback silencioso.
+- El catálogo de tareas sigue limitado a `workspace_list`, `workspace_read_file` y `workspace_analyze_text`. El planner puede producir vistas previas y los workflows requieren aprobación explícita por paso.
+- No se habilitan shell arbitrario, navegador, acceso general a red, borrado ni reemplazo libre de archivos.
+- El API local se inicia al enviar el primer mensaje y se cierra al cerrar la aplicación.
+- ALPHA MEMORY continúa como almacén explícito separado: esta integración todavía no inyecta recuerdos automáticamente en el chat ni conecta el nuevo Memory Gateway del laboratorio.
+- Voz, móvil, sincronización y proveedores cloud siguen desactivados.
+
+## Validación requerida
+
+El workflow ISO incluye pruebas del runtime local y compilación sintáctica de los módulos Agent, pero no se ha ejecutado. Antes de declarar ALPHA OS funcional se debe:
+1. Ejecutar las pruebas del runtime y las pruebas del backend ALPHA AGENT.
+2. Confirmar que el motor local devuelve modelos y que ALPHA AGENT completa un chat autenticado.
+3. Confirmar persistencia de conversación tras cerrar y reabrir la aplicación.
+4. Probar lectura del workspace, aislamiento de rutas y que Bubblewrap falle cerrado si no está disponible.
+5. Probar ALPHA MEMORY por separado e integrar su Gateway read-only después de verificar identidad y alcance de proyecto.
+6. Construir ISO AMD64, verificar checksum y arrancar BIOS/UEFI.
+
+No se han ejecutado GitHub Actions, builds ISO ni pruebas de hardware con este cambio.
