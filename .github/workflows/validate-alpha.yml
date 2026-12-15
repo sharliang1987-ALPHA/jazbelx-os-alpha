@@ -67,6 +67,13 @@ jobs:
           bash -n jazbelx-os-alpha/scripts/build-iso.sh jazbelx-os-alpha/scripts/sync-desktop.sh
           /bin/sh -n jazbelx-os-alpha/build/auto/config jazbelx-os-alpha/build/auto/build jazbelx-os-alpha/build/auto/clean
 
+      - name: Install Tkinter for desktop module tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y python3-tk
+
       - name: Validate project overlay and desktop packaging
         shell: bash
         run: |
