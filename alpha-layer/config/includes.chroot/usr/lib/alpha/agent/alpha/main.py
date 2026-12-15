@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Depends, HTTPException, Header, Query
+from fastapi import FastAPI, Depends, HTTPException, Header, Query\nimport httpx
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -32,7 +32,7 @@ from .workflow_store import WorkflowStore
 from .workflow_executor import run_workflow_step as execute_workflow_step
 from .sandbox import SandboxUnavailable
 from .recovery import classify_workflow_failure, recovery_context
-from .github_repository import normalize_github_repository_url
+from .github_repository import (normalize_github_repository_url, GitHubRepositoryImporter, RepositoryImportError)
 
 settings = get_settings()
 memory: MemoryStore | None = None
@@ -152,6 +152,12 @@ class RepositoryRegistrationRequest(BaseModel):
     default_branch: str = Field(default="main", min_length=1, max_length=200)
 
 
+class RepositoryImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    repository_url: str = Field(min_length=12, max_length=512)
+    ref: str = Field(default="main", min_length=1, max_length=200)
+
+
 class RepositoryCommitRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     repository: str = Field(min_length=3, max_length=140)
@@ -244,6 +250,38 @@ async def register_github_repository(
         "files_imported": False,
         "code_executed": False,
     }
+
+
+@app.post("/api/v1/repositories/import", status_code=201)
+def import_github_repository(
+    request: RepositoryImportRequest,
+    owner_id: str = Depends(require_owner),
+):
+    """Fetch a public GitHub snapshot and stage verified files without executing them."""
+    if memory_archive is None:
+        raise HTTPException(status_code=503, detail="Persistent memory journal is not ready.")
+    try:
+        repository = normalize_github_repository_url(request.repository_url)
+        result = GitHubRepositoryImporter(settings.workspace_path).import_repository(repository, request.ref)
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except (ValueError, RepositoryImportError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="GitHub could not be reached securely.")
+    except OSError:
+        raise HTTPException(status_code=503, detail="Repository snapshot could not be written safely.")
+    try:
+        memory_archive.record_event(owner_id, "github.repository.imported", {
+            "repository": result["repository"], "commit_sha": result["commit_sha"],
+            "ref": result["ref"], "file_count": result["file_count"],
+            "total_bytes": result["total_bytes"], "destination": result["destination"],
+            "source_code_executed": False, "existing_files_overwritten": False,
+        }, project_id=f"repo:{repository}")
+    except (MemoryArchiveError, OSError, ValueError):
+        # Imported snapshot is intact; surface journal failure so the operation is not silently forgotten.
+        raise HTTPException(status_code=503, detail="Snapshot imported, but its memory event could not be persisted.")
+    return {"imported": True, **result}
 
 
 @app.post("/api/v1/repositories/commits", status_code=202)

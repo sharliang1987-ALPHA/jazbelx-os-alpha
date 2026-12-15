@@ -147,3 +147,21 @@ or imported files. The next connector stage must fetch GitHub metadata/tree thro
 trusted read-only integration, validate every path and size, then stage files in an
 isolated repository workspace. No repository source is executed, no existing workspace
 file is overwritten, and no GitHub write permission is required.
+
+
+### Controlled GitHub snapshot import
+
+The authenticated endpoint `POST /api/v1/repositories/import` imports a public GitHub
+repository snapshot at a resolved commit SHA. It contacts only the fixed HTTPS GitHub API
+host, disables redirects and environment proxy inheritance, and verifies each downloaded
+blob against the Git object SHA-1 before writing. The recursive tree must be complete.
+Imports are capped at 250 regular files, 2 MiB per file, and 25 MiB total. Symlinks,
+submodules, unsupported Git object modes, traversal paths, duplicate paths, and oversized
+files stop the import before publication.
+
+Files are written with non-executable permissions into a private staging directory and
+published atomically under `workspace/repositories/owner/repository/commit-sha`. Existing
+snapshots are never overwritten. A manifest records every imported path, Git blob SHA,
+size, repository, ref, and commit. Repository code is never executed. This initial
+connector supports public repositories only; private-repository credentials and larger
+repository streaming are not enabled.
