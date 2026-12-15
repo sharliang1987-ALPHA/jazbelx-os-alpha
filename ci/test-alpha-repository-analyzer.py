@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-AGENT_ROOT = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha"
+AGENT_ROOT = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/agent"
 sys.path.insert(0, str(AGENT_ROOT))
-from repository_analyzer import RepositoryAnalyzer, RepositoryAnalysisError
+from alpha.repository_analyzer import RepositoryAnalyzer, RepositoryAnalysisError
 
 
 def git_blob(data):

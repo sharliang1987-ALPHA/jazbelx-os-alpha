@@ -165,3 +165,8 @@ snapshots are never overwritten. A manifest records every imported path, Git blo
 size, repository, ref, and commit. Repository code is never executed. This initial
 connector supports public repositories only; private-repository credentials and larger
 repository streaming are not enabled.
+
+
+### Verified static analysis of imported repositories
+
+Every successful public snapshot import is followed by a bounded static analysis. The analyzer revalidates the repository manifest and each Git blob SHA before reading files, rejects path escapes and symlinks, and never imports or executes repository code. It extracts language counts, recognized project manifests, declared dependencies, framework hints, top-level component directories, likely entry points, tests, documentation, and CI configuration. Findings are stored as an idempotent, owner-scoped github.repository.analyzed event in continuous memory, keyed by repository, commit, and analyzer version. The result is metadata discovery, not a semantic code audit or a dependency/security verdict. Analysis is bounded to the same 250-file / 25-MiB snapshot limits and does not install packages or follow project build scripts.

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tomllib
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
@@ -104,12 +105,13 @@ def _read_verified(snapshot: Path, item: dict) -> bytes:
     try:
         resolved = path.resolve(strict=True)
         resolved.relative_to(snapshot)
-        info = path.lstat()
-        if not path.is_file() or not os.path.isfile(path):
-            raise RepositoryAnalysisError("Snapshot contains a non-regular file.")
-        if info.st_size != expected_size:
-            raise RepositoryAnalysisError("Imported file size no longer matches its manifest.")
-        with path.open("rb") as stream:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise RepositoryAnalysisError("Snapshot contains a non-regular file.")
+            if info.st_size != expected_size:
+                raise RepositoryAnalysisError("Imported file size no longer matches its manifest.")
             content = stream.read(2 * 1024 * 1024 + 1)
     except OSError as exc:
         raise RepositoryAnalysisError("Imported file cannot be read safely.") from exc

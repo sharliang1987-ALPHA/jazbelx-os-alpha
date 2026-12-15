@@ -146,6 +146,17 @@ class AlphaAssistant:
             f"Ubicación: {result.get('destination')}\n"
             "El código se guardó sin ejecutarse.",
         )
+        analysis = result.get("analysis", {})
+        if analysis.get("integrity_verified"):
+            self._append(
+                "ANÁLISIS",
+                f"{analysis.get('summary', 'Análisis estático completado.')}\n"
+                f"Frameworks: {', '.join(analysis.get('framework_hints', [])) or 'No identificados'}\n"
+                f"Dependencias detectadas: {len(analysis.get('dependencies', []))}\n"
+                "El análisis fue estático; no se ejecutó código ni se instalaron dependencias.",
+            )
+        else:
+            self._append("ANÁLISIS", "La copia se importó, pero el análisis estático no pudo completarse.")
         log_activity("Snapshot de repositorio GitHub importado", "success")
 
     def _github_import_failed(self, reason):

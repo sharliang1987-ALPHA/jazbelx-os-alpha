@@ -307,6 +307,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/ci/test-agent-runtime.py"
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-memory-gateway.py"
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-memory-archive.py"
+          python3 "$GITHUB_WORKSPACE/ci/test-alpha-repository-analyzer.py"
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha_memory_*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/memory_archive.py "$GITHUB_WORKSPACE"/scripts/import-chatgpt-export.py
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/*.py "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/agent_runtime.py"
           python3 -m py_compile "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_client.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_window.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py"
