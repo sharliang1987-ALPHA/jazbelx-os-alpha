@@ -1,6 +1,7 @@
 """Owner-scoped chat journal with verified weekly gzip archives."""
 from __future__ import annotations
 import gzip, hashlib, json, os, re, sqlite3, tempfile
+from contextlib import contextmanager
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,12 +38,20 @@ class MemoryArchive:
             db.execute("CREATE INDEX IF NOT EXISTS idx_memory_events_owner_time ON memory_events(owner_id,occurred_at DESC)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_memory_events_compaction ON memory_events(archived_at,occurred_at)")
 
+    @contextmanager
     def _connect(self):
         db=sqlite3.connect(self.database_path, timeout=15)
         db.row_factory=sqlite3.Row
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA synchronous=FULL")
-        return db
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     @staticmethod
     def _owner(owner):
@@ -110,7 +119,8 @@ class MemoryArchive:
         count=0
         for (owner,project,week),batch in groups.items():
             self._owner(owner)
-            folder=self.archive_root/owner/week[:4]
+            project_key=hashlib.sha256(project.encode("utf-8")).hexdigest()[:16]
+            folder=self.archive_root/owner/project_key/week[:4]
             folder.mkdir(parents=True,exist_ok=True,mode=0o700)
             os.chmod(folder.parent,0o700); os.chmod(folder,0o700)
             path=folder/f"{week}.jsonl.gz"

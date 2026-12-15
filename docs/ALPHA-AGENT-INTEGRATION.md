@@ -61,3 +61,22 @@ offline build script deliberately stops when `alpha-layer/alpha-memory/Cargo.loc
 missing. That lockfile must be generated, reviewed, committed, and used to validate the
 offline Rust build before the engine can be staged into the ISO. No ISO build or GitHub
 Actions run has been started as part of this integration.
+
+
+## Automatic project memory and weekly compaction
+
+Every user and assistant chat turn is journaled automatically in the owner-scoped SQLite
+database. Before each response, Alpha searches the hot journal and verified compressed
+archives and injects matching records as untrusted historical context. No checkbox is
+required for this continuous conversation memory.
+
+Common credential formats are redacted before persistence. At the first Agent startup or
+chat after a week boundary, complete prior ISO weeks are grouped by owner and project and
+written to `memory-archive/<owner>/<project-hash>/<year>/<year>-Www.jsonl.gz`. The archive
+is written atomically, fsynced, read back, and hash-verified before duplicate payloads are
+cleared from SQLite. If compaction fails, original rows remain available. Search verifies
+archive checksums before using archived records.
+
+This initial automatic journal captures ALPHA AGENT conversations. Full action/file/task
+event coverage and one-time import of prior ChatGPT exports are separate ingestion stages;
+the OS cannot read other ChatGPT conversations unless those exports are supplied.
