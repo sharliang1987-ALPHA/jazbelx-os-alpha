@@ -149,7 +149,7 @@ class AlphaAssistant:
     def _agent_failed(self, reason):
         self.chat.configure(state="normal")
         content = self.chat.get("1.0", "end-1c")
-        marker = "ALPHA\\nIniciando núcleo y procesando solicitud…\\n\\n"
+        marker = "ALPHA\nIniciando núcleo y procesando solicitud…\n\n"
         if marker in content:
             content = content.rsplit(marker, 1)[0]
             self.chat.delete("1.0", "end")
@@ -168,14 +168,14 @@ class AlphaAssistant:
     def _response_ready(self, answer):
         self.chat.configure(state="normal")
         content = self.chat.get("1.0", "end-1c")
-        marker = "ALPHA\nProcesando solicitud…\n\n"
+        marker = "ALPHA\nIniciando núcleo y procesando solicitud…\n\n"
         if marker in content:
             content = content.rsplit(marker, 1)[0]
             self.chat.delete("1.0", "end")
             self.chat.insert("end", content)
         self.chat.configure(state="disabled")
         self._append("ALPHA", answer)
-        log_activity("Respuesta del motor recibida correctamente", "success")
+        log_activity("Respuesta de ALPHA AGENT recibida correctamente", "success")
         self.status.configure(text="● ALPHA activo · Jan conectado", foreground="#5eead4")
 
 
