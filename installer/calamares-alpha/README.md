@@ -1,41 +1,47 @@
 # ALPHA OS — Calamares integration prototype
 
-**Status: design/configuration prototype only. It is deliberately not copied into the ISO.**
+**Status: configuration and package-closure draft. Not copied into the ISO yet.**
 
 Target platform: Debian 13 Trixie amd64, Calamares 3.3.14-1.
 
-## Implemented in this prototype
-- Explicit Calamares module sequence for a normal chroot-based installation.
-- User creation is part of the visible pre-install workflow and executed in the target system.
-- Installation confirmation is mandatory (prompt-install: true).
-- Partitioning starts with no destructive choice selected.
-- LVM is hidden until its recovery and support policy is designed.
-- A target-chroot shellprocess job removes the live-only LightDM autologin drop-in after the display-manager module has configured the installed system.
-- Installer cancellation remains available; cancellation during execution cannot promise rollback of disk blocks already written.
+## Configured components
+- Explicit Calamares sequence for a normal chroot-based installation.
+- users.conf creates one selected user, grants the Debian sudo group, disables root-password setup and disables autologin.
+- Password policy requires at least eight characters; home directory permissions are private (0700).
+- displaymanager.conf selects LightDM and Openbox.
+- unpackfs.conf reads /run/live/medium/live/filesystem.squashfs and expands it into the target root.
+- remove-live-autologin.conf runs inside the target root and removes the live-only LightDM diagnostic/autologin drop-in after display-manager configuration.
+- Installation confirmation is mandatory; partitioning has no preselected destructive action; LVM remains disabled.
+
+## Live-media source evidence
+The ISO boots with boot=live and stores the root image at /live/filesystem.squashfs. Debian Trixie live-boot defines /run/live/medium as its mount point and live as the media subdirectory. Therefore the staged unpackfs path resolves to /run/live/medium/live/filesystem.squashfs. This is supported by the Trixie live-boot source baseline, but still requires runtime confirmation in ALPHA's own QEMU boot before enabling installation.
+
+## Package closure draft
+alpha-installer.list.chroot stages Calamares, SquashFS extraction, rsync, sudo, partitioning, filesystem and BIOS/UEFI boot tools. It is deliberately not consumed by the current ISO workflow. The exact dependency closure must be verified by an amd64 Debian Trixie package installation simulation and then by inspecting Calamares debug output for all configured modules.
 
 ## Deliberately not enabled
-The prototype is not deployable yet. Do not copy it into alpha-layer/config/includes.chroot/etc/calamares, add Calamares to the package list, or add a desktop launcher until every gate below is closed.
+Do not copy this prototype into alpha-layer/config/includes.chroot/etc/calamares, add the installer package list to the build, or add a desktop launcher until every gate below is closed.
 
 ## Blocking integration gates
-1. **Media discovery:** identify the actual live-media mount path and verify the squashfs path on BIOS and UEFI boots. No guessed path is accepted.
-2. **Image extraction:** configure and test unpackfs.conf against the real filesystem.squashfs; prove the source is not the target disk and the copied root is complete.
-3. **Mount/FSTAB:** validate the exact partition-to-mount mapping for GPT/UEFI and MBR/BIOS, including swap policy and UUID generation.
-4. **Bootloader:** prove GRUB installation target selection in both firmware modes and ensure no host disk is selected accidentally.
-5. **Live-user isolation:** the account created by live-config exists only in the running Live session; verify it is not present in the extracted SquashFS. The installed account must come only from Calamares users module.
-6. **Autologin removal:** the target shellprocess removes the live-only LightDM drop-in after displaymanager configuration. Verify the final target has no autologin setting in any LightDM config source.
+1. **Live runtime discovery:** boot ALPHA's own ISO in QEMU and record /run/live/medium, the exact filesystem.squashfs path, and its mount source in the guest. Test BIOS and UEFI.
+2. **Image extraction:** run unpackfs against a disposable QEMU target disk; verify the extracted root contains the expected ALPHA system and that the source is not the target disk.
+3. **Mount/FSTAB:** validate GPT/UEFI and MBR/BIOS partition mappings, swap policy, UUID generation and ESP mount.
+4. **Bootloader:** prove GRUB installation target selection in both firmware modes; verify the host/runner disk is never selected.
+5. **Live-user isolation:** the user account is created at boot by live-config and was absent from the base SquashFS inspection. Verify again against the final target after unpackfs; only the Calamares-selected account may exist as a normal user.
+6. **Autologin removal:** verify the final target has no autologin setting in any LightDM config source after the cleanup job.
 7. **Machine identity:** regenerate machine-id, SSH host keys (if present), initramfs and filesystem identifiers as appropriate.
-8. **Package closure:** verify all Calamares modules, Qt/KDE dependencies, partition tools, GRUB variants, filesystem tools and policy integration are present in Debian Trixie.
+8. **Package closure:** resolve all packages on Debian Trixie amd64 and verify Calamares modules, Qt dependencies, partition tools, GRUB variants, filesystem tools and policy integration.
 9. **Failure behavior:** test cancellation before commit, simulated failure during copy, bootloader failure, and recovery/logging without leaking passwords.
 10. **Virtual hardware matrix:** disposable QEMU disks only; test BIOS/MBR and UEFI/GPT. No physical disk test until those pass.
 
 ## Architecture decision
-Calamares is the installation transaction coordinator, not ALPHA's system intelligence. ALPHA's own installer preflight/permission layer must inspect hardware, storage, firmware mode, available space, media integrity and proposed disk changes. It then presents a deterministic plan. Calamares performs supported install jobs only after the user confirms the final disk plan. The permission layer must never silently approve repartitioning or overwrite operations.
+Calamares is the installation transaction coordinator, not ALPHA's system intelligence. ALPHA's installer preflight/permission layer must inspect hardware, storage, firmware mode, available space, media integrity and proposed disk changes. It then presents a deterministic plan. Calamares performs supported install jobs only after the user confirms the final disk plan. The permission layer must never silently approve repartitioning or overwrite operations.
 
 ## Account lifecycle
-- Live session: temporary account user, created by live-config during boot; its credentials are not copied from the running session into the target.
-- Installer: collect display name, username and password through the Calamares users module.
-- Installed OS: create exactly the selected account; no generic password, no known default password, no copied live account, no autologin.
-- First boot: verify account and login manager; do not ask for credentials again if installation completed correctly.
+- Live session: temporary user, created by live-config during boot; the base SquashFS inspection found no such account.
+- Installer: collect display name, username and password through Calamares users module.
+- Installed OS: exactly the selected account; no generic password, no known default password, no copied live account, no autologin.
+- First boot: verify the selected account can log in and elevate through sudo.
 
 ## Autonomy and authorization
 ALPHA may perform non-destructive inventory and prepare a proposed install plan without repeated prompts. A destructive storage operation requires one explicit, informed approval that names the physical disk, partitions and data-loss consequence. Reboot after installation is a separate explicit choice.
@@ -43,12 +49,14 @@ ALPHA may perform non-destructive inventory and prepare a proposed install plan 
 ## Acceptance criteria
 A release candidate is blocked until automated tests prove:
 - YAML parses and all referenced module configs exist.
-- Calamares debug mode loads every configured module on the exact Debian package version.
-- Installer source media is found and unpacked correctly.
+- Calamares debug mode loads every configured module on exact Debian package version.
+- The live-media source is found and unpacked correctly.
 - The installed system has no live user/autologin and has the chosen admin user.
 - BIOS/MBR and UEFI/GPT installations boot in QEMU.
 - No host/runner disks are touched by tests.
 - CI artifacts include logs and disk-image metadata, never passwords or secrets.
 
-## Source baseline
-The sequence and top-level keys follow Debian Trixie Calamares 3.3.14-1. The shellprocess configuration follows the 3.3 module contract: dontChroot=false runs commands in the target root. Module configuration must be checked against that exact version, not copied from current upstream main.
+## Source baselines
+- Calamares settings and modules: Debian Trixie Calamares 3.3.14-1.
+- Live media mount path: Debian Trixie live-boot 1:20250815~deb13u1.
+- Module options are checked against Calamares 3.3 source contracts, not guessed from current upstream main.
