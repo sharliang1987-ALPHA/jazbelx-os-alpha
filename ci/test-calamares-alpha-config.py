@@ -2,6 +2,7 @@
 """Static safety checks for ALPHA's Calamares integration prototype."""
 from pathlib import Path
 import re
+import xml.etree.ElementTree as ET
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +73,11 @@ launcher = (ROOT / "alpha-layer/config/includes.chroot/usr/share/applications/ca
 require("Name=Install ALPHA OS" in launcher and "Exec=pkexec calamares" in launcher, "ISO overlay replaces Debian installer launcher with ALPHA branding")
 hidden_launcher = (ROOT / "alpha-layer/config/includes.chroot/usr/share/applications/calamares.desktop").read_text(encoding="utf-8")
 require("NoDisplay=true" in hidden_launcher, "generic duplicate Calamares launcher is hidden")
+menu_path = ROOT / "alpha-layer/config/includes.chroot/etc/xdg/openbox/menu.xml"
+menu_tree = ET.parse(menu_path)
+menu_text = menu_path.read_text(encoding="utf-8")
+require("pkexec calamares" in menu_text and "rofi -show drun" in menu_text, "Openbox menu exposes installer and full application launcher")
+require(all(name in menu_text for name in ("assistant_app.py", "command_center.py", "system_manager_ui.py", "system_monitor.py")), "Openbox menu exposes ALPHA core desktop tools")
 package_list = (ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot").read_text(encoding="utf-8")
 require(not re.search(r"(?m)^calamares(?:\s|$)", package_list), "Calamares is isolated in the live installer package list, not the installed system core list")
 package_list = (BASE / "alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines()
