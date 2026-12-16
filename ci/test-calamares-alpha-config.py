@@ -92,10 +92,12 @@ package_list = (BASE / "alpha-installer.list.chroot").read_text(encoding="utf-8"
 packages = {line.strip() for line in package_list if line.strip() and not line.lstrip().startswith("#")}
 required_packages = {"calamares", "calamares-settings-debian", "squashfs-tools", "rsync", "sudo", "parted", "dosfstools", "efibootmgr", "grub-pc-bin", "grub-efi-amd64-bin"}
 require(required_packages.issubset(packages), "staged package list includes Calamares, extraction, sudo, partition and BIOS/UEFI tools")
+require("sudo" in packages, "live session includes sudo for the live-config privilege bootstrap")
 require("alpha-installer.list.chroot" in workflow, "installer package list is consumed by ISO build")
 target_packages = set(line.strip() for line in (ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#"))
 required_target = {"sudo", "cryptsetup", "cryptsetup-initramfs", "keyutils", "grub-pc-bin", "grub-efi-amd64-bin", "efibootmgr"}
 require(required_target.issubset(target_packages), "installed target includes sudo, GRUB BIOS/UEFI and LUKS initramfs support")
+require({"pkexec", "polkitd", "lxpolkit"}.issubset(target_packages), "live and installed desktop include PolicyKit authentication components")
 overlay = ROOT / "alpha-layer/config/includes.chroot"
 require((overlay / "etc/calamares/settings.conf").read_text(encoding="utf-8") == settings, "ISO overlay settings exactly match validated Calamares settings")
 for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "packages.conf", "grubcfg.conf", "fstab.conf"):
