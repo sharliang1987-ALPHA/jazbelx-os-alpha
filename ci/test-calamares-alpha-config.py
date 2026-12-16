@@ -108,6 +108,9 @@ required_target = {"sudo", "cryptsetup", "cryptsetup-initramfs", "keyutils", "gr
 require(required_target.issubset(target_packages), "installed target includes sudo, GRUB BIOS/UEFI and LUKS initramfs support")
 require({"pkexec", "polkitd", "lxpolkit"}.issubset(target_packages), "live and installed desktop include PolicyKit authentication components")
 require((overlay / "etc/calamares/settings.conf").read_text(encoding="utf-8") == settings, "ISO overlay settings exactly match validated Calamares settings")
+require((BASE / "partition.conf").read_text(encoding="utf-8") == partition, "legacy partition prototype and active module config remain synchronized")
+require((overlay / "etc/calamares/branding/alpha/branding.desc").read_text(encoding="utf-8") == (BASE / "branding/alpha/branding.desc").read_text(encoding="utf-8"), "ISO overlay branding descriptor matches validated ALPHA branding")
+require((overlay / "etc/calamares/branding/alpha/alpha-mark.svg").read_bytes() == (BASE / "branding/alpha/alpha-mark.svg").read_bytes(), "ISO overlay includes the exact ALPHA branding logo")
 for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "packages.conf", "grubcfg.conf", "fstab.conf"):
     require((overlay / "etc/calamares/modules" / name).read_text(encoding="utf-8") == (MODULES / name).read_text(encoding="utf-8"), "ISO overlay module matches validated " + name)
 overlay_packages = {line.strip() for line in (ROOT / "alpha-layer/config/package-lists/alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")}
