@@ -14,6 +14,8 @@ PAIRS = {
     "grubcfg": CONFIG / "grubcfg.conf",
     "fstab": CONFIG / "fstab.conf",
     "displaymanager": CONFIG / "displaymanager.conf",
+    "mount": Path("/etc/calamares/modules/mount.conf"),
+    "services-systemd": Path("/etc/calamares/modules/services-systemd.conf"),
     "bootloader": CONFIG / "bootloader.conf",
 }
 
