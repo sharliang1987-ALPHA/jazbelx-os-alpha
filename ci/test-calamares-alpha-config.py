@@ -61,11 +61,11 @@ require(dm.get("defaultDesktopEnvironment", {}).get("desktopFile") == "openbox",
 unpack = configs["unpackfs.conf"].get("unpack", [])
 require(len(unpack) == 1 and unpack[0].get("source") == "/run/live/medium/live/filesystem.squashfs", "unpackfs source matches Debian live-boot media mount path")
 require(unpack[0].get("sourcefs") == "squashfs" and unpack[0].get("destination") == "", "unpackfs installs the live SquashFS into target root")
-require("integrated into the ISO build overlay" in readme, "prototype is explicitly blocked from ISO deployment")
+require("integrated into the ISO build overlay" in readme, "installer is staged in the build overlay pending real installation tests")
 require("Live runtime discovery" in readme and "Virtual hardware matrix" in readme, "media and BIOS/UEFI gates remain documented")
 workflow = (ROOT / ".github/workflows/build-iso.yml").read_text(encoding="utf-8")
 require("alpha-installer.list.chroot" in workflow, "ISO workflow includes the Calamares package list")
-require("workflow_dispatch:" in workflow and "\\n  push:" not in workflow, "ISO 0.2 build remains manual-only")
+require("workflow_dispatch:" in workflow and "\n  push:" not in workflow, "ISO 0.2 build remains manual-only")
 for rel in ("etc/calamares/settings.conf", "etc/calamares/modules/partition.conf", "etc/calamares/modules/users.conf", "etc/calamares/modules/displaymanager.conf", "etc/calamares/modules/unpackfs.conf", "etc/calamares/modules/bootloader.conf", "etc/calamares/modules/remove-live-autologin.conf", "etc/calamares/branding/alpha/branding.desc"):
     require((ROOT / "alpha-layer/config/includes.chroot" / rel).is_file(), "ISO overlay contains " + rel)
 launcher = (ROOT / "alpha-layer/config/includes.chroot/usr/share/applications/calamares-install-debian.desktop").read_text(encoding="utf-8")
@@ -73,7 +73,7 @@ require("Name=Install ALPHA OS" in launcher and "Exec=pkexec calamares" in launc
 hidden_launcher = (ROOT / "alpha-layer/config/includes.chroot/usr/share/applications/calamares.desktop").read_text(encoding="utf-8")
 require("NoDisplay=true" in hidden_launcher, "generic duplicate Calamares launcher is hidden")
 package_list = (ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot").read_text(encoding="utf-8")
-require(not re.search(r"(?m)^calamares(?:\s|$)", package_list), "Calamares is not installed before integration gates pass")
+require(not re.search(r"(?m)^calamares(?:\s|$)", package_list), "Calamares is isolated in the live installer package list, not the installed system core list")
 package_list = (BASE / "alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines()
 packages = {line.strip() for line in package_list if line.strip() and not line.lstrip().startswith("#")}
 required_packages = {"calamares", "calamares-settings-debian", "squashfs-tools", "rsync", "sudo", "parted", "dosfstools", "efibootmgr", "grub-pc-bin", "grub-efi-amd64-bin"}
