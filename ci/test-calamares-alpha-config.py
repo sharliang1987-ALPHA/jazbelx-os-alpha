@@ -88,6 +88,7 @@ require("NoDisplay=true" in hidden_launcher, "generic duplicate Calamares launch
 menu_path = ROOT / "alpha-layer/config/includes.chroot/etc/xdg/openbox/menu.xml"
 menu_tree = ET.parse(menu_path)
 menu_text = menu_path.read_text(encoding="utf-8")
+require("xmlns=\"http://openbox.org/3.4/menu\"" in menu_text, "Openbox menu uses the supported XML namespace")
 require("pkexec calamares" in menu_text and "rofi -show drun" in menu_text, "Openbox menu exposes installer and full application launcher")
 require(all(name in menu_text for name in ("assistant_app.py", "command_center.py", "system_manager_ui.py", "system_monitor.py")), "Openbox menu exposes ALPHA core desktop tools")
 autostart = (overlay / "etc/xdg/openbox/autostart").read_text(encoding="utf-8")
