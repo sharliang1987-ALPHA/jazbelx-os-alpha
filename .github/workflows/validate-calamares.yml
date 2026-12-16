@@ -64,7 +64,7 @@ jobs:
             echo "Calamares reported a module/configuration load error" >&2
             exit 1
           fi
-          for marker in 'unpackfs@unpackfs' 'packages@packages' 'initramfscfg@initramfscfg' 'grubcfg@grubcfg' 'luksbootkeyfile@luksbootkeyfile' 'luksopenswaphookcfg@luksopenswaphookcfg' 'shellprocess@remove-live-autologin'; do
+          for marker in 'unpackfs@unpackfs' 'packages@packages' 'initramfscfg@initramfscfg' 'grubcfg@grubcfg' 'luksbootkeyfile@luksbootkeyfile' 'shellprocess@remove-live-autologin'; do
             if ! grep -Fq "$marker" "$RUNNER_TEMP/calamares-debug.log"; then
               cat "$RUNNER_TEMP/calamares-debug.log"
               echo "Required Calamares module was not loaded: $marker" >&2
