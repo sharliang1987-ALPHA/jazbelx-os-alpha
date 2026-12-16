@@ -25,3 +25,6 @@ El comando alpha-system-manager check realiza una simulación APT (apt-get -s up
 
 ## Instalación inicial
 La sesión Live es temporal. La instalación en disco debe crear el usuario administrador durante el asistente de instalación y no reutilizar la cuenta temporal Live. El primer arranque del sistema instalado verifica que exista una cuenta administrativa válida. La sesión Live nunca debe solicitar ni persistir credenciales personales.
+
+## Interfaz gráfica inicial
+El lanzador ALPHA SYSTEM MANAGER abre una ventana Tkinter sin privilegios que lee el último informe JSON y muestra fecha, cantidad y nombres de paquetes. La interfaz es deliberadamente de solo lectura: no puede invocar APT, instalar, eliminar ni reiniciar. El siguiente hito conectará las solicitudes de autorización con el Permission Broker y un ejecutor privilegiado restringido.
