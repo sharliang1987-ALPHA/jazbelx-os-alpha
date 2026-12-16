@@ -46,7 +46,7 @@ require(dm.get("defaultDesktopEnvironment", {}).get("desktopFile") == "openbox",
 unpack = configs["unpackfs.conf"].get("unpack", [])
 require(len(unpack) == 1 and unpack[0].get("source") == "/run/live/medium/live/filesystem.squashfs", "unpackfs source matches Debian live-boot media mount path")
 require(unpack[0].get("sourcefs") == "squashfs" and unpack[0].get("destination") == "", "unpackfs installs the live SquashFS into target root")
-require("not copied into the ISO" in readme, "prototype is explicitly blocked from ISO deployment")
+require("Not copied into the ISO yet" in readme, "prototype is explicitly blocked from ISO deployment")
 require("Media discovery" in readme and "Virtual hardware matrix" in readme, "media and BIOS/UEFI gates remain documented")
 workflow = (ROOT / ".github/workflows/build-iso.yml").read_text(encoding="utf-8")
 require("installer/calamares-alpha" not in workflow, "ISO workflow does not deploy the unvalidated prototype")
