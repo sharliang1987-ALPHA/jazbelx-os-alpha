@@ -15,6 +15,14 @@ fonts-noto-core
 xdg-utils
 feh
 user-setup
+# Target-system account elevation and bootloader/cryptographic support.
+sudo
+cryptsetup
+cryptsetup-initramfs
+keyutils
+grub-pc-bin
+grub-efi-amd64-bin
+efibootmgr
 python3
 python3-tk
 accountsservice
