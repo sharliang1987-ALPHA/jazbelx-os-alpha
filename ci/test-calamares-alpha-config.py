@@ -12,7 +12,7 @@ partition = (BASE / "partition.conf").read_text(encoding="utf-8")
 readme = (BASE / "README.md").read_text(encoding="utf-8")
 configs = {name: yaml.safe_load((MODULES / name).read_text(encoding="utf-8"))
            for name in ("users.conf", "displaymanager.conf", "unpackfs.conf",
-                        "remove-live-autologin.conf")}
+                        "remove-live-autologin.conf", "bootloader.conf")}
 settings_data = yaml.safe_load(settings)
 partition_data = yaml.safe_load(partition)
 
@@ -26,6 +26,9 @@ require(isinstance(settings_data, dict) and isinstance(partition_data, dict), "m
 require(all(isinstance(config, dict) for config in configs.values()), "all module configurations parse as YAML mappings")
 require(settings_data.get("prompt-install") is True and settings_data.get("dont-chroot") is False, "installation confirmation and target chroot are enforced")
 require(settings_data.get("branding") == "alpha", "installer uses ALPHA product branding")
+bootloader = configs["bootloader.conf"]
+require(bootloader.get("efiBootLoader") == "grub" and bootloader.get("efiBootloaderId") == "debian", "UEFI GRUB uses Debian-compatible EFI directory identifier")
+require(bootloader.get("installEFIFallback") is True, "UEFI fallback loader installation is enabled")
 brand_dir = BASE / "branding/alpha"
 brand = yaml.safe_load((brand_dir / "branding.desc").read_text(encoding="utf-8"))
 require(brand.get("strings", {}).get("productName") == "ALPHA OS", "Calamares branding identifies ALPHA OS")
