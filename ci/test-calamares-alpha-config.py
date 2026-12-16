@@ -7,6 +7,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "installer/calamares-alpha"
+overlay = ROOT / "alpha-layer/config/includes.chroot"
 MODULES = BASE / "modules"
 settings = (BASE / "settings.conf").read_text(encoding="utf-8")
 partition = (MODULES / "partition.conf").read_text(encoding="utf-8")
@@ -102,7 +103,6 @@ target_packages = set(line.strip() for line in (ROOT / "alpha-layer/config/packa
 required_target = {"sudo", "cryptsetup", "cryptsetup-initramfs", "keyutils", "grub-pc-bin", "grub-efi-amd64-bin", "efibootmgr"}
 require(required_target.issubset(target_packages), "installed target includes sudo, GRUB BIOS/UEFI and LUKS initramfs support")
 require({"pkexec", "polkitd", "lxpolkit"}.issubset(target_packages), "live and installed desktop include PolicyKit authentication components")
-overlay = ROOT / "alpha-layer/config/includes.chroot"
 require((overlay / "etc/calamares/settings.conf").read_text(encoding="utf-8") == settings, "ISO overlay settings exactly match validated Calamares settings")
 for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "packages.conf", "grubcfg.conf", "fstab.conf"):
     require((overlay / "etc/calamares/modules" / name).read_text(encoding="utf-8") == (MODULES / name).read_text(encoding="utf-8"), "ISO overlay module matches validated " + name)
