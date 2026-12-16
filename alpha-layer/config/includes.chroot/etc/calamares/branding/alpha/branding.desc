@@ -1,0 +1,29 @@
+---
+componentName: alpha
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: "800px,520px"
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+  productName: "ALPHA OS"
+  shortProductName: "ALPHA"
+  version: "0.1"
+  shortVersion: "0.1"
+  versionedName: "ALPHA OS 0.1"
+  shortVersionedName: "ALPHA OS"
+  bootloaderEntryName: "ALPHA OS"
+images:
+  productIcon: "alpha-mark.svg"
+  productLogo: "alpha-mark.svg"
+  productWelcome: "alpha-mark.svg"
+style:
+  SidebarBackground: "#07111F"
+  SidebarText: "#EAF7FF"
+  SidebarTextCurrent: "#07111F"
+  SidebarBackgroundCurrent: "#00CFE8"
+slideshowAPI: 2
+slideshow:
+  - alpha-mark.svg
