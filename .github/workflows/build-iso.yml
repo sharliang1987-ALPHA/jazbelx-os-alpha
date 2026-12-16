@@ -1,10 +1,6 @@
 name: Build JAZBELX OS Alpha ISO
 
 on:
-  # Activación temporal de una compilación de validación; se restaura a manual al iniciar.
-  push:
-    branches: [main]
-    paths: [.github/workflows/build-iso.yml]
   workflow_dispatch:
 
 concurrency:
@@ -56,6 +52,7 @@ jobs:
           install -d build/config/package-lists build/config/includes.chroot
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-core.list.chroot" build/config/package-lists/alpha-core.list.chroot
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-hardware.list.chroot" build/config/package-lists/alpha-hardware.list.chroot
+          install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-installer.list.chroot" build/config/package-lists/alpha-installer.list.chroot
           cp -a "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/." build/config/includes.chroot/
           install -d build/config/includes.chroot/usr/share/pixmaps
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
@@ -365,7 +362,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: jazbelx-os-alpha-0.1-iso
+          name: jazbelx-os-alpha-0.2-iso
           path: |
             jazbelx-os-alpha/build/*.iso
             jazbelx-os-alpha/build/*.iso.sha256
@@ -378,7 +375,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: jazbelx-os-alpha-0.1-boot-diagnostics
+          name: jazbelx-os-alpha-0.2-boot-diagnostics
           path: |
             jazbelx-os-alpha/build/qemu-logs/*.log
             jazbelx-os-alpha/build/qemu-logs/*.ppm
