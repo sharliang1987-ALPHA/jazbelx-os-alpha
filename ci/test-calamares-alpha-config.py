@@ -53,6 +53,14 @@ require("      - packages" in settings and settings.index("      - packages\n") 
 require("      - grubcfg" in settings and settings.index("      - grubcfg") < settings.index("      - bootloader"), "GRUB cryptodisk settings are applied before bootloader installation")
 require("      - initramfscfg" in settings and "      - initramfs" in settings and "      - initcpio" not in settings, "Debian initramfs-tools modules are used instead of Arch mkinitcpio")
 require("shellprocess@remove-live-autologin" in settings, "target cleanup job is in installer sequence")
+require("shellprocess@remove-installer-from-target" in settings, "installer artifact cleanup job is in installer sequence")
+instances = {item["id"]: item for item in settings_data.get("instances", [])}
+require(instances.get("remove-installer-from-target", {}).get("config") == "remove-installer-from-target.conf", "post-install cleanup instance selects its module config")
+installer_cleanup = configs["remove-installer-from-target.conf"]
+require(installer_cleanup.get("dontChroot") is False, "installer artifact cleanup runs inside installed target")
+cleanup_script = (ROOT / "installer/calamares-alpha/scripts/remove_installer_from_target.py").read_text(encoding="utf-8")
+require("calamares-install-debian.desktop" in cleanup_script and "CALAMARES_CONFIG" in cleanup_script and "Instalar ALPHA OS" in cleanup_script, "target cleanup removes installer launchers, configs and Openbox installer menu item")
+
 require(settings_data.get("instances", [{}])[0].get("config") == "remove-live-autologin.conf", "cleanup instance selects its module config")
 require(configs["remove-live-autologin.conf"].get("dontChroot") is False, "cleanup runs inside target chroot")
 require("/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf" in str(configs["remove-live-autologin.conf"].get("script")), "cleanup removes the exact Live-only LightDM override")
