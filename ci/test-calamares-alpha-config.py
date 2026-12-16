@@ -35,6 +35,7 @@ require(brand.get("componentName") == "alpha", "Calamares branding component id 
 require(brand.get("windowSize") == "800px,520px", "Calamares branding defines a valid window size")
 require(brand.get("strings", {}).get("productName") == "ALPHA OS", "Calamares branding identifies ALPHA OS")
 require((brand_dir / brand.get("images", {}).get("productLogo", "")).is_file(), "ALPHA branding logo asset exists")
+require(all((brand_dir / item).is_file() for item in brand.get("slideshow", [])), "all ALPHA branding slideshow assets exist")
 launcher = (BASE / "desktop/alpha-installer.desktop").read_text(encoding="utf-8")
 require("Exec=pkexec calamares" in launcher and "Name=Install ALPHA OS" in launcher, "staged installer launcher uses ALPHA branding and PolicyKit")
 require(partition_data.get("initialPartitioningChoice") == "none", "no destructive partitioning option is preselected")
