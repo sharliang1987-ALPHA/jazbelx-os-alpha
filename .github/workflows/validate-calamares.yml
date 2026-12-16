@@ -46,6 +46,7 @@ jobs:
           mkdir -p "$config_dir/modules"
           cp installer/calamares-alpha/settings.conf "$config_dir/settings.conf"
           cp /etc/calamares/modules/*.conf "$config_dir/modules/"
+          cp -a /usr/share/calamares/qml "$config_dir/qml"
           cp installer/calamares-alpha/modules/*.conf "$config_dir/modules/"
           set +e
           timeout --signal=TERM --kill-after=5s 25s             dbus-run-session -- xvfb-run -a             calamares -d -c "$config_dir" > "$RUNNER_TEMP/calamares-debug.log" 2>&1
