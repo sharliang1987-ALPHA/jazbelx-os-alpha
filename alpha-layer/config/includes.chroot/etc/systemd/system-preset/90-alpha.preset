@@ -1,0 +1,2 @@
+# ALPHA OS enables only the read-only scheduled update inventory.
+enable alpha-update-check.timer
