@@ -71,7 +71,7 @@ jobs:
               echo "Required Debian Calamares module is missing: $module" >&2
               exit 1
             fi
-            script="$(sed -n 's/^[[:space:]]*script:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$descriptor")"
+            script="$(sed -n 's/^[[:space:]]*script:[[:space:]]*"\([^"]*\)".*/\1/p' "$descriptor")"
             if [ -n "$script" ] && [ ! -s "$module_root/$module/$script" ]; then
               echo "Calamares module script is missing: $module/$script" >&2
               exit 1
