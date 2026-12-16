@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ALPHA SYSTEM MANAGER
+Comment=Consulta el estado de las actualizaciones del sistema
+Exec=alpha-system-manager-ui
+Icon=alpha-mark
+Terminal=false
+Categories=System;Settings;
+StartupNotify=true
