@@ -44,7 +44,7 @@ require(partition_data.get("initialSwapChoice") == "none", "no swap creation is 
 require(partition_data.get("lvm", {}).get("enable") is False, "LVM remains disabled until separately validated")
 require("      - partition\n      - users\n      - summary" in settings, "disk and account choices are reviewed before summary")
 require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are in the execution sequence")
-require("      - luksbootkeyfile" in settings and "      - luksopenswaphookcfg" in settings, "LUKS setup hooks are included for encrypted installs")
+require("      - luksbootkeyfile" in settings and "      - luksopenswaphookcfg" not in settings, "Debian LUKS path uses keyfile/initramfs-tools hooks, not mkinitcpio swap hook")
 require("      - packages" in settings and settings.index("      - packages") < settings.index("      - initramfscfg") < settings.index("      - initramfs"), "live packages are removed before initramfs regeneration")
 require("      - grubcfg" in settings and settings.index("      - grubcfg") < settings.index("      - bootloader"), "GRUB cryptodisk settings are applied before bootloader installation")
 require("      - initramfscfg" in settings and "      - initramfs" in settings and "      - initcpio" not in settings, "Debian initramfs-tools modules are used instead of Arch mkinitcpio")
