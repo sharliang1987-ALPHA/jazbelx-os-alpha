@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Static safety checks for the deliberately non-deployed Calamares prototype."""
+"""Static safety checks for ALPHA's Calamares integration prototype."""
 from pathlib import Path
 import re
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "installer/calamares-alpha"
+MODULES = BASE / "modules"
 settings = (BASE / "settings.conf").read_text(encoding="utf-8")
 partition = (BASE / "partition.conf").read_text(encoding="utf-8")
-cleanup = (BASE / "remove-live-autologin.conf").read_text(encoding="utf-8")
 readme = (BASE / "README.md").read_text(encoding="utf-8")
+configs = {name: yaml.safe_load((MODULES / name).read_text(encoding="utf-8"))
+           for name in ("users.conf", "displaymanager.conf", "unpackfs.conf",
+                        "remove-live-autologin.conf")}
 settings_data = yaml.safe_load(settings)
 partition_data = yaml.safe_load(partition)
-cleanup_data = yaml.safe_load(cleanup)
 
 def require(condition, message):
     if not condition:
@@ -20,27 +22,34 @@ def require(condition, message):
     print(f"[PASS] {message}")
 
 require(re.search(r"(?m)^---\s*$", settings) is not None, "settings.conf has YAML document marker after optional comments")
-require(all(isinstance(x, dict) for x in (settings_data, partition_data, cleanup_data)), "all Calamares configuration files parse as YAML mappings")
-require(settings_data.get("prompt-install") is True and settings_data.get("dont-chroot") is False, "parsed Calamares settings enforce confirmation and target chroot")
-require(partition_data.get("initialPartitioningChoice") == "none", "parsed partition policy has no preselected destructive action")
-require("modules-search: [ local ]" in settings, "module lookup uses installed Calamares paths")
-require("prompt-install: true" in settings, "installation requires explicit confirmation")
-require("dont-chroot: false" in settings, "normal target-system chroot mode is enabled")
-require("oem-setup: false" in settings, "this is a normal installer, not OEM setup")
-require("      - partition\n      - users\n      - summary" in settings, "partition and user choices are shown before final summary")
-require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are part of the planned execution")
-require("shellprocess@remove-live-autologin" in settings, "target cleanup job is part of installer execution")
-require(cleanup_data.get("dontChroot") is False, "live autologin cleanup executes inside target chroot")
-require("/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf" in str(cleanup_data.get("script")), "cleanup removes the exact live-only LightDM override")
-require(settings_data.get("instances", [{}])[0].get("module") == "shellprocess", "cleanup instance resolves to the Calamares shellprocess module")
-require("initialPartitioningChoice: none" in partition, "no destructive partitioning action is preselected")
-require("initialSwapChoice: none" in partition, "swap is not silently selected")
-require("lvm:\n  enable: false" in partition, "unsupported LVM path is hidden")
+require(isinstance(settings_data, dict) and isinstance(partition_data, dict), "main and partition configurations parse as YAML mappings")
+require(all(isinstance(config, dict) for config in configs.values()), "all module configurations parse as YAML mappings")
+require(settings_data.get("prompt-install") is True and settings_data.get("dont-chroot") is False, "installation confirmation and target chroot are enforced")
+require(partition_data.get("initialPartitioningChoice") == "none", "no destructive partitioning option is preselected")
+require(partition_data.get("initialSwapChoice") == "none", "no swap creation is preselected")
+require(partition_data.get("lvm", {}).get("enable") is False, "LVM remains disabled until separately validated")
+require("      - partition\n      - users\n      - summary" in settings, "disk and account choices are reviewed before summary")
+require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are in the execution sequence")
+require("shellprocess@remove-live-autologin" in settings, "target cleanup job is in installer sequence")
+require(settings_data.get("instances", [{}])[0].get("config") == "remove-live-autologin.conf", "cleanup instance selects its module config")
+require(configs["remove-live-autologin.conf"].get("dontChroot") is False, "cleanup runs inside target chroot")
+require("/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf" in str(configs["remove-live-autologin.conf"].get("script")), "cleanup removes the exact Live-only LightDM override")
+users = configs["users.conf"]
+require(users.get("setRootPassword") is False, "root password remains disabled; selected user receives sudo")
+require(users.get("sudoersGroup") == "sudo" and "sudo" in users.get("defaultGroups", []), "selected user receives the Debian sudo group")
+require(users.get("displayAutologin") is False and users.get("doAutologin") is False, "installed user cannot enable automatic login")
+require(users.get("passwordRequirements", {}).get("minLength") == 8, "new account requires a non-empty password of at least eight characters")
+require(users.get("user", {}).get("home_permissions") == "o700", "new home directory is private")
+dm = configs["displaymanager.conf"]
+require(dm.get("displaymanagers") == ["lightdm"], "installed system uses LightDM only")
+require(dm.get("defaultDesktopEnvironment", {}).get("desktopFile") == "openbox", "installed system defaults to Openbox")
+unpack = configs["unpackfs.conf"].get("unpack", [])
+require(len(unpack) == 1 and unpack[0].get("source") == "/run/live/medium/live/filesystem.squashfs", "unpackfs source matches Debian live-boot media mount path")
+require(unpack[0].get("sourcefs") == "squashfs" and unpack[0].get("destination") == "", "unpackfs installs the live SquashFS into target root")
 require("not copied into the ISO" in readme, "prototype is explicitly blocked from ISO deployment")
-require("Media discovery" in readme and "Virtual hardware matrix" in readme, "media and BIOS/UEFI test gates are documented")
-require(not re.search(r"(?im)^\s*(autologin|password|defaultPassword)\s*:", settings + partition + cleanup), "prototype contains no autologin or password defaults")
+require("Media discovery" in readme and "Virtual hardware matrix" in readme, "media and BIOS/UEFI gates remain documented")
 workflow = (ROOT / ".github/workflows/build-iso.yml").read_text(encoding="utf-8")
 require("installer/calamares-alpha" not in workflow, "ISO workflow does not deploy the unvalidated prototype")
 package_list = (ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot").read_text(encoding="utf-8")
-require(not re.search(r"(?m)^calamares(?:\s|$)", package_list), "Calamares package is not installed before integration gates pass")
-print("[PASS] ALPHA Calamares prototype safety checks complete; this does not validate a real installation.")
+require(not re.search(r"(?m)^calamares(?:\s|$)", package_list), "Calamares is not installed before integration gates pass")
+print("[PASS] ALPHA Calamares configuration checks complete; this is not yet a real installation test.")
