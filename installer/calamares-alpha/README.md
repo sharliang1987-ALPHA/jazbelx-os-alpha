@@ -24,8 +24,8 @@ The ISO boots with boot=live and stores the root image at /live/filesystem.squas
 ## Package closure draft
 alpha-installer.list.chroot stages Calamares plus Debian's matching settings package (module defaults and Qt dependencies), SquashFS extraction, rsync, sudo, partitioning, filesystem and BIOS/UEFI boot tools. ALPHA overrides the Debian settings and launcher; it does not use Debian's product identity or installer sequence. The build workflow now consumes this list when a manually approved 0.2 build is started. The staged dependency closure installs successfully on Debian Trixie amd64 CI. The module schemas for unpackfs, packages, grubcfg, fstab, displaymanager and bootloader are validated against the installed Debian package. The debug UI is smoke-tested; Python job modules are separately checked for installed descriptors/scripts because Calamares loads some jobs lazily.
 
-## Deliberately not enabled
-The installer configuration, branding, and launchers are now staged in alpha-layer/config/includes.chroot. The ISO build remains manual and must not be started until the remaining live-media and disposable-disk tests are ready.
+## Release boundary
+The installer package list, configuration, branding and launchers are staged in the ISO build overlay and consumed by the manual ISO build workflow. They are not present in the already released ALPHA OS 0.1 image. The next ISO build must remain gated until live-media discovery and disposable-disk installation tests pass.
 
 ## Blocking integration gates
 1. **Live runtime discovery:** boot ALPHA's own ISO in QEMU and record /run/live/medium, the exact filesystem.squashfs path, and its mount source in the guest. Test BIOS and UEFI.

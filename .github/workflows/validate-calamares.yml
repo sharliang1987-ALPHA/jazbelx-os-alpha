@@ -6,6 +6,9 @@ on:
     paths:
       - "installer/calamares-alpha/**"
       - "ci/test-calamares-alpha-config.py"
+      - "ci/test-calamares-module-schemas.py"
+      - "alpha-layer/config/includes.chroot/etc/calamares/**"
+      - "alpha-layer/config/package-lists/alpha-installer.list.chroot"
       - ".github/workflows/validate-calamares.yml"
   workflow_dispatch:
 
