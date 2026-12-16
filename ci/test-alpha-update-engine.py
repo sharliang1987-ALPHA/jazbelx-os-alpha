@@ -129,8 +129,25 @@ class UpdateEngineTests(unittest.TestCase):
 
     def test_invalid_release_tag_rejected(self):
         self.release["tag_name"] = "../latest"
+        item = self.manifest()
+        item["tag"] = "../latest"
         with self.assertRaises(engine.UpdateError):
-            engine.validate_manifest(json.dumps(self.manifest()).encode(), self.repo, self.release, self.config)
+            engine.validate_manifest(json.dumps(item).encode(), self.repo, self.release, self.config)
+
+    def test_archive_rejects_mode_mismatch(self):
+        content = b"expected"
+        item = self.manifest(path="bin/alpha-agent", content=content)
+        item["files"][0]["mode"] = 420
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive_path = root / "bundle.tar.gz"
+            with tarfile.open(archive_path, "w:gz") as archive:
+                info = tarfile.TarInfo("bin/alpha-agent")
+                info.size = len(content)
+                info.mode = 0o755
+                archive.addfile(info, io.BytesIO(content))
+            with self.assertRaises(engine.UpdateError):
+                engine.safe_extract(archive_path, item, root / "staged")
 
 
 if __name__ == "__main__":

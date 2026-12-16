@@ -105,6 +105,10 @@ def api_request(url: str, token: str, *, binary: bool = False, limit: int = MAX_
             if response.status != 200:
                 raise UpdateError(f"GitHub returned HTTP {response.status}.")
             content = response.read(limit + 1)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise UpdateError("GitHub release not found (404).") from exc
+        raise UpdateError(f"GitHub returned HTTP {exc.code}.") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise UpdateError(f"GitHub request failed: {type(exc).__name__}.") from exc
     if len(content) > limit:
@@ -132,6 +136,9 @@ def validate_manifest(raw: bytes, repo: dict, release: dict, config: dict) -> di
         raise UpdateError("Release manifest is not valid UTF-8 JSON.") from exc
     if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
         raise UpdateError("Unsupported release manifest schema.")
+    release_tag = release.get("tag_name")
+    if not isinstance(release_tag, str) or not TAG.fullmatch(release_tag):
+        raise UpdateError("Release tag is invalid.")
     expected = {
         "repository": repo["repository"],
         "component": repo["component"],
@@ -242,7 +249,7 @@ def safe_extract(archive_path: Path, manifest: dict, destination: Path) -> None:
                 if rel not in expected or rel in found:
                     raise UpdateError("Archive contains an undeclared or duplicate file.")
                 item = expected[rel]
-                if member.size != item["size"] or member.mode & 0o777 not in (0o644, 0o755):
+                if member.size != item["size"] or (member.mode & 0o777) != item["mode"]:
                     raise UpdateError("Archive file metadata does not match the manifest.")
                 source = archive.extractfile(member)
                 if source is None:
@@ -280,13 +287,29 @@ def safe_extract(archive_path: Path, manifest: dict, destination: Path) -> None:
         raise
 
 
+def verify_ci_success(repository: str, commit: str, token: str) -> None:
+    url = f"{API}/repos/{repository}/commits/{commit}/check-runs?per_page=100"
+    try:
+        payload = json.loads(api_request(url, token, limit=2 * 1024 * 1024))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise UpdateError("GitHub CI check response is invalid.") from exc
+    runs = payload.get("check_runs") if isinstance(payload, dict) else None
+    if not isinstance(runs, list) or not runs:
+        raise UpdateError("No GitHub CI checks exist for the release commit.")
+    if payload.get("total_count", len(runs)) > len(runs):
+        raise UpdateError("CI check inventory is truncated; refusing to stage.")
+    for run in runs:
+        if not isinstance(run, dict) or run.get("status") != "completed" or run.get("conclusion") != "success":
+            raise UpdateError("At least one CI check has not completed successfully.")
+
+
 def discover_and_stage(repo: dict, config: dict, token: str) -> dict:
     full = repo["repository"]
     release_url = f"{API}/repos/{full}/releases/latest"
     try:
         release = json.loads(api_request(release_url, token, limit=2 * 1024 * 1024))
     except UpdateError as exc:
-        if "HTTP Error 404" in str(exc):
+        if "404" in str(exc):
             return {"repository": full, "component": repo["component"], "status": "no_release"}
         raise
     if release.get("draft") or release.get("prerelease"):
@@ -319,6 +342,7 @@ def discover_and_stage(repo: dict, config: dict, token: str) -> dict:
         signature_path.write_bytes(signature)
         verify_signature(manifest_path, signature_path)
         manifest = validate_manifest(raw, repo, release, config)
+        verify_ci_success(full, manifest["source_commit"], token)
         if manifest["archive"]["size"] != bundle_asset.get("size"):
             raise UpdateError("GitHub asset size does not match the signed manifest.")
         archive_url = bundle_asset["url"]
