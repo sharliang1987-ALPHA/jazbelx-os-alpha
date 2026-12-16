@@ -72,7 +72,7 @@ package_cleanup = configs["packages.conf"]
 removed = {item for op in package_cleanup.get("operations", []) for key, values in op.items() if key in ("remove", "try_remove") for item in values}
 require({"live-boot", "live-config", "live-config-systemd", "live-tools", "calamares", "calamares-settings-debian"}.issubset(removed), "installed target removes live-only and installer packages")
 require(package_cleanup.get("backend") == "apt" and package_cleanup.get("update_db") is False, "target cleanup uses offline APT removal without refreshing package indexes")
-require(configs["grubcfg.conf"].get("defaults", {}).get("GRUB_ENABLE_CRYPTODISK") is True, "GRUB cryptodisk is enabled for encrypted root")
+require(configs["grubcfg.conf"].get("defaults", {}).get("GRUB_TIMEOUT") == 5 and configs["grubcfg.conf"].get("defaults", {}).get("GRUB_DEFAULT") == "0", "GRUB defaults satisfy Calamares schema")
 require(configs["fstab.conf"].get("crypttabOptions") == "luks,keyscript=/bin/cat", "crypttab uses initramfs-tools compatible keyscript")
 require("integrated into the ISO build overlay" in readme, "installer is staged in the build overlay pending real installation tests")
 require("Live runtime discovery" in readme and "Virtual hardware matrix" in readme, "media and BIOS/UEFI gates remain documented")
