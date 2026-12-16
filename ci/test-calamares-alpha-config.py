@@ -88,4 +88,10 @@ require("alpha-installer.list.chroot" in workflow, "installer package list is co
 target_packages = set(line.strip() for line in (ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#"))
 required_target = {"sudo", "cryptsetup", "cryptsetup-initramfs", "keyutils", "grub-pc-bin", "grub-efi-amd64-bin", "efibootmgr"}
 require(required_target.issubset(target_packages), "installed target includes sudo, GRUB BIOS/UEFI and LUKS initramfs support")
+overlay = ROOT / "alpha-layer/config/includes.chroot"
+require((overlay / "etc/calamares/settings.conf").read_text(encoding="utf-8") == settings, "ISO overlay settings exactly match validated Calamares settings")
+for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf"):
+    require((overlay / "etc/calamares/modules" / name).read_text(encoding="utf-8") == (MODULES / name).read_text(encoding="utf-8"), "ISO overlay module matches validated " + name)
+overlay_packages = {line.strip() for line in (ROOT / "alpha-layer/config/package-lists/alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")}
+require(overlay_packages == packages, "ISO installer package list exactly matches validated dependency list")
 print("[PASS] ALPHA Calamares configuration checks complete; this is not yet a real installation test.")
