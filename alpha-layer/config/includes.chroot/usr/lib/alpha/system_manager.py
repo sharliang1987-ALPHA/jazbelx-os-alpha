@@ -42,7 +42,7 @@ def write_report(data, destination=REPORT):
     finally:
         if os.path.exists(temporary): os.unlink(temporary)
 
-def apply_updates(expected_fingerprint, runner=subprocess.run, geteuid=os.geteuid):
+def apply_updates(expected_fingerprint, runner=subprocess.run, geteuid=os.geteuid, report_destination=REPORT):
     if geteuid() != 0:
         raise PermissionError("La ejecución requiere autorización administrativa.")
     if len(expected_fingerprint) != 64 or any(c not in "0123456789abcdef" for c in expected_fingerprint):
@@ -62,7 +62,7 @@ def apply_updates(expected_fingerprint, runner=subprocess.run, geteuid=os.geteui
     report["execution"] = "completed"
     report["requires_authorization"] = bool(report["packages"])
     report["last_execution_at"] = datetime.now(timezone.utc).isoformat()
-    write_report(report)
+    write_report(report, report_destination)
     return report
 
 def main(argv=None):
