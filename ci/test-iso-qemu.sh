@@ -142,6 +142,25 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode confirmó ALPHA_OS_OPENBOX_SESSION_READY en el journal serie"
+  live_media_ready=0
+  for attempt in $(seq 1 30); do
+    if grep -Fq 'ALPHA_LIVE_MEDIA_SQUASHFS_READY' "$log"; then
+      live_media_ready=1
+      break
+    fi
+    if grep -Fq 'ALPHA_LIVE_MEDIA_SQUASHFS_MISSING' "$log"; then
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  if (( live_media_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó /run/live/medium/live/filesystem.squashfs" >&2
+    grep -Ein 'ALPHA_LIVE_MEDIA|live/medium|filesystem.squashfs' "$log" | tail -n 80 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode confirmó el medio Live y el SquashFS en /run/live/medium/live/filesystem.squashfs"
   # Keep a visual snapshot as supporting evidence. Some QEMU display backends
   # expose a black screendump after DRM modesetting even when Xorg/Openbox run;
   # the session marker remains the authoritative boot assertion.
