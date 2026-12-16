@@ -1,0 +1,15 @@
+# Calamares installer runtime and filesystem/boot tooling.
+# Staged only; not copied into the ISO build yet.
+calamares
+squashfs-tools
+rsync
+sudo
+parted
+dosfstools
+efibootmgr
+grub-pc-bin
+grub-efi-amd64-bin
+cryptsetup
+btrfs-progs
+xfsprogs
+ntfs-3g
