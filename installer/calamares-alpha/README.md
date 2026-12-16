@@ -1,6 +1,6 @@
 # ALPHA OS — Calamares integration prototype
 
-**Status: integrated into the ISO build overlay. Release 0.2 has not yet been built or boot-tested.**
+**Status: integrated into the ISO build overlay; Debian Trixie package/schema checks are automated. Release 0.2 has not yet been built or installation-tested.**
 
 Target platform: Debian 13 Trixie amd64, Calamares 3.3.14-1.
 
@@ -15,13 +15,13 @@ Target platform: Debian 13 Trixie amd64, Calamares 3.3.14-1.
 - The sequence uses luksbootkeyfile, packages, initramfscfg and grubcfg for encrypted root volumes. Encrypted-swap hibernation/resume is not supported in this first release.
 - unpackfs.conf reads /run/live/medium/live/filesystem.squashfs and expands it into the target root.
 - remove-live-autologin.conf runs inside the target root and removes the live-only LightDM diagnostic/autologin drop-in after display-manager configuration.
-- Installation confirmation is mandatory; partitioning has no preselected destructive action; LVM remains disabled.
+- Installation confirmation is mandatory; partitioning has no preselected destructive action; ext4/LUKS1 are the supported defaults, swap choices are none/small, and LVM remains disabled.
 
 ## Live-media source evidence
 The ISO boots with boot=live and stores the root image at /live/filesystem.squashfs. Debian Trixie live-boot defines /run/live/medium as its mount point and live as the media subdirectory. Therefore the staged unpackfs path resolves to /run/live/medium/live/filesystem.squashfs. This is supported by the Trixie live-boot source baseline, but still requires runtime confirmation in ALPHA's own QEMU boot before enabling installation.
 
 ## Package closure draft
-alpha-installer.list.chroot stages Calamares plus Debian's matching settings package (module defaults and Qt dependencies), SquashFS extraction, rsync, sudo, partitioning, filesystem and BIOS/UEFI boot tools. ALPHA overrides the Debian settings and launcher; it does not use Debian's product identity or installer sequence. The build workflow now consumes this list when a manually approved 0.2 build is started. The exact dependency closure must be verified by an amd64 Debian Trixie package installation simulation and then by inspecting Calamares debug output for all configured modules.
+alpha-installer.list.chroot stages Calamares plus Debian's matching settings package (module defaults and Qt dependencies), SquashFS extraction, rsync, sudo, partitioning, filesystem and BIOS/UEFI boot tools. ALPHA overrides the Debian settings and launcher; it does not use Debian's product identity or installer sequence. The build workflow now consumes this list when a manually approved 0.2 build is started. The staged dependency closure installs successfully on Debian Trixie amd64 CI. The module schemas for unpackfs, packages, grubcfg, fstab, displaymanager and bootloader are validated against the installed Debian package. The debug UI is smoke-tested; Python job modules are separately checked for installed descriptors/scripts because Calamares loads some jobs lazily.
 
 ## Deliberately not enabled
 The installer configuration, branding, and launchers are now staged in alpha-layer/config/includes.chroot. The ISO build remains manual and must not be started until the remaining live-media and disposable-disk tests are ready.
