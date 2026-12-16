@@ -19,22 +19,7 @@ xorriso -osirrox on -indev "$ISO" -extract /boot/grub/efi.img "$EFI_IMAGE" >/dev
 [[ -s "$EFI_IMAGE" ]] || { echo "[FAIL] La ISO no contiene /boot/grub/efi.img" >&2; exit 1; }
 mdir -i "$EFI_IMAGE" ::/EFI/BOOT/ | tee "$LOG_DIR/efi-directory.txt"
 mcopy -i "$EFI_IMAGE" ::/EFI/BOOT/BOOTX64.EFI "$EFI_LOADER"
-python3 - "$EFI_LOADER" <<'PYEFI'
-from pathlib import Path
-import struct, sys
-p = Path(sys.argv[1])
-data = p.read_bytes()
-if len(data) < 512 or data[:2] != b"MZ":
-    raise SystemExit("[FAIL] BOOTX64.EFI no tiene cabecera DOS/PE")
-pe = struct.unpack_from("<I", data, 0x3c)[0]
-if pe + 26 > len(data) or data[pe:pe+4] != b"PE\\0\\0":
-    raise SystemExit("[FAIL] BOOTX64.EFI no tiene firma PE válida")
-machine = struct.unpack_from("<H", data, pe + 4)[0]
-magic = struct.unpack_from("<H", data, pe + 24)[0]
-if machine != 0x8664 or magic != 0x20b:
-    raise SystemExit(f"[FAIL] EFI no es PE32+ x86-64: machine=0x{machine:04x}, magic=0x{magic:04x}")
-print(f"[PASS] BOOTX64.EFI es una aplicación EFI PE32+ x86-64 ({len(data)} bytes)")
-PYEFI
+python3 "$SCRIPT_DIR/validate-efi-pe.py" "$EFI_LOADER"
 file "$EFI_LOADER" | tee "$LOG_DIR/efi-loader-file.txt"
 sha256sum "$EFI_LOADER" | tee "$LOG_DIR/efi-loader.sha256"
 capture_screen() {

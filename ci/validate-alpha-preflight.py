@@ -7,7 +7,7 @@ import zipfile
 
 ARCHIVE = Path(sys.argv[1] if len(sys.argv) > 1 else "jazbelx-os-alpha-0.1.zip")
 OVERLAY = Path(sys.argv[2] if len(sys.argv) > 2 else "alpha-layer")
-TEST = Path(sys.argv[3] if len(sys.argv) > 3 else "ci/test-iso-qemu.sh")
+TEST = Path(sys.argv[3] if len(sys.argv) > 3 else "ci/test-iso-qemu.sh")\nEFI_VALIDATOR = Path("ci/validate-efi-pe.py")
 WORKFLOW = Path(sys.argv[4] if len(sys.argv) > 4 else ".github/workflows/build-iso.yml")
 
 def fail(message):
@@ -38,7 +38,7 @@ def require(pattern, text, message):
         fail(message)
     print(f"[PASS] {message}")
 
-for path, label in ((ARCHIVE, "ZIP original"), (TEST, "prueba QEMU"),
+for path, label in ((ARCHIVE, "ZIP original"), (TEST, "prueba QEMU"), (EFI_VALIDATOR, "validador PE EFI"),
                     (WORKFLOW, "workflow"), (OVERLAY, "overlay")):
     if not path.exists() or (path.is_file() and path.stat().st_size == 0):
         fail(f"{label} ausente o vacío: {path}")
@@ -64,7 +64,7 @@ if not core_path.is_file() or not hardware_path.is_file() or not greeter_path.is
 core = core_path.read_text(encoding="utf-8")
 hardware = active_lines(hardware_path.read_text(encoding="utf-8")).splitlines()
 greeter = greeter_path.read_text(encoding="utf-8")
-qemu_test = TEST.read_text(encoding="utf-8")
+qemu_test = TEST.read_text(encoding="utf-8")\nif "validate-efi-pe.py" not in qemu_test:\n    fail("La prueba QEMU no utiliza el validador PE EFI independiente")\nprint("[PASS] QEMU delega la validación PE EFI al validador probado")
 workflow = WORKFLOW.read_text(encoding="utf-8")
 lightdm_overlay_path = OVERLAY / "config/includes.chroot/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf"
 if not lightdm_overlay_path.is_file():
