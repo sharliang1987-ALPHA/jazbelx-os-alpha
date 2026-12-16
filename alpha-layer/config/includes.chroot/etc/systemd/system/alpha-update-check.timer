@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily ALPHA update availability check
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=30m
+Persistent=true
+Unit=alpha-update-check.service
+
+[Install]
+WantedBy=timers.target
