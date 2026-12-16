@@ -83,7 +83,8 @@ jobs:
           bash jazbelx-os-alpha/tests/validate-project.sh
           bash ci/validate-project-runtime.sh jazbelx-os-alpha
           python3 ci/test-alpha-system-manager.py
-          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/system_manager.py
+          python3 ci/test-alpha-system-manager-ui.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/system_manager.py alpha-layer/config/includes.chroot/usr/lib/alpha/system_manager_ui.py
           python3 ci/test-agent-registry.py
           python3 ci/test-alpha-github-intake.py
           python3 ci/test-cloud-adapter.py
