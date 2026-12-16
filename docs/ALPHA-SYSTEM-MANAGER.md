@@ -1,30 +1,31 @@
-# ALPHA System Manager — implementación por etapas
+# ALPHA System Manager — ejecución autorizada por lote
 
 ## Objetivo
-Administrar el ciclo de vida de ALPHA OS desde el propio escritorio, sin reconstruir una ISO por cada integración. La ISO instala una base; los componentes y sus versiones evolucionan mediante repositorios y manifiestos firmados.
+Administrar el ciclo de vida de ALPHA OS desde el escritorio. La ISO instala una base; los componentes y sus versiones evolucionan mediante repositorios y manifiestos firmados.
+
+## Flujo disponible en esta versión
+1. Un temporizador systemd consulta diariamente APT en modo simulación; no instala ni reinicia.
+2. El escritorio muestra los paquetes y el identificador criptográfico del lote calculado sobre la lista ordenada.
+3. El usuario pulsa "Autorizar e instalar lote" y confirma el lote completo en una sola acción.
+4. pkexec solicita autenticación administrativa una vez para ejecutar el comando fijo de ALPHA.
+5. El ejecutor vuelve a simular APT y compara la huella del plan. Si la lista cambió, aborta sin instalar.
+6. Si coincide, ejecuta únicamente apt-get upgrade -y; no ejecuta full-upgrade, dist-upgrade, autoremove, comandos arbitrarios ni reinicia.
+7. Al terminar, vuelve a consultar APT y registra el resultado. El reinicio, si llegara a ser necesario, queda fuera de esta operación y requiere decisión separada.
 
 ## Límites de seguridad
-- ALPHA ASSISTANT no obtiene privilegios root.
-- Un servicio del sistema ejecuta únicamente operaciones tipadas y permitidas.
-- El inventario y la consulta de metadatos pueden automatizarse.
-- Instalar, retirar o modificar componentes requiere autorización con alcance visible.
-- Kernel, bootloader, particiones, firmware y migraciones destructivas siempre requieren aprobación explícita.
-- El servicio no reinicia el equipo. Si una operación autorizada requiere reinicio, informa el motivo y espera confirmación separada.
-- Cada transacción registra paquetes, versiones, origen, firma, autorización, resultado y opción de recuperación.
+- La interfaz gráfica se ejecuta sin privilegios.
+- La interfaz no acepta comandos ni rutas aportados por el usuario; usa una ruta fija del ejecutor y una huella hexadecimal de 64 caracteres.
+- El ejecutor rechaza llamadas que no se ejecuten como root.
+- Una huella obsoleta o inválida se rechaza antes de instalar.
+- La autenticación de pkexec depende de una cuenta administrativa y de un agente gráfico PolicyKit activo. ALPHA incluye pkexec y lxpolkit, y arranca el agente en Openbox.
+- La comprobación diaria es autónoma; la instalación no lo es: requiere la autorización explícita del lote.
+- Kernel, bootloader, firmware, particiones, migraciones destructivas y reinicio no se incluyen en esta autorización de actualizaciones APT.
 
-## Hito 0
-El comando alpha-system-manager check realiza una simulación APT (apt-get -s upgrade) y guarda /var/lib/alpha/system-manager/update-status.json. Un timer systemd ejecuta únicamente ese inventario una vez al día. No descarga ni instala paquetes, no modifica repositorios y no reinicia.
+## Alcance y limitaciones conocidas
+Esta implementación es el primer ejecutor controlado de actualizaciones Debian, no el Permission Broker completo de ALPHA. Aún no hay catálogo firmado de componentes ALPHA, aprobación persistente programable, snapshots/rollback ni política avanzada de riesgo. La actualización APT puede fallar a mitad de una transacción; el gestor registra el fallo de forma visible, pero no promete rollback automático.
 
-## Hitos siguientes
-1. Interfaz gráfica para mostrar actualizaciones, origen, tamaño, dependencias y riesgo.
-2. Catálogo de componentes ALPHA versionado y firmado.
-3. Permission Broker con aprobaciones persistentes, de alcance limitado y caducidad.
-4. Ejecutor privilegiado con lista permitida de operaciones; primero actualizaciones Debian, después componentes Alpha.
-5. Verificación posterior, snapshots/rollback donde el sistema de archivos lo permita y recuperación ante interrupciones.
-6. Notificación de reinicio requerido y confirmación independiente antes de reiniciar.
+## Pruebas
+Las pruebas unitarias verifican rechazo de usuario no root, rechazo de huella obsoleta, una sola invocación de instalación tras coincidencia, y ausencia de shell en la interfaz. CI compila los módulos y ejecuta estas pruebas. La integración de autenticación gráfica y APT debe validarse posteriormente en la ISO de pruebas QEMU.
 
 ## Instalación inicial
-La sesión Live es temporal. La instalación en disco debe crear el usuario administrador durante el asistente de instalación y no reutilizar la cuenta temporal Live. El primer arranque del sistema instalado verifica que exista una cuenta administrativa válida. La sesión Live nunca debe solicitar ni persistir credenciales personales.
-
-## Interfaz gráfica inicial
-El lanzador ALPHA SYSTEM MANAGER abre una ventana Tkinter sin privilegios que lee el último informe JSON y muestra fecha, cantidad y nombres de paquetes. La interfaz es deliberadamente de solo lectura: no puede invocar APT, instalar, eliminar ni reiniciar. El siguiente hito conectará las solicitudes de autorización con el Permission Broker y un ejecutor privilegiado restringido.
+La sesión Live es temporal. La instalación en disco debe crear la cuenta personal durante el asistente de instalación y no reutilizar la cuenta temporal Live. El primer arranque instalado verifica la cuenta administrativa. El instalador Calamares continúa siendo prototipo hasta superar sus pruebas de medios, copia, cuentas, almacenamiento y arranque.
