@@ -1,0 +1,17 @@
+[Unit]
+Description=ALPHA scheduled update inventory (read-only)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/alpha-system-manager check
+User=root
+Group=root
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/alpha/system-manager
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
