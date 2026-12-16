@@ -28,8 +28,8 @@ jobs:
           apt-get update
           grep -Ev '^[[:space:]]*(#|$)' installer/calamares-alpha/alpha-installer.list.chroot |
             xargs -r apt-get install -y --no-install-recommends
-          apt-get install -y --no-install-recommends calamares-settings-debian python3-yaml xvfb xauth dbus-x11
-          calamares --version
+          apt-get install -y --no-install-recommends calamares-settings-debian python3-yaml xvfb xauth dbus-x11 libxcb-cursor0
+          xvfb-run -a calamares --version
           dpkg-query -W -f='${Version}\n' calamares | grep -E '^3\.3\.14-1'
 
       - name: Validate configuration structure and safety gates
