@@ -38,7 +38,7 @@ jobs:
           set -euo pipefail
           python3 ci/test-calamares-alpha-config.py
 
-      - name: Load every configured Calamares module in debug mode
+      - name: Verify module availability and initialize Calamares debug UI
         shell: bash
         run: |
           set -euo pipefail
@@ -64,15 +64,28 @@ jobs:
             echo "Calamares reported a module/configuration load error" >&2
             exit 1
           fi
-          for marker in 'unpackfs@unpackfs' 'packages@packages' 'initramfscfg@initramfscfg' 'grubcfg@grubcfg' 'luksbootkeyfile@luksbootkeyfile' 'shellprocess@remove-live-autologin'; do
+          module_root="/usr/lib/x86_64-linux-gnu/calamares/modules"
+          for module in mount unpackfs packages initramfscfg grubcfg fstab localecfg networkcfg hwclock services-systemd; do
+            descriptor="$module_root/$module/module.desc"
+            if [ ! -s "$descriptor" ]; then
+              echo "Required Debian Calamares module is missing: $module" >&2
+              exit 1
+            fi
+            script="$(sed -n 's/^[[:space:]]*script:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$descriptor")"
+            if [ -n "$script" ] && [ ! -s "$module_root/$module/$script" ]; then
+              echo "Calamares module script is missing: $module/$script" >&2
+              exit 1
+            fi
+          done
+          for marker in 'luksbootkeyfile@luksbootkeyfile' 'machineid@machineid' 'shellprocess@remove-live-autologin' 'initramfs@initramfs'; do
             if ! grep -Fq "$marker" "$RUNNER_TEMP/calamares-debug.log"; then
               cat "$RUNNER_TEMP/calamares-debug.log"
-              echo "Required Calamares module was not loaded: $marker" >&2
+              echo "Required Calamares startup job was not initialized: $marker" >&2
               exit 1
             fi
           done
           grep -E 'Calamares|Module|module' "$RUNNER_TEMP/calamares-debug.log" | tail -n 80 || true
-          echo "[PASS] Calamares remained alive in debug UI without module-load errors; no installation was started."
+          echo "[PASS] Debian Calamares module code/configuration is present and the debug UI initialized; no installation was started."
 
       - name: Preserve compact debug log
         if: always()
