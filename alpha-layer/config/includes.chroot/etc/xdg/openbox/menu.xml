@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<openbox_menu xmlns="http://openbox.org/">
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
   <menu id="root-menu" label="ALPHA OS">
     <item label="ALPHA ASSISTANT">
       <action name="Execute"><command>/usr/bin/python3 /usr/lib/alpha/assistant_app.py</command></action>
