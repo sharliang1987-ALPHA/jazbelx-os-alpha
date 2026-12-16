@@ -72,7 +72,7 @@ jobs:
           # (Microsoft/Azure) are irrelevant to this build and can stall the job.
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
             -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
           # live-build is a shell/Perl tool. Install the Debian Trixie .deb directly
           # after satisfying its small dependency set; do not let apt replace Ubuntu GRUB.
           wget -q https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb -O /tmp/live-build-trixie.deb
@@ -308,6 +308,7 @@ jobs:
           /bin/sh -n build/auto/clean
           bash tests/validate-project.sh
           bash "$GITHUB_WORKSPACE/ci/validate-project-runtime.sh" "$GITHUB_WORKSPACE/jazbelx-os-alpha"
+          python3 "$GITHUB_WORKSPACE/ci/test-calamares-alpha-config.py"
           python3 "$GITHUB_WORKSPACE/ci/test-agent-registry.py"
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-github-intake.py"
           python3 "$GITHUB_WORKSPACE/ci/test-cloud-adapter.py"
