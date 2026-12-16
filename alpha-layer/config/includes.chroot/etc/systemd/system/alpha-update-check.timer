@@ -1,9 +1,10 @@
 [Unit]
-Description=Daily ALPHA update availability check
+Description=Check official ALPHA component releases every six hours
 
 [Timer]
-OnCalendar=daily
-RandomizedDelaySec=30m
+OnBootSec=10min
+OnUnitActiveSec=6h
+RandomizedDelaySec=15m
 Persistent=true
 Unit=alpha-update-check.service
 

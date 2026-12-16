@@ -1,18 +1,23 @@
 [Unit]
-Description=ALPHA scheduled update inventory (read-only)
+Description=ALPHA signed component update discovery and staging
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /usr/lib/alpha/system_manager.py check
+ExecStart=/usr/bin/python3 /usr/lib/alpha/alpha_update_engine.py check --stage
 User=root
 Group=root
-UMask=0027
-StateDirectory=alpha/system-manager
+UMask=0077
+StateDirectory=alpha/updates
+StateDirectoryMode=0700
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/alpha/system-manager
+ReadOnlyPaths=/etc/alpha
+ReadWritePaths=/var/lib/alpha/updates
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=true
+TimeoutStartSec=15min

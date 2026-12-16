@@ -54,7 +54,7 @@
     }
   ],
   "release_contract": {
-    "asset": "alpha-update-bundle.tar.zst",
+    "asset": "alpha-update-bundle.tar.gz",
     "manifest": "alpha-update-manifest.json",
     "signature": "alpha-update-manifest.sig",
     "manifest_digest": "sha256",
