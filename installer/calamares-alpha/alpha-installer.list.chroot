@@ -1,6 +1,7 @@
 # Calamares installer runtime and filesystem/boot tooling.
 # Staged only; not copied into the ISO build yet.
 calamares
+calamares-settings-debian
 squashfs-tools
 rsync
 sudo
