@@ -2,12 +2,15 @@
 """Static safety checks for the deliberately non-deployed Calamares prototype."""
 from pathlib import Path
 import re
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "installer/calamares-alpha"
 settings = (BASE / "settings.conf").read_text(encoding="utf-8")
 partition = (BASE / "partition.conf").read_text(encoding="utf-8")
 readme = (BASE / "README.md").read_text(encoding="utf-8")
+settings_data = yaml.safe_load(settings)
+partition_data = yaml.safe_load(partition)
 
 def require(condition, message):
     if not condition:
@@ -15,6 +18,9 @@ def require(condition, message):
     print(f"[PASS] {message}")
 
 require(settings.startswith("---"), "settings.conf has YAML document marker")
+require(isinstance(settings_data, dict) and isinstance(partition_data, dict), "both Calamares configuration files parse as YAML mappings")
+require(settings_data.get("prompt-install") is True and settings_data.get("dont-chroot") is False, "parsed Calamares settings enforce confirmation and target chroot")
+require(partition_data.get("initialPartitioningChoice") == "none", "parsed partition policy has no preselected destructive action")
 require("modules-search: [ local ]" in settings, "module lookup uses installed Calamares paths")
 require("prompt-install: true" in settings, "installation requires explicit confirmation")
 require("dont-chroot: false" in settings, "normal target-system chroot mode is enabled")
