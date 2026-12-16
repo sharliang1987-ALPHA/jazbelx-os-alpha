@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Static safety checks for the deliberately non-deployed Calamares prototype."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = ROOT / "installer/calamares-alpha"
+settings = (BASE / "settings.conf").read_text(encoding="utf-8")
+partition = (BASE / "partition.conf").read_text(encoding="utf-8")
+readme = (BASE / "README.md").read_text(encoding="utf-8")
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(f"[FAIL] {message}")
+    print(f"[PASS] {message}")
+
+require(settings.startswith("---"), "settings.conf has YAML document marker")
+require("modules-search: [ local ]" in settings, "module lookup uses installed Calamares paths")
+require("prompt-install: true" in settings, "installation requires explicit confirmation")
+require("dont-chroot: false" in settings, "normal target-system chroot mode is enabled")
+require("oem-setup: false" in settings, "this is a normal installer, not OEM setup")
+require("      - partition\n      - users\n      - summary" in settings, "partition and user choices are shown before final summary")
+require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are part of the planned execution")
+require("initialPartitioningChoice: none" in partition, "no destructive partitioning action is preselected")
+require("initialSwapChoice: none" in partition, "swap is not silently selected")
+require("lvm:\n  enable: false" in partition, "unsupported LVM path is hidden")
+require("not copied into the ISO" in readme, "prototype is explicitly blocked from ISO deployment")
+require("Media discovery" in readme and "Virtual hardware matrix" in readme, "media and BIOS/UEFI test gates are documented")
+require(not re.search(r"(?im)^\s*(autologin|password|defaultPassword)\s*:", settings + partition), "prototype contains no autologin or password defaults")
+workflow = (ROOT / ".github/workflows/build-iso.yml").read_text(encoding="utf-8")
+require("installer/calamares-alpha" not in workflow, "ISO workflow does not deploy the unvalidated prototype")
+package_list = (ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot").read_text(encoding="utf-8")
+require(not re.search(r"(?m)^calamares(?:\s|$)", package_list), "Calamares package is not installed before integration gates pass")
+print("[PASS] ALPHA Calamares prototype safety checks complete; this does not validate a real installation.")
