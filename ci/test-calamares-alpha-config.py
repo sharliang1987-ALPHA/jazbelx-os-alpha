@@ -60,6 +60,7 @@ require(instances.get("remove-installer-from-target", {}).get("config") == "remo
 installer_cleanup = configs["remove-installer-from-target.conf"]
 require(installer_cleanup.get("dontChroot") is False, "installer artifact cleanup runs inside installed target")
 cleanup_script = (ROOT / "installer/calamares-alpha/scripts/remove_installer_from_target.py").read_text(encoding="utf-8")
+compile(cleanup_script, "remove_installer_from_target.py", "exec")
 require("calamares-install-debian.desktop" in cleanup_script and "CALAMARES_CONFIG" in cleanup_script and "Instalar ALPHA OS" in cleanup_script, "target cleanup removes installer launchers, configs and Openbox installer menu item")
 cleanup_spec = importlib.util.spec_from_file_location("alpha_target_cleanup", ROOT / "installer/calamares-alpha/scripts/remove_installer_from_target.py")
 cleanup_module = importlib.util.module_from_spec(cleanup_spec)
