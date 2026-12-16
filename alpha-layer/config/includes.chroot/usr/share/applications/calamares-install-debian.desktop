@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install ALPHA OS
+GenericName=ALPHA OS Installer
+Comment=Install ALPHA OS on this computer
+Keywords=alpha;system;installer;jazbelx;
+TryExec=calamares
+Exec=pkexec calamares
+Icon=alpha-mark
+Terminal=false
+StartupNotify=true
+Categories=System;
