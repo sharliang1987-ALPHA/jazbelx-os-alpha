@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static safety checks for ALPHA's Calamares integration prototype."""
 from pathlib import Path
+import importlib.util
 import re
 import xml.etree.ElementTree as ET
 import yaml
@@ -60,6 +61,13 @@ installer_cleanup = configs["remove-installer-from-target.conf"]
 require(installer_cleanup.get("dontChroot") is False, "installer artifact cleanup runs inside installed target")
 cleanup_script = (ROOT / "installer/calamares-alpha/scripts/remove_installer_from_target.py").read_text(encoding="utf-8")
 require("calamares-install-debian.desktop" in cleanup_script and "CALAMARES_CONFIG" in cleanup_script and "Instalar ALPHA OS" in cleanup_script, "target cleanup removes installer launchers, configs and Openbox installer menu item")
+cleanup_spec = importlib.util.spec_from_file_location("alpha_target_cleanup", ROOT / "installer/calamares-alpha/scripts/remove_installer_from_target.py")
+cleanup_module = importlib.util.module_from_spec(cleanup_spec)
+cleanup_spec.loader.exec_module(cleanup_module)
+sample_menu = '<openbox_menu><item label="Instalar ALPHA OS"><action name="Execute"/></item><item label="Keep"><action name="Execute"/></item></openbox_menu>'
+cleaned_menu = cleanup_module.remove_installer_menu_item(sample_menu)
+ET.fromstring(cleaned_menu)
+require('Instalar ALPHA OS' not in cleaned_menu and 'Keep' in cleaned_menu, "post-install cleanup removes only the installer menu item and preserves valid XML")
 
 require(settings_data.get("instances", [{}])[0].get("config") == "remove-live-autologin.conf", "cleanup instance selects its module config")
 require(configs["remove-live-autologin.conf"].get("dontChroot") is False, "cleanup runs inside target chroot")
