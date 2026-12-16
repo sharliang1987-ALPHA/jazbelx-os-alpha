@@ -25,6 +25,13 @@ require(re.search(r"(?m)^---\s*$", settings) is not None, "settings.conf has YAM
 require(isinstance(settings_data, dict) and isinstance(partition_data, dict), "main and partition configurations parse as YAML mappings")
 require(all(isinstance(config, dict) for config in configs.values()), "all module configurations parse as YAML mappings")
 require(settings_data.get("prompt-install") is True and settings_data.get("dont-chroot") is False, "installation confirmation and target chroot are enforced")
+require(settings_data.get("branding") == "alpha", "installer uses ALPHA product branding")
+brand_dir = BASE / "branding/alpha"
+brand = yaml.safe_load((brand_dir / "branding.desc").read_text(encoding="utf-8"))
+require(brand.get("strings", {}).get("productName") == "ALPHA OS", "Calamares branding identifies ALPHA OS")
+require((brand_dir / brand.get("images", {}).get("productLogo", "")).is_file(), "ALPHA branding logo asset exists")
+launcher = (BASE / "desktop/alpha-installer.desktop").read_text(encoding="utf-8")
+require("Exec=pkexec calamares" in launcher and "Name=Install ALPHA OS" in launcher, "staged installer launcher uses ALPHA branding and PolicyKit")
 require(partition_data.get("initialPartitioningChoice") == "none", "no destructive partitioning option is preselected")
 require(partition_data.get("initialSwapChoice") == "none", "no swap creation is preselected")
 require(partition_data.get("lvm", {}).get("enable") is False, "LVM remains disabled until separately validated")
