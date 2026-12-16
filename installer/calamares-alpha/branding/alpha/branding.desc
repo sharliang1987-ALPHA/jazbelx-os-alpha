@@ -25,3 +25,5 @@ style:
   SidebarTextCurrent: "#07111F"
   SidebarBackgroundCurrent: "#00CFE8"
 slideshowAPI: 2
+slideshow:
+  - alpha-mark.svg
