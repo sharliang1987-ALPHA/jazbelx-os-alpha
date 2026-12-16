@@ -1,2 +1,1 @@
-ALPHA OS ISO build trigger
-Commit this file to request one controlled ISO build from main.
+Controlled ISO build request: retry after all source and installer validations passed. Request 2026-12-15T19:00Z.
