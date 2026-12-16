@@ -2,7 +2,7 @@
 Type=Application
 Name=ALPHA SYSTEM MANAGER
 Comment=Consulta el estado de las actualizaciones del sistema
-Exec=alpha-system-manager-ui
+Exec=/usr/bin/python3 /usr/lib/alpha/system_manager_ui.py
 Icon=alpha-mark
 Terminal=false
 Categories=System;Settings;
