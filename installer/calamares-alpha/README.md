@@ -10,6 +10,9 @@ Target platform: Debian 13 Trixie amd64, Calamares 3.3.14-1.
 - Password policy requires at least eight characters; home directory permissions are private (0700).
 - displaymanager.conf selects LightDM and Openbox.
 - bootloader.conf selects GRUB for BIOS/UEFI, keeps Debian's EFI directory ID (required by Debian's GRUB EFI binary), and enables the EFI fallback loader.
+- packages.conf removes live-only packages, Calamares and Debian installer settings from the installed target before initramfs regeneration.
+- fstab.conf configures the initramfs-tools-compatible crypttab keyscript; grubcfg.conf enables GRUB cryptodisk for encrypted roots.
+- The sequence uses luksbootkeyfile, luksopenswaphookcfg, initramfscfg, packages and grubcfg to prepare encrypted installs.
 - unpackfs.conf reads /run/live/medium/live/filesystem.squashfs and expands it into the target root.
 - remove-live-autologin.conf runs inside the target root and removes the live-only LightDM diagnostic/autologin drop-in after display-manager configuration.
 - Installation confirmation is mandatory; partitioning has no preselected destructive action; LVM remains disabled.
