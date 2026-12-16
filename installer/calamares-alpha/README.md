@@ -11,6 +11,7 @@ Target platform: Debian 13 Trixie amd64, Calamares 3.3.14-1.
 - displaymanager.conf selects LightDM and Openbox.
 - bootloader.conf selects GRUB for BIOS/UEFI, keeps Debian's EFI directory ID (required by Debian's GRUB EFI binary), and enables the EFI fallback loader.
 - packages.conf removes live-only packages, Calamares and Debian installer settings from the installed target before initramfs regeneration.
+- A second target-chroot cleanup removes installer-only launchers, Calamares configuration and the installer entry from the installed Openbox menu; the live ISO keeps its installer.
 - fstab.conf configures the initramfs-tools-compatible crypttab keyscript; grubcfg.conf enables GRUB cryptodisk for encrypted roots.
 - The sequence uses luksbootkeyfile, packages, initramfscfg and grubcfg for encrypted root volumes. Encrypted-swap hibernation/resume is not supported in this first release.
 - unpackfs.conf reads /run/live/medium/live/filesystem.squashfs and expands it into the target root.
