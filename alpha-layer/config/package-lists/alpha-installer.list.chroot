@@ -1,5 +1,5 @@
 # Calamares installer runtime and filesystem/boot tooling.
-# Staged only; not copied into the ISO build yet.
+# Installed in the ALPHA live environment by the manual release 0.2 ISO workflow.
 calamares
 calamares-settings-debian
 squashfs-tools
