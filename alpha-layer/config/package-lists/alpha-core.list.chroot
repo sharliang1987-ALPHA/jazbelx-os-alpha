@@ -19,6 +19,8 @@ python3
 python3-tk
 accountsservice
 polkitd
+pkexec
+lxpolkit
 python3-fastapi
 python3-uvicorn
 python3-httpx
