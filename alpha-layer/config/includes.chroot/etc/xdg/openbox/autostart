@@ -8,6 +8,10 @@ fi
 if command -v tint2 >/dev/null 2>&1; then
   tint2 &
 fi
+# PolicyKit authentication agent for Openbox (pkexec approval dialogs).
+if command -v lxpolkit >/dev/null 2>&1; then
+  lxpolkit &
+fi
 
 # CI evidence: Openbox actually executed its desktop autostart.
 logger -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_READY"
