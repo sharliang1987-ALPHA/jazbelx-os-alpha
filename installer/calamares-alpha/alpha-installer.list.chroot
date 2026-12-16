@@ -11,6 +11,7 @@ efibootmgr
 grub-pc-bin
 grub-efi-amd64-bin
 cryptsetup
+cryptsetup-initramfs
 btrfs-progs
 xfsprogs
 ntfs-3g
