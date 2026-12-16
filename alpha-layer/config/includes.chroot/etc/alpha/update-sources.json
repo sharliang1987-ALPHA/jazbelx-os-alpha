@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "product": "ALPHA OS",
+  "channel": "stable",
+  "enabled": true,
+  "policy": {
+    "check_interval_hours": 6,
+    "automatic_install": true,
+    "require_release_tag": true,
+    "require_verified_signature": true,
+    "require_successful_ci": true,
+    "require_compatibility_manifest": true,
+    "stage_before_apply": true,
+    "backup_before_apply": true,
+    "atomic_activation": true,
+    "rollback_on_health_check_failure": true,
+    "never_rebuild_iso_for_component_updates": true,
+    "never_overwrite_user_data": true,
+    "never_restart_without_user_session_policy": true
+  },
+  "authentication": {
+    "provider": "github",
+    "mode": "root_read_token_file",
+    "token_file": "/etc/alpha/credentials/github-read-token",
+    "token_is_not_embedded_in_iso": true
+  },
+  "repositories": [
+    {
+      "id": "alpha-agent",
+      "repository": "sharliang1987-ALPHA/alpha-agent-lab",
+      "release_channel": "stable",
+      "component": "agent",
+      "install_scope": "versioned_component_bundle",
+      "automatic_install": true,
+      "requires_integration_tests": true
+    },
+    {
+      "id": "alpha-os",
+      "repository": "sharliang1987-ALPHA/alpha-os-lab",
+      "release_channel": "stable",
+      "component": "os-components",
+      "install_scope": "versioned_component_bundle",
+      "automatic_install": true,
+      "requires_integration_tests": true
+    },
+    {
+      "id": "alpha-platform",
+      "repository": "sharliang1987-ALPHA/jazbelx-os-alpha",
+      "release_channel": "stable",
+      "component": "platform-runtime",
+      "install_scope": "versioned_component_bundle",
+      "automatic_install": true,
+      "requires_integration_tests": true
+    }
+  ],
+  "release_contract": {
+    "asset": "alpha-update-bundle.tar.zst",
+    "manifest": "alpha-update-manifest.json",
+    "signature": "alpha-update-manifest.sig",
+    "manifest_digest": "sha256",
+    "payload_digest": "sha256",
+    "source_commit": "full_40_character_sha",
+    "release_tag": "immutable_semver_tag",
+    "signature_scheme": "ed25519",
+    "public_key_path": "/etc/alpha/update/trusted-release-key.pem",
+    "allowed_paths_only": true,
+    "explicit_file_deletions_only": true,
+    "scripts_must_be_declared_and_allowlisted": true,
+    "database_migrations_must_be_versioned_and_reversible": true
+  }
+}
