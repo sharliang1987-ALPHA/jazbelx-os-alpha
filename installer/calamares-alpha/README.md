@@ -1,6 +1,6 @@
 # ALPHA OS — Calamares integration prototype
 
-**Status: configuration and package-closure draft. Not copied into the ISO yet.**
+**Status: integrated into the ISO build overlay. Release 0.2 has not yet been built or boot-tested.**
 
 Target platform: Debian 13 Trixie amd64, Calamares 3.3.14-1.
 
@@ -18,10 +18,10 @@ Target platform: Debian 13 Trixie amd64, Calamares 3.3.14-1.
 The ISO boots with boot=live and stores the root image at /live/filesystem.squashfs. Debian Trixie live-boot defines /run/live/medium as its mount point and live as the media subdirectory. Therefore the staged unpackfs path resolves to /run/live/medium/live/filesystem.squashfs. This is supported by the Trixie live-boot source baseline, but still requires runtime confirmation in ALPHA's own QEMU boot before enabling installation.
 
 ## Package closure draft
-alpha-installer.list.chroot stages Calamares plus Debian's matching settings package (module defaults and Qt dependencies), SquashFS extraction, rsync, sudo, partitioning, filesystem and BIOS/UEFI boot tools. ALPHA overrides the Debian settings and launcher; it does not use Debian's product identity or installer sequence. It is deliberately not consumed by the current ISO workflow. The exact dependency closure must be verified by an amd64 Debian Trixie package installation simulation and then by inspecting Calamares debug output for all configured modules.
+alpha-installer.list.chroot stages Calamares plus Debian's matching settings package (module defaults and Qt dependencies), SquashFS extraction, rsync, sudo, partitioning, filesystem and BIOS/UEFI boot tools. ALPHA overrides the Debian settings and launcher; it does not use Debian's product identity or installer sequence. The build workflow now consumes this list when a manually approved 0.2 build is started. The exact dependency closure must be verified by an amd64 Debian Trixie package installation simulation and then by inspecting Calamares debug output for all configured modules.
 
 ## Deliberately not enabled
-Do not copy this prototype into alpha-layer/config/includes.chroot/etc/calamares, add the installer package list to the build, or add a desktop launcher until every gate below is closed.
+The installer configuration, branding, and launchers are now staged in alpha-layer/config/includes.chroot. The ISO build remains manual and must not be started until the remaining live-media and disposable-disk tests are ready.
 
 ## Blocking integration gates
 1. **Live runtime discovery:** boot ALPHA's own ISO in QEMU and record /run/live/medium, the exact filesystem.squashfs path, and its mount source in the guest. Test BIOS and UEFI.
