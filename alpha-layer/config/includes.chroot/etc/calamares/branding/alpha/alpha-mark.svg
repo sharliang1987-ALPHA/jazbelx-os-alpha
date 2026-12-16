@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640">
+<defs>
+ <linearGradient id="a" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#087cff"/><stop offset=".45" stop-color="#00eaff"/><stop offset=".72" stop-color="#3c72ff"/><stop offset="1" stop-color="#a8ff19"/></linearGradient>
+ <linearGradient id="orbit" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#9cff19"/><stop offset=".48" stop-color="#00eaff"/><stop offset="1" stop-color="#ff20d5"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<path d="M130 520 275 115 Q294 65 333 115 L520 520 400 520 292 285 214 520Z" fill="url(#a)" stroke="#19eaff" stroke-width="7" stroke-linejoin="round" filter="url(#glow)"/>
+<path d="M74 382 C156 240 402 151 548 230 C630 275 514 395 325 454 C202 492 102 475 74 429" fill="none" stroke="url(#orbit)" stroke-width="23" stroke-linecap="round" filter="url(#glow)"/>
+<path d="M268 396 321 302 375 396Z" fill="#08091e" stroke="#26eaff" stroke-width="8" stroke-linejoin="round"/>
+</svg>
