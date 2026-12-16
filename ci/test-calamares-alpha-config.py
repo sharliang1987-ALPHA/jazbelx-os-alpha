@@ -31,6 +31,8 @@ require(bootloader.get("efiBootLoader") == "grub" and bootloader.get("efiBootloa
 require(bootloader.get("installEFIFallback") is True, "UEFI fallback loader installation is enabled")
 brand_dir = BASE / "branding/alpha"
 brand = yaml.safe_load((brand_dir / "branding.desc").read_text(encoding="utf-8"))
+require(brand.get("componentName") == "alpha", "Calamares branding component id matches settings")
+require(brand.get("windowSize") == "800px,520px", "Calamares branding defines a valid window size")
 require(brand.get("strings", {}).get("productName") == "ALPHA OS", "Calamares branding identifies ALPHA OS")
 require((brand_dir / brand.get("images", {}).get("productLogo", "")).is_file(), "ALPHA branding logo asset exists")
 launcher = (BASE / "desktop/alpha-installer.desktop").read_text(encoding="utf-8")
