@@ -29,7 +29,7 @@ class SystemManagerTests(unittest.TestCase):
         fingerprint=module.package_fingerprint(["demo"])
         with tempfile.TemporaryDirectory() as tmp:
             old=module.REPORT; module.REPORT=Path(tmp)/"status.json"
-            try: result=module.apply_updates(fingerprint,runner=runner,geteuid=lambda:0); self.assertEqual(result["execution"],"completed")
+            try: result=module.apply_updates(fingerprint,runner=runner,geteuid=lambda:0,report_destination=Path(tmp)/"status.json"); self.assertEqual(result["execution"],"completed")
             finally: module.REPORT=old
         self.assertEqual(sum(1 for c in commands if c[:2]==["apt-get","-s"]),2)
         self.assertEqual(sum(1 for c in commands if c[:2]==["apt-get","-y"]),1)
