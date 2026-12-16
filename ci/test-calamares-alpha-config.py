@@ -17,7 +17,7 @@ def require(condition, message):
         raise SystemExit(f"[FAIL] {message}")
     print(f"[PASS] {message}")
 
-require(re.search(r"(?m)^---\\s*$", settings) is not None, "settings.conf has YAML document marker after optional comments")
+require(re.search(r"(?m)^---\s*$", settings) is not None, "settings.conf has YAML document marker after optional comments")
 require(isinstance(settings_data, dict) and isinstance(partition_data, dict), "both Calamares configuration files parse as YAML mappings")
 require(settings_data.get("prompt-install") is True and settings_data.get("dont-chroot") is False, "parsed Calamares settings enforce confirmation and target chroot")
 require(partition_data.get("initialPartitioningChoice") == "none", "parsed partition policy has no preselected destructive action")
