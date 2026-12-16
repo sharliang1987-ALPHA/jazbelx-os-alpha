@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/">
+  <menu id="root-menu" label="ALPHA OS">
+    <item label="ALPHA ASSISTANT">
+      <action name="Execute"><command>/usr/bin/python3 /usr/lib/alpha/assistant_app.py</command></action>
+    </item>
+    <item label="ALPHA COMMAND CENTER">
+      <action name="Execute"><command>/usr/bin/python3 /usr/lib/alpha/command_center.py</command></action>
+    </item>
+    <item label="ALPHA SYSTEM MANAGER">
+      <action name="Execute"><command>/usr/bin/python3 /usr/lib/alpha/system_manager_ui.py</command></action>
+    </item>
+    <item label="ALPHA SYSTEM MONITOR">
+      <action name="Execute"><command>/usr/bin/python3 /usr/lib/alpha/system_monitor.py</command></action>
+    </item>
+    <separator/>
+    <item label="Instalar ALPHA OS">
+      <action name="Execute"><command>pkexec calamares</command></action>
+    </item>
+    <item label="Todas las aplicaciones">
+      <action name="Execute"><command>rofi -show drun</command></action>
+    </item>
+    <separator/>
+    <item label="Reconfigurar Openbox"><action name="Reconfigure"/></item>
+    <item label="Salir de la sesión"><action name="Exit"/></item>
+  </menu>
+</openbox_menu>
