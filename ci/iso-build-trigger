@@ -1,2 +1,1 @@
-Controlled ISO build request: retry after all source and installer validations passed. Request 2026-12-15T19:00Z.
-Request: corrected EFI PE validation; one controlled ISO build.
+Controlled ISO build request: physical-boot diagnostic entry added; normal boot parameters unchanged. Request 2026-12-16T06:30Z.

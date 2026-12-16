@@ -58,3 +58,15 @@ The failsafe entry is not a universal ACPI workaround. Do not add `acpi=off`, `n
 The versioned hardware package profile is `alpha-layer/config/package-lists/alpha-hardware.list.chroot`. The ISO workflow copies it into live-build and enables Debian's `non-free-firmware` archive area. The preflight rejects builds that omit the profile or archive component.
 
 This is a first coverage improvement, not a fix for the Nexlink freeze. The next engineering task is early-boot instrumentation and a controlled Debian baseline comparison.
+
+## Physical boot diagnostic entry (Nexlink)
+
+The normal boot entry remains unchanged. The separate failsafe entry adds:
+- `ignore_loglevel` and `loglevel=7` for early kernel messages.
+- `systemd.log_level=debug`, `systemd.log_target=console`, and systemd status output for init/service transitions.
+- `rd.systemd.show_status=1` for initramfs systemd status where supported.
+- `plymouth.enable=0` so the splash screen does not hide diagnostic output.
+- `udev.log_level=info` to expose device discovery without changing normal boots.
+- `nomodeset` to isolate kernel graphics modesetting from the diagnostic boot.
+
+These parameters improve observability; they do not guarantee a fix for the Nexlink stall. Do not add `acpi=off`, `noapic`, or broad USB blacklists without evidence. The next physical test must record the selected boot entry, BIOS/UEFI mode, USB port, and final visible line.
