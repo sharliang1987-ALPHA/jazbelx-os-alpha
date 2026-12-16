@@ -14,6 +14,11 @@ if command -v lxpolkit >/dev/null 2>&1; then
 fi
 
 # CI evidence: Openbox actually executed its desktop autostart.
+if [ -r /run/live/medium/live/filesystem.squashfs ]; then
+  logger -t alpha-os-live-media "ALPHA_LIVE_MEDIA_SQUASHFS_READY"
+else
+  logger -p user.err -t alpha-os-live-media "ALPHA_LIVE_MEDIA_SQUASHFS_MISSING"
+fi
 logger -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_READY"
 if [ -x /usr/bin/python3 ] && [ -f /usr/lib/alpha/activity_log.py ]; then
   /usr/bin/python3 /usr/lib/alpha/activity_log.py system openbox "Sesión gráfica Openbox iniciada" >/dev/null 2>&1 || true
