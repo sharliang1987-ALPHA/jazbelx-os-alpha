@@ -75,5 +75,11 @@ packages = (ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot").re
 assert "python3" in packages
 assert "openssl" in packages, "OpenSSL is required for Ed25519 signature verification"
 
-print("[PASS] Update timer is enabled in the installed system and runtime dependencies are included.")
+# The timer may be enabled in a clean ISO, but its service must remain dormant
+# until both private GitHub read credentials and the trusted release key exist.
+service = (SYSTEMD / "alpha-update-check.service").read_text(encoding="utf-8")
+assert "ConditionPathIsRegularFile=/etc/alpha/credentials/github-read-token" in service
+assert "ConditionPathIsRegularFile=/etc/alpha/update/trusted-release-key.pem" in service
+
+print("[PASS] Update timer is enabled but safely skipped until both trust files are provisioned.")
 print("[INFO] Release signing keys, private-repository credential provisioning, and activation/rollback remain pending.")

@@ -2,6 +2,10 @@
 Description=ALPHA signed component update discovery and staging
 Wants=network-online.target
 After=network-online.target
+# The private-repository updater is optional until an administrator provisions
+# both trust materials. Do not turn a deliberately unconfigured image boot red.
+ConditionPathIsRegularFile=/etc/alpha/credentials/github-read-token
+ConditionPathIsRegularFile=/etc/alpha/update/trusted-release-key.pem
 
 [Service]
 Type=oneshot
