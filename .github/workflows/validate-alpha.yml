@@ -65,6 +65,7 @@ jobs:
           bash -n ci/validate-project-runtime.sh ci/test-runtime-validator.sh
           bash -n ci/test-iso-qemu.sh
           python3 -m py_compile ci/validate-alpha-preflight.py
+          python3 ci/test-alpha-update-policy.py
           bash ci/test-runtime-validator.sh
           bash -n jazbelx-os-alpha/scripts/build-iso.sh jazbelx-os-alpha/scripts/sync-desktop.sh
           /bin/sh -n jazbelx-os-alpha/build/auto/config jazbelx-os-alpha/build/auto/build jazbelx-os-alpha/build/auto/clean
