@@ -13,15 +13,19 @@ CALAMARES_CONFIG = Path("/etc/calamares")
 SELF = Path("/usr/lib/alpha/remove_installer_from_target.py")
 
 
+def remove_installer_menu_item(text):
+    return re.sub(
+        r'\s*<item label="Instalar ALPHA OS">.*?</item>\s*',
+        "\n",
+        text,
+        flags=re.DOTALL,
+    )
+
+
 def main():
     if MENU.is_file():
         text = MENU.read_text(encoding="utf-8")
-        cleaned = re.sub(
-            r'\s*<item label="Instalar ALPHA OS">.*?</item>\s*',
-            "\n",
-            text,
-            flags=re.DOTALL,
-        )
+        cleaned = remove_installer_menu_item(text)
         if cleaned != text:
             MENU.write_text(cleaned, encoding="utf-8")
     for path in INSTALLER_FILES:
