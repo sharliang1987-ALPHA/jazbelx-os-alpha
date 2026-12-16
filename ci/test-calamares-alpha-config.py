@@ -43,6 +43,8 @@ require(partition_data.get("initialSwapChoice") == "none", "no swap creation is 
 require(partition_data.get("lvm", {}).get("enable") is False, "LVM remains disabled until separately validated")
 require("      - partition\n      - users\n      - summary" in settings, "disk and account choices are reviewed before summary")
 require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are in the execution sequence")
+require("      - luksbootkeyfile" in settings and "      - luksopenswaphookcfg" in settings, "LUKS setup hooks are included for encrypted installs")
+require("      - initramfscfg" in settings and "      - initramfs" in settings and "      - initcpio" not in settings, "Debian initramfs-tools modules are used instead of Arch mkinitcpio")
 require("shellprocess@remove-live-autologin" in settings, "target cleanup job is in installer sequence")
 require(settings_data.get("instances", [{}])[0].get("config") == "remove-live-autologin.conf", "cleanup instance selects its module config")
 require(configs["remove-live-autologin.conf"].get("dontChroot") is False, "cleanup runs inside target chroot")
