@@ -35,3 +35,4 @@ python3-httpx
 python3-pydantic-settings
 python3-dotenv
 bubblewrap
+openssl

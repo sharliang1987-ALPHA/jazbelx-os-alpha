@@ -65,4 +65,15 @@ for forbidden in ("ghp_", "github_pat_", "-----begin private key-----", "private
 
 print("[PASS] ALPHA autonomous update sources, trust policy, and release contract are valid.")
 print("[PASS] All three official repositories are allowlisted; no credentials are embedded.")
-print("[INFO] This validates policy only; updater, signed releases, and installation are still pending.")
+# The installed timer must be enabled by the image, not merely shipped as a unit file.
+SYSTEMD = ROOT / "alpha-layer/config/includes.chroot/etc/systemd/system"
+assert (SYSTEMD / "alpha-update-check.service").is_file()
+assert (SYSTEMD / "alpha-update-check.timer").is_file()
+assert (SYSTEMD / "timers.target.wants/alpha-update-check.timer").is_symlink()
+assert (SYSTEMD / "timers.target.wants/alpha-update-check.timer").readlink().as_posix() == "../alpha-update-check.timer"
+packages = (ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot").read_text(encoding="utf-8").splitlines()
+assert "python3" in packages
+assert "openssl" in packages, "OpenSSL is required for Ed25519 signature verification"
+
+print("[PASS] Update timer is enabled in the installed system and runtime dependencies are included.")
+print("[INFO] Release signing keys, private-repository credential provisioning, and activation/rollback remain pending.")
