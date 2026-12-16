@@ -54,7 +54,7 @@ package_list = (ROOT / "alpha-layer/config/package-lists/alpha-core.list.chroot"
 require(not re.search(r"(?m)^calamares(?:\s|$)", package_list), "Calamares is not installed before integration gates pass")
 package_list = (BASE / "alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines()
 packages = {line.strip() for line in package_list if line.strip() and not line.lstrip().startswith("#")}
-required_packages = {"calamares", "squashfs-tools", "rsync", "sudo", "parted", "dosfstools", "efibootmgr", "grub-pc-bin", "grub-efi-amd64-bin"}
+required_packages = {"calamares", "calamares-settings-debian", "squashfs-tools", "rsync", "sudo", "parted", "dosfstools", "efibootmgr", "grub-pc-bin", "grub-efi-amd64-bin"}
 require(required_packages.issubset(packages), "staged package list includes Calamares, extraction, sudo, partition and BIOS/UEFI tools")
 require("alpha-installer.list.chroot" not in workflow, "staged installer package list is not yet consumed by ISO build")
 print("[PASS] ALPHA Calamares configuration checks complete; this is not yet a real installation test.")
