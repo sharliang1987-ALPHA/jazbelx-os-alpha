@@ -72,7 +72,7 @@ jobs:
           # (Microsoft/Azure) are irrelevant to this build and can stall the job.
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
             -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file mtools isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
           # live-build is a shell/Perl tool. Install the Debian Trixie .deb directly
           # after satisfying its small dependency set; do not let apt replace Ubuntu GRUB.
           wget -q https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb -O /tmp/live-build-trixie.deb
@@ -82,6 +82,8 @@ jobs:
           lb config --help | grep -F -- '--bootloaders'
           command -v grub-mkstandalone
           command -v isohybrid
+          command -v mcopy
+          command -v mdir
 
       - name: Generate Alpha desktop wallpaper
         shell: bash
@@ -168,13 +170,15 @@ jobs:
           auto_config = Path("build/auto/config")
           config_text = auto_config.read_text(encoding="utf-8")
           invocation = "lb config noauto \\\n"
-          selected = 'lb config noauto --bootloaders "syslinux grub-efi" \\\n'
+          selected = 'lb config noauto --uefi-secure-boot disable --bootloaders "syslinux grub-efi" \\\n'
           if config_text.count(invocation) != 1:
               raise SystemExit("No se encontró exactamente una invocación lb config noauto")
           config_text = config_text.replace(invocation, selected, 1)
           auto_config.write_text(config_text, encoding="utf-8")
           if '--bootloaders "syslinux grub-efi"' not in config_text:
               raise SystemExit("No se pudo configurar BIOS+UEFI mediante live-build")
+          if '--uefi-secure-boot disable' not in config_text:
+              raise SystemExit("No se pudo desactivar Secure Boot automático para validar UEFI estándar")
           # Ubuntu live-build 3.0~a57 has absolute Syslinux links. Override
           # them with real files in a local theme copied into the target chroot.
           import shutil
@@ -293,7 +297,7 @@ jobs:
             echo "Opción no soportada detectada: --mirror-chroot-updates" >&2
             exit 1
           fi
-          grep -nE -- '--mode|--mirror-bootstrap|--mirror-chroot|--mirror-binary|--bootloaders|--bootappend-live-failsafe|--updates' build/auto/config
+          grep -nE -- '--mode|--mirror-bootstrap|--mirror-chroot|--mirror-binary|--bootloaders|--uefi-secure-boot|--bootappend-live-failsafe|--updates' build/auto/config
           /bin/sh -n build/auto/config
 
       - name: Validate project scripts

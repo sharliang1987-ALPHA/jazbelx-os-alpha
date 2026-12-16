@@ -169,4 +169,9 @@ if "ALPHA BOOT DIAGNOSTICS BEGIN" not in diagnostics_script or "Xorg.0.log" not 
     fail("El script de diagnóstico no recopila los registros de Xorg y LightDM")
 print("[PASS] El script de diagnóstico recopila Xorg/LightDM para la consola serie")
 
+# Secure Boot auto-selected signed shim/GRUB in the previous build. For this
+# release, validate standard UEFI first with the unsigned Debian GRUB EFI path.
+require(r'--uefi-secure-boot\\s+disable', workflow,
+        "live-build desactiva la selección automática de Secure Boot y conserva UEFI estándar")
+
 print("[PASS] Preflight estático completado. No se ha modificado el ZIP ni se ha iniciado el build.")
