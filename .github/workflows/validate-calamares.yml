@@ -1,0 +1,74 @@
+name: Validate ALPHA Calamares integration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "installer/calamares-alpha/**"
+      - "ci/test-calamares-alpha-config.py"
+      - ".github/workflows/validate-calamares.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-trixie-calamares:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install exact Debian Trixie installer stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          grep -Ev '^[[:space:]]*(#|$)' installer/calamares-alpha/alpha-installer.list.chroot |
+            xargs -r apt-get install -y --no-install-recommends
+          apt-get install -y --no-install-recommends calamares-settings-debian python3-yaml xvfb xauth dbus-x11
+          calamares --version
+          dpkg-query -W -f='${Version}\n' calamares | grep -E '^3\.3\.14-1'
+
+      - name: Validate configuration structure and safety gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/test-calamares-alpha-config.py
+
+      - name: Load every configured Calamares module in debug mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          config_dir="$RUNNER_TEMP/alpha-calamares"
+          mkdir -p "$config_dir/modules"
+          cp installer/calamares-alpha/settings.conf "$config_dir/settings.conf"
+          cp /etc/calamares/modules/*.conf "$config_dir/modules/"
+          cp installer/calamares-alpha/modules/*.conf "$config_dir/modules/"
+          set +e
+          timeout --signal=TERM --kill-after=5s 25s             dbus-run-session -- xvfb-run -a             calamares -d -c "$config_dir" > "$RUNNER_TEMP/calamares-debug.log" 2>&1
+          status=$?
+          set -e
+          if [ "$status" -ne 124 ] && [ "$status" -ne 143 ]; then
+            cat "$RUNNER_TEMP/calamares-debug.log"
+            echo "Calamares exited unexpectedly with status $status" >&2
+            exit 1
+          fi
+          if grep -Eiq 'failed to load module|could not find module|no module named|error loading.*module|invalid configuration' "$RUNNER_TEMP/calamares-debug.log"; then
+            cat "$RUNNER_TEMP/calamares-debug.log"
+            echo "Calamares reported a module/configuration load error" >&2
+            exit 1
+          fi
+          grep -E 'Calamares|Module|module' "$RUNNER_TEMP/calamares-debug.log" | tail -n 80 || true
+          echo "[PASS] Calamares remained alive in debug UI without module-load errors; no installation was started."
+
+      - name: Preserve compact debug log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpha-calamares-debug-log
+          path: ${{ runner.temp }}/calamares-debug.log
+          if-no-files-found: ignore
+          retention-days: 3
