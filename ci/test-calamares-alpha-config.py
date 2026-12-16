@@ -13,7 +13,7 @@ partition = (MODULES / "partition.conf").read_text(encoding="utf-8")
 readme = (BASE / "README.md").read_text(encoding="utf-8")
 configs = {name: yaml.safe_load((MODULES / name).read_text(encoding="utf-8"))
            for name in ("users.conf", "displaymanager.conf", "unpackfs.conf",
-                        "remove-live-autologin.conf", "bootloader.conf")}
+                        "remove-live-autologin.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf")}
 settings_data = yaml.safe_load(settings)
 partition_data = yaml.safe_load(partition)
 
@@ -45,6 +45,8 @@ require(partition_data.get("lvm", {}).get("enable") is False, "LVM remains disab
 require("      - partition\n      - users\n      - summary" in settings, "disk and account choices are reviewed before summary")
 require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are in the execution sequence")
 require("      - luksbootkeyfile" in settings and "      - luksopenswaphookcfg" in settings, "LUKS setup hooks are included for encrypted installs")
+require("      - packages" in settings and settings.index("      - packages") < settings.index("      - initramfscfg") < settings.index("      - initramfs"), "live packages are removed before initramfs regeneration")
+require("      - grubcfg" in settings and settings.index("      - grubcfg") < settings.index("      - bootloader"), "GRUB cryptodisk settings are applied before bootloader installation")
 require("      - initramfscfg" in settings and "      - initramfs" in settings and "      - initcpio" not in settings, "Debian initramfs-tools modules are used instead of Arch mkinitcpio")
 require("shellprocess@remove-live-autologin" in settings, "target cleanup job is in installer sequence")
 require(settings_data.get("instances", [{}])[0].get("config") == "remove-live-autologin.conf", "cleanup instance selects its module config")
@@ -62,6 +64,12 @@ require(dm.get("defaultDesktopEnvironment", {}).get("desktopFile") == "openbox",
 unpack = configs["unpackfs.conf"].get("unpack", [])
 require(len(unpack) == 1 and unpack[0].get("source") == "/run/live/medium/live/filesystem.squashfs", "unpackfs source matches Debian live-boot media mount path")
 require(unpack[0].get("sourcefs") == "squashfs" and unpack[0].get("destination") == "", "unpackfs installs the live SquashFS into target root")
+package_cleanup = configs["packages.conf"]
+removed = {item for op in package_cleanup.get("operations", []) for key, values in op.items() if key in ("remove", "try_remove") for item in values}
+require({"live-boot", "live-config", "live-config-systemd", "live-tools", "calamares", "calamares-settings-debian"}.issubset(removed), "installed target removes live-only and installer packages")
+require(package_cleanup.get("backend") == "apt" and package_cleanup.get("update_db") is False, "target cleanup uses offline APT removal without refreshing package indexes")
+require(configs["grubcfg.conf"].get("defaults", {}).get("GRUB_ENABLE_CRYPTODISK") is True, "GRUB cryptodisk is enabled for encrypted root")
+require(configs["fstab.conf"].get("crypttabOptions") == "luks,keyscript=/bin/cat", "crypttab uses initramfs-tools compatible keyscript")
 require("integrated into the ISO build overlay" in readme, "installer is staged in the build overlay pending real installation tests")
 require("Live runtime discovery" in readme and "Virtual hardware matrix" in readme, "media and BIOS/UEFI gates remain documented")
 workflow = (ROOT / ".github/workflows/build-iso.yml").read_text(encoding="utf-8")
@@ -90,7 +98,7 @@ required_target = {"sudo", "cryptsetup", "cryptsetup-initramfs", "keyutils", "gr
 require(required_target.issubset(target_packages), "installed target includes sudo, GRUB BIOS/UEFI and LUKS initramfs support")
 overlay = ROOT / "alpha-layer/config/includes.chroot"
 require((overlay / "etc/calamares/settings.conf").read_text(encoding="utf-8") == settings, "ISO overlay settings exactly match validated Calamares settings")
-for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf"):
+for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "packages.conf", "grubcfg.conf", "fstab.conf"):
     require((overlay / "etc/calamares/modules" / name).read_text(encoding="utf-8") == (MODULES / name).read_text(encoding="utf-8"), "ISO overlay module matches validated " + name)
 overlay_packages = {line.strip() for line in (ROOT / "alpha-layer/config/package-lists/alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")}
 require(overlay_packages == packages, "ISO installer package list exactly matches validated dependency list")
