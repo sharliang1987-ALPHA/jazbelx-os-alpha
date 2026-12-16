@@ -45,7 +45,7 @@ for repo_id, (full_name, component) in expected.items():
     assert item["requires_integration_tests"] is True
 
 contract = data["release_contract"]
-assert contract["asset"] == "alpha-update-bundle.tar.zst"
+assert contract["asset"] == "alpha-update-bundle.tar.gz"
 assert contract["manifest"] == "alpha-update-manifest.json"
 assert contract["signature"] == "alpha-update-manifest.sig"
 assert contract["manifest_digest"] == "sha256"
