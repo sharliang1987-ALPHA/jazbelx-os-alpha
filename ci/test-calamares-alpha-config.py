@@ -95,7 +95,8 @@ require("integrated into the ISO build overlay" in readme, "installer is staged 
 require("Live runtime discovery" in readme and "Virtual hardware matrix" in readme, "media and BIOS/UEFI gates remain documented")
 workflow = (ROOT / ".github/workflows/build-iso.yml").read_text(encoding="utf-8")
 require("alpha-installer.list.chroot" in workflow, "ISO workflow includes the Calamares package list")
-require("workflow_dispatch:" in workflow and "\n  push:" not in workflow, "ISO 0.2 build remains manual-only")
+require("workflow_dispatch:" in workflow and "paths:" in workflow and "ci/iso-build-trigger" in workflow, "ISO build supports manual dispatch and a narrowly scoped marker-only push trigger")
+require((ROOT / "ci/iso-build-trigger").is_file(), "controlled ISO build trigger marker exists")
 for rel in ("etc/calamares/settings.conf", "etc/calamares/modules/partition.conf", "etc/calamares/modules/users.conf", "etc/calamares/modules/displaymanager.conf", "etc/calamares/modules/unpackfs.conf", "etc/calamares/modules/bootloader.conf", "etc/calamares/modules/remove-live-autologin.conf", "etc/calamares/branding/alpha/branding.desc"):
     require((ROOT / "alpha-layer/config/includes.chroot" / rel).is_file(), "ISO overlay contains " + rel)
 launcher = (ROOT / "alpha-layer/config/includes.chroot/usr/share/applications/calamares-install-debian.desktop").read_text(encoding="utf-8")
