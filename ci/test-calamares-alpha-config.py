@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "installer/calamares-alpha"
 MODULES = BASE / "modules"
 settings = (BASE / "settings.conf").read_text(encoding="utf-8")
-partition = (BASE / "partition.conf").read_text(encoding="utf-8")
+partition = (MODULES / "partition.conf").read_text(encoding="utf-8")
 readme = (BASE / "README.md").read_text(encoding="utf-8")
 configs = {name: yaml.safe_load((MODULES / name).read_text(encoding="utf-8"))
            for name in ("users.conf", "displaymanager.conf", "unpackfs.conf",
