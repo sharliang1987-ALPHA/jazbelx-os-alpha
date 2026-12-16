@@ -81,6 +81,8 @@ jobs:
           python3 -m py_compile ci/validate-alpha-preflight.py ci/validate-efi-pe.py ci/test-efi-pe.py
           python3 ci/test-efi-pe.py
           python3 ci/test-alpha-update-policy.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/device_profile.py ci/test-alpha-device-profile.py
+          python3 ci/test-alpha-device-profile.py
           python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_update_engine.py ci/test-alpha-update-engine.py
           python3 ci/test-alpha-update-engine.py
           bash ci/test-runtime-validator.sh
