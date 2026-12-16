@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ALPHA Installer
+GenericName=ALPHA OS Installer
+Exec=pkexec calamares
+Icon=alpha-mark
+Terminal=false
+NoDisplay=true
