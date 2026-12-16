@@ -1,4 +1,12 @@
 ---
+componentName: alpha
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: "800px,520px"
+windowPlacement: center
+sidebar: widget
+navigation: widget
 strings:
   productName: "ALPHA OS"
   shortProductName: "ALPHA"
@@ -16,5 +24,4 @@ style:
   SidebarText: "#EAF7FF"
   SidebarTextCurrent: "#07111F"
   SidebarBackgroundCurrent: "#00CFE8"
-sidebar: widget
-navigation: widget
+slideshowAPI: 2
