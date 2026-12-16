@@ -321,6 +321,7 @@ jobs:
           python3 -m py_compile "$GITHUB_WORKSPACE/ci/validate-efi-pe.py" "$GITHUB_WORKSPACE/ci/test-efi-pe.py"
           python3 "$GITHUB_WORKSPACE/ci/test-efi-pe.py"
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-update-policy.py"
+          python3 "$GITHUB_WORKSPACE/ci/test-alpha-update-engine.py"
           python3 "$GITHUB_WORKSPACE/ci/test-agent-registry.py"
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-github-intake.py"
           python3 "$GITHUB_WORKSPACE/ci/test-cloud-adapter.py"
