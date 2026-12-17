@@ -73,3 +73,17 @@ El módulo `alpha_repository_acquisition.network_policy`:
 **Límite de seguridad:** la validación DNS por sí sola no evita DNS rebinding. El futuro transporte debe conectar directamente a una IP aprobada de `ApprovedDestination`, conservar el hostname original para TLS/SNI/Host y repetir la validación para cada redirección; nunca debe volver a resolver el nombre entre la aprobación y la conexión. Hasta que ese transporte exista, la adquisición de red permanece deshabilitada.
 
 Pruebas añadidas: `alpha-layer/build-engine/tests/test_network_policy.py`. No se han ejecutado todavía.
+
+
+### Coordinador de descarga (fail-closed)
+
+El módulo `alpha_repository_acquisition.transport` incorpora la orquestación de descarga hacia staging:
+- Aplica límites configurables de bytes, timeouts y hasta tres redirecciones.
+- Revalida DNS/allowlist en cada salto y rechaza destinos no públicos.
+- Exige respuesta HTTP 200 final; controla Content-Length y también el tamaño real del stream.
+- Calcula SHA-256 durante la escritura y crea un archivo temporal con permisos privados; nunca sobrescribe un artefacto con el mismo hash.
+- Si no se inyecta un backend HTTPS explícito, falla cerrado con `TransportUnavailable`.
+
+**No es todavía un transporte de red operativo.** El protocolo `PinnedHttpsTransport` especifica que el futuro backend debe conectar directamente a una IP aprobada, conservar el hostname para SNI/validación TLS/Host, ignorar proxies del entorno, aplicar timeouts y no seguir redirecciones por su cuenta. Ningún backend real está implementado ni conectado; por tanto, las descargas continúan deshabilitadas.
+
+La zona de staging debe existir previamente, usar ruta absoluta y no permitir escritura a grupo/otros. El coordinador no crea ni modifica permisos de esa zona.
