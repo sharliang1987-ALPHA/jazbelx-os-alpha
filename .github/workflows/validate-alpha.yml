@@ -36,6 +36,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Verify immutable source archive
         shell: bash
         run: |
@@ -94,6 +97,12 @@ jobs:
         run: |
           set -euo pipefail
           PYTHONPATH=alpha-layer/build-engine python3 -m unittest discover -s alpha-layer/build-engine/tests -v
+
+      - name: Test shared native isolation runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path alpha-layer/isolation-runtime/Cargo.toml --locked
 
       - name: Install Tkinter for desktop module tests
         shell: bash
