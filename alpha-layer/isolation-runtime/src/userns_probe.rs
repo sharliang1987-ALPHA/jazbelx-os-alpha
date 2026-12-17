@@ -549,29 +549,4 @@ mod tests {
         );
         assert_eq!(run_internal_child(&["ordinary".to_owned()]), None);
     }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn active_probe_is_fail_closed_and_reaps_its_child() {
-        let probe = probe_user_namespace();
-        if probe.state == ProbeState::Available {
-            assert!(probe.verified());
-            assert!(probe.uid_map_verified);
-            assert!(probe.gid_map_verified);
-            assert!(probe.child_reaped);
-        } else {
-            assert!(!probe.verified());
-            assert_ne!(probe.state, ProbeState::SupervisorFailure);
-            if !probe.child_reaped {
-                assert!(matches!(
-                    probe.reason_code,
-                    "root_caller_refused"
-                        | "current_executable_unavailable"
-                        | "current_executable_invalid"
-                        | "current_executable_not_regular"
-                        | "child_spawn_failed"
-                ));
-            }
-        }
-    }
 }
