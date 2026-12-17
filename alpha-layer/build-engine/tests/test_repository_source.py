@@ -69,6 +69,9 @@ class ValidateSourceTests(unittest.TestCase):
     def test_rejects_control_and_non_ascii_characters(self):
         for value in (
             "https://github.com/Alpha/Project\n",
+            "https://github.com/Alpha/Project\r",
+            "https://github.com/Alpha/Project\t",
+            "\nhttps://github.com/Alpha/Project",
             "https://github.com/Álpha/Project",
         ):
             with self.subTest(value=value), self.assertRaises(SourceValidationError):
