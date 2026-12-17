@@ -59,22 +59,20 @@ impl Report {
     }
 
     pub fn to_json(&self) -> String {
-        let mut out = String::from("{\"protocol_version\":1,\"component\":\"alpha-isolation-runtime\",\"operation\":\"preflight\",\"status\":\"");
+        let mut out = String::from("{\\"protocol_version\\":1,\\"component\\":\\"alpha-isolation-runtime\\",\\"operation\\":\\"preflight\\",\\"status\\":\\"");
         out.push_str(self.overall_state());
-        out.push_str("\",\"execution_permitted\":");
+        out.push_str("\\",\\"execution_permitted\\":");
         out.push_str(if self.can_run() { "true" } else { "false" });
-        out.push_str(",\"checks\":[");
+        out.push_str(",\\"checks\\":[");
         for (index, check) in self.checks.iter().enumerate() {
-            if index > 0 {
-                out.push(',');
-            }
-            out.push_str("{\"name\":\"");
+            if index > 0 { out.push(','); }
+            out.push_str("{\\"name\\":\\"");
             out.push_str(check.name);
-            out.push_str("\",\"state\":\"");
+            out.push_str("\\",\\"state\\":\\"");
             out.push_str(check.state.as_str());
-            out.push_str("\",\"evidence\":\"");
+            out.push_str("\\",\\"evidence\\":\\"");
             out.push_str(&json_escape(&check.evidence));
-            out.push_str("\"}");
+            out.push_str("\\"}");
         }
         out.push_str("]}");
         out
@@ -86,10 +84,10 @@ fn json_escape(input: &str) -> String {
     for ch in input.chars() {
         match ch {
             '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
+            '\\\\' => out.push_str("\\\\\\\\"),
+            '\\n' => out.push_str("\\n"),
+            '\\r' => out.push_str("\\r"),
+            '\\t' => out.push_str("\\t"),
             c if c.is_control() => out.push(' '),
             c => out.push(c),
         }
@@ -109,27 +107,60 @@ fn has_token(contents: &str, token: &str) -> bool {
     contents.split_whitespace().any(|part| part == token)
 }
 
-fn cgroup2_mountpoint() -> Option<String> {
-    let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
-    for line in mountinfo.lines() {
-        let mut halves = line.split(" - ");
-        let (Some(left), Some(right)) = (halves.next(), halves.next()) else {
+// /proc/PID/status lists real, effective, saved-set and filesystem UIDs in that order.
+fn parse_effective_uid(status: &str) -> Option<String> {
+    let line = status.lines().find(|line| line.starts_with("Uid:"))?;
+    line.split_whitespace().nth(2).map(str::to_owned)
+}
+
+fn decode_mount_field(field: &str) -> Option<String> {
+    let mut decoded = String::with_capacity(field.len());
+    let mut chars = field.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\\\' {
+            decoded.push(ch);
             continue;
+        }
+        let code: String = chars.by_ref().take(3).collect();
+        match code.as_str() {
+            "040" => decoded.push(' '),
+            "011" => decoded.push('\\t'),
+            "012" => decoded.push('\\n'),
+            "134" => decoded.push('\\\\'),
+            _ => return None,
+        }
+    }
+    Some(decoded)
+}
+
+fn parse_cgroup2_mountpoint(mountinfo: &str) -> Option<String> {
+    for line in mountinfo.lines() {
+        let (left, right) = match line.split_once(" - ") {
+            Some(parts) => parts,
+            None => continue,
         };
-        if right.split_whitespace().next() == Some("cgroup2") {
-            let fields: Vec<&str> = left.split_whitespace().collect();
-            if fields.len() > 4 {
-                return Some(fields[4].replace("\\040", " "));
-            }
+        if right.split_whitespace().next() != Some("cgroup2") {
+            continue;
+        }
+        let fields: Vec<&str> = left.split_whitespace().collect();
+        if fields.len() <= 4 {
+            continue;
+        }
+        if let Some(path) = decode_mount_field(fields[4]) {
+            return Some(path);
         }
     }
     None
 }
 
+fn cgroup2_mountpoint() -> Option<String> {
+    let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
+    parse_cgroup2_mountpoint(&mountinfo)
+}
+
 fn current_uid() -> Option<String> {
     let status = fs::read_to_string("/proc/self/status").ok()?;
-    status.lines().find(|line| line.starts_with("Uid:"))
-        .map(|line| line.split_whitespace().nth(1).unwrap_or("").to_owned())
+    parse_effective_uid(&status)
 }
 
 pub fn collect_preflight() -> Report {
@@ -244,14 +275,42 @@ mod tests {
 
     #[test]
     fn json_escapes_untrusted_evidence() {
-        let report = Report { checks: vec![check("sample", State::Error, "bad \"value\"\nnext")] };
+        let report = Report { checks: vec![check("sample", State::Error, "bad \\"value\\"\\nnext")] };
         let json = report.to_json();
-        assert!(json.contains("bad \\\"value\\\"\\nnext"));
+        assert!(json.contains("bad \\\\"value\\\\"\\\\nnext"));
     }
 
     #[test]
     fn controller_parser_uses_tokens_not_substrings() {
         assert!(has_token("cpu memory pids io", "cpu"));
         assert!(!has_token("cpuset memory", "cpu"));
+    }
+
+    #[test]
+    fn effective_uid_uses_second_uid_field() {
+        assert_eq!(parse_effective_uid("Uid:\\t1000\\t0\\t1000\\t1000\\n"), Some("0".to_owned()));
+        assert_eq!(parse_effective_uid("Uid:\\t0\\t1000\\t0\\t1000\\n"), Some("1000".to_owned()));
+        assert_eq!(parse_effective_uid("Gid:\\t1000"), None);
+    }
+
+    #[test]
+    fn mountinfo_decodes_all_kernel_escapes() {
+        assert_eq!(decode_mount_field("/run/a\\040b\\011c\\012d\\134e").as_deref(), Some("/run/a b\\tc\\nd\\\\e"));
+        assert_eq!(decode_mount_field("/run/bad\\999"), None);
+    }
+
+    #[test]
+    fn malformed_mountinfo_line_does_not_hide_later_cgroup2_mount() {
+        let input = concat!(
+            "malformed line\\n",
+            "36 25 0:32 / /sys/fs/cgroup\\040unified rw,nosuid - cgroup2 cgroup rw\\n"
+        );
+        assert_eq!(parse_cgroup2_mountpoint(input).as_deref(), Some("/sys/fs/cgroup unified"));
+    }
+
+    #[test]
+    fn mountinfo_ignores_non_cgroup2_filesystems() {
+        let input = "36 25 0:32 / /sys/fs/cgroup rw - tmpfs tmpfs rw\\n";
+        assert_eq!(parse_cgroup2_mountpoint(input), None);
     }
 }
