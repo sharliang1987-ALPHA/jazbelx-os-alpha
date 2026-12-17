@@ -8,6 +8,7 @@ pub mod frame;
 pub mod probe_protocol;
 pub mod probe_identity;
 pub mod request;
+pub mod transport;
 
 use std::fs;
 use serde::{Deserialize, Serialize};
