@@ -4,6 +4,8 @@
 //! change sysctls, enter namespaces, or execute workloads. Capabilities that require
 //! an active kernel probe remain Unknown and therefore cannot authorize execution.
 
+pub mod probe_protocol;
+
 use std::fs;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
