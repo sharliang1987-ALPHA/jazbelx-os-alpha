@@ -32,3 +32,16 @@ El registro no declara toolchains todavía. No se inventan versiones, rutas ni h
 7. Adaptador de construcción ISO y migración gradual del pipeline.
 
 No invocar este scaffold para compilar la ISO. La ejecución está bloqueada deliberadamente.
+
+
+## Adquisición de repositorios (núcleo inicial)
+
+El paquete `alpha_repository_acquisition` contiene la validación determinista de fuentes Git.
+- No descarga ni ejecuta código.
+- Solo admite HTTPS y hosts incluidos en una allowlist proporcionada por ALPHA.
+- Rechaza credenciales en URL, puertos no estándar, IPs literales, query/fragmentos y rutas no reconocidas.
+- No resuelve DNS ni abre conexiones: el futuro adaptador de transporte deberá validar y fijar destinos públicos en cada conexión/redirección para impedir SSRF y DNS rebinding.
+
+Pruebas añadidas: `alpha-layer/build-engine/tests/test_repository_source.py`.
+
+Estado: código inicial incorporado; las pruebas todavía no se han ejecutado ni validado en Debian 13. No hay aún descarga, Git transport, LFS, submódulos, almacenamiento, credenciales ni integración con ALPHA AGENT.
