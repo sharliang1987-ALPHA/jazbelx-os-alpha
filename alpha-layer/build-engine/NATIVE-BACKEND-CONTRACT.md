@@ -128,14 +128,14 @@ Cada etapa requiere evidencia antes de habilitar la siguiente. La integración e
 ## 10. Estado actual
 
 - Python foundation: implementada parcialmente.
-- Runtime/helper nativo Rust compartido: no creado.
-- Preflight nativo compartido: no creado.
-- Namespaces/cgroups/seccomp propios: no implementados.
+- Crate Rust inicial del runtime compartido: creado en `alpha-layer/isolation-runtime/`.
+- Preflight v0.1 de solo lectura: implementado como recolector conservador de evidencia; no realiza pruebas activas de namespaces, cgroups, syscalls ni políticas.
+- Namespaces/cgroups/seccomp propios: no implementados; las capacidades que requieren prueba activa permanecen `unknown` y bloquean ejecución.
 - Toolchains offline: registro vacío.
 - Runner: bloqueado intencionalmente.
 - Integración ISO: no autorizada.
 
-Este documento fija el contrato de diseño; no afirma que el aislamiento exista ni que se haya probado.
+El preflight inicial existe en código, pero no se ha compilado ni probado en kernel real. No afirma que el aislamiento exista ni que se haya validado.
 
 
 ## 11. Regla de no duplicación y migración
@@ -145,3 +145,8 @@ Este documento fija el contrato de diseño; no afirma que el aislamiento exista 
 - El `SandboxRunner` actual basado en Bubblewrap se conserva solo como legado transitorio mientras el runtime propio no supere todas las pruebas de aceptación. No se ampliará ni se usará como base del BUILD ENGINE.
 - Tras validar el runtime en kernel real, se migrará primero un consumidor de forma controlada y después el otro. Bubblewrap solo podrá retirarse cuando no queden referencias activas y la ISO pase las pruebas correspondientes.
 - ALPHA MEMORY conserva su propio ámbito de seguridad de datos y no se convierte en motor de aislamiento de procesos.
+
+
+## 12. Implementación inicial del preflight compartido
+
+El crate `alpha-layer/isolation-runtime/` es la ubicación canónica del runtime. Su primera etapa recopila únicamente evidencia de lectura: Linux/arquitectura/kernel, política visible de user namespaces, montaje cgroup v2 y controladores anunciados. No crea cgroups de prueba ni modifica el host. La presencia de controladores se marca como `unknown` hasta demostrar delegación y límites efectivos. `openat2`, `pivot_root`, seccomp, `no_new_privs`, UID/GID mapping, namespaces, drop de capacidades, cuota de almacenamiento e integridad instalada del helper también permanecen `unknown`. El resultado no autoriza ejecución. El crate no está aún conectado a Agent, BUILD ENGINE ni ISO.
