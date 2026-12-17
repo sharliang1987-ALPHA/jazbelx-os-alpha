@@ -77,7 +77,8 @@ def read_config(path: Path = CONFIG) -> dict:
 
 def read_token(path: Path = TOKEN) -> str:
     try:
-        info = path.stat()
+        # lstat() is intentional: never accept a symlink as the credential file.
+        info = path.lstat()
     except OSError as exc:
         raise UpdateError("Private GitHub read credential is not provisioned.") from exc
     if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o600:
