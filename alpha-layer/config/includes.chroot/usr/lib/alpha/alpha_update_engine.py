@@ -89,6 +89,47 @@ def read_token(path: Path = TOKEN) -> str:
     return token
 
 
+class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Allow only HTTPS GitHub asset redirects and never forward bearer tokens."""
+
+    ALLOWED_REDIRECT_HOSTS = frozenset({
+        "api.github.com",
+        "github.com",
+        "release-assets.githubusercontent.com",
+        "objects.githubusercontent.com",
+        "codeload.github.com",
+    })
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urllib.parse.urlsplit(newurl)
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise UpdateError("GitHub redirect contains an invalid port.") from exc
+        host = (parsed.hostname or "").lower()
+        if (
+            parsed.scheme != "https"
+            or parsed.username is not None
+            or parsed.password is not None
+            or host not in self.ALLOWED_REDIRECT_HOSTS
+            or port not in (None, 443)
+        ):
+            raise UpdateError("Refusing an unsafe GitHub asset redirect.")
+        # urllib's default redirect handler copies Authorization to the new
+        # host. GitHub asset redirects must be unauthenticated after redirect.
+        safe_headers = {
+            key: value for key, value in req.headers.items()
+            if key.lower() != "authorization"
+        }
+        return urllib.request.Request(
+            newurl,
+            method="HEAD" if req.get_method() == "HEAD" else "GET",
+            headers=safe_headers,
+            origin_req_host=req.origin_req_host,
+            unverifiable=True,
+        )
+
+
 def api_request(url: str, token: str, *, binary: bool = False, limit: int = MAX_MANIFEST) -> bytes:
     if not url.startswith("https://api.github.com/") and not url.startswith("https://github.com/"):
         raise UpdateError("Refusing a download URL outside GitHub HTTPS.")
@@ -102,7 +143,8 @@ def api_request(url: str, token: str, *, binary: bool = False, limit: int = MAX_
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        opener = urllib.request.build_opener(_GitHubRedirectHandler())
+        with opener.open(request, timeout=30) as response:
             if response.status != 200:
                 raise UpdateError(f"GitHub returned HTTP {response.status}.")
             content = response.read(limit + 1)
