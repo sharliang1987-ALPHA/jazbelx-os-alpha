@@ -37,3 +37,7 @@ Estas pruebas unitarias cubren lógica de estados y serialización; no prueban a
 - Ejecutar compiladores o tareas no confiables.
 - Retirar Bubblewrap del sandbox legado de Agent.
 - Integrarlo en la ISO de producción.
+
+## Protocolo compartido
+
+El codec de tramas v1 está implementado en `src/frame.rs`: longitud de 4 bytes big-endian, payload opaco de 1 a 65.536 bytes y rechazo de longitudes inválidas, truncamiento y datos sobrantes. No interpreta JSON, no autoriza operaciones, no abre sockets y no ejecuta procesos. El contrato está en `PROTOCOL-V1.md`. La interfaz de solicitudes/respuestas y el transporte siguen pendientes.
