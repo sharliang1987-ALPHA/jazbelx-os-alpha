@@ -6,7 +6,7 @@ fn main() {
     if let Some(exit_code) = alpha_isolation_runtime::userns_probe::run_internal_child(&args) {
         std::process::exit(exit_code);
     }
-    if args.as_slice() == ["probe-userns"] {
+    if args.len() == 1 && args[0] == "probe-userns" {
         let probe = alpha_isolation_runtime::userns_probe::probe_user_namespace();
         println!("{}", probe.to_json());
         std::process::exit(if probe.verified() { 0 } else { 2 });
