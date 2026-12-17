@@ -1,6 +1,6 @@
-# ALPHA Isolation Runtime — protocol framing v1
+# ALPHA Isolation Runtime — protocol v1
 
-**Status: framing codec implemented; request/response schema and transport remain pending.**
+**Status: bounded framing and strict JSON envelopes implemented; transport, caller authentication, authorization beyond the read-only operation allowlist, and process isolation remain pending.**
 
 ## Wire frame
 
@@ -9,35 +9,37 @@ Every message is one frame:
 | Offset | Size | Meaning |
 |---|---:|---|
 | 0 | 4 bytes | Unsigned payload length, network byte order (big-endian) |
-| 4 | N bytes | Opaque payload |
+| 4 | N bytes | UTF-8 JSON payload |
 
-Rules:
+Payload length is 1–65,536 bytes. Zero-length, oversized, truncated, and trailing-data frames are rejected. Stream callers must impose monotonic deadlines and cancellation.
 
-- Payload length must be between 1 and 65,536 bytes inclusive.
-- A zero-length or oversized frame is invalid and must be rejected before allocating its payload buffer.
-- A frame decoder accepts exactly one frame; truncated headers, truncated payloads and trailing bytes are errors.
-- Stream readers consume exactly one frame. The caller is responsible for a monotonic deadline and cancellation policy around blocking I/O.
-- The framing layer treats payload bytes as opaque. It does not parse JSON, authenticate callers, authorize operations, or execute commands.
-- Future protocol payloads are UTF-8 JSON with an explicit `protocol_version`, but their schema and validation are a separate implementation stage.
+## Request schema
 
-## Process channel policy
+Protocol v1 accepts exactly this request shape:
 
-When the runtime later uses stdio as its local transport:
+```json
+{"protocol_version":1,"request_id":"alpha-01","operation":"preflight"}
+```
 
-- stdout is reserved exclusively for framed protocol messages.
-- stderr is reserved for bounded diagnostics; never include secrets or environment dumps.
-- No shell command, arbitrary executable path, arbitrary environment, or caller-defined isolation profile may be accepted.
-- No runtime process is started by this framing library.
-- The current preflight CLI remains a one-shot read-only JSON report and is not yet switched to framed request/response mode.
+- `protocol_version` must equal integer `1`.
+- `request_id` is 1–64 ASCII bytes; only letters, digits, dot, underscore, and hyphen are accepted.
+- `operation` is an enum. The only v1 value is `preflight`.
+- Unknown fields, duplicate fields, incorrect types, malformed JSON, invalid UTF-8, unsupported versions, and unknown operations are rejected.
+- No `run`, shell, executable, argv, filesystem path, environment, or caller-selected profile field exists in this schema.
+
+## Response schema
+
+A response echoes `protocol_version`, `request_id`, and `operation`, then returns a bounded preflight result with status, `execution_permitted`, and checks. The response is structured separately from the legacy one-shot CLI JSON report.
+
+## Safety boundaries
+
+- Framing is byte transport only; it does not authenticate a caller.
+- Parsing is not authorization. The operation enum currently allows only read-only preflight.
+- A valid preflight request does not launch a process or prove that isolation is available.
+- The existing CLI remains unchanged and is not yet switched to framed request/response mode.
+- stdout remains reserved for protocol frames when a future stdio transport is implemented; stderr is for bounded diagnostics only.
 
 ## Implemented API
 
-Rust module: `alpha_isolation_runtime::frame`
-
-- `encode_frame` and `decode_frame`: pure bounded codec functions.
-- `read_frame` and `write_frame`: stream helpers over caller-supplied I/O handles.
-- `MAX_FRAME_BYTES`: 64 KiB.
-
-## Validation
-
-Unit tests cover exact encoding, round-trip behavior, empty and oversized payloads, invalid lengths, truncated header/body, and trailing data. These tests validate framing logic only. They do not establish transport security, caller identity, authorization, deadlines, or process isolation.
+- `alpha_isolation_runtime::frame`: bounded length-prefixed framing.
+- `alpha_isolation_runtime::request`: strict request and response envelope parsing.
