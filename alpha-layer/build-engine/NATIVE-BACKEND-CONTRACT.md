@@ -1,25 +1,25 @@
-# BUILD ENGINE — contrato del backend nativo Linux
+# ALPHA OS — contrato del runtime nativo de aislamiento compartido
 
 **Estado: diseño aprobado para implementación; no es un backend implementado ni validado.**
 
 ## 1. Objetivo y límite de confianza
 
-El backend será un componente nativo propio de ALPHA OS, separado de ALPHA MEMORY y de ALPHA AGENT. Su responsabilidad es crear, supervisar y destruir entornos de compilación desechables. No decide permisos de negocio ni aprueba componentes: recibe un plan ya autorizado y validado por BUILD ENGINE.
+El runtime será un único componente nativo compartido de ALPHA OS, independiente de ALPHA MEMORY y consumido por ALPHA AGENT y BUILD ENGINE. Su responsabilidad es crear, supervisar y destruir entornos aislados. No decide permisos de negocio ni aprueba componentes: cada consumidor valida y autoriza su operación antes de solicitarla. No se implementarán motores de aislamiento paralelos.
 
-La implementación inicial será un helper Rust para Linux AMD64, con interfaz estable y dependencias mínimas. No se utilizarán Docker, Bubblewrap, shell wrappers ni un fallback que ejecute el compilador directamente en el host. No se usará setuid-root.
+La implementación inicial será un único helper Rust para Linux AMD64, con interfaz estable y dependencias mínimas. Agent y Build Engine usarán el mismo binario, protocolo, supervisor, controles del kernel y ciclo de vida; solo podrán variar los perfiles de política explícitamente definidos y revisados. No se utilizarán Docker, Bubblewrap, shell wrappers ni un fallback que ejecute el compilador directamente en el host. No se usará setuid-root.
 
 Si el kernel, la delegación de cgroups, los namespaces o cualquier control obligatorio no están disponibles, la operación termina como `blocked`. No existe modo degradado.
 
 ## 2. Frontera Python / helper
 
-Python conserva la validación de registro, hashes, plan, artefactos y provenance. El helper nativo es la única frontera autorizada para crear el aislamiento y ejecutar un plan.
+Los clientes conservan sus validaciones: BUILD ENGINE valida registro, hashes, plan, artefactos y provenance; ALPHA AGENT aplica su Permission Broker y sus políticas de tareas. Ambos llaman al mismo helper nativo, que es la única frontera autorizada para crear el aislamiento y ejecutar un plan.
 
 Contrato lógico de solicitud v1:
 
 - `protocol_version`: entero fijo.
 - `request_id`: identificador de correlación acotado.
 - `operation`: inicialmente solo `preflight` y `run`.
-- `toolchain_id`: identificador del registro; nunca una ruta arbitraria proporcionada por el solicitante.
+- `profile_id`: perfil de aislamiento registrado y permitido para el consumidor; nunca una política arbitraria proporcionada por el solicitante.\n- `toolchain_id`: identificador del registro de BUILD ENGINE cuando la operación sea una compilación; nunca una ruta arbitraria proporcionada por el solicitante.
 - `source_id` y `workspace_id`: referencias a directorios previamente registrados por BUILD ENGINE.
 - `argv`: vector de argumentos, nunca una cadena de shell.
 - `limits`: CPU, memoria, PIDs, tiempo, tamaño de archivos, descriptores e I/O.
@@ -33,7 +33,7 @@ Respuesta v1:
 - hashes y metadatos de artefactos únicamente después de validar su ubicación y tipo.
 - referencias a logs acotados, sin incluir secretos ni variables de entorno del host.
 
-La interfaz de proceso usará entrada/salida estructurada con límites estrictos de trama. stdout queda reservado al protocolo; diagnósticos van a stderr. No se aceptan comandos, rutas ejecutables ni variables de entorno arbitrarias desde el plan. No se permite `sh -c`, `bash -c` ni expansión de shell.
+La interfaz de proceso será común a todos los consumidores y usará entrada/salida estructurada con límites estrictos de trama. stdout queda reservado al protocolo; diagnósticos van a stderr. No se aceptan comandos, rutas ejecutables ni variables de entorno arbitrarias desde el plan. No se permite `sh -c`, `bash -c` ni expansión de shell.
 
 ## 3. Secuencia obligatoria de aislamiento
 
@@ -70,15 +70,15 @@ Se requiere `PR_SET_NO_NEW_PRIVS`, comprobación de `Seccomp` en el proceso y au
 
 ## 6. cgroups y ciclo de vida
 
-El helper requiere cgroups v2 unificados y un subárbol delegado. No debe crear ni modificar controladores fuera de su subárbol. Cada build tiene cgroup único y límites propios.
+El runtime requiere cgroups v2 unificados y un subárbol delegado. No debe crear ni modificar controladores fuera de su subárbol. Cada ejecución tiene un cgroup único y límites propios, independientemente de si la solicita Agent o Build Engine.
 
 La terminación usa `cgroup.kill` cuando esté disponible; en otro caso, un mecanismo probado que mate todos los procesos del cgroup y confirme `populated 0`. No basta con matar el PID principal o un process group.
 
-La limpieza es idempotente. Si el helper muere, el supervisor/servicio de BUILD ENGINE debe detectar cgroups huérfanos por identificador y aplicar política de recuperación sin borrar cgroups ajenos. No se habilitará ejecución en producción hasta demostrar recuperación tras SIGKILL y reinicio.
+La limpieza es idempotente. Si el helper muere, el supervisor del runtime compartido debe detectar cgroups huérfanos por identificador y aplicar política de recuperación sin borrar cgroups ajenos. No se habilitará ejecución en producción hasta demostrar recuperación tras SIGKILL y reinicio.
 
 ## 7. Preflight y estados
 
-El preflight no ejecuta código. Debe informar capacidades reales y verificables:
+El preflight común no ejecuta código y sirve a ambos consumidores. Debe informar capacidades reales y verificables:
 
 - kernel y arquitectura;
 - user namespaces y mapeos permitidos;
@@ -113,14 +113,14 @@ Mocks y pruebas unitarias no acreditan aislamiento. Un fallo, timeout o evidenci
 
 ## 9. Etapas de implementación
 
-A. Contrato y preflight no privilegiado.  
+A. Contrato compartido y preflight no privilegiado.  
 B. Supervisor de procesos y namespaces, todavía sin ejecutar toolchains.  
 C. cgroups v2 y límites verificados.  
 D. rootfs, mounts y pivot_root.  
 E. no_new_privs, capacidades y seccomp.  
 F. lifecycle, timeout, cleanup y recuperación.  
 G. pruebas negativas de kernel real.  
-H. conexión con `NativeBuildRunner`.  
+H. conexión de los clientes autorizados (`NativeBuildRunner` y `SandboxRunner`) al mismo runtime; sin duplicar lógica de aislamiento.  
 I. toolchains offline firmadas/hash-pinned y builds reproducibles.
 
 Cada etapa requiere evidencia antes de habilitar la siguiente. La integración en ISO y la retirada de Bubblewrap quedan fuera de alcance hasta completar todas las puertas de aceptación.
@@ -128,11 +128,20 @@ Cada etapa requiere evidencia antes de habilitar la siguiente. La integración e
 ## 10. Estado actual
 
 - Python foundation: implementada parcialmente.
-- Helper nativo Rust: no creado.
-- Preflight nativo: no creado.
+- Runtime/helper nativo Rust compartido: no creado.
+- Preflight nativo compartido: no creado.
 - Namespaces/cgroups/seccomp propios: no implementados.
 - Toolchains offline: registro vacío.
 - Runner: bloqueado intencionalmente.
 - Integración ISO: no autorizada.
 
 Este documento fija el contrato de diseño; no afirma que el aislamiento exista ni que se haya probado.
+
+
+## 11. Regla de no duplicación y migración
+
+- El runtime nativo es la única implementación objetivo de aislamiento de procesos en ALPHA OS.
+- `NativeBuildRunner` y `SandboxRunner` son adaptadores/clientes; no implementan namespaces, cgroups, seccomp ni supervisión por separado.
+- El `SandboxRunner` actual basado en Bubblewrap se conserva solo como legado transitorio mientras el runtime propio no supere todas las pruebas de aceptación. No se ampliará ni se usará como base del BUILD ENGINE.
+- Tras validar el runtime en kernel real, se migrará primero un consumidor de forma controlada y después el otro. Bubblewrap solo podrá retirarse cuando no queden referencias activas y la ISO pase las pruebas correspondientes.
+- ALPHA MEMORY conserva su propio ámbito de seguridad de datos y no se convierte en motor de aislamiento de procesos.
