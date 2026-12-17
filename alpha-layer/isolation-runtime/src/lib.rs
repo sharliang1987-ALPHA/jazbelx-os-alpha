@@ -5,6 +5,7 @@
 //! an active kernel probe remain Unknown and therefore cannot authorize execution.
 
 pub mod probe_protocol;
+pub mod probe_identity;
 
 use std::fs;
 
