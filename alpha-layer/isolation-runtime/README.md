@@ -12,6 +12,7 @@ Este crate es el único runtime nativo de aislamiento previsto para ALPHA OS. AL
 - Devuelve evidencia estructurada en JSON.
 - Cualquier capacidad no demostrada queda como `unknown`; `unknown`, `unavailable` y `error` bloquean la ejecución.
 - No cambia sysctls, no crea cgroups, no entra en namespaces y no ejecuta cargas.
+- Incluye un parser estricto de UID/GID reales y efectivos de `/proc/<pid>/status`; es solo parsing y no ejecuta operaciones del kernel.
 
 ## Límites deliberados
 
