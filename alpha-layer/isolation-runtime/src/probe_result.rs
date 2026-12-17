@@ -63,6 +63,19 @@ impl ProbeResult {
         }
     }
 
+    /// Serialize bounded probe evidence for the helper CLI and IPC boundary.
+    pub fn to_json(&self) -> String {
+        serde_json::json!({
+            "state": self.state.as_str(),
+            "reason_code": self.reason_code,
+            "evidence": self.evidence,
+            "uid_map_verified": self.uid_map_verified,
+            "gid_map_verified": self.gid_map_verified,
+            "child_reaped": self.child_reaped,
+            "verified": self.verified(),
+        }).to_string()
+    }
+
     /// This probe alone is only one gate; this predicate reports probe success,
     /// not authorization to run a workload.
     pub fn verified(&self) -> bool {
