@@ -59,3 +59,17 @@ El módulo `alpha_repository_acquisition.git_binary` añade una comprobación pr
 Pruebas añadidas: `alpha-layer/build-engine/tests/test_git_binary.py`.
 
 Límite importante: esta verificación es una comprobación de identidad en el momento de inspección, no una protección completa contra sustitución posterior del archivo. Antes de habilitar ejecución, el futuro adaptador deberá cerrar esa ventana de sustitución y lanzar Git exclusivamente bajo supervisión del runtime nativo compartido. No se ha implementado todavía el transporte Git ni la política DNS/IP.
+
+
+### Política de red de adquisición (validación, aún sin transporte)
+
+El módulo `alpha_repository_acquisition.network_policy`:
+- Resuelve únicamente hosts de una allowlist explícita.
+- Rechaza la respuesta DNS completa si contiene una dirección no global, privada, loopback, link-local, multicast, reservada o no especificada.
+- Rechaza respuestas vacías o mal formadas.
+- Valida cada redirección como una fuente HTTPS nueva y limita la cadena a tres saltos como máximo.
+- No abre sockets, no realiza HTTP y no ejecuta Git.
+
+**Límite de seguridad:** la validación DNS por sí sola no evita DNS rebinding. El futuro transporte debe conectar directamente a una IP aprobada de `ApprovedDestination`, conservar el hostname original para TLS/SNI/Host y repetir la validación para cada redirección; nunca debe volver a resolver el nombre entre la aprobación y la conexión. Hasta que ese transporte exista, la adquisición de red permanece deshabilitada.
+
+Pruebas añadidas: `alpha-layer/build-engine/tests/test_network_policy.py`. No se han ejecutado todavía.
