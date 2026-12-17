@@ -45,3 +45,17 @@ El paquete `alpha_repository_acquisition` contiene la validación determinista d
 Pruebas añadidas: `alpha-layer/build-engine/tests/test_repository_source.py`.
 
 Estado: código inicial incorporado; las pruebas todavía no se han ejecutado ni validado en Debian 13. No hay aún descarga, Git transport, LFS, submódulos, almacenamiento, credenciales ni integración con ALPHA AGENT.
+
+
+### Verificación explícita del ejecutable Git
+
+El módulo `alpha_repository_acquisition.git_binary` añade una comprobación previa del binario:
+- Exige una ruta absoluta configurada; no busca `git` en PATH.
+- Rechaza enlaces simbólicos en el archivo final, archivos no regulares y archivos sin permiso de ejecución.
+- Rechaza permisos de escritura para grupo/otros y propietarios distintos de root o del usuario efectivo.
+- Compara SHA-256 con el valor aprobado por la configuración de ALPHA.
+- No ejecuta Git ni abre conexiones.
+
+Pruebas añadidas: `alpha-layer/build-engine/tests/test_git_binary.py`.
+
+Límite importante: esta verificación es una comprobación de identidad en el momento de inspección, no una protección completa contra sustitución posterior del archivo. Antes de habilitar ejecución, el futuro adaptador deberá cerrar esa ventana de sustitución y lanzar Git exclusivamente bajo supervisión del runtime nativo compartido. No se ha implementado todavía el transporte Git ni la política DNS/IP.
