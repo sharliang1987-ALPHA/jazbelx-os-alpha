@@ -1,0 +1,5 @@
+schema_version = 1
+
+# Empty until a real offline archive, compiler binary and sysroot are pinned
+# and independently SHA-256 verified. No placeholder hashes are permitted.
+[toolchains]
