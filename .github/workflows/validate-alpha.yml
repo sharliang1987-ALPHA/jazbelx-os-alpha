@@ -102,8 +102,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo generate-lockfile --manifest-path alpha-layer/isolation-runtime/Cargo.toml
-          cat alpha-layer/isolation-runtime/Cargo.lock
+          test -s alpha-layer/isolation-runtime/Cargo.lock
           cargo test --manifest-path alpha-layer/isolation-runtime/Cargo.toml --locked
 
       - name: Install Tkinter for desktop module tests
