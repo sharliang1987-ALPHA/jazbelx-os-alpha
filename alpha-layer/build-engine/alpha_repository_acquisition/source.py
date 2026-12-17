@@ -39,11 +39,13 @@ def validate_source(raw: str, allowed_hosts: set[str] | frozenset[str]) -> Sourc
     """
     if not isinstance(raw, str):
         raise SourceValidationError("La fuente debe ser texto.")
+    # Validate the original input before any normalization. strip() first
+    # would silently erase trailing/leading control characters such as LF.
+    if any(ord(char) < 33 or ord(char) > 126 for char in raw):
+        raise SourceValidationError("La fuente contiene caracteres no permitidos.")
     value = raw.strip()
     if not value or len(value) > 300:
         raise SourceValidationError("Fuente vacía o demasiado larga.")
-    if any(ord(char) < 33 or ord(char) > 126 for char in value):
-        raise SourceValidationError("La fuente contiene caracteres no permitidos.")
     if value.startswith(("-", ".")) or "://" not in value:
         value = "https://" + value
     try:
