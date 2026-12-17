@@ -22,10 +22,12 @@ impl ProbeFrame {
         if input.len() > MAX_FRAME_BYTES {
             return Err(FrameError::TooLong);
         }
-        match input {
-            b"ALPHA-USERNS/1 READY\n" => Ok(ProbeFrame::Ready),
-            b"ALPHA-USERNS/1 MAPPED\n" => Ok(ProbeFrame::MappingComplete),
-            _ => Err(FrameError::Invalid),
+        if input == b"ALPHA-USERNS/1 READY\\n" {
+            Ok(ProbeFrame::Ready)
+        } else if input == b"ALPHA-USERNS/1 MAPPED\\n" {
+            Ok(ProbeFrame::MappingComplete)
+        } else {
+            Err(FrameError::Invalid)
         }
     }
 }
