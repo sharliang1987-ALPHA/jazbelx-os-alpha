@@ -87,3 +87,10 @@ El módulo `alpha_repository_acquisition.transport` incorpora la orquestación d
 **No es todavía un transporte de red operativo.** El protocolo `PinnedHttpsTransport` especifica que el futuro backend debe conectar directamente a una IP aprobada, conservar el hostname para SNI/validación TLS/Host, ignorar proxies del entorno, aplicar timeouts y no seguir redirecciones por su cuenta. Ningún backend real está implementado ni conectado; por tanto, las descargas continúan deshabilitadas.
 
 La zona de staging debe existir previamente, usar ruta absoluta y no permitir escritura a grupo/otros. El coordinador no crea ni modifica permisos de esa zona.
+
+
+### Contrato del transporte HTTPS nativo
+
+La especificación `alpha_repository_acquisition/NATIVE-TRANSPORT-CONTRACT.md` fija los requisitos obligatorios del backend: conexión directa a IP aprobada, TLS/SNI contra hostname original, sin proxies, sin DNS adicional, redirects devueltos al coordinador y controles estrictos del stream. También define staging, publicación atómica sin reemplazo y pruebas adversariales requeridas.
+
+Pruebas focalizadas del coordinador: `tests/test_repository_transport.py` (backend simulado). Estas pruebas solo cubren lógica de staging, hash, límites y fail-closed; **no acreditan TLS, pinning DNS/IP ni seguridad del runtime**. No se han ejecutado.
