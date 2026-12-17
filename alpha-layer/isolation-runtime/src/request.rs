@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn response_round_trip_preserves_correlation_and_schema() {
         let request = Request::parse(VALID).unwrap();
-        let report = crate::Report { checks: vec![] };
+        let report = crate::Report { checks: vec![crate::Check { name: "test", state: crate::State::Available, evidence: "verified".to_owned() }] };
         let response = Response::from_report(&request, &report);
         let encoded = response.to_json().unwrap();
         let decoded = Response::parse(&encoded).unwrap();
