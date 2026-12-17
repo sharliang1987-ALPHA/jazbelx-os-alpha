@@ -7,10 +7,13 @@
 pub mod frame;
 pub mod probe_protocol;
 pub mod probe_identity;
+pub mod request;
 
 use std::fs;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum State { Available, Unavailable, Unknown, Error }
 
 impl State {
