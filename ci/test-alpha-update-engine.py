@@ -27,6 +27,29 @@ class UpdateEngineTests(unittest.TestCase):
         self.release = {"tag_name": "v1.2.3", "draft": False, "prerelease": False}
         self.config = {"channel": "stable"}
 
+    def test_github_asset_redirect_strips_bearer_token(self):
+        request = engine.urllib.request.Request(
+            "https://api.github.com/repos/example/release",
+            headers={"Authorization": "Bearer secret", "Accept": "application/octet-stream"},
+        )
+        redirected = engine._GitHubRedirectHandler().redirect_request(
+            request, None, 302, "Found", {},
+            "https://release-assets.githubusercontent.com/asset",
+        )
+        self.assertIsNone(redirected.get_header("Authorization"))
+        self.assertEqual(redirected.get_header("Accept"), "application/octet-stream")
+
+    def test_github_asset_redirect_rejects_http_and_untrusted_hosts(self):
+        request = engine.urllib.request.Request("https://api.github.com/repos/example/release")
+        handler = engine._GitHubRedirectHandler()
+        for target in (
+            "http://release-assets.githubusercontent.com/asset",
+            "https://attacker.example/asset",
+            "https://user:pass@release-assets.githubusercontent.com/asset",
+        ):
+            with self.assertRaises(engine.UpdateError):
+                handler.redirect_request(request, None, 302, "Found", {}, target)
+
     def test_read_token_rejects_symlink(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
