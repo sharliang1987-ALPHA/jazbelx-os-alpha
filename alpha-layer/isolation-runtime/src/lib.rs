@@ -85,11 +85,6 @@ fn has_token(contents: &str, token: &str) -> bool {
     contents.split_whitespace().any(|part| part == token)
 }
 
-// /proc/PID/status lists real, effective, saved-set and filesystem UIDs in that order.
-fn parse_effective_uid(status: &str) -> Option<String> {
-    let line = status.lines().find(|line| line.starts_with("Uid:"))?;
-    line.split_whitespace().nth(2).map(str::to_owned)
-}
 
 fn decode_mount_field(field: &str) -> Option<String> {
     let mut decoded = String::with_capacity(field.len());
@@ -125,9 +120,9 @@ fn cgroup2_mountpoint() -> Option<String> {
     let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
     parse_cgroup2_mountpoint(&mountinfo)
 }
-fn current_uid() -> Option<String> {
+fn current_uid() -> Option<u32> {
     let status = fs::read_to_string("/proc/self/status").ok()?;
-    parse_effective_uid(&status)
+    probe_identity::parse_process_identity(&status).ok().map(|identity| identity.effective_uid)
 }
 
 pub fn collect_preflight() -> Report {
@@ -148,9 +143,9 @@ pub fn collect_preflight() -> Report {
         checks.push(check("architecture", State::Unavailable, std::env::consts::ARCH));
     }
     match current_uid() {
-        Some(uid) if uid == "0" => checks.push(check("unprivileged_caller", State::Unavailable, "effective UID is root; helper must not run as root")),
+        Some(0) => checks.push(check("unprivileged_caller", State::Unavailable, "effective UID is root; helper must not run as root")),
         Some(uid) => checks.push(check("unprivileged_caller", State::Unknown, format!("effective UID {uid}; capabilities and file privileges must still be checked"))),
-        None => checks.push(check("unprivileged_caller", State::Error, "cannot read /proc/self/status")),
+        None => checks.push(check("unprivileged_caller", State::Error, "cannot read or parse UID/GID fields in /proc/self/status")),
     }
     match read_trimmed("/proc/sys/kernel/unprivileged_userns_clone") {
         Some(value) if value == "0" => checks.push(check("user_namespace_policy", State::Unavailable, "kernel.unprivileged_userns_clone is disabled")),
@@ -228,11 +223,6 @@ mod tests {
     #[test] fn controller_parser_uses_tokens_not_substrings() {
         assert!(has_token("cpu memory pids io", "cpu"));
         assert!(!has_token("cpuset memory", "cpu"));
-    }
-    #[test] fn effective_uid_uses_second_uid_field() {
-        assert_eq!(parse_effective_uid("Uid:\t1000\t0\t1000\t1000\n"), Some("0".to_owned()));
-        assert_eq!(parse_effective_uid("Uid:\t0\t1000\t0\t1000\n"), Some("1000".to_owned()));
-        assert_eq!(parse_effective_uid("Gid:\t1000"), None);
     }
     #[test] fn mountinfo_decodes_kernel_escapes() {
         assert_eq!(decode_mount_field("/run/a\\040b\\011c\\012d\\134e").as_deref(), Some("/run/a b\tc\nd\\e"));
