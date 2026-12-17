@@ -36,9 +36,10 @@ pub struct Check { pub name: &'static str, pub state: State, pub evidence: Strin
 pub struct Report { pub checks: Vec<Check> }
 
 impl Report {
-    pub fn can_run(&self) -> bool { self.checks.iter().all(|c| c.state.permits_execution()) }
+    pub fn can_run(&self) -> bool { !self.checks.is_empty() && self.checks.iter().all(|c| c.state.permits_execution()) }
     pub fn overall_state(&self) -> &'static str {
-        if self.checks.iter().any(|c| c.state == State::Error) { "error" }
+        if self.checks.is_empty() { "unknown" }
+        else if self.checks.iter().any(|c| c.state == State::Error) { "error" }
         else if self.checks.iter().any(|c| c.state == State::Unavailable) { "unavailable" }
         else if self.checks.iter().any(|c| c.state == State::Unknown) { "unknown" }
         else { "available" }
@@ -212,6 +213,12 @@ pub fn collect_preflight() -> Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn empty_report_is_unknown_and_never_authorizes_execution() {
+        let report = Report { checks: vec![] };
+        assert!(!report.can_run());
+        assert_eq!(report.overall_state(), "unknown");
+        assert!(report.to_json().contains("\"execution_permitted\":false"));
+    }
     #[test] fn unknown_never_authorizes_execution() {
         let report = Report { checks: vec![check("probe", State::Unknown, "not tested")] };
         assert!(!report.can_run()); assert_eq!(report.overall_state(), "unknown");
