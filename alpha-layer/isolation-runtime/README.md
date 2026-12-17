@@ -1,0 +1,38 @@
+# ALPHA OS Isolation Runtime
+
+**Estado: preflight de solo lectura v0.1 — implementación inicial, aún no validada en kernel real.**
+
+Este crate es el único runtime nativo de aislamiento previsto para ALPHA OS. ALPHA AGENT y BUILD ENGINE serán clientes del mismo helper; no deben implementar namespaces, cgroups, seccomp ni supervisión por separado.
+
+## Alcance actual
+
+- Detecta Linux, arquitectura x86_64 y versión del kernel.
+- Inspecciona la política visible de user namespaces.
+- Detecta el montaje cgroup v2 y la publicidad de controladores cpu, memory, pids e io.
+- Devuelve evidencia estructurada en JSON.
+- Cualquier capacidad no demostrada queda como `unknown`; `unknown`, `unavailable` y `error` bloquean la ejecución.
+- No cambia sysctls, no crea cgroups, no entra en namespaces y no ejecuta cargas.
+
+## Límites deliberados
+
+La presencia de un sysctl no demuestra que `unshare` y el mapeo UID/GID funcionen. La publicidad de un controlador no demuestra delegación ni escritura efectiva. La mera disponibilidad de una syscall no demuestra que su política sea segura. Estas comprobaciones activas quedan para una etapa posterior con procesos desechables y pruebas específicas.
+
+Por ello, el preflight actual **nunca autoriza una compilación ni una tarea de Agent**. Es un recolector inicial de evidencia, no el supervisor de aislamiento.
+
+## Comprobación local futura
+
+Desde la raíz del repositorio, en un entorno Rust compatible:
+
+```sh
+cargo test --manifest-path alpha-layer/isolation-runtime/Cargo.toml
+cargo run --manifest-path alpha-layer/isolation-runtime/Cargo.toml --bin alpha-isolation-preflight
+```
+
+Estas pruebas unitarias cubren lógica de estados y serialización; no prueban aislamiento del kernel. No se han ejecutado como parte de este cambio.
+
+## No permitido todavía
+
+- Conectar BUILD ENGINE o ALPHA AGENT a este preflight como autorización de ejecución.
+- Ejecutar compiladores o tareas no confiables.
+- Retirar Bubblewrap del sandbox legado de Agent.
+- Integrarlo en la ISO de producción.
