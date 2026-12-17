@@ -8,6 +8,7 @@ pub mod frame;
 pub mod probe_protocol;
 pub mod probe_identity;
 pub mod probe_result;
+pub mod userns_probe;
 pub mod request;
 pub mod transport;
 
