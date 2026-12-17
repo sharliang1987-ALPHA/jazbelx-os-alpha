@@ -27,6 +27,16 @@ class UpdateEngineTests(unittest.TestCase):
         self.release = {"tag_name": "v1.2.3", "draft": False, "prerelease": False}
         self.config = {"channel": "stable"}
 
+    def test_read_token_rejects_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "target-token"
+            target.write_text("placeholder-token\\n", encoding="utf-8")
+            link = root / "github-read-token"
+            link.symlink_to(target)
+            with self.assertRaises(engine.UpdateError):
+                engine.read_token(link)
+
     def manifest(self, path="bin/alpha-agent", content=b"#!/bin/sh\n"):
         return {
             "schema_version": 1,
