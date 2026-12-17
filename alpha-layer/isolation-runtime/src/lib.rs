@@ -1,0 +1,258 @@
+//! Read-only, conservative preflight for the shared ALPHA OS isolation runtime.
+//!
+//! This module deliberately does not attempt privileged operations, create cgroups,
+//! change sysctls, enter namespaces, or execute workloads. Capabilities that require
+//! an active kernel probe remain Unknown and therefore cannot authorize execution.
+
+use std::fs;
+use std::path::Path;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Available,
+    Unavailable,
+    Unknown,
+    Error,
+}
+
+impl State {
+    fn as_str(self) -> &'static str {
+        match self {
+            State::Available => "available",
+            State::Unavailable => "unavailable",
+            State::Unknown => "unknown",
+            State::Error => "error",
+        }
+    }
+
+    fn permits_execution(self) -> bool {
+        self == State::Available
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Check {
+    pub name: &'static str,
+    pub state: State,
+    pub evidence: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct Report {
+    pub checks: Vec<Check>,
+}
+
+impl Report {
+    pub fn can_run(&self) -> bool {
+        self.checks.iter().all(|c| c.state.permits_execution())
+    }
+
+    pub fn overall_state(&self) -> &'static str {
+        if self.checks.iter().any(|c| c.state == State::Error) {
+            "error"
+        } else if self.checks.iter().any(|c| c.state == State::Unavailable) {
+            "unavailable"
+        } else if self.checks.iter().any(|c| c.state == State::Unknown) {
+            "unknown"
+        } else {
+            "available"
+        }
+    }
+
+    pub fn to_json(&self) -> String {
+        let mut out = String::from("{\"protocol_version\":1,\"component\":\"alpha-isolation-runtime\",\"operation\":\"preflight\",\"status\":\"");
+        out.push_str(self.overall_state());
+        out.push_str("\",\"execution_permitted\":");
+        out.push_str(if self.can_run() { "true" } else { "false" });
+        out.push_str(",\"checks\":[");
+        for (index, check) in self.checks.iter().enumerate() {
+            if index > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"name\":\"");
+            out.push_str(check.name);
+            out.push_str("\",\"state\":\"");
+            out.push_str(check.state.as_str());
+            out.push_str("\",\"evidence\":\"");
+            out.push_str(&json_escape(&check.evidence));
+            out.push_str("\"}");
+        }
+        out.push_str("]}");
+        out
+    }
+}
+
+fn json_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn check(name: &'static str, state: State, evidence: impl Into<String>) -> Check {
+    Check { name, state, evidence: evidence.into() }
+}
+
+fn read_trimmed(path: &str) -> Option<String> {
+    fs::read_to_string(path).ok().map(|s| s.trim().to_owned())
+}
+
+fn has_token(contents: &str, token: &str) -> bool {
+    contents.split_whitespace().any(|part| part == token)
+}
+
+fn cgroup2_mountpoint() -> Option<String> {
+    let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
+    for line in mountinfo.lines() {
+        let mut halves = line.split(" - ");
+        let left = halves.next()?;
+        let right = halves.next()?;
+        if right.split_whitespace().next() == Some("cgroup2") {
+            let fields: Vec<&str> = left.split_whitespace().collect();
+            if fields.len() > 4 {
+                return Some(fields[4].replace("\\040", " "));
+            }
+        }
+    }
+    None
+}
+
+fn current_uid() -> Option<String> {
+    let status = fs::read_to_string("/proc/self/status").ok()?;
+    status.lines().find(|line| line.starts_with("Uid:"))
+        .map(|line| line.split_whitespace().nth(1).unwrap_or("").to_owned())
+}
+
+pub fn collect_preflight() -> Report {
+    let mut checks = Vec::new();
+
+    if cfg!(target_os = "linux") {
+        checks.push(check("kernel_os", State::Available, "compiled for Linux"));
+    } else {
+        checks.push(check("kernel_os", State::Unavailable, "runtime requires Linux"));
+    }
+
+    if cfg!(target_arch = "x86_64") {
+        checks.push(check("architecture", State::Available, "x86_64"));
+    } else {
+        checks.push(check("architecture", State::Unavailable, std::env::consts::ARCH));
+    }
+
+    match current_uid() {
+        Some(uid) if uid == "0" => checks.push(check("unprivileged_caller", State::Unavailable, "effective UID is root; helper must not run as root")),
+        Some(uid) => checks.push(check("unprivileged_caller", State::Available, format!("effective UID {uid}; supplementary privilege checks remain pending"))),
+        None => checks.push(check("unprivileged_caller", State::Error, "cannot read /proc/self/status")),
+    }
+
+    match read_trimmed("/proc/sys/kernel/unprivileged_userns_clone") {
+        Some(value) if value == "0" => checks.push(check("user_namespace_policy", State::Unavailable, "kernel.unprivileged_userns_clone is disabled")),
+        Some(value) if value == "1" => checks.push(check("user_namespace_policy", State::Unknown, "sysctl permits unprivileged user namespaces, but syscall and UID/GID mapping have not been tested")),
+        Some(value) => checks.push(check("user_namespace_policy", State::Unknown, format!("unrecognized sysctl value: {value}"))),
+        None => {
+            let max = read_trimmed("/proc/sys/user/max_user_namespaces");
+            match max {
+                Some(value) if value == "0" => checks.push(check("user_namespace_policy", State::Unavailable, "user.max_user_namespaces is zero")),
+                Some(value) => checks.push(check("user_namespace_policy", State::Unknown, format!("max_user_namespaces={value}; syscall and mappings remain untested"))),
+                None => checks.push(check("user_namespace_policy", State::Unknown, "kernel policy files unavailable; actual user namespace support not proven")),
+            }
+        }
+    }
+
+    match cgroup2_mountpoint() {
+        Some(mount) => {
+            let controllers_path = format!("{mount}/cgroup.controllers");
+            match read_trimmed(&controllers_path) {
+                Some(controllers) => {
+                    checks.push(check("cgroups_v2_mount", State::Available, format!("unified cgroup v2 mounted at {mount}")));
+                    for required in ["cpu", "memory", "pids", "io"] {
+                        let state = if has_token(&controllers, required) { State::Unknown } else { State::Unavailable };
+                        let evidence = if state == State::Unknown {
+                            format!("controller {required} is advertised; delegation and effective write/readback are not verified")
+                        } else {
+                            format!("required controller {required} is not advertised")
+                        };
+                        checks.push(check(match required {
+                            "cpu" => "cgroup_cpu",
+                            "memory" => "cgroup_memory",
+                            "pids" => "cgroup_pids",
+                            _ => "cgroup_io",
+                        }, state, evidence));
+                    }
+                }
+                None => {
+                    checks.push(check("cgroups_v2_mount", State::Error, format!("cannot read {controllers_path}")));
+                    for name in ["cgroup_cpu", "cgroup_memory", "cgroup_pids", "cgroup_io"] {
+                        checks.push(check(name, State::Unknown, "controller state unavailable"));
+                    }
+                }
+            }
+        }
+        None => {
+            checks.push(check("cgroups_v2_mount", State::Unavailable, "no cgroup v2 mount found in /proc/self/mountinfo"));
+            for name in ["cgroup_cpu", "cgroup_memory", "cgroup_pids", "cgroup_io"] {
+                checks.push(check(name, State::Unavailable, "cgroup v2 mount is absent"));
+            }
+        }
+    }
+
+    for (name, path) in [
+        ("openat2", "/proc/sys/kernel/osrelease"),
+        ("pivot_root", "/proc/self/mountinfo"),
+        ("seccomp", "/proc/self/status"),
+        ("no_new_privs", "/proc/self/status"),
+    ] {
+        let _metadata_exists = Path::new(path).exists();
+        checks.push(check(name, State::Unknown, "read-only inspection cannot prove syscall behavior or policy enforcement; a dedicated sacrificial-process probe is required"));
+    }
+
+    checks.push(check("uid_gid_mapping", State::Unknown, "mapping is process-scoped and has not been exercised in a disposable child"));
+    checks.push(check("mount_pid_ipc_uts_network_namespaces", State::Unknown, "namespace creation and isolation have not been tested in a disposable child"));
+    checks.push(check("seccomp_policy", State::Unknown, "no versioned workload profile is installed or tested"));
+    checks.push(check("capability_drop", State::Unknown, "effective, permitted, inheritable and ambient capability sets have not been verified in the target execution context"));
+    checks.push(check("cgroup_delegation", State::Unknown, "controller advertisement does not prove delegated writable subtree; preflight will not create test cgroups"));
+    checks.push(check("storage_quota", State::Unknown, "dedicated disposable workspace and effective quota are not configured"));
+    checks.push(check("helper_integrity", State::Unknown, "installed helper ownership, mode, file capabilities and digest are not yet verified by the service manager"));
+
+    Report { checks }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_never_authorizes_execution() {
+        let report = Report { checks: vec![check("probe", State::Unknown, "not tested")] };
+        assert!(!report.can_run());
+        assert_eq!(report.overall_state(), "unknown");
+    }
+
+    #[test]
+    fn unavailable_blocks_execution() {
+        let report = Report { checks: vec![check("cgroups", State::Unavailable, "missing")] };
+        assert!(!report.can_run());
+        assert_eq!(report.overall_state(), "unavailable");
+    }
+
+    #[test]
+    fn json_escapes_untrusted_evidence() {
+        let report = Report { checks: vec![check("sample", State::Error, "bad \"value\"\nnext")] };
+        let json = report.to_json();
+        assert!(json.contains("bad \\\"value\\\"\\nnext"));
+    }
+
+    #[test]
+    fn controller_parser_uses_tokens_not_substrings() {
+        assert!(has_token("cpu memory pids io", "cpu"));
+        assert!(!has_token("cpuset memory", "cpu"));
+    }
+}
