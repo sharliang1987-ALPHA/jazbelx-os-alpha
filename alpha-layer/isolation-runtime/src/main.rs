@@ -6,6 +6,11 @@ fn main() {
     if let Some(exit_code) = alpha_isolation_runtime::userns_probe::run_internal_child(&args) {
         std::process::exit(exit_code);
     }
+    if args.as_slice() == ["probe-userns"] {
+        let probe = alpha_isolation_runtime::userns_probe::probe_user_namespace();
+        println!("{}", probe.to_json());
+        std::process::exit(if probe.verified() { 0 } else { 2 });
+    }
 
     let report = collect_preflight();
     let output = report.to_json();
