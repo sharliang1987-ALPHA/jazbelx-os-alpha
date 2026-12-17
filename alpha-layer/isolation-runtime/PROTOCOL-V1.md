@@ -1,6 +1,6 @@
 # ALPHA Isolation Runtime — protocol v1
 
-**Status: bounded framing and strict JSON envelopes implemented; transport, caller authentication, authorization beyond the read-only operation allowlist, and process isolation remain pending.**
+**Status: bounded framing, strict JSON envelopes, and a one-request stream adapter implemented. Real IPC, caller authentication, stronger authorization, deadlines, and process isolation remain pending.**
 
 ## Wire frame
 
@@ -29,17 +29,23 @@ Protocol v1 accepts exactly this request shape:
 
 ## Response schema
 
-A response echoes `protocol_version`, `request_id`, and `operation`, then returns a bounded preflight result with status, `execution_permitted`, and checks. The response is structured separately from the legacy one-shot CLI JSON report.
+A response echoes `protocol_version`, `request_id`, and `operation`, then returns a preflight result with status, `execution_permitted`, and checks. The response is structured separately from the legacy one-shot CLI JSON report.
+
+## Stream adapter
+
+Rust module: `alpha_isolation_runtime::transport`
+
+- `serve_one(reader, writer)` consumes exactly one framed request and emits exactly one framed response.
+- Only the `preflight` operation is representable and dispatched.
+- Invalid frames or requests fail closed; invalid requests produce no response.
+- The adapter accepts caller-provided streams only. It does not open sockets, spawn helper processes, or execute workloads.
+- The caller must impose a monotonic deadline and cancellation policy around blocking I/O.
+- It deliberately does not consume a second queued request.
 
 ## Safety boundaries
 
-- Framing is byte transport only; it does not authenticate a caller.
+- Framing and parsing do not authenticate a caller.
 - Parsing is not authorization. The operation enum currently allows only read-only preflight.
 - A valid preflight request does not launch a process or prove that isolation is available.
-- The existing CLI remains unchanged and is not yet switched to framed request/response mode.
+- The existing preflight CLI remains unchanged and is not yet switched to framed request/response mode.
 - stdout remains reserved for protocol frames when a future stdio transport is implemented; stderr is for bounded diagnostics only.
-
-## Implemented API
-
-- `alpha_isolation_runtime::frame`: bounded length-prefixed framing.
-- `alpha_isolation_runtime::request`: strict request and response envelope parsing.
