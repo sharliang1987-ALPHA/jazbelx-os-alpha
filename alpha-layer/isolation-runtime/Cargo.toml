@@ -1,0 +1,16 @@
+[package]
+name = "alpha-isolation-runtime"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+description = "Shared fail-closed isolation runtime preflight for ALPHA OS"
+license = "UNLICENSED"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "alpha-isolation-preflight"
+path = "src/main.rs"
+
+[dependencies]
