@@ -5,7 +5,6 @@
 //! an active kernel probe remain Unknown and therefore cannot authorize execution.
 
 use std::fs;
-use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -114,8 +113,9 @@ fn cgroup2_mountpoint() -> Option<String> {
     let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
     for line in mountinfo.lines() {
         let mut halves = line.split(" - ");
-        let left = halves.next()?;
-        let right = halves.next()?;
+        let (Some(left), Some(right)) = (halves.next(), halves.next()) else {
+            continue;
+        };
         if right.split_whitespace().next() == Some("cgroup2") {
             let fields: Vec<&str> = left.split_whitespace().collect();
             if fields.len() > 4 {
@@ -137,8 +137,13 @@ pub fn collect_preflight() -> Report {
 
     if cfg!(target_os = "linux") {
         checks.push(check("kernel_os", State::Available, "compiled for Linux"));
+        match read_trimmed("/proc/sys/kernel/osrelease") {
+            Some(release) if !release.is_empty() => checks.push(check("kernel_release", State::Available, release)),
+            _ => checks.push(check("kernel_release", State::Error, "cannot read kernel release")),
+        }
     } else {
         checks.push(check("kernel_os", State::Unavailable, "runtime requires Linux"));
+        checks.push(check("kernel_release", State::Unknown, "kernel release is not available on this platform"));
     }
 
     if cfg!(target_arch = "x86_64") {
@@ -149,7 +154,7 @@ pub fn collect_preflight() -> Report {
 
     match current_uid() {
         Some(uid) if uid == "0" => checks.push(check("unprivileged_caller", State::Unavailable, "effective UID is root; helper must not run as root")),
-        Some(uid) => checks.push(check("unprivileged_caller", State::Available, format!("effective UID {uid}; supplementary privilege checks remain pending"))),
+        Some(uid) => checks.push(check("unprivileged_caller", State::Unknown, format!("effective UID {uid}; capabilities and file privileges must still be checked"))),
         None => checks.push(check("unprivileged_caller", State::Error, "cannot read /proc/self/status")),
     }
 
@@ -204,13 +209,7 @@ pub fn collect_preflight() -> Report {
         }
     }
 
-    for (name, path) in [
-        ("openat2", "/proc/sys/kernel/osrelease"),
-        ("pivot_root", "/proc/self/mountinfo"),
-        ("seccomp", "/proc/self/status"),
-        ("no_new_privs", "/proc/self/status"),
-    ] {
-        let _metadata_exists = Path::new(path).exists();
+    for name in ["openat2", "pivot_root", "seccomp", "no_new_privs"] {
         checks.push(check(name, State::Unknown, "read-only inspection cannot prove syscall behavior or policy enforcement; a dedicated sacrificial-process probe is required"));
     }
 
