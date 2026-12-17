@@ -84,7 +84,9 @@ pub struct Response {
 
 impl Response {
     pub fn from_report(request: &Request, report: &crate::Report) -> Self {
-        let status = if report.checks.iter().any(|c| c.state == crate::State::Error) {
+        let status = if report.checks.is_empty() {
+            crate::State::Unknown
+        } else if report.checks.iter().any(|c| c.state == crate::State::Error) {
             crate::State::Error
         } else if report.checks.iter().any(|c| c.state == crate::State::Unavailable) {
             crate::State::Unavailable
@@ -217,6 +219,15 @@ mod tests {
         assert_eq!(decoded, response);
         assert_eq!(decoded.request_id, "alpha-01");
         assert!(decoded.execution_permitted);
+    }
+
+    #[test]
+    fn empty_report_response_is_unknown_and_never_permits_execution() {
+        let request = Request::parse(VALID).unwrap();
+        let report = crate::Report { checks: vec![] };
+        let response = Response::from_report(&request, &report);
+        assert_eq!(response.status, crate::State::Unknown);
+        assert!(!response.execution_permitted);
     }
 
     #[test]
