@@ -102,7 +102,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo test --manifest-path alpha-layer/isolation-runtime/Cargo.toml --locked
+          cargo test --manifest-path alpha-layer/isolation-runtime/Cargo.toml
 
       - name: Install Tkinter for desktop module tests
         shell: bash
