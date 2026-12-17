@@ -20,7 +20,7 @@ from .network_policy import (
     resolve_approved_destination,
     validate_redirect_target,
 )
-from .source import SourceDescriptor
+from .source import SourceDescriptor, SourceValidationError, validate_source
 
 
 class TransportUnavailable(RuntimeError):
@@ -98,6 +98,8 @@ def _safe_staging_root(root: Path) -> Path:
     info = root.stat()
     if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
         raise DownloadRejected("La zona de preparación no puede ser modificable por grupo/otros.")
+    if info.st_uid not in (0, os.geteuid()):
+        raise DownloadRejected("La zona de preparación tiene un propietario no confiable.")
     return root
 
 
@@ -122,10 +124,14 @@ class RepositoryDownloader:
     def download(self, source: SourceDescriptor) -> DownloadReceipt:
         if self._transport is None:
             raise TransportUnavailable("Descarga bloqueada: falta el backend HTTPS con IP fijada y TLS verificado.")
-        if source.host not in self._allowed_hosts:
-            raise DownloadRejected("La fuente no pertenece a la allowlist activa.")
+        try:
+            canonical = validate_source(source.url, self._allowed_hosts)
+        except (SourceValidationError, AttributeError, TypeError) as exc:
+            raise DownloadRejected("El descriptor de fuente no es válido para la allowlist activa.") from exc
+        if canonical != source:
+            raise DownloadRejected("El descriptor no coincide con la URL canónica validada.")
         root = _safe_staging_root(self._staging_root)
-        current = source
+        current = canonical
         total_redirects = 0
         digest = hashlib.sha256()
         size = 0
@@ -167,23 +173,29 @@ class RepositoryDownloader:
                         if response.content_length < 0 or response.content_length > self._policy.max_bytes:
                             response.body.close()
                             raise DownloadRejected("Content-Length excede el límite permitido.")
+                    response_size = 0
                     with response.body:
                         while True:
                             chunk = response.body.read(1024 * 1024)
                             if not chunk:
                                 break
+                            response_size += len(chunk)
                             size += len(chunk)
                             if size > self._policy.max_bytes:
                                 raise DownloadRejected("La descarga excedió el límite de tamaño.")
                             digest.update(chunk)
                             output.write(chunk)
+                    if response.content_length is not None and response_size != response.content_length:
+                        raise DownloadRejected("El tamaño recibido no coincide con Content-Length.")
                     break
                 output.flush()
                 os.fsync(output.fileno())
             final_path = root / f"{digest.hexdigest()}.download"
-            if final_path.exists() or final_path.is_symlink():
-                raise DownloadRejected("Ya existe un artefacto con el mismo nombre; no se sobrescribe.")
-            os.replace(temp_path, final_path)
+            try:
+                os.link(temp_path, final_path, follow_symlinks=False)
+            except FileExistsError as exc:
+                raise DownloadRejected("Ya existe un artefacto con el mismo nombre; no se sobrescribe.") from exc
+            temp_path.unlink()
             temp_path = None
             return DownloadReceipt(final_path, size, digest.hexdigest(), current.url)
         except (OSError, NetworkPolicyError) as exc:
