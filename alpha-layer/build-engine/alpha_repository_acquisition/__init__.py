@@ -1,8 +1,16 @@
-"""Núcleo independiente de validación para adquisición de repositorios en ALPHA OS.
+"""Núcleo inicial de adquisición segura de repositorios para ALPHA OS.
 
-Este paquete no descarga ni ejecuta código. La adquisición real se añadirá detrás
-de una política de red y un adaptador de procesos verificados.
+No descarga ni ejecuta código. Las operaciones de red y procesos requieren
+adaptadores explícitos sujetos a las políticas y al runtime de ALPHA.
 """
+from .git_binary import GitBinaryError, VerifiedGitBinary, verify_git_binary
 from .source import SourceDescriptor, SourceValidationError, validate_source
 
-__all__ = ["SourceDescriptor", "SourceValidationError", "validate_source"]
+__all__ = [
+    "GitBinaryError",
+    "SourceDescriptor",
+    "SourceValidationError",
+    "VerifiedGitBinary",
+    "validate_source",
+    "verify_git_binary",
+]
