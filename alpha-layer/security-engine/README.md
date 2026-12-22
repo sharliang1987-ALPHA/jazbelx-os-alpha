@@ -13,6 +13,14 @@ SSE is an internal ALPHA OS component. This first increment is an offline, deter
 - Emits stable findings with rule ID, severity, relative path, line number and SHA-256 of the scanned file.
 - Produces JSON through `ScanReport.to_json()`.
 
+## Command-line scan
+
+```sh
+PYTHONPATH=alpha-layer/security-engine python3 -m alpha_static_security --root /path/to/repository --fail-on-findings
+```
+
+The command emits a JSON report. With `--fail-on-findings`, exit status is `1` when matches exist, `0` when none exist, and `2` for invalid input or scan errors. A match requires manual review; it is not proof of an active credential.
+
 ## Run tests
 
 ```sh
