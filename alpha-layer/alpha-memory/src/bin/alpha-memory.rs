@@ -193,22 +193,42 @@ fn secure_database_file(path: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(unix)]
+fn local_principal_id() -> Result<String, &'static str> {
+    use sha2::{Digest, Sha256};
+    let uid = unsafe { libc::geteuid() };
+    let digest = Sha256::digest(format!("ALPHA-MEMORY-LOCAL-OS-USER-V1:{uid}").as_bytes());
+    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+#[cfg(not(unix))]
+fn local_principal_id() -> Result<String, &'static str> {
+    Err("local OS identity is unavailable on this platform")
+}
+
 fn execute(operation: Operation, path: &PathBuf) -> Result<serde_json::Value, (&'static str, &'static str)> {
     let mut store = MemoryStore::open(path).map_err(|_| ("DATABASE_UNAVAILABLE", "database unavailable"))?;
+    let principal_id = local_principal_id().map_err(|_| ("IDENTITY_UNAVAILABLE", "local identity unavailable"))?;
+    let now = timestamp();
     match operation {
         Operation::InitProject { project_id, name } => {
             if project_id.trim().is_empty() || project_id.len() > 100 || name.trim().is_empty() || name.len() > 160 {
                 return Err(("INVALID_PROJECT", "invalid project"));
             }
-            store.register_project(&project_id, &name, &timestamp())
-                .map_err(|_| ("PROJECT_WRITE_FAILED", "project registration failed"))?;
+            store.create_project_for_principal(&project_id, &name, &principal_id, &now)
+                .map_err(|_| ("PROJECT_CREATE_DENIED", "project creation failed"))?;
             Ok(serde_json::json!({"project_id": project_id}))
         }
         Operation::Save { record_id, project_id, kind, title, content } => {
             if project_id.trim().is_empty() || project_id.len() > 100 {
                 return Err(("INVALID_PROJECT", "invalid project"));
             }
-            store.create_record(&record_id, &project_id, &kind, &title, &content, "user", &timestamp())
+            store.register_principal(&principal_id, "local_os_user", &now)
+                .map_err(|_| ("IDENTITY_DENIED", "local identity is inactive"))?;
+            let allowed = store.authorize_project_operation(&principal_id, &project_id, "save")
+                .map_err(|_| ("AUTHORIZATION_FAILED", "project authorization failed"))?;
+            if !allowed { return Err(("PROJECT_ACCESS_DENIED", "project access denied")); }
+            store.create_record(&record_id, &project_id, &kind, &title, &content, "user", &now)
                 .map_err(|_| ("RECORD_REJECTED", "memory record rejected"))?;
             Ok(serde_json::json!({"record_id": record_id, "saved": true}))
         }
@@ -216,6 +236,11 @@ fn execute(operation: Operation, path: &PathBuf) -> Result<serde_json::Value, (&
             if project_id.trim().is_empty() || project_id.len() > 100 {
                 return Err(("INVALID_PROJECT", "invalid project"));
             }
+            store.register_principal(&principal_id, "local_os_user", &now)
+                .map_err(|_| ("IDENTITY_DENIED", "local identity is inactive"))?;
+            let allowed = store.authorize_project_operation(&principal_id, &project_id, "search")
+                .map_err(|_| ("AUTHORIZATION_FAILED", "project authorization failed"))?;
+            if !allowed { return Err(("PROJECT_ACCESS_DENIED", "project access denied")); }
             let bounded_limit = limit.unwrap_or(8).clamp(1, 8);
             let records = store.search_records(&query, &project_id, bounded_limit)
                 .map_err(|_| ("SEARCH_FAILED", "memory search failed"))?;
@@ -233,10 +258,222 @@ fn execute(operation: Operation, path: &PathBuf) -> Result<serde_json::Value, (&
             if project_id.trim().is_empty() || project_id.len() > 100 {
                 return Err(("INVALID_PROJECT", "invalid project"));
             }
-            let deleted = store.delete_record_in_project(&project_id, &record_id, "user", &timestamp())
+            store.register_principal(&principal_id, "local_os_user", &now)
+                .map_err(|_| ("IDENTITY_DENIED", "local identity is inactive"))?;
+            let allowed = store.authorize_project_operation(&principal_id, &project_id, "delete")
+                .map_err(|_| ("AUTHORIZATION_FAILED", "project authorization failed"))?;
+            if !allowed { return Err(("PROJECT_ACCESS_DENIED", "project access denied")); }
+            let deleted = store.delete_record_in_project(&project_id, &record_id, "user", &now)
                 .map_err(|_| ("DELETE_FAILED", "memory deletion failed"))?;
             Ok(serde_json::json!({"record_id": record_id, "deleted": deleted}))
         }
+    }
+}
+
+fn open_admin_tty() -> Result<(std::fs::File, std::io::BufReader<std::fs::File>), &'static str> {
+    use std::fs::OpenOptions;
+    use std::io::IsTerminal;
+    let output = OpenOptions::new().write(true).open("/dev/tty")
+        .map_err(|_| "a local controlling terminal is required")?;
+    let input = OpenOptions::new().read(true).open("/dev/tty")
+        .map_err(|_| "a local controlling terminal is required")?;
+    if !output.is_terminal() || !input.is_terminal() {
+        return Err("a local interactive terminal is required");
+    }
+    Ok((output, std::io::BufReader::new(input)))
+}
+
+fn confirmation_phrase(project_id: &str) -> String {
+    format!("CLAIM LEGACY PROJECT {project_id}")
+}
+
+fn admin_list_unclaimed(path: &PathBuf) -> Result<(), &'static str> {
+    let (mut tty, _input) = open_admin_tty()?;
+    let store = MemoryStore::open(path).map_err(|_| "ALPHA MEMORY database unavailable")?;
+    let projects = store.list_unclaimed_legacy_projects(200)
+        .map_err(|_| "cannot read legacy project inventory")?;
+    if projects.is_empty() {
+        writeln!(tty, "No hay proyectos heredados pendientes de reclamación.")
+            .map_err(|_| "cannot write to terminal")?;
+        return Ok(());
+    }
+    writeln!(tty, "PROYECTOS HEREDADOS SIN PROPIETARIO ACTIVO")
+        .map_err(|_| "cannot write to terminal")?;
+    for project in projects {
+        writeln!(
+            tty,
+            "- {} | {} | estado={} | registros={} | creado={} | actualizado={}",
+            project.project_id, project.name, project.status,
+            project.memory_record_count, project.created_at, project.updated_at
+        ).map_err(|_| "cannot write to terminal")?;
+    }
+    tty.flush().map_err(|_| "cannot write to terminal")?;
+    Ok(())
+}
+
+fn admin_claim_legacy(path: &PathBuf, project_id: &str) -> Result<(), &'static str> {
+    if project_id.trim().is_empty() || project_id.len() > 100
+        || project_id.chars().any(char::is_control) {
+        return Err("invalid project identifier");
+    }
+    let (mut tty, mut input) = open_admin_tty()?;
+    let mut store = MemoryStore::open(path).map_err(|_| "ALPHA MEMORY database unavailable")?;
+    let projects = store.list_unclaimed_legacy_projects(200)
+        .map_err(|_| "cannot read legacy project inventory")?;
+    let project = projects.iter().find(|item| item.project_id == project_id)
+        .ok_or("project is not eligible for legacy claim")?;
+
+    writeln!(tty, "RECLAMACIÓN DE PROYECTO HEREDADO")
+        .and_then(|_| writeln!(tty, "ID: {}", project.project_id))
+        .and_then(|_| writeln!(tty, "Nombre: {}", project.name))
+        .and_then(|_| writeln!(tty, "Estado: {}", project.status))
+        .and_then(|_| writeln!(tty, "Registros existentes: {}", project.memory_record_count))
+        .and_then(|_| writeln!(tty, "No se mostrarán ni modificarán los recuerdos existentes."))
+        .and_then(|_| writeln!(tty, "Para confirmar, escribe exactamente:"))
+        .and_then(|_| writeln!(tty, "{}", confirmation_phrase(project_id)))
+        .and_then(|_| write!(tty, "> "))
+        .and_then(|_| tty.flush())
+        .map_err(|_| "cannot write confirmation prompt")?;
+
+    let mut answer = String::new();
+    input.read_line(&mut answer).map_err(|_| "cannot read terminal confirmation")?;
+    let answer = answer.trim_end_matches(&['\r', '\n'][..]);
+    if answer != confirmation_phrase(project_id) {
+        return Err("confirmation did not match; no project changes were made");
+    }
+
+    let principal_id = local_principal_id()
+        .map_err(|_| "local OS identity unavailable")?;
+    let now = timestamp();
+    store.register_principal(&principal_id, "local_os_user", &now)
+        .map_err(|_| "local principal is inactive or unavailable")?;
+    store.claim_legacy_project(project_id, &principal_id, &now)
+        .map_err(|_| "legacy claim rejected; project state or ownership may have changed")?;
+    writeln!(tty, "Proyecto reclamado correctamente. La operación quedó auditada.")
+        .map_err(|_| "claim committed, but terminal confirmation could not be displayed")?;
+    tty.flush().map_err(|_| "claim committed, but terminal flush failed")?;
+    Ok(())
+}
+
+fn admin_list_members(path: &PathBuf, project_id: &str) -> Result<(), &'static str> {
+    if project_id.trim().is_empty() || project_id.len() > 100
+        || project_id.chars().any(char::is_control) {
+        return Err("invalid project identifier");
+    }
+    let (mut tty, _input) = open_admin_tty()?;
+    let store = MemoryStore::open(path).map_err(|_| "ALPHA MEMORY database unavailable")?;
+    let members = store.list_project_memberships(project_id)
+        .map_err(|_| "cannot read project membership inventory")?;
+    writeln!(tty, "MIEMBROS DEL PROYECTO {project_id}")
+        .map_err(|_| "cannot write to terminal")?;
+    if members.is_empty() {
+        writeln!(tty, "No hay membresías registradas.")
+            .map_err(|_| "cannot write to terminal")?;
+    }
+    for member in members {
+        writeln!(
+            tty,
+            "- principal={} | tipo={} | identidad={} | rol={} | membresía={} | creada={} | revocada={}",
+            member.principal_id, member.principal_type, member.principal_status,
+            member.role, member.membership_status, member.created_at,
+            member.revoked_at.as_deref().unwrap_or("-")
+        ).map_err(|_| "cannot write to terminal")?;
+    }
+    tty.flush().map_err(|_| "cannot write to terminal")?;
+    Ok(())
+}
+
+fn confirm_admin_action(
+    tty: &mut std::fs::File,
+    input: &mut std::io::BufReader<std::fs::File>,
+    phrase: &str,
+) -> Result<(), &'static str> {
+    writeln!(tty, "Para confirmar, escribe exactamente: {phrase}")
+        .and_then(|_| write!(tty, "> "))
+        .and_then(|_| tty.flush())
+        .map_err(|_| "cannot write confirmation prompt")?;
+    let mut answer = String::new();
+    input.read_line(&mut answer).map_err(|_| "cannot read terminal confirmation")?;
+    if answer.trim_end_matches(&['\r', '\n'][..]) != phrase {
+        return Err("confirmation did not match; no changes were made");
+    }
+    Ok(())
+}
+
+fn admin_add_editor(
+    path: &PathBuf, project_id: &str, target_id: &str,
+) -> Result<(), &'static str> {
+    if project_id.trim().is_empty() || project_id.len() > 100
+        || project_id.chars().any(char::is_control)
+        || target_id.trim().is_empty() || target_id.len() > 128
+        || target_id.chars().any(char::is_control) {
+        return Err("invalid project or principal identifier");
+    }
+    let (mut tty, mut input) = open_admin_tty()?;
+    let phrase = format!("GRANT EDITOR {target_id} TO PROJECT {project_id}");
+    confirm_admin_action(&mut tty, &mut input, &phrase)?;
+    let actor = local_principal_id().map_err(|_| "local OS identity unavailable")?;
+    let now = timestamp();
+    let mut store = MemoryStore::open(path).map_err(|_| "ALPHA MEMORY database unavailable")?;
+    store.register_principal(&actor, "local_os_user", &now)
+        .map_err(|_| "local principal is inactive or unavailable")?;
+    let changed = store.grant_editor_by_owner(project_id, &actor, target_id, &now)
+        .map_err(|_| "editor grant denied; verify owner rights and target identity")?;
+    writeln!(tty, "{}", if changed { "Editor agregado y auditado." } else { "El principal ya era miembro activo; no hubo cambios." })
+        .map_err(|_| "membership operation completed but terminal output failed")?;
+    tty.flush().map_err(|_| "membership operation completed but terminal flush failed")?;
+    Ok(())
+}
+
+fn admin_revoke_member(
+    path: &PathBuf, project_id: &str, target_id: &str,
+) -> Result<(), &'static str> {
+    if project_id.trim().is_empty() || project_id.len() > 100
+        || project_id.chars().any(char::is_control)
+        || target_id.trim().is_empty() || target_id.len() > 128
+        || target_id.chars().any(char::is_control) {
+        return Err("invalid project or principal identifier");
+    }
+    let (mut tty, mut input) = open_admin_tty()?;
+    let phrase = format!("REVOKE MEMBER {target_id} FROM PROJECT {project_id}");
+    confirm_admin_action(&mut tty, &mut input, &phrase)?;
+    let actor = local_principal_id().map_err(|_| "local OS identity unavailable")?;
+    let now = timestamp();
+    let mut store = MemoryStore::open(path).map_err(|_| "ALPHA MEMORY database unavailable")?;
+    store.register_principal(&actor, "local_os_user", &now)
+        .map_err(|_| "local principal is inactive or unavailable")?;
+    let changed = store.revoke_membership_by_owner(project_id, &actor, target_id, &now)
+        .map_err(|_| "membership revocation denied; verify owner rights and last-owner protection")?;
+    writeln!(tty, "{}", if changed { "Membresía revocada y auditada." } else { "No había una membresía activa; no hubo cambios." })
+        .map_err(|_| "membership operation completed but terminal output failed")?;
+    tty.flush().map_err(|_| "membership operation completed but terminal flush failed")?;
+    Ok(())
+}
+
+fn run_admin_command(args: &[String], path: &PathBuf) -> Result<bool, &'static str> {
+    match args {
+        [command] if command == "--admin-list-unclaimed" => {
+            admin_list_unclaimed(path)?;
+            Ok(true)
+        }
+        [command, project_id] if command == "--claim-legacy" => {
+            admin_claim_legacy(path, project_id)?;
+            Ok(true)
+        }
+        [command, project_id] if command == "--admin-list-members" => {
+            admin_list_members(path, project_id)?;
+            Ok(true)
+        }
+        [command, project_id, target_id] if command == "--admin-add-editor" => {
+            admin_add_editor(path, project_id, target_id)?;
+            Ok(true)
+        }
+        [command, project_id, target_id] if command == "--admin-revoke-member" => {
+            admin_revoke_member(path, project_id, target_id)?;
+            Ok(true)
+        }
+        [] => Ok(false),
+        _ => Err("usage: alpha-memory [--admin-list-unclaimed | --admin-list-members PROJECT_ID | --admin-add-editor PROJECT_ID PRINCIPAL_ID | --admin-revoke-member PROJECT_ID PRINCIPAL_ID | --claim-legacy PROJECT_ID]"),
     }
 }
 
@@ -248,6 +485,18 @@ fn main() {
             return;
         }
     };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run_admin_command(&args, &path) {
+        Ok(true) => return,
+        Ok(false) => {},
+        Err(message) => {
+            eprintln!("ALPHA MEMORY admin: {message}");
+            std::process::exit(2);
+        }
+    }
+
+    // The default mode is the private NDJSON storage protocol. Administrative
+    // commands are separate and require an interactive /dev/tty confirmation.
     let stdin = io::stdin();
     let mut input = stdin.lock();
     loop {
@@ -340,6 +589,18 @@ mod protocol_tests {
         assert!(secure_database_file(&path).is_err());
         std::fs::remove_file(path).unwrap();
         std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn legacy_claim_confirmation_is_bound_to_exact_project_id() {
+        assert_eq!(
+            confirmation_phrase("legacy-project-7"),
+            "CLAIM LEGACY PROJECT legacy-project-7"
+        );
+        assert_ne!(
+            confirmation_phrase("legacy-project-7"),
+            confirmation_phrase("legacy-project-8")
+        );
     }
 
     #[test]
