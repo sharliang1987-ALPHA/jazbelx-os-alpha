@@ -18,7 +18,9 @@ sys.path.insert(0, str(AGENT_ROOT))
 
 from alpha.supervisor import WorkerSupervisor
 from alpha.worker import SandboxWorker, WorkerOutcome
-from alpha.runtime import _worker_instance_lock
+from alpha.runtime import _worker_instance_lock, build_worker
+from alpha.sandbox import SandboxUnavailable
+from unittest.mock import patch
 
 
 class FakeQueue:
@@ -105,6 +107,11 @@ class PersistentWorkerTests(unittest.TestCase):
         self.assertEqual(result.polls, 2)
         self.assertEqual(states[0], "STARTING")
         self.assertEqual(states[-1], "STOPPED")
+
+    def test_worker_startup_rejects_root_before_readiness(self):
+        with patch("alpha.runtime.os.geteuid", return_value=0):
+            with self.assertRaises(SandboxUnavailable):
+                build_worker(SimpleNamespace())
 
     def test_worker_lock_rejects_a_second_process_lock_attempt(self):
         with tempfile.TemporaryDirectory() as tmp:
