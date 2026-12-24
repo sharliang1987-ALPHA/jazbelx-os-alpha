@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 import threading
-from typing import Any
+from typing import Any, Callable
 
 from .permissions import Action, Decision, Operation, PermissionBroker
 from .sandbox import SandboxRunner, SandboxUnavailable
@@ -84,13 +84,17 @@ class SandboxWorker:
             raise _LeaseLost("Worker lease renewal failed; task completion was withheld.")
         return result
 
-    def run_once(self, *, lease_seconds: int = 60) -> WorkerOutcome:
+    def run_once(
+        self, *, lease_seconds: int = 60, on_state: Callable[[str], None] | None = None
+    ) -> WorkerOutcome:
         """Process at most one approved task while maintaining its queue lease."""
         if not 5 <= lease_seconds <= 3600:
             raise ValueError("lease_seconds must be between 5 and 3600")
         task = self.queue.claim(self.worker_id, lease_seconds=lease_seconds)
         if task is None:
             return WorkerOutcome(None, "idle", "No approved pending tasks.")
+        if on_state is not None:
+            on_state("BUSY")
 
         try:
             result = self._dispatch_with_heartbeat(task, lease_seconds=lease_seconds)
