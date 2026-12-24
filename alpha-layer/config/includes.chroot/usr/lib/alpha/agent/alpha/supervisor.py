@@ -72,7 +72,7 @@ class WorkerSupervisor:
                 state = "DEGRADED"
                 self._state(state)
                 stop_event.wait(backoff)
-                backoff = min(max(backoff * 2, self.poll_interval_seconds), 30.0)
+                backoff = min(max(backoff * 2, self.poll_interval_seconds), max(30.0, self.poll_interval_seconds))
                 continue
 
             if outcome.status == "idle":
@@ -88,7 +88,7 @@ class WorkerSupervisor:
                 state = "DEGRADED"
                 self._state(state)
                 stop_event.wait(backoff)
-                backoff = min(max(backoff * 2, self.poll_interval_seconds), 30.0)
+                backoff = min(max(backoff * 2, self.poll_interval_seconds), max(30.0, self.poll_interval_seconds))
             elif outcome.status == "succeeded":
                 completed += 1
                 state = "READY"
