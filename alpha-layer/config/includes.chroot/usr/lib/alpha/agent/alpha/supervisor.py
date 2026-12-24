@@ -57,7 +57,8 @@ class WorkerSupervisor:
         while not stop_event.is_set():
             try:
                 outcome: WorkerOutcome = self.worker.run_once(
-                    lease_seconds=self.lease_seconds
+                    lease_seconds=self.lease_seconds,
+                    on_state=self._state,
                 )
                 polls += 1
                 last_task_id = outcome.task_id or last_task_id
