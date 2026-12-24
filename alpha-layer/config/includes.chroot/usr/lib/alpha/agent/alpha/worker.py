@@ -165,10 +165,10 @@ class SandboxWorker:
         headings = [
             match.group(1).strip()
             for line in source_lines
-            if (match := re.match(r"^#{1,6}\\s+(.+?)\\s*#*\\s*$", line))
+            if (match := re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", line))
         ][:50]
-        paragraphs = [part.strip() for part in re.split(r"\\n\\s*\\n", content) if part.strip()]
-        words = re.findall(r"\\b[\\w]+(?:[’'-][\\w]+)*\\b", content, flags=re.UNICODE)
+        paragraphs = [part.strip() for part in re.split(r"\n\s*\n", content) if part.strip()]
+        words = re.findall(r"\b[\\w]+(?:[’'-][\\w]+)*\b", content, flags=re.UNICODE)
         suffix = Path(task.payload["path"]).suffix.lower()
         return {
             "operation": "workspace_analyze_text",
@@ -216,7 +216,7 @@ class SandboxWorker:
         # expressions, executables, or shell syntax.
         result = self.sandbox.run(
             "find",
-            ["-P", sandbox_path, "-maxdepth", "2", "-type", "f", "-printf", "%P\\n"],
+            ["-P", sandbox_path, "-maxdepth", "2", "-type", "f", "-printf", "%P\n"],
         )
         if result.timed_out:
             raise ValueError("Workspace listing exceeded its execution time limit.")
