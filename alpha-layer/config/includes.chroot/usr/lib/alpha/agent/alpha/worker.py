@@ -168,7 +168,7 @@ class SandboxWorker:
             if (match := re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", line))
         ][:50]
         paragraphs = [part.strip() for part in re.split(r"\n\s*\n", content) if part.strip()]
-        words = re.findall(r"\b[\\w]+(?:[’'-][\\w]+)*\b", content, flags=re.UNICODE)
+        words = re.findall(r"\b[\w]+(?:[’'-][\w]+)*\b", content, flags=re.UNICODE)
         suffix = Path(task.payload["path"]).suffix.lower()
         return {
             "operation": "workspace_analyze_text",
