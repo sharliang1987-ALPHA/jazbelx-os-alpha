@@ -88,7 +88,7 @@ class PersistentWorkerTests(unittest.TestCase):
 
         class IdleWorker:
             calls = 0
-            def run_once(self, *, lease_seconds):
+            def run_once(self, *, lease_seconds, on_state=None):
                 self.calls += 1
                 if self.calls >= 2:
                     stop.set()
