@@ -62,7 +62,7 @@ class PersistentWorkerTests(unittest.TestCase):
         queue = FakeQueue()
         worker = self.make_worker(queue)
         def slow_dispatch(_task):
-            time.sleep(1.9)
+            time.sleep(2.5)
             return {"operation": "test"}
         worker._dispatch = slow_dispatch
         outcome = worker.run_once(lease_seconds=5)
@@ -74,7 +74,7 @@ class PersistentWorkerTests(unittest.TestCase):
         queue = FakeQueue(lose_lease=True)
         worker = self.make_worker(queue)
         def slow_dispatch(_task):
-            time.sleep(1.9)
+            time.sleep(2.5)
             return {"operation": "test"}
         worker._dispatch = slow_dispatch
         outcome = worker.run_once(lease_seconds=5)
