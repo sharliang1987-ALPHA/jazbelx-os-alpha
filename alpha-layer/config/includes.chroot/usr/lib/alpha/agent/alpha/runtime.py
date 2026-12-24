@@ -72,6 +72,8 @@ def build_worker(
     """Build the only currently supported worker; no process is started here."""
     if os.name != "posix" or not Path("/proc").is_dir():
         raise SandboxUnavailable("ALPHA AGENT runtime requires Linux.")
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        raise SandboxUnavailable("ALPHA AGENT worker must run as an unprivileged user.")
     workspace = Path(settings.workspace_path).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
     bwrap = (
