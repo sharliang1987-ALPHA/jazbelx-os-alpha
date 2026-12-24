@@ -39,7 +39,7 @@ class SandboxWorker:
         *,
         worker_id: str,
     ):
-        if not worker_id or len(worker_id) > 128:
+        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
             raise ValueError("A valid worker_id is required")
         if sandbox.workspace != permissions.workspace:
             raise ValueError("Sandbox and PermissionBroker must use the same workspace")
