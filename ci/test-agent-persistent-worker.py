@@ -18,6 +18,7 @@ sys.path.insert(0, str(AGENT_ROOT))
 
 from alpha.supervisor import WorkerSupervisor
 from alpha.worker import SandboxWorker, WorkerOutcome
+from alpha.runtime import _worker_instance_lock
 
 
 class FakeQueue:
@@ -104,6 +105,14 @@ class PersistentWorkerTests(unittest.TestCase):
         self.assertEqual(result.polls, 2)
         self.assertEqual(states[0], "STARTING")
         self.assertEqual(states[-1], "STOPPED")
+
+    def test_worker_lock_rejects_a_second_process_lock_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            database = str(Path(tmp) / "tasks.sqlite3")
+            with _worker_instance_lock(database):
+                with self.assertRaises(RuntimeError):
+                    with _worker_instance_lock(database):
+                        self.fail("second worker lock unexpectedly acquired")
 
     def test_supervisor_rejects_unsafe_intervals(self):
         with self.assertRaises(ValueError):
