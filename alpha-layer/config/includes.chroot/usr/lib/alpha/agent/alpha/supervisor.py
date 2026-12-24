@@ -75,8 +75,11 @@ class WorkerSupervisor:
                 self._state(state)
                 stop_event.wait(self.poll_interval_seconds)
                 backoff = self.poll_interval_seconds
-            elif outcome.status == "lease_lost":
-                lease_lost += 1
+            elif outcome.status in {"lease_lost", "pending"}:
+                if outcome.status == "lease_lost":
+                    lease_lost += 1
+                else:
+                    failed += 1
                 state = "DEGRADED"
                 self._state(state)
                 stop_event.wait(backoff)
