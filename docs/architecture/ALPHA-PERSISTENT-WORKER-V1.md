@@ -12,6 +12,7 @@
 - `alpha.supervisor.WorkerSupervisor` serially polls one worker, waits between idle polls, applies bounded backoff after retryable/pending or lease-lost outcomes, and stops when its caller sets a stop event.
 - `alpha.runtime.run_forever()` is an explicit opt-in entry point. The CLI keeps one-shot behavior by default; persistent mode requires `--persistent`.
 - One-shot and persistent invocations take the same advisory `flock` lock adjacent to the task database. The lock file is retained; operators must not delete it while a worker may be running.
+- Worker construction rejects root execution before the supervisor can report readiness.
 - SIGTERM and SIGINT set the stop event. The supervisor stops claiming new work after the current synchronous task returns.
 
 ## Run locally for development
