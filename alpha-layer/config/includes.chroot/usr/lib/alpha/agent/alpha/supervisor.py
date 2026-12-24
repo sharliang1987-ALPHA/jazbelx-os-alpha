@@ -44,7 +44,11 @@ class WorkerSupervisor:
 
     def _state(self, value: str) -> None:
         if self.on_state is not None:
-            self.on_state(value)
+            try:
+                self.on_state(value)
+            except Exception:
+                # Observability must never change task execution or ownership.
+                pass
 
     def run(self, stop_event: Event) -> SupervisorResult:
         """Poll approved work until stopped; never spawn extra workers."""
