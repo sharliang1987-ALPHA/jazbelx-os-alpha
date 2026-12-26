@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safe, minimal client for the local Jan OpenAI-compatible API."""
+"""Generic OpenAI-compatible client for a local ALPHA model engine."""
 from __future__ import annotations
 
 import json
@@ -7,33 +7,30 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-DEFAULT_BASE_URL = "http://127.0.0.1:1337/v1"
-
+DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
 
 class AssistantError(RuntimeError):
     pass
-
 
 def validate_base_url(base_url: str) -> str:
     value = base_url.strip().rstrip("/")
     parsed = urlsplit(value)
     if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1", "localhost"):
-        raise AssistantError("El motor local solo puede usar HTTP en loopback (127.0.0.1/::1/localhost).")
+        raise AssistantError("El motor ALPHA solo puede usar HTTP en loopback.")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise AssistantError("La URL del motor contiene componentes no permitidos.")
     if parsed.path not in ("", "/", "/v1"):
-        raise AssistantError("La ruta base debe ser /v1.")
+        raise AssistantError("La ruta base del motor debe ser /v1.")
     return value if parsed.path == "/v1" else value + "/v1"
 
-
-class JanClient:
+class LocalModelClient:
     def __init__(self, base_url: str = DEFAULT_BASE_URL, timeout: int = 12):
         self.base_url = validate_base_url(base_url)
         self.timeout = timeout
 
     def _request(self, path: str, payload: dict | None = None) -> dict:
         data = None if payload is None else json.dumps(payload).encode("utf-8")
-        headers = {"Accept": "application/json", "User-Agent": "JAZBELX-Alpha-Assistant/0.1"}
+        headers = {"Accept": "application/json", "User-Agent": "JAZBELX-Alpha-Assistant/0.2"}
         if data is not None:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(self.base_url + path, data=data, headers=headers)
@@ -47,24 +44,22 @@ class JanClient:
                     raise AssistantError("El motor devolvió una respuesta no válida.")
                 return result
         except urllib.error.HTTPError as exc:
-            raise AssistantError(f"Jan respondió HTTP {exc.code}. Verifica el modelo y el servidor API.") from exc
+            raise AssistantError(f"El motor local respondió HTTP {exc.code}.") from exc
         except (urllib.error.URLError, TimeoutError, UnicodeError, json.JSONDecodeError) as exc:
-            raise AssistantError("No se pudo conectar con Jan. Abre Jan, carga un modelo e inicia su API local.") from exc
+            raise AssistantError("No se pudo conectar con el motor local de ALPHA.") from exc
 
     def models(self) -> list[dict]:
         result = self._request("/models")
         items = result.get("data", [])
         if not isinstance(items, list):
-            raise AssistantError("La lista de modelos de Jan tiene un formato inesperado.")
+            raise AssistantError("La lista de modelos tiene un formato inesperado.")
         return [item for item in items if isinstance(item, dict) and isinstance(item.get("id"), str)]
 
     def chat(self, messages: list[dict], model: str) -> str:
         if not model:
-            raise AssistantError("No hay un modelo seleccionado. Carga uno en Jan e inténtalo de nuevo.")
+            raise AssistantError("No hay un modelo local seleccionado.")
         result = self._request("/chat/completions", {
-            "model": model,
-            "messages": messages,
-            "stream": False,
+            "model": model, "messages": messages, "stream": False,
         })
         choices = result.get("choices")
         if not isinstance(choices, list) or not choices:
@@ -76,3 +71,6 @@ class JanClient:
         if not isinstance(content, str) or not content.strip():
             raise AssistantError("La respuesta del modelo llegó vacía o en un formato no compatible.")
         return content.strip()
+
+# Compatibility alias for downstream code being migrated.
+JanClient = LocalModelClient
