@@ -83,7 +83,8 @@ class AgentRuntime:
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE, text=True, timeout=12, check=False,
                 env=session_env,
-            )        except (OSError, subprocess.TimeoutExpired) as exc:
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
             raise AgentRuntimeError("No se pudo solicitar el inicio del servicio ALPHA AGENT.") from exc
         if result.returncode != 0:
             raise AgentRuntimeError("systemd no pudo iniciar ALPHA AGENT. Comprueba el servicio de sesión.")
