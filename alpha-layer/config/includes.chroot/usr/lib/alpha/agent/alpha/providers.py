@@ -7,10 +7,17 @@ class ProviderError(RuntimeError):
     pass
 
 
-async def complete(settings: Settings, messages: list[dict[str, str]]) -> tuple[str, str]:
+async def complete(
+    settings: Settings,
+    messages: list[dict[str, str]],
+    *,
+    model_override: str | None = None,
+) -> tuple[str, str]:
     if settings.provider == "local":
         base_url = settings.local_base_url.rstrip("/")
-        model = settings.local_model
+        model = model_override or settings.local_model
+        if not isinstance(model, str) or not model.strip() or len(model) > 200:
+            raise ProviderError("A valid local model identifier is required.")
         headers: dict[str, str] = {}
         provider_name = "local"
     elif settings.provider == "cloud":
