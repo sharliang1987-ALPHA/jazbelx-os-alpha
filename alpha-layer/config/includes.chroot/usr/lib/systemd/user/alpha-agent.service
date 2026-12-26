@@ -3,6 +3,7 @@ Description=ALPHA AGENT persistent per-user session service
 
 [Service]
 Type=simple
+WorkingDirectory=/usr/lib/alpha/agent
 ExecStart=/usr/bin/python3 /usr/lib/alpha/agent_service.py
 Restart=on-failure
 RestartSec=3s
