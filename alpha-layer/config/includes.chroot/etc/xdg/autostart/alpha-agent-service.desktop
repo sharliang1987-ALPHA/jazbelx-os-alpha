@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ALPHA AGENT Session Service
+Comment=Start the persistent ALPHA AGENT service for this desktop session
+Exec=/usr/bin/systemctl --user start alpha-agent.service
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
