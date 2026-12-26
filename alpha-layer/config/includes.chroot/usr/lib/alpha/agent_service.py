@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 DATA_DIR = Path.home() / ".local/share/alpha/agent"
 CONFIG = Path("/etc/alpha/assistant.conf")
-DEFAULT_MODEL_URL = "http://127.0.0.1:11434/v1"
+DEFAULT_MODEL_URL = "http://127.0.0.1:8766/v1"
 API_HOST = "127.0.0.1"
 API_PORT = 8765
 
