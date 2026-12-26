@@ -1,7 +1,5 @@
 [Unit]
 Description=ALPHA AGENT persistent per-user session service
-Documentation=file:/usr/share/doc/alpha/ALPHA-AGENT-INTEGRATION.md
-After=default.target
 
 [Service]
 Type=simple
