@@ -8,7 +8,8 @@
 - Closing ALPHA ASSISTANT no longer terminates ALPHA AGENT.
 - Jan-specific client behavior and UI strings replaced by generic local model-engine wording.
 - Default model endpoint is configurable at `/etc/alpha/assistant.conf`, currently loopback `127.0.0.1:8766/v1`.
-- Chat requests now carry the selected model ID to the Agent API instead of relying on a fixed model at service startup.
+- Chat requests now carry the selected model ID to the Agent API and the local provider.
+- Readiness now requires the persistent memory journal as well as the memory store and task queue.
 
 ## Runtime behavior
 The desktop autostart entry starts the service at session login. The UI also requests
@@ -34,4 +35,5 @@ switching to a cloud provider.
 1. Run the focused offline tests in a compatible test environment.
 2. Verify user systemd manager availability in the target live session.
 3. Verify authenticated API readiness, selected-model inference, and close-window persistence.
-4. Only then mark the integration operational.
+4. Verify the model-engine endpoint is implemented and listening; port 8766 is reserved only.
+5. Only then mark the integration operational.
