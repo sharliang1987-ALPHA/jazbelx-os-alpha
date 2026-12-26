@@ -7,7 +7,7 @@
 - Desktop client migrated from owning a child Uvicorn process to an authenticated persistent-service client.
 - Closing ALPHA ASSISTANT no longer terminates ALPHA AGENT.
 - Jan-specific client behavior and UI strings replaced by generic local model-engine wording.
-- Default model endpoint is configurable at `/etc/alpha/assistant.conf`, currently loopback `127.0.0.1:11434/v1`.
+- Default model endpoint is configurable at `/etc/alpha/assistant.conf`, currently loopback `127.0.0.1:8766/v1`.
 - Chat requests now carry the selected model ID to the Agent API instead of relying on a fixed model at service startup.
 
 ## Runtime behavior
