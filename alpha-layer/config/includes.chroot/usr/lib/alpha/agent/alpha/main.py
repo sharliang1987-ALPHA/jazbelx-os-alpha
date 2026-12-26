@@ -480,8 +480,14 @@ async def live():
 
 @app.get("/health/ready")
 async def ready():
+    required_components = {
+        "memory": memory is not None,
+        "memory_archive": memory_archive is not None,
+        "task_queue": task_queue is not None,
+    }
     return {
-        "status": "ready" if memory is not None and task_queue is not None else "not_ready"
+        "status": "ready" if all(required_components.values()) else "not_ready",
+        "components": required_components,
     }
 
 
