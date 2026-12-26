@@ -31,8 +31,7 @@ switching to a cloud provider.
 - No ISO rebuild, deployment, merge, or modification to main was performed.
 
 ## Remaining gates
-1. Extend the provider adapter to honor the per-request model override.
-2. Run the focused offline tests in a compatible test environment.
-3. Verify user systemd manager availability in the target live session.
-4. Verify authenticated API readiness, selected-model inference, and close-window persistence.
-5. Only then mark the integration operational.
+1. Run the focused offline tests in a compatible test environment.
+2. Verify user systemd manager availability in the target live session.
+3. Verify authenticated API readiness, selected-model inference, and close-window persistence.
+4. Only then mark the integration operational.
