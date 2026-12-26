@@ -78,7 +78,7 @@ class AgentRuntime:
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE, text=True, timeout=12, check=False,
                 env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home()),
-                     "XDG_RUNTIME_DIR": os.environ.get("XDG_RUNTIME_DIR", "")},
+                     "XDG_RUNTIME_DIR": os.environ.get("XDG_RUNTIME_DIR", ""),\n                     "DBUS_SESSION_BUS_ADDRESS": os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")},
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise AgentRuntimeError("No se pudo solicitar el inicio del servicio ALPHA AGENT.") from exc
@@ -122,7 +122,7 @@ class AgentRuntime:
 
     def chat(self, message: str, model_id: str, *, use_memory: bool = False) -> str:
         self.start(model_id)
-        payload = {"message": message, "use_memory": bool(use_memory)}
+        payload = {"message": message, "use_memory": bool(use_memory), "model_id": model_id}
         if self._conversation_id:
             payload["conversation_id"] = self._conversation_id
         result = self._request("/api/v1/chat", payload)
