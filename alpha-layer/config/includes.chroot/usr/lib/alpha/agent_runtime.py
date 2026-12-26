@@ -87,7 +87,6 @@ class AgentRuntime:
             raise AgentRuntimeError("No se pudo solicitar el inicio del servicio ALPHA AGENT.") from exc
         if result.returncode != 0:
             raise AgentRuntimeError("systemd no pudo iniciar ALPHA AGENT. Comprueba el servicio de sesión.")
-        self._load_token()
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             try:
@@ -95,6 +94,7 @@ class AgentRuntime:
                 with urllib.request.urlopen(request, timeout=0.5) as response:
                     health = json.loads(response.read(4096).decode("utf-8"))
                 if isinstance(health, dict) and health.get("status") == "ready":
+                    self._load_token()
                     return
             except (urllib.error.URLError, TimeoutError, OSError, ValueError, UnicodeError):
                 time.sleep(0.2)
