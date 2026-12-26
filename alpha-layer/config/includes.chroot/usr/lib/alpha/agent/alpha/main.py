@@ -130,6 +130,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20000)
     conversation_id: str | None = None
     use_memory: bool = False
+    model_id: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class ChatResponse(BaseModel):
@@ -569,7 +570,7 @@ async def chat_endpoint(request: ChatRequest, owner_id: str = Depends(require_ow
         raise HTTPException(status_code=503, detail="ALPHA could not persist the user message safely.")
     memory.append(owner_id, conversation_id, "user", request.message)
     try:
-        answer, provider_name = await complete(settings, messages)
+        answer, provider_name = await complete(settings, messages, model_override=request.model_id)
     except ProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     try:
