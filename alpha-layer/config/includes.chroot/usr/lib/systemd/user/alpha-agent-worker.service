@@ -1,0 +1,33 @@
+[Unit]
+Description=ALPHA AGENT approved-task worker
+Documentation=https://github.com/sharliang1987-ALPHA/jazbelx-os-alpha/pull/4
+After=default.target
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=/usr/lib/alpha/agent
+Environment=PYTHONNOUSERSITE=1
+Environment=ALPHA_TASK_DATABASE_PATH=%h/.local/share/alpha/agent/tasks.sqlite3
+Environment=ALPHA_APPROVAL_DATABASE_PATH=%h/.local/share/alpha/agent/approvals.sqlite3
+Environment=ALPHA_WORKSPACE_PATH=%h/.local/share/alpha/agent/workspace
+WorkingDirectory=%h
+ExecStartPre=/usr/bin/install -d -m 0700 %h/.local/share/alpha/agent/workspace
+ExecStart=/usr/bin/python3 -m alpha.runtime --worker-id alpha-worker-local --persistent --poll-interval 2 --lease-seconds 60
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-%h/.local/share/alpha/agent
+LockPersonality=true
+RestrictSUIDSGID=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=alpha-agent-worker
+
+[Install]
+WantedBy=default.target
