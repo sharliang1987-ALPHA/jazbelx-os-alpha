@@ -23,15 +23,15 @@ runtime = load_module("agent_runtime")
 
 class ModelEndpointTests(unittest.TestCase):
     def test_default_is_loopback_and_generic(self):
-        self.assertEqual(client.DEFAULT_BASE_URL, "http://127.0.0.1:11434/v1")
+        self.assertEqual(client.DEFAULT_BASE_URL, "http://127.0.0.1:8766/v1")
 
     def test_rejects_non_loopback(self):
         with self.assertRaises(client.AssistantError):
             client.validate_base_url("http://example.com/v1")
 
     def test_rejects_credentials_and_query(self):
-        for value in ("http://user@127.0.0.1:11434/v1",
-                      "http://127.0.0.1:11434/v1?token=x"):
+        for value in ("http://user@127.0.0.1:8766/v1",
+                      "http://127.0.0.1:8766/v1?token=x"):
             with self.subTest(value=value), self.assertRaises(client.AssistantError):
                 client.validate_base_url(value)
 
