@@ -32,6 +32,12 @@ Inspect the unit first:
 systemd-analyze --user verify /usr/lib/systemd/user/alpha-agent-worker.service
 ```
 
+Before starting the unit, create the per-user data directory so systemd can apply its `ReadWritePaths` exception while `ProtectHome=read-only` is active:
+
+```sh
+install -d -m 0700 "$HOME/.local/share/alpha/agent/workspace"
+```
+
 Then, only in a disposable test account with the Agent dependencies and Bubblewrap installed:
 
 ```sh
