@@ -71,7 +71,6 @@ class AgentRuntime:
     def start(self, model_id: str | None = None):
         if model_id is not None and (not isinstance(model_id, str) or not model_id.strip() or len(model_id) > 200):
             raise AgentRuntimeError("Selecciona un identificador de modelo válido.")
-        self._load_token()
         session_env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home())}
         for key in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"):
             value = os.environ.get(key)
@@ -88,6 +87,7 @@ class AgentRuntime:
             raise AgentRuntimeError("No se pudo solicitar el inicio del servicio ALPHA AGENT.") from exc
         if result.returncode != 0:
             raise AgentRuntimeError("systemd no pudo iniciar ALPHA AGENT. Comprueba el servicio de sesión.")
+        self._load_token()
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             try:
