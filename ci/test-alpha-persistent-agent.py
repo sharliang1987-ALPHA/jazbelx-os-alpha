@@ -42,6 +42,19 @@ class PersistentAgentClientTests(unittest.TestCase):
             agent.close()
             run.assert_not_called()
 
+    def test_chat_forwards_selected_model_id(self):
+        with tempfile.TemporaryDirectory() as temp:
+            agent = runtime.AgentRuntime(data_dir=temp)
+            conversation = "12345678-1234-4234-8234-123456789abc"
+            with patch.object(agent, "start") as start:
+                with patch.object(agent, "_request", return_value={
+                    "conversation_id": conversation, "response": "ready"
+                }) as request:
+                    answer = agent.chat("hello", "alpha-native-7b")
+            self.assertEqual(answer, "ready")
+            self.assertEqual(request.call_args.args[1]["model_id"], "alpha-native-7b")
+            start.assert_called_once_with("alpha-native-7b")
+
     def test_start_uses_fixed_user_service_command(self):
         with tempfile.TemporaryDirectory() as temp:
             data = Path(temp)
