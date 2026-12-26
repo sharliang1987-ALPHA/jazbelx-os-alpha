@@ -1,49 +1,38 @@
-# ALPHA AGENT persistent session service — implementation slice v1
+# ALPHA AGENT persistent session service — integration v1
 
-## Scope
-This branch introduces the per-user systemd service bootstrap for ALPHA AGENT.
-The service is designed to outlive the desktop window while the user's systemd
-session is active. It runs as the logged-in user, never as root, and binds the
-API only to 127.0.0.1.
+## Implemented in this branch
+- Per-user systemd unit: `usr/lib/systemd/user/alpha-agent.service`.
+- Service bootstrap: `usr/lib/alpha/agent_service.py`; API bound to loopback port 8765.
+- Desktop session autostart entry requests the user service at login.
+- Desktop client migrated from owning a child Uvicorn process to an authenticated persistent-service client.
+- Closing ALPHA ASSISTANT no longer terminates ALPHA AGENT.
+- Jan-specific client behavior and UI strings replaced by generic local model-engine wording.
+- Default model endpoint is configurable at `/etc/alpha/assistant.conf`, currently loopback `127.0.0.1:11434/v1`.
+- Chat requests now carry the selected model ID to the Agent API instead of relying on a fixed model at service startup.
 
-## Added artifacts
-- `usr/lib/alpha/agent_service.py`: creates/validates the owner-only API token,
-  constructs a minimal environment, fixes cloud inference off, and execs one
-  Uvicorn worker on loopback port 8765.
-- `usr/lib/systemd/user/alpha-agent.service`: restart policy, control-group
-  shutdown, private temporary directory, restrictive filesystem/kernel
-  settings, and narrowly scoped writable state.
-- The unit is deliberately not enabled by a default.target.wants symlink in
-  this slice. Enabling it before the desktop client is migrated would start a
-  second API alongside the existing AgentRuntime child process.
+## Runtime behavior
+The desktop autostart entry starts the service at session login. The UI also requests
+`systemctl --user start alpha-agent.service` before checking readiness, making
+startup idempotent. The service runs as the logged-in user and remains running
+when the assistant window closes; the user service manager stops it at session
+shutdown.
 
-## Integration gate before enabling
-1. Migrate AgentRuntime from child-process ownership to authenticated client
-   mode at 127.0.0.1:8765, retaining conversation ID and import operations.
-2. Remove Jan-specific model discovery from the assistant UI and use the
-   configured ALPHA model endpoint/provider adapter.
-3. Add service health/status reporting that distinguishes API-ready from
-   inference-ready.
-4. Add offline tests for token ownership/mode, loopback-only endpoint parsing,
-   environment allowlisting, service-client behavior, and close-window
-   persistence.
-5. Enable the user unit only after those tests and a local session test pass.
+## Important distinction
+The model endpoint is a generic OpenAI-compatible local endpoint. This change
+does not install an inference engine or model. ALPHA AGENT can remain available
+while inference is unavailable, and reports model absence rather than silently
+switching to a cloud provider.
 
-## Explicit limitations
-- This is not a system-wide daemon before login. It is a persistent per-user
-  service for the active desktop session.
-- It does not include an inference engine or model. The configured loopback
-  model endpoint must be supplied separately.
-- Jan is not required by the service contract; the current assistant UI still
-  contains Jan-specific discovery until the next integration slice.
-- No cloud provider, privileged operation, workload execution, or Runtime
-  bypass is enabled.
-- The service has not been installed, started, compiled, or runtime-tested by
-  this repository change.
+## Validation status
+- Repository changes are stored on the isolated implementation branch.
+- Offline tests were added for endpoint validation, fixed systemd invocation,
+  and non-termination on UI close.
+- Tests have not yet been run in the user's Debian/antiX environment.
+- No ISO rebuild, deployment, merge, or modification to main was performed.
 
-## Security notes
-The API token remains under the user's private state directory with mode 0600.
-The service does not inherit arbitrary shell environment variables; only a
-small locale and PATH allowlist is passed to Uvicorn. The model endpoint is
-restricted to HTTP loopback. The API itself remains authenticated by the
-existing Bearer-token middleware.
+## Remaining gates
+1. Extend the provider adapter to honor the per-request model override.
+2. Run the focused offline tests in a compatible test environment.
+3. Verify user systemd manager availability in the target live session.
+4. Verify authenticated API readiness, selected-model inference, and close-window persistence.
+5. Only then mark the integration operational.
