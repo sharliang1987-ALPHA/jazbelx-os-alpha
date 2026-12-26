@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
+DEFAULT_BASE_URL = "http://127.0.0.1:8766/v1"
 
 class AssistantError(RuntimeError):
     pass
