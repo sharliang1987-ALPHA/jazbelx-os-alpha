@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import re
 import os
 import stat
 import subprocess
@@ -22,7 +24,6 @@ class AgentRuntime:
     def __init__(self, model_base_url: str | None = None, *, data_dir=None):
         self.data_dir = Path(data_dir) if data_dir else Path.home() / ".local/share/alpha/agent"
         self._token = None
-        self._conversation_id = self._load_conversation_id()
 
     def _load_token(self):
         path = self.data_dir / "api.token"
@@ -46,27 +47,46 @@ class AgentRuntime:
         self._token = token
         return token
 
-    def _load_conversation_id(self):
+    @staticmethod
+    def _validate_project_id(project_id):
+        if not isinstance(project_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9:._/-]{0,99}", project_id):
+            raise AgentRuntimeError("El identificador del proyecto no es válido.")
+        return project_id
+
+    def _conversation_path(self, project_id):
+        project_id = self._validate_project_id(project_id)
+        digest = hashlib.sha256(project_id.encode("utf-8")).hexdigest()
+        return self.data_dir / f"conversation-{digest}.id"
+
+    def _load_conversation_id(self, project_id="personal"):
+        path = self._conversation_path(project_id)
         try:
-            return str(UUID((self.data_dir / "conversation.id").read_text(encoding="ascii").strip()))
+            return str(UUID(path.read_text(encoding="ascii").strip()))
         except (OSError, ValueError, UnicodeError):
+            # Backward compatibility: migrate the old single conversation only
+            # into the personal project, never into a named project.
+            if project_id == "personal":
+                try:
+                    return str(UUID((self.data_dir / "conversation.id").read_text(encoding="ascii").strip()))
+                except (OSError, ValueError, UnicodeError):
+                    pass
             return None
 
-    def _save_conversation_id(self, value):
+    def _save_conversation_id(self, value, project_id="personal"):
         try:
             normalized = str(UUID(value))
         except (ValueError, TypeError, AttributeError) as exc:
             raise AgentRuntimeError("ALPHA AGENT devolvió un identificador de conversación inválido.") from exc
         self.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        temporary = self.data_dir / "conversation.id.new"
+        destination = self._conversation_path(project_id)
+        temporary = destination.with_suffix(".id.new")
         fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC |
                      getattr(os, "O_NOFOLLOW", 0), 0o600)
         with os.fdopen(fd, "w", encoding="ascii") as stream:
             stream.write(normalized)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, self.data_dir / "conversation.id")
-        self._conversation_id = normalized
+        os.replace(temporary, destination)
 
     def start(self, model_id: str | None = None):
         if model_id is not None and (not isinstance(model_id, str) or not model_id.strip() or len(model_id) > 200):
@@ -124,16 +144,20 @@ class AgentRuntime:
         except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise AgentRuntimeError("No se pudo completar la comunicación local con ALPHA AGENT.") from exc
 
-    def chat(self, message: str, model_id: str, *, use_memory: bool = False) -> str:
+    def chat(self, message: str, model_id: str, *, use_memory: bool = False,
+             project_id: str = "personal") -> str:
+        project_id = self._validate_project_id(project_id)
         self.start(model_id)
-        payload = {"message": message, "use_memory": bool(use_memory), "model_id": model_id}
-        if self._conversation_id:
-            payload["conversation_id"] = self._conversation_id
+        payload = {"message": message, "use_memory": bool(use_memory),
+                   "model_id": model_id, "project_id": project_id}
+        conversation_id = self._load_conversation_id(project_id)
+        if conversation_id:
+            payload["conversation_id"] = conversation_id
         result = self._request("/api/v1/chat", payload)
-        conversation_id, answer = result.get("conversation_id"), result.get("response")
-        if not isinstance(conversation_id, str) or not isinstance(answer, str) or not answer.strip():
+        new_conversation_id, answer = result.get("conversation_id"), result.get("response")
+        if not isinstance(new_conversation_id, str) or not isinstance(answer, str) or not answer.strip():
             raise AgentRuntimeError("ALPHA AGENT devolvió una respuesta incompleta.")
-        self._save_conversation_id(conversation_id)
+        self._save_conversation_id(new_conversation_id, project_id)
         return answer.strip()
 
     def import_github_repository(self, repository_url: str, model_id: str, ref: str = "main") -> dict:
