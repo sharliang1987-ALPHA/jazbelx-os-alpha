@@ -96,5 +96,5 @@ Revocation prevents issuance of new scoped views. A view already issued is
 a snapshot of the grant and is not asynchronously revoked; Runtime lifecycle
 management must stop or drain that component before treating revocation as
 complete. The registry is currently in-memory and is not yet wired to the
-host ABI or component activation lifecycle. Six Rust capability tests are
+host ABI or component activation lifecycle. Seven Rust capability tests are
 defined but have not been compiled or executed.
