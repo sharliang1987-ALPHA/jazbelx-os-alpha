@@ -653,7 +653,8 @@ mod tests {
     fn rejects_relative_tensor_offset_addition_overflow() {
         let mut b = one_tensor(b"x", 2, u64::MAX);
         let offset = 4 + 4 + 8 + 8 + 8 + 1 + 4 + 8 + 4;
-        b[offset..offset + 8].copy_from_slice(&u64::MAX.to_le_bytes());
+        let aligned_near_max = u64::MAX - 31;
+        b[offset..offset + 8].copy_from_slice(&aligned_near_max.to_le_bytes());
         assert_eq!(parse_bytes(&b), Err(ParseError::ArithmeticOverflow));
     }
 
