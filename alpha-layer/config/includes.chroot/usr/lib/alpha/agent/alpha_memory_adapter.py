@@ -1,4 +1,8 @@
-"""Laboratory adapter composing bounded transport and strict response validation."""
+"""Bounded stdio adapter for the Rust ALPHA MEMORY engine.
+
+This adapter validates request shapes and responses; it does not authenticate
+principals or authorize project access. Call it only behind the gateway.
+"""
 import json
 import uuid
 from alpha_memory_response import validate_response
