@@ -17,7 +17,7 @@ import tomllib
 from pathlib import Path
 
 from alpha_component_validate import validate_component, ComponentValidationError
-from alpha_component_registry import register_component, list_components, RegistryError
+from alpha_component_registry import register_component, list_components, _tree_digest, RegistryError
 
 VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 MAX_FILES = 10_000
@@ -112,7 +112,7 @@ def create_revision(*, source_dir: str | Path, components_root: str | Path,
     ]
     if len(previous_records) != 1:
         raise RevisionError("Source revision must have one exact matching registry record.")
-    previous_digest = previous_records[0]["source_sha256"]
+    previous_digest, _, _ = _tree_digest(source)\n    if previous_digest != previous_records[0]["source_sha256"]:\n        raise RevisionError("Source content no longer matches its registered digest.")
     destination = root / f"{source.name}--{version}"
     if destination.exists() or destination.is_symlink():
         raise RevisionError("Revision destination already exists; refusing overwrite.")
@@ -134,7 +134,7 @@ def create_revision(*, source_dir: str | Path, components_root: str | Path,
             os.fsync(root_fd)
         finally:
             os.close(root_fd)
-        record = register_component(destination, root, registry_path)
+        try:\n            record = register_component(destination, root, registry_path)\n        except (OSError, RegistryError, ValueError):\n            shutil.rmtree(destination, ignore_errors=True)\n            raise
         return {
             "status": "REVISION_CREATED_AND_REGISTERED",
             "component_id": record["component_id"],
