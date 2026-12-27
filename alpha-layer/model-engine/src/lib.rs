@@ -817,4 +817,53 @@ mod tests {
     }
 
 
+    #[test]
+    fn accepts_tensor_payload_ending_exactly_at_file_boundary() {
+        let data = one_tensor(b"edge", 2, 0);
+        let parsed = parse_bytes(&data).unwrap();
+        let tensor = &parsed.tensors[0];
+        assert_eq!(tensor.absolute_offset + tensor.byte_len, data.len() as u64);
+    }
+
+    #[test]
+    fn rejects_tensor_payload_past_file_boundary() {
+        let data = one_tensor(b"edge", 2, 32);
+        assert_eq!(parse_bytes(&data), Err(ParseError::TensorOutOfBounds));
+    }
+
+    #[test]
+    fn honors_non_default_tensor_data_alignment() {
+        let mut b = header(1, 1);
+        push_string(&mut b, b"general.alignment");
+        b.extend_from_slice(&TYPE_UINT32.to_le_bytes());
+        b.extend_from_slice(&64u32.to_le_bytes());
+        push_string(&mut b, b"weight");
+        b.extend_from_slice(&1u32.to_le_bytes());
+        b.extend_from_slice(&2i64.to_le_bytes());
+        b.extend_from_slice(&TENSOR_F32.to_le_bytes());
+        b.extend_from_slice(&0u64.to_le_bytes());
+        while b.len() % 64 != 0 { b.push(0); }
+        b.extend_from_slice(&[0u8; 8]);
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.alignment, 64);
+        assert_eq!(parsed.tensor_data_start, 128);
+        assert_eq!(parsed.tensors[0].absolute_offset, 128);
+    }
+
+    #[test]
+    fn enforces_aggregate_metadata_byte_budget() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.name");
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, b"metadata");
+        let mut limits = Limits::default();
+        limits.max_total_metadata_bytes = 4;
+        let mut cursor = std::io::Cursor::new(b.clone());
+        assert_eq!(
+            parse_gguf(&mut cursor, b.len() as u64, &limits),
+            Err(ParseError::LimitExceeded("total metadata bytes"))
+        );
+    }
+
+
 }
