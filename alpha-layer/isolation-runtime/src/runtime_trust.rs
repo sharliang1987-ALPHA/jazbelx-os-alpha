@@ -152,15 +152,53 @@ pub(crate) enum OwnerApprovalError {
 
 const OWNER_APPROVAL_DOMAIN: &[u8] = b"JAZBELX-ALPHA-PLATFORM-OWNER-APPROVAL-V1\0";
 
-/// Ed25519 (or equivalent reviewed provider) must verify the domain-prefixed
-/// canonical bytes against a platform-pinned owner root key.
+/// A root-key pin compiled into or authenticated by the platform image.
+/// The key material is never parsed from an approval envelope or component.
+///
+/// Construction is crate-private: only platform bootstrap code may create a pin
+/// from its immutable image manifest. The expected digest must itself be bound
+/// by the verified platform image; a runtime-provided digest is not sufficient.
+pub(crate) struct PlatformOwnerRootKey {
+    key_id: String,
+    public_key: [u8; 32],
+    sha256: [u8; 32],
+}
+
+impl PlatformOwnerRootKey {
+    pub(crate) fn from_platform_image(
+        key_id: String,
+        public_key: [u8; 32],
+        image_pinned_sha256: [u8; 32],
+    ) -> Result<Self, OwnerApprovalError> {
+        if key_id.is_empty() || key_id.len() > 96
+            || !key_id.as_bytes()[0].is_ascii_lowercase()
+            || !key_id.bytes().all(|byte| byte.is_ascii_lowercase()
+                || byte.is_ascii_digit() || byte == b'-' || byte == b'_' || byte == b'.')
+        {
+            return Err(OwnerApprovalError::ProviderUnavailable);
+        }
+        let actual = crate::artifact_verifier::kernel_sha256_bytes(&public_key)
+            .map_err(|_| OwnerApprovalError::ProviderUnavailable)?;
+        let expected = encode_hex(&image_pinned_sha256);
+        if actual != expected {
+            return Err(OwnerApprovalError::ProviderUnavailable);
+        }
+        Ok(Self { key_id, public_key, sha256: image_pinned_sha256 })
+    }
+
+    pub(crate) fn key_id(&self) -> &str { &self.key_id }
+    pub(crate) fn public_key(&self) -> &[u8; 32] { &self.public_key }
+    pub(crate) fn sha256(&self) -> &[u8; 32] { &self.sha256 }
+}
+
+/// Ed25519 (or equivalent reviewed provider) verifies against the exact key
+/// bytes carried by the platform-created pin, never by resolving caller input.
 ///
 /// # Safety
-/// Implementors guarantee that the selected root key is immutable to ordinary
-/// components and that verification is cryptographically sound.
+/// Implementors guarantee cryptographically sound signature verification.
 pub(crate) unsafe trait OwnerApprovalSignatureVerifier: Send {
-    fn verify(&mut self, owner_key_id: &str, message: &[u8], signature: &[u8; OWNER_SIGNATURE_BYTES])
-        -> Result<(), OwnerApprovalError>;
+    fn verify(&mut self, pinned_root: &PlatformOwnerRootKey, message: &[u8],
+        signature: &[u8; OWNER_SIGNATURE_BYTES]) -> Result<(), OwnerApprovalError>;
 }
 
 /// Supplies authenticated wall-clock time. It must fail closed when time is
@@ -191,15 +229,15 @@ pub(crate) trait PlatformOwnerApprovalVerifier: Send {
 /// signature -> trusted expiry -> durable nonce consumption.
 /// A nonce is never consumed for an unauthenticated or expired envelope.
 pub(crate) struct VerifiedOwnerApprovalVerifier<S, C, N> {
-    owner_key_id: String,
+    pinned_root: PlatformOwnerRootKey,
     signature: S,
     clock: C,
     nonce_ledger: N,
 }
 
 impl<S, C, N> VerifiedOwnerApprovalVerifier<S, C, N> {
-    pub(crate) fn new(owner_key_id: String, signature: S, clock: C, nonce_ledger: N) -> Self {
-        Self { owner_key_id, signature, clock, nonce_ledger }
+    pub(crate) fn new(pinned_root: PlatformOwnerRootKey, signature: S, clock: C, nonce_ledger: N) -> Self {
+        Self { pinned_root, signature, clock, nonce_ledger }
     }
 }
 
@@ -213,23 +251,16 @@ where
         &mut self,
         approval: &OwnerApprovalEnvelope,
     ) -> Result<(), OwnerApprovalError> {
-        if self.owner_key_id.is_empty() || self.owner_key_id.len() > 96
-            || !self.owner_key_id.as_bytes()[0].is_ascii_lowercase()
-            || !self.owner_key_id.bytes().all(|byte| byte.is_ascii_lowercase()
-                || byte.is_ascii_digit() || byte == b'-' || byte == b'_' || byte == b'.')
-        {
-            return Err(OwnerApprovalError::ProviderUnavailable);
-        }
         let mut message = Vec::with_capacity(OWNER_APPROVAL_DOMAIN.len()
             .saturating_add(approval.signed_message().len()));
         message.extend_from_slice(OWNER_APPROVAL_DOMAIN);
         message.extend_from_slice(approval.signed_message());
-        self.signature.verify(&self.owner_key_id, &message, approval.signature())?;
+        self.signature.verify(&self.pinned_root, &message, approval.signature())?;
         let now = self.clock.unix_time_seconds()?;
         if now == 0 || now >= approval.expires_at_unix() {
             return Err(OwnerApprovalError::Expired);
         }
-        self.nonce_ledger.consume_once(&self.owner_key_id, approval.nonce())
+        self.nonce_ledger.consume_once(self.pinned_root.key_id(), approval.nonce())
     }
 }
 
@@ -354,11 +385,25 @@ mod tests {
     }
 
 
+    fn test_root_pin() -> PlatformOwnerRootKey {
+        let public_key = [7u8; 32];
+        let digest_hex = crate::artifact_verifier::kernel_sha256_bytes(&public_key).unwrap();
+        let mut digest = [0u8; 32];
+        for (index, byte) in digest.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&digest_hex[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        PlatformOwnerRootKey::from_platform_image(
+            "platform-root-1".into(), public_key, digest,
+        ).unwrap()
+    }
+
     struct AcceptingSignature;
     unsafe impl OwnerApprovalSignatureVerifier for AcceptingSignature {
-        fn verify(&mut self, owner_key_id: &str, message: &[u8], signature: &[u8; OWNER_SIGNATURE_BYTES])
+        fn verify(&mut self, pinned_root: &PlatformOwnerRootKey, message: &[u8], signature: &[u8; OWNER_SIGNATURE_BYTES])
             -> Result<(), OwnerApprovalError> {
-            assert_eq!(owner_key_id, "platform-root-1");
+            assert_eq!(pinned_root.key_id(), "platform-root-1");
+            assert_eq!(pinned_root.public_key(), &[7u8; 32]);
+            assert_eq!(pinned_root.sha256().len(), 32);
             assert!(message.starts_with(OWNER_APPROVAL_DOMAIN));
             if signature == &[9u8; OWNER_SIGNATURE_BYTES] { Ok(()) }
             else { Err(OwnerApprovalError::InvalidSignature) }
@@ -380,7 +425,7 @@ mod tests {
         let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
         let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
         let mut verifier = VerifiedOwnerApprovalVerifier::new(
-            "platform-root-1".into(), AcceptingSignature, FixedClock(1000), MemoryNonceLedger,
+            test_root_pin(), AcceptingSignature, FixedClock(1000), MemoryNonceLedger,
         );
         assert_eq!(verifier.verify_and_consume(&parsed), Ok(()));
     }
@@ -389,7 +434,7 @@ mod tests {
     fn composite_verifier_rejects_bad_signature_before_clock_or_nonce_access() {
         struct RejectSignature;
         unsafe impl OwnerApprovalSignatureVerifier for RejectSignature {
-            fn verify(&mut self, _owner_key_id: &str, _message: &[u8],
+            fn verify(&mut self, _pinned_root: &PlatformOwnerRootKey, _message: &[u8],
                 _signature: &[u8; OWNER_SIGNATURE_BYTES]) -> Result<(), OwnerApprovalError> {
                 Err(OwnerApprovalError::InvalidSignature)
             }
@@ -409,7 +454,7 @@ mod tests {
         let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
         let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
         let mut verifier = VerifiedOwnerApprovalVerifier::new(
-            "platform-root-1".into(), RejectSignature, NeverReadClock, NeverConsume,
+            test_root_pin(), RejectSignature, NeverReadClock, NeverConsume,
         );
         assert_eq!(verifier.verify_and_consume(&parsed), Err(OwnerApprovalError::InvalidSignature));
     }
@@ -425,7 +470,7 @@ mod tests {
         let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
         let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
         let mut verifier = VerifiedOwnerApprovalVerifier::new(
-            "platform-root-1".into(), AcceptingSignature, FixedClock(1234), NeverConsume,
+            test_root_pin(), AcceptingSignature, FixedClock(1234), NeverConsume,
         );
         assert_eq!(verifier.verify_and_consume(&parsed), Err(OwnerApprovalError::Expired));
     }
@@ -434,7 +479,7 @@ mod tests {
     fn invalid_platform_root_identity_is_rejected_before_signature_provider() {
         struct NeverVerify;
         unsafe impl OwnerApprovalSignatureVerifier for NeverVerify {
-            fn verify(&mut self, _owner_key_id: &str, _message: &[u8],
+            fn verify(&mut self, _pinned_root: &PlatformOwnerRootKey, _message: &[u8],
                 _signature: &[u8; OWNER_SIGNATURE_BYTES]) -> Result<(), OwnerApprovalError> {
                 panic!("signature provider called with an invalid platform root identity")
             }
@@ -443,7 +488,7 @@ mod tests {
         let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
         let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
         let mut verifier = VerifiedOwnerApprovalVerifier::new(
-            "Platform-Root".into(), NeverVerify, FixedClock(1000), MemoryNonceLedger,
+            test_root_pin(), NeverVerify, FixedClock(1000), MemoryNonceLedger,
         );
         assert_eq!(verifier.verify_and_consume(&parsed),
             Err(OwnerApprovalError::ProviderUnavailable));
@@ -460,7 +505,7 @@ mod tests {
         let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
         let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
         let mut verifier = VerifiedOwnerApprovalVerifier::new(
-            "platform-root-1".into(), AcceptingSignature, FixedClock(0), NeverConsume,
+            test_root_pin(), AcceptingSignature, FixedClock(0), NeverConsume,
         );
         assert_eq!(verifier.verify_and_consume(&parsed), Err(OwnerApprovalError::Expired));
     }
@@ -479,7 +524,7 @@ mod tests {
         let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
         let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
         let mut verifier = VerifiedOwnerApprovalVerifier::new(
-            "platform-root-1".into(), AcceptingSignature, FixedClock(1000), ReplayLedger,
+            test_root_pin(), AcceptingSignature, FixedClock(1000), ReplayLedger,
         );
         assert_eq!(verifier.verify_and_consume(&parsed), Err(OwnerApprovalError::Replay));
     }
