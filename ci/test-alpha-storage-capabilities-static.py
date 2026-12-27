@@ -68,3 +68,9 @@ def test_storage_readme_discloses_runtime_boundary_and_revocation_semantics():
     assert "no wildcard namespaces" in readme
     assert "already issued" in readme
     assert "not been compiled or executed" in readme
+
+def test_registry_supports_multiple_exact_namespaces_per_component():
+    source = (STORAGE / "src/capability.rs").read_text()
+    assert "BTreeMap<(String, StorageNamespace), StorageGrant>" in source
+    assert "component_ids_support_reverse_domain_notation_and_multiple_namespaces" in source
+    assert "self.grants.retain(|(id, _), _| id != component_id)" in source
