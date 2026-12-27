@@ -69,13 +69,17 @@ def verify_package_signature(package_path, signature_path, trust_store_path):
     if inspection.get("status") != "STRUCTURALLY_VALID_UNTRUSTED":
         raise SignatureError("Package is not structurally valid.")
     envelope = _load_json(signature_file, MAX_SIGNATURE_FILE)
-    trust = _load_json(trust_store_path, MAX_TRUST_STORE)
-    if not isinstance(envelope, dict) or envelope.get("schema_version") != 1:
+    trust_path = Path(trust_store_path).expanduser()
+    trust = _load_json(trust_path, MAX_TRUST_STORE)
+    trust_stat = trust_path.stat()
+    if trust_stat.st_uid not in {0, os.getuid()} or trust_stat.st_mode & 0o022:
+        raise SignatureError("Trust store must be owned by root/current user and not group/world writable.")
+    if not isinstance(envelope, dict) or type(envelope.get("schema_version")) is not int or envelope.get("schema_version") != 1:
         raise SignatureError("Unsupported signature envelope.")
-    if not isinstance(trust, dict) or trust.get("schema_version") != 1 or not isinstance(trust.get("keys"), list):
+    if not isinstance(trust, dict) or type(trust.get("schema_version")) is not int or trust.get("schema_version") != 1 or not isinstance(trust.get("keys"), list):
         raise SignatureError("Unsupported trust store.")
-    required = {"algorithm", "key_id", "package_sha256", "manifest_sha256", "signature_base64"}
-    if not required.issubset(envelope): raise SignatureError("Signature envelope is incomplete.")
+    required = {"schema_version", "algorithm", "key_id", "package_sha256", "manifest_sha256", "signature_base64"}
+    if set(envelope) != required: raise SignatureError("Signature envelope fields are incomplete or unexpected.")
     if envelope["algorithm"] != "Ed25519": raise SignatureError("Only Ed25519 signatures are supported.")
     key_id = envelope["key_id"]
     if not isinstance(key_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", key_id):
@@ -93,7 +97,7 @@ def verify_package_signature(package_path, signature_path, trust_store_path):
     matches = [entry for entry in trust["keys"] if isinstance(entry, dict) and entry.get("key_id") == key_id]
     if len(matches) != 1: raise SignatureError("Signing key is absent or ambiguous in trust store.")
     entry = matches[0]
-    if entry.get("status") != "trusted": raise SignatureError("Signing key is not currently trusted.")
+    if entry.get("status") != "trusted": raise SignatureError("Signing key is not currently trusted or has been revoked.")
     key_path_value = entry.get("public_key_path")
     trust_root_value = trust.get("key_directory")
     if not isinstance(key_path_value, str) or not key_path_value or not isinstance(trust_root_value, str) or not trust_root_value:
