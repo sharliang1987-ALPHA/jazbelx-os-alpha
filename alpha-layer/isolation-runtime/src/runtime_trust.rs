@@ -437,10 +437,9 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> RuntimeTrustAuthority<B, A> {
     }
 }
 
-#[cfg(feature = "owner-root-production")]
-mod crypto;
-#[cfg(feature = "owner-root-production")]
-pub(crate) use crypto::EmbeddedInstallationRootVerifier;
+// The concrete Ed25519 provider is staged in runtime_trust/crypto.rs but is
+// intentionally not compiled until the installation key ceremony and lockfile
+// update are completed. Owner-root administration remains unavailable.
 
 #[cfg(test)]
 mod tests {
