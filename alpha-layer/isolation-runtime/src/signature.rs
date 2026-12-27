@@ -244,10 +244,7 @@ mod tests {
 
 // Durable trust-store state. Persistence protects against accidental loss, not
 // malicious rollback or replacement of the storage backend.
-use serde::{Deserialize, Serialize};
-use alpha_native_storage::{
-    StorageBackend, StorageError, StorageNamespace, StorageTransaction, MAX_VALUE_BYTES,
-};
+// Uses the storage and serde interfaces imported at module scope.
 
 const TRUST_STORE_SCHEMA_VERSION: u16 = 1;
 const TRUST_STORE_STORAGE_KEY: &[u8] = b"publisher-trust/state-v1";
