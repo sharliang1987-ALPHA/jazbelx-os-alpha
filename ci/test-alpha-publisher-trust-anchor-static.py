@@ -38,6 +38,16 @@ assert "pub(crate) struct RuntimeTrustAuthority" in authority
 assert "pub(crate) fn provision_publisher" in authority
 assert "pub(crate) fn revoke_publisher" in authority
 assert "pub(crate) fn verify_component" in authority
+assert "pub(crate) unsafe trait PlatformOwnerApprovalVerifier" in authority
+assert "verify_and_consume" in authority
+assert "TrustAdminOperation::ProvisionPublisher" in authority
+assert "public_key_sha256" in authority
+assert "TrustAdminOperation::RevokePublisher" in authority
+assert "MAX_OWNER_APPROVAL_BYTES: usize = 4096" in authority
+assert "durably consume a unique nonce" in authority
+assert "No implementation is supplied" in authority
+assert "PlatformOwnerApprovalVerifier" in readme
+assert "no concrete verifier" in readme.lower()
 assert "mod runtime_trust;" in lib
 
 advance = source.index("self.anchor.compare_and_advance(&anchored, next_anchor)")
