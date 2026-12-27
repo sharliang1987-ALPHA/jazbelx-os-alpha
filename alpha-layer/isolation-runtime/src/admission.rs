@@ -124,7 +124,7 @@ pub fn evaluate_admission(
     if profile.component_class != evidence.manifest_class {
         denials.push(AdmissionDenial::ComponentClassMismatch);
     }
-    if profile.execution_permitted {
+    if !profile.execution_permitted {
         denials.push(AdmissionDenial::ProfileExecutionNotPrepared);
     }
     for requested in evidence.requested_capabilities.difference(&evidence.granted_capabilities) {
@@ -193,7 +193,8 @@ mod tests {
                 requires_no_new_privs: true, default_action: SECCOMP_RET_ERRNO | EPERM,
                 instructions: vec![BpfInstruction { code: 0, jt: 0, jf: 0, k: 0 }],
             },
-            execution_permitted: false,
+            // Unit fixture only: model the result of a future independent admission preparation.
+            execution_permitted: true,
         }
     }
 
@@ -216,6 +217,15 @@ mod tests {
         assert_eq!(permit.component_id(), "alpha-worker-1");
         assert_eq!(permit.profile_id(), "worker-v1");
         assert_eq!(permit.profile_version(), 1);
+    }
+
+    #[test]
+    fn compiled_profile_cannot_be_admitted_while_execution_is_disabled() {
+        let mut candidate = profile();
+        candidate.execution_permitted = false;
+        assert!(evaluate_admission(&candidate, evidence()).unwrap_err().contains(
+            &AdmissionDenial::ProfileExecutionNotPrepared
+        ));
     }
 
     #[test]
