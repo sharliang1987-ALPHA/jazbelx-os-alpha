@@ -251,8 +251,4 @@ recovery rather than recursively deleted. The manager does not create
 delegation, terminate workloads, set namespaces or seccomp, drop credentials,
 or authorize execution.
 
-The module is not yet wired into ProcessSupervisor or OS startup, and no live
-delegated-cgroup probe has been run. Three unit tests and sixteen static
-contract assertions are defined but remain unexecuted. A real delegated
-cgroup v2 subtree and kernel readback test are required before this becomes
-an execution authorization mechanism.
+The supervisor now consumes this module through `launch_in_cgroup`: it prepares the leaf scope before spawn and installs the attachment hook in `pre_exec`, so the child joins the cgroup before the component executable runs. Stop/drop requests `cgroup.kill` where supported and removes only an empty scope. This wiring is source-level only; no live delegated-cgroup probe, kernel readback, Cargo build, or end-to-end process test has been run. The module does not itself authorize execution, and the feature must remain disabled unless the Runtime has a verified delegated subtree.
