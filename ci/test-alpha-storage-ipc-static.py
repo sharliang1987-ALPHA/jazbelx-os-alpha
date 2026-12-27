@@ -38,7 +38,11 @@ def main() -> None:
             "README must state the identity trust boundary")
     require("No Unix-domain socket" in README,
             "README must not imply transport server is implemented")
-    print("PASS: Storage IPC static contract (16 assertions)")
+    require("broker_returns_permission_denied_for_ungranted_authenticated_component" in IPC,
+            "missing negative authorization broker test")
+    require("broker_executes_put_and_read_using_session_identity" in IPC,
+            "missing broker end-to-end storage operation test")
+    print("PASS: Storage IPC static contract (18 assertions)")
 
 
 if __name__ == "__main__":
