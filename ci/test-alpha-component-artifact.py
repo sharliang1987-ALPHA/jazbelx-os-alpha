@@ -64,17 +64,17 @@ class ArtifactVerifierTests(unittest.TestCase):
 
     def test_verifies_archive_only_when_it_contains_matching_elf_object(self):
         path = self.artifacts / "component.rlib"
-        path.write_bytes(b"!<arch>\\n" + ar_member("unit.o/", elf64()))
+        path.write_bytes(b"!<arch>\n" + ar_member("unit.o/", elf64()))
         report = self.verify(path)
         self.assertEqual(report["artifact_format"], "ar-elf64")
         self.assertEqual(report["verified_elf_objects"], 1)
 
     def test_rejects_archive_with_wrong_architecture_or_no_objects(self):
         path = self.artifacts / "component.rlib"
-        path.write_bytes(b"!<arch>\\n" + ar_member("unit.o/", elf64(183)))
+        path.write_bytes(b"!<arch>\n" + ar_member("unit.o/", elf64(183)))
         with self.assertRaises(ArtifactError):
             self.verify(path)
-        path.write_bytes(b"!<arch>\\n" + ar_member("metadata/", b"metadata"))
+        path.write_bytes(b"!<arch>\n" + ar_member("metadata/", b"metadata"))
         with self.assertRaises(ArtifactError):
             self.verify(path)
 
