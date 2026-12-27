@@ -149,3 +149,76 @@ jobs:
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent_runtime.py
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_window.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/command_center.py
+
+      - name: Run remaining native component contract and security tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for test in \
+            ci/test-alpha-action-policy.py \
+            ci/test-alpha-artifact-store.py \
+            ci/test-alpha-capability-api-contract.py \
+            ci/test-alpha-capability-broker.py \
+            ci/test-alpha-capability-registry.py \
+            ci/test-alpha-capability-store.py \
+            ci/test-alpha-capability-validator.py \
+            ci/test-alpha-cgroup-v2-static.py \
+            ci/test-alpha-component-abi-profile.py \
+            ci/test-alpha-component-activation-approval.py \
+            ci/test-alpha-component-activation-commit.py \
+            ci/test-alpha-component-activation-switch.py \
+            ci/test-alpha-component-activation.py \
+            ci/test-alpha-component-approval.py \
+            ci/test-alpha-component-artifact.py \
+            ci/test-alpha-component-build-adapter.py \
+            ci/test-alpha-component-build-request.py \
+            ci/test-alpha-component-compatibility.py \
+            ci/test-alpha-component-dependencies.py \
+            ci/test-alpha-component-development.py \
+            ci/test-alpha-component-diff.py \
+            ci/test-alpha-component-factory.py \
+            ci/test-alpha-component-health.py \
+            ci/test-alpha-component-impact.py \
+            ci/test-alpha-component-install-plan.py \
+            ci/test-alpha-component-interface-generator.py \
+            ci/test-alpha-component-journal.py \
+            ci/test-alpha-component-lifecycle.py \
+            ci/test-alpha-component-operation-generator.py \
+            ci/test-alpha-component-orchestrator.py \
+            ci/test-alpha-component-package.py \
+            ci/test-alpha-component-promotion.py \
+            ci/test-alpha-component-receipt.py \
+            ci/test-alpha-component-recovery.py \
+            ci/test-alpha-component-registry.py \
+            ci/test-alpha-component-request.py \
+            ci/test-alpha-component-revision.py \
+            ci/test-alpha-component-sdk.py \
+            ci/test-alpha-component-stage.py \
+            ci/test-alpha-component-store-verify.py \
+            ci/test-alpha-component-store.py \
+            ci/test-alpha-component-transaction.py \
+            ci/test-alpha-component-validator.py \
+            ci/test-alpha-conversation-scope.py \
+            ci/test-alpha-dependency-inspector.py \
+            ci/test-alpha-dependency-lock.py \
+            ci/test-alpha-persistent-agent.py \
+            ci/test-alpha-process-supervisor-static.py \
+            ci/test-alpha-project-manager-component.py \
+            ci/test-alpha-project-manager-storage-static.py \
+            ci/test-alpha-publisher-trust-anchor-static.py \
+            ci/test-alpha-storage-capabilities-static.py \
+            ci/test-alpha-storage-contract-static.py \
+            ci/test-alpha-storage-host-api-static.py \
+            ci/test-alpha-storage-host-lifecycle-static.py \
+            ci/test-alpha-storage-ipc-static.py \
+            ci/test-alpha-storage-migrations-static.py \
+            ci/test-alpha-storage-unix-static.py \
+            ci/test-alpha-wheel-inspector.py \
+            ci/test-alpha-worker-capability-routing.py \
+            ci/test-calamares-module-schemas.py \
+            ci/test-owner-root-image-guard.py \
+            ci/test-owner-root-manifest-tool.py
+          do
+            echo "== $test =="
+            python3 "$test"
+          done
