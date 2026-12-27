@@ -434,8 +434,11 @@ over the Runtime-owned storage contract. It stores a versioned state record in a
 dedicated namespace and commits key registration and revocation as atomic
 compare-generation transactions. Reopening the journal backend restores both active
 keys and revoked status; unknown schema versions and malformed state fail closed.
-The persistent adapter does not own or provision the namespace and must only be
-constructed by the trusted Runtime authority.
+The persistent adapter does not own or provision the namespace. Its constructor and
+key-registration/revocation methods are crate-private, so only trusted Runtime code in
+this crate can administer publisher trust. External consumers receive no mutation API;
+they cannot register an arbitrary publisher key or reverse a revocation through this
+adapter.
 
 Persistence is not a root of trust: a privileged attacker able to replace or roll back
 the backing store could restore an older key state. Secure root-key provisioning,
