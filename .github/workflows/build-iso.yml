@@ -66,6 +66,15 @@ jobs:
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
           echo "Capa de producto Alpha aplicada al árbol de construcción."
 
+      - name: Build and install ALPHA MEMORY into ISO overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fetch --locked --manifest-path alpha-layer/alpha-memory/Cargo.toml
+          bash scripts/build-alpha-memory-offline.sh "$RUNNER_TEMP/alpha-memory-stage"
+          bash scripts/install-alpha-memory-overlay.sh "$RUNNER_TEMP/alpha-memory-stage" "$GITHUB_WORKSPACE/jazbelx-os-alpha/build"
+          test -x jazbelx-os-alpha/build/config/includes.chroot/usr/bin/alpha-memory
+
       - name: Preflight inherited LightDM, Live user, and Openbox configuration
         shell: bash
         run: |
