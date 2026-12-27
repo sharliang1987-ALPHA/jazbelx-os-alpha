@@ -91,6 +91,29 @@ class ComponentLifecycleTests(unittest.TestCase):
         self.assertEqual(event["state"], "BUILT")
         self.assertEqual(len(event["evidence"]["artifact"]["sha256"]), 64)
 
+    def test_rejects_artifact_for_different_registered_source(self):
+        self.transition("REGISTERED")
+        self.transition("BUILD_PENDING")
+        evidence = self.base / "evidence"
+        evidence.mkdir()
+        self.write_built_evidence(evidence)
+        artifact = json.loads((evidence / "artifact.json").read_text())
+        artifact["source_sha256"] = "0" * 64
+        (evidence / "artifact.json").write_text(json.dumps(artifact))
+        with self.assertRaises(LifecycleError):
+            self.transition("BUILT", evidence_dir=evidence)
+
+    def test_rejects_build_record_without_isolation_or_toolchain_proof(self):
+        self.transition("REGISTERED")
+        self.transition("BUILD_PENDING")
+        evidence = self.base / "evidence"
+        evidence.mkdir()
+        self.write_built_evidence(evidence)
+        build = json.loads((evidence / "build_record.json").read_text())
+        build["isolation_verified"] = False
+        (evidence / "build_record.json").write_text(json.dumps(build))
+        with self.assertRaises(LifecycleError):
+            self.transition("BUILT", evidence_dir=evidence)
     def test_requires_approval_evidence(self):
         self.transition("REGISTERED")
         self.transition("BUILD_PENDING")
