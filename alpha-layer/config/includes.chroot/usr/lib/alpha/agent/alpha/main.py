@@ -40,6 +40,7 @@ from .capability_store import PersistentCapabilityRegistry
 from .capability_registry import RegistryError, CapabilityState
 from .capability_validator import validate_python_source
 from .dependency_inspector import inspect_python_dependencies
+from .dependency_lock import validate_dependency_lock, DependencyLockError
 
 settings = get_settings()
 memory: MemoryStore | None = None
@@ -356,6 +357,12 @@ class CapabilityStaticValidationRequest(BaseModel):
     source: str = Field(min_length=1, max_length=262144)
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
+class CapabilityDependencyLockRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    capability_id: str = Field(min_length=1, max_length=80)
+    source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    lockfile_json: str = Field(min_length=1, max_length=1048576)
+
 
 @app.get("/api/v1/capabilities/registered")
 async def list_registered_capabilities(owner_id: str = Depends(require_owner)):
@@ -381,6 +388,43 @@ async def list_registered_capabilities(owner_id: str = Depends(require_owner)):
         ]
     }
 
+
+@app.post("/api/v1/capabilities/validate-lockfile")
+async def validate_capability_lockfile(request: CapabilityDependencyLockRequest, owner_id: str = Depends(require_owner)):
+    """Validate a pinned offline lockfile; do not resolve, download, or install packages."""
+    store = capability_registry
+    if store is None:
+        raise HTTPException(status_code=503, detail="Capability registry is not ready.")
+    item = store.get(request.capability_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Unknown capability.")
+    if item.state is not CapabilityState.PROPOSED:
+        raise HTTPException(status_code=409, detail="Only proposed capabilities can be inspected.")
+    if item.source_digest != request.source_sha256:
+        raise HTTPException(status_code=422, detail="Source digest does not match the registered manifest.")
+    try:
+        lock = validate_dependency_lock(request.lockfile_json.encode("utf-8"))
+    except DependencyLockError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    _remember_agent_event(owner_id, "agent.capability.lockfile_inspected", {
+        "capability_id": item.capability_id,
+        "source_sha256": request.source_sha256,
+        "lock_sha256": lock.lock_sha256,
+        "package_count": len(lock.packages),
+        "dependencies_installed": False,
+    })
+    return {
+        "capability_id": item.capability_id,
+        "source_sha256": request.source_sha256,
+        "lock_sha256": lock.lock_sha256,
+        "python": lock.python,
+        "packages": [
+            {"name": p.normalized_name, "version": p.version, "wheel": p.wheel, "sha256": p.sha256, "license": p.license, "source": p.source}
+            for p in lock.packages
+        ],
+        "dependencies_installed": False,
+        "next_required_stage": "artifact_acquisition_and_hash_verification",
+    }
 
 @app.post("/api/v1/capabilities/inspect-dependencies")
 async def inspect_capability_dependencies(request: CapabilityStaticValidationRequest, owner_id: str = Depends(require_owner)):
