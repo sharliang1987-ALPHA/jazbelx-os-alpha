@@ -8,6 +8,8 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+const RESERVED_SCHEMA_VERSION_KEY: &[u8] = b"__alpha/schema_version";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StorageOperation {
     Read,
@@ -172,8 +174,14 @@ impl<B: StorageBackend> StorageBackend for AuthorizedStorageBackend<'_, B> {
         self.check_namespace(namespace)?;
         for mutation in mutations {
             match mutation {
-                Mutation::Put { .. } => self.check(StorageOperation::Put)?,
-                Mutation::Delete { .. } => self.check(StorageOperation::Delete)?,
+                Mutation::Put { key, .. } => {
+                    self.check(StorageOperation::Put)?;
+                    if key.as_slice() == RESERVED_SCHEMA_VERSION_KEY { return Err(StorageError::PermissionDenied); }
+                }
+                Mutation::Delete { key } => {
+                    self.check(StorageOperation::Delete)?;
+                    if key.as_slice() == RESERVED_SCHEMA_VERSION_KEY { return Err(StorageError::PermissionDenied); }
+                }
             }
         }
         self.backend.commit(namespace, expected_generation, mutations)
@@ -273,6 +281,21 @@ mod tests {
         assert!(scoped.commit(&ns("org.alpha.notes"), 0, &[Mutation::Put { key: b"k".to_vec(), value: b"v".to_vec() }]).is_ok());
         assert_eq!(scoped.commit(&ns("org.alpha.notes"), 1, &[Mutation::Delete { key: b"k".to_vec() }]), Err(StorageError::PermissionDenied));
         assert_eq!(scoped.read_at(&ns("org.alpha.other"), 1, b"k"), Err(StorageError::PermissionDenied));
+    }
+
+    #[test]
+    fn component_cannot_modify_reserved_schema_version() {
+        let mut registry = StorageGrantRegistry::new();
+        registry.register(grant(true, true, true, true)).unwrap();
+        let mut backend = MemoryBackend::default();
+        let mut scoped = registry.authorize("alpha-notes", &ns("org.alpha.notes"), &mut backend).unwrap();
+        assert_eq!(
+            scoped.commit(&ns("org.alpha.notes"), 0, &[Mutation::Put {
+                key: RESERVED_SCHEMA_VERSION_KEY.to_vec(), value: b"99".to_vec()
+            }]),
+            Err(StorageError::PermissionDenied)
+        );
+        assert_eq!(backend.generation, 0);
     }
 
     #[test]
