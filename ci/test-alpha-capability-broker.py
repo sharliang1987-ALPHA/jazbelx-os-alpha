@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 
 AGENT_ROOT = Path(__file__).resolve().parents[1] / (
@@ -18,13 +17,19 @@ from alpha.capability_broker import (  # noqa: E402
     authorize_registered_capability,
 )
 from alpha.permissions import Action, Operation, PermissionBroker  # noqa: E402
+from alpha.capability_registry import CapabilityManifest, CapabilityState  # noqa: E402
 
 
 def manifest(state="available", effects=("read", "write", "delete"), capability_id="workspace.editor"):
-    return SimpleNamespace(
+    return CapabilityManifest(
         capability_id=capability_id,
-        state=SimpleNamespace(value=state),
-        effects=effects,
+        name="Workspace editor",
+        category="files",
+        version="1.0.0",
+        description="Bounded workspace file operations.",
+        inputs=(("path", "relative_path"),),
+        effects=tuple(effects),
+        state=CapabilityState(state),
     )
 
 
