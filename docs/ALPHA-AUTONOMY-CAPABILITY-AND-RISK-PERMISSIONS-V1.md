@@ -215,3 +215,25 @@ Six static API/service contract tests were added in
 store is initialized in the API process, and the one-shot worker constructs its own store
 against the same configured database path. No autonomous background worker or task
 execution was enabled by this integration.
+## Static capability source inspection — first implementation
+
+Added `alpha/capability_validator.py`, a bounded Python-only static inspector. It
+checks a source SHA-256 against the registered manifest, limits source bytes, lines
+and AST nodes, parses syntax without executing it, and reports disallowed imports,
+dynamic execution calls, selected process/network/file mutation primitives, and
+global-state declarations. It produces a deterministic report digest.
+
+The authenticated API endpoint `POST /api/v1/capabilities/validate-static` accepts
+the registered capability ID, source text and SHA-256. It only accepts PROPOSED
+capabilities whose declared source digest matches. It returns findings and explicitly
+reports `sandbox_executed: false` and `validation_state_changed: false`.
+
+This is a triage layer, not a security proof: AST inspection cannot establish runtime
+safety, cannot reliably detect every dynamic behavior, and does not run tests. The
+current implementation supports Python source only. A clean static report does not
+call `record_validation`, approve the capability, grant permissions, or enable execution.
+A separate isolated test runner and independently verifiable execution evidence remain
+required before the registry can transition to VALIDATED.
+
+Six validator tests and one additional API contract test were added. They have not
+been executed; no claim of passing tests or sandbox validation is made.
