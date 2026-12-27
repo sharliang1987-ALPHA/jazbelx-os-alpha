@@ -106,7 +106,14 @@ def create_revision(*, source_dir: str | Path, components_root: str | Path,
         raise RevisionError("A revision must use a different component version.")
     if (root / source.name).resolve() == source and source.parent != root:
         pass
-    previous_records = [r for r in list_components(registry_path)\n                        if r["component_id"] == report.component_id and r["version"] == report.version]\n    if len(previous_records) != 1:\n        raise RevisionError("Source revision must have one exact matching registry record.")\n    previous_digest = previous_records[0]["source_sha256"]\n    destination = root / f"{source.name}--{version}"
+    previous_records = [
+        r for r in list_components(registry_path)
+        if r["component_id"] == report.component_id and r["version"] == report.version
+    ]
+    if len(previous_records) != 1:
+        raise RevisionError("Source revision must have one exact matching registry record.")
+    previous_digest = previous_records[0]["source_sha256"]
+    destination = root / f"{source.name}--{version}"
     if destination.exists() or destination.is_symlink():
         raise RevisionError("Revision destination already exists; refusing overwrite.")
 
