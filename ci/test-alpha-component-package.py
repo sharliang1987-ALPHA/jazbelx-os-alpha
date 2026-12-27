@@ -13,12 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT / "alpha-layer" / "component-sdk"
 sys.path.insert(0, str(SDK))
 from alpha_component_package import PackageError, build_package
+from alpha_component_package_inspector import PackageInspectionError, inspect_package
 from alpha_component_registry import register_component
 
 
 def elf64():
     data = bytearray(64)
-    data[:4] = b"\\x7fELF"
+    data[:4] = b"\x7fELF"
     data[4] = 2
     data[5] = 1
     struct.pack_into("<H", data, 18, 62)
@@ -34,19 +35,19 @@ class ComponentPackageTests(unittest.TestCase):
         self.project = self.components / "example"
         (self.project / "src").mkdir(parents=True)
         (self.project / "component.toml").write_text(
-            'schema_version = 1\\n\\n[component]\\nid = "org.jazbelx.example"\\n'
-            'name = "Example Native Component"\\nversion = "0.1.0"\\n'
-            'kind = "rust-library"\\napi_version = "1"\\n\\n[build]\\n'
-            'language = "rust"\\nedition = "2021"\\ntarget = "host"\\nnetwork = false\\n'
-            '[permissions]\\nrequested = []\\n\\n[effects]\\ndeclared = ["read"]\\n'
-            '[dependencies]\\npolicy = "locked-offline"\\nlockfile = "Cargo.lock"\\n',
+            'schema_version = 1\n\n[component]\nid = "org.jazbelx.example"\n'
+            'name = "Example Native Component"\nversion = "0.1.0"\n'
+            'kind = "rust-library"\napi_version = "1"\n\n[build]\n'
+            'language = "rust"\nedition = "2021"\ntarget = "host"\nnetwork = false\n'
+            '[permissions]\nrequested = []\n\n[effects]\ndeclared = ["read"]\n'
+            '[dependencies]\npolicy = "locked-offline"\nlockfile = "Cargo.lock"\n',
             encoding="utf-8")
         (self.project / "Cargo.toml").write_text(
-            '[package]\\nname = "alpha_example_component"\\nversion = "0.1.0"\\n'
-            'edition = "2021"\\nlicense = "UNLICENSED"\\n\\n[lib]\\n'
-            'crate-type = ["rlib"]\\n\\n[dependencies]\\n', encoding="utf-8")
-        (self.project / "Cargo.lock").write_text("version = 4\\n", encoding="utf-8")
-        (self.project / "src" / "lib.rs").write_text("pub fn answer() -> u32 { 42 }\\n", encoding="utf-8")
+            '[package]\nname = "alpha_example_component"\nversion = "0.1.0"\n'
+            'edition = "2021"\nlicense = "UNLICENSED"\n\n[lib]\n'
+            'crate-type = ["rlib"]\n\n[dependencies]\n', encoding="utf-8")
+        (self.project / "Cargo.lock").write_text("version = 4\n", encoding="utf-8")
+        (self.project / "src" / "lib.rs").write_text("pub fn answer() -> u32 { 42 }\n", encoding="utf-8")
         self.registry = self.base / "registry.json"
         register_component(self.project, self.components, self.registry)
         self.artifacts = self.base / "artifacts"
@@ -116,8 +117,33 @@ class ComponentPackageTests(unittest.TestCase):
         self.assertEqual(first["sha256"], second["sha256"])
         self.assertEqual(self.output.read_bytes(), second_path.read_bytes())
 
+    def test_inspector_accepts_package_without_extracting_or_authorizing_it(self):
+        self.build()
+        result = inspect_package(str(self.output))
+        self.assertEqual(result["status"], "STRUCTURALLY_VALID_UNTRUSTED")
+        self.assertFalse(result["signature_verified"])
+        self.assertFalse(result["trusted_provenance_verified"])
+        self.assertFalse(result["install_permitted"])
+
+    def test_inspector_rejects_path_traversal_entry(self):
+        malicious = self.base / "packages" / "malicious.alpha.zip"
+        with zipfile.ZipFile(malicious, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("../escape", b"bad")
+        with self.assertRaises(PackageInspectionError):
+            inspect_package(str(malicious))
+
+    def test_inspector_rejects_artifact_tampering(self):
+        self.build()
+        rewritten = self.base / "packages" / "tampered.alpha.zip"
+        with zipfile.ZipFile(self.output, "r") as source, zipfile.ZipFile(rewritten, "w", compression=zipfile.ZIP_STORED) as target:
+            for item in source.infolist():
+                data = source.read(item.filename)
+                if item.filename == "payload/component.bin": data += b"tamper"
+                target.writestr(item, data)
+        with self.assertRaises(PackageInspectionError):
+            inspect_package(str(rewritten))
     def test_rejects_modified_source_after_registration(self):
-        (self.project / "src" / "lib.rs").write_text("tampered\\n", encoding="utf-8")
+        (self.project / "src" / "lib.rs").write_text("tampered\n", encoding="utf-8")
         with self.assertRaises(PackageError):
             self.build()
 
