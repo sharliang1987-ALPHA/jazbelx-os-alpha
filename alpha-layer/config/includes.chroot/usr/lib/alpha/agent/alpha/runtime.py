@@ -32,6 +32,7 @@ def build_worker(
     bwrap_path: str | None = None,
     find_path: str | None = None,
     require_sandbox: bool = True,
+    capability_resolver=None,
 ) -> SandboxWorker:
     """Build the only currently supported worker; no process is started here."""
     if os.name != "posix" or not Path("/proc").is_dir():
@@ -46,7 +47,10 @@ def build_worker(
     queue = TaskQueue(settings.task_database_path)
     broker = PermissionBroker(workspace, settings.approval_database_path)
     sandbox = SandboxRunner(workspace, {"find": find}, bwrap_path=bwrap)
-    return SandboxWorker(queue, broker, sandbox, worker_id=worker_id)
+    return SandboxWorker(
+        queue, broker, sandbox, worker_id=worker_id,
+        capability_resolver=capability_resolver,
+    )
 
 
 def run_once(
