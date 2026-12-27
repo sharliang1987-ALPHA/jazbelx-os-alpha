@@ -46,10 +46,11 @@ def test_host_api_returns_abi_status_and_contains_panics():
 
 def test_host_owned_buffers_are_tracked_before_release():
     source = (STORAGE / "src/host_api.rs").read_text()
-    assert "outstanding_buffers: Mutex<HashMap<usize, usize>>" in source
-    assert "outstanding.insert(buffer.ptr as usize, buffer.capacity)" in source
-    assert "outstanding.get(&(buffer.ptr as usize)).copied() != Some(buffer.capacity)" in source
-    assert "outstanding.remove(&(buffer.ptr as usize))" in source
+    assert "outstanding_buffers: Mutex<HostBufferRegistry>" in source
+    assert "MAX_LIFETIME_BUFFER_BYTES" in source
+    assert "registry.allocations.insert(pointer as usize, HostBufferAllocation" in source
+    assert "allocation.capacity != buffer.capacity || allocation.released" in source
+    assert "allocator address reuse (ABA)" in source
 
 
 def test_storage_host_is_exported_from_contract_crate():
