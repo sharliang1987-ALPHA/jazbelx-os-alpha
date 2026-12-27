@@ -49,6 +49,12 @@ assert "pub(crate) struct PlatformOwnerRootBootstrap" in authority
 assert "authenticate_manifest" in authority
 assert "bootstrap_authenticates_manifest_before_constructing_owner_pin" in authority
 assert "bootstrap_rejects_tampered_manifest_signature_and_trailing_data" in authority
+assert "bootstrap_rejects_wrong_magic_version_and_oversized_manifest" in authority
+assert "bootstrap_rejects_signature_not_bound_to_manifest" in authority
+assert "input.len() > 256" in authority
+assert "input.len() < FIXED" in authority
+assert "cursor != input.len()" in authority
+assert "OWNER_ROOT_MANIFEST_VERSION" in authority
 assert "No son una implementación criptográfica" in readme
 assert "image_pinned_sha256" in authority
 assert "self.signature.verify(&self.pinned_root, &message, approval.signature())?" in authority
