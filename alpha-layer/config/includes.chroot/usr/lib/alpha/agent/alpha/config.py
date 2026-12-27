@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     database_path: str = "./data/alpha.sqlite3"
     task_database_path: str = "./data/tasks.sqlite3"
     approval_database_path: str = "./data/approvals.sqlite3"
+    capability_database_path: str = "./data/capabilities.sqlite3"
     workspace_path: str = "./workspace"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     request_timeout_seconds: int = Field(default=90, ge=5, le=180)
