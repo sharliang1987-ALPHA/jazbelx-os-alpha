@@ -16,7 +16,7 @@ Este crate es el único runtime nativo de aislamiento previsto para ALPHA OS. AL
 
 ## Límites deliberados
 
-La presencia de un sysctl no demuestra que `unshare` y el mapeo UID/GID funcionen. La publicidad de un controlador no demuestra delegación ni escritura efectiva. La mera disponibilidad de una syscall no demuestra que su política sea segura. El contrato de la prueba desechable de user namespaces y mapas UID/GID está en `USERNS-PROBE-CONTRACT.md`; existen parsers estrictos de protocolo y mapas UID/GID, pero aún no hay ejecución activa de la prueba.
+La presencia de un sysctl no demuestra que `unshare` y el mapeo UID/GID funcionen. La publicidad de un controlador no demuestra delegación ni escritura efectiva. La mera disponibilidad de una syscall no demuestra que su política sea segura. El contrato de la prueba desechable de user namespaces y mapas UID/GID está en `USERNS-PROBE-CONTRACT.md`; la prueba activa ya está implementada en `userns_probe.rs` y se puede ejecutar explícitamente con `probe-userns` o incorporarse al diagnóstico mediante `preflight-active-userns`. Aún no hay pruebas activas para los demás namespaces ni controles de ejecución.
 
 Por ello, el preflight actual **nunca autoriza una compilación ni una tarea de Agent**. Es un recolector inicial de evidencia, no el supervisor de aislamiento.
 
