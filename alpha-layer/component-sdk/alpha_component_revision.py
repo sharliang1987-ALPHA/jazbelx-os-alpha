@@ -17,7 +17,7 @@ import tomllib
 from pathlib import Path
 
 from alpha_component_validate import validate_component, ComponentValidationError
-from alpha_component_registry import register_component, RegistryError
+from alpha_component_registry import register_component, list_components, RegistryError
 
 VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 MAX_FILES = 10_000
@@ -106,7 +106,7 @@ def create_revision(*, source_dir: str | Path, components_root: str | Path,
         raise RevisionError("A revision must use a different component version.")
     if (root / source.name).resolve() == source and source.parent != root:
         pass
-    destination = root / f"{source.name}--{version}"
+    previous_records = [r for r in list_components(registry_path)\n                        if r["component_id"] == report.component_id and r["version"] == report.version]\n    if len(previous_records) != 1:\n        raise RevisionError("Source revision must have one exact matching registry record.")\n    previous_digest = previous_records[0]["source_sha256"]\n    destination = root / f"{source.name}--{version}"
     if destination.exists() or destination.is_symlink():
         raise RevisionError("Revision destination already exists; refusing overwrite.")
 
@@ -133,7 +133,7 @@ def create_revision(*, source_dir: str | Path, components_root: str | Path,
             "component_id": record["component_id"],
             "previous_version": report.version,
             "new_version": record["version"],
-            "previous_source_sha256": None,
+            "previous_source_sha256": previous_digest,
             "source_sha256": record["source_sha256"],
             "directory": str(destination),
             "copied_files": count,
