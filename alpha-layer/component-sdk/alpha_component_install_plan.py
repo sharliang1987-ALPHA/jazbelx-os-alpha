@@ -39,7 +39,7 @@ def create_install_plan(*, package_path: str, signature_path: str, package_trust
     component_id, version = manifest.get("component_id"), manifest.get("version")
     if not isinstance(component_id, str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*", component_id):
         raise InstallPlanError("Invalid component identity.")
-    if not isinstance(version, str) or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?", version):
+    if not isinstance(version, str) or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", version):
         raise InstallPlanError("Component version must be exact semantic version syntax.")
     machine = platform.machine().lower()
     expected_target = TARGETS.get(machine)
