@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the evidence-gated component lifecycle ledger."""
-import shutil
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -40,6 +40,24 @@ class ComponentLifecycleTests(unittest.TestCase):
             "ledger_path": self.ledger,
         }
 
+    def write_built_evidence(self, evidence):
+        identity = self.identity
+        artifact = {
+            "schema_version": 1, "component_id": identity["component_id"],
+            "version": identity["version"], "source_sha256": identity["source_sha256"],
+            "target_triple": "x86_64-unknown-linux-gnu", "artifact_format": "ar-elf64",
+            "artifact_size": 4096, "artifact_sha256": "c" * 64,
+            "abi_profile_sha256": "b" * 64, "artifact_executed": False, "installed": False,
+        }
+        build = {
+            "schema_version": 1, "component_id": identity["component_id"],
+            "version": identity["version"], "source_sha256": identity["source_sha256"],
+            "target_triple": artifact["target_triple"], "artifact_sha256": artifact["artifact_sha256"],
+            "abi_profile_sha256": artifact["abi_profile_sha256"], "toolchain_sha256": "d" * 64,
+            "build_executed": True, "isolation_verified": True, "toolchain_verified": True,
+        }
+        (evidence / "artifact.json").write_text(json.dumps(artifact), encoding="utf-8")
+        (evidence / "build_record.json").write_text(json.dumps(build), encoding="utf-8")
     def tearDown(self):
         self.temp.cleanup()
 
@@ -68,7 +86,7 @@ class ComponentLifecycleTests(unittest.TestCase):
         self.transition("BUILD_PENDING")
         evidence = self.base / "evidence"
         evidence.mkdir()
-        (evidence / "artifact.json").write_text('{"sha256":"fixture"}', encoding="utf-8")
+        self.write_built_evidence(evidence)
         event = self.transition("BUILT", evidence_dir=evidence)
         self.assertEqual(event["state"], "BUILT")
         self.assertEqual(len(event["evidence"]["artifact"]["sha256"]), 64)
@@ -78,7 +96,7 @@ class ComponentLifecycleTests(unittest.TestCase):
         self.transition("BUILD_PENDING")
         evidence = self.base / "evidence"
         evidence.mkdir()
-        (evidence / "artifact.json").write_text("{}", encoding="utf-8")
+        self.write_built_evidence(evidence)
         self.transition("BUILT", evidence_dir=evidence)
         (evidence / "test_report.json").write_text("{}", encoding="utf-8")
         self.transition("TESTED", evidence_dir=evidence)
@@ -97,6 +115,7 @@ class ComponentLifecycleTests(unittest.TestCase):
             self.transition(state)
         evidence = self.base / "evidence"
         evidence.mkdir()
+        self.write_built_evidence(evidence)
         for state, filename in [
             ("BUILT", "artifact.json"),
             ("TESTED", "test_report.json"),
