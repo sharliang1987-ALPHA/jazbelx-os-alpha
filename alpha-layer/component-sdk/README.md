@@ -439,3 +439,12 @@ Four tests are defined in `ci/test-alpha-component-receipt.py`: receipt round-tr
 The plan records the expected active-pointer generation and, when one exists, its SHA-256. It derives an immutable target from component ID, version and artifact digest. A future promoter must acquire a lock, re-read and compare the active pointer against both expected values, verify the staged receipt again, copy/promote into the immutable version store, fsync files/directories, and atomically replace the active pointer. A mismatch must abort without changing the active version.
 
 This module is deliberately read-only. It does not create target directories, copy or rename artifacts, write the active pointer, change lifecycle ledger states, grant permissions, activate services, or execute component code. The active pointer is a proposed metadata contract, not yet an operational system registry. Four tests are defined in `ci/test-alpha-component-promotion.py`; they have not yet been executed.
+
+
+## Immutable inactive component store
+
+`alpha_component_store.py` implements the next boundary after a transaction reaches `VERIFIED`: it copies only `payload/component.bin` into a content-addressed version directory derived from component ID, version and artifact SHA-256. The operation requires a persisted receipt matching the transaction and checks that the artifact digest and size match the exact `payload/component.bin` inventory entry.
+
+The source is opened without following a final symbolic link. Copying is streamed through file descriptors; the source is checked for stability, the copied bytes are hashed, and the destination is independently reopened and hashed. The artifact, store receipt, temporary directory and containing directory are synchronized before the temporary directory is renamed to its immutable destination. Existing version destinations are refused. A cooperative exclusive store lock serializes ALPHA store operations.
+
+The result is `STORED_INACTIVE`. It does not change the active pointer, alter the component lifecycle ledger, grant permissions, start services, or execute component code. This is a filesystem store primitive, not yet an end-to-end atomic activation transaction. The active-pointer compare-and-swap and recovery/rollback coordinator remain separate work. Four tests are defined in `ci/test-alpha-component-store.py`; they have not yet been executed.
