@@ -381,3 +381,28 @@ sets the field to true only to exercise the gate evaluator; it is not a producti
 A separate test asserts that a non-executable compiled profile is denied. This intentionally
 keeps the runtime closed until a future trusted preparation pipeline can establish all
 execution prerequisites.
+
+
+## Kernel-backed artifact SHA-256 verifier (source implemented; not integrated)
+
+The new `artifact_verifier` module hashes a candidate regular file through Linux
+`AF_ALG` using the kernel's `sha256` hash implementation. It introduces no Cargo
+dependency and does not shell out to external programs. If AF_ALG or the SHA-256 kernel
+algorithm is unavailable, verification returns an error and fails closed.
+
+The verifier rejects malformed expected digests, a supplied final-component symlink,
+non-regular files and files larger than 512 MiB. It opens the canonicalized path with
+`O_NOFOLLOW | O_CLOEXEC`, streams at most 64 KiB per read, checks for unexpected trailing
+bytes, and compares device, inode, size, modification time and change time before/after
+the read. Digest comparison is byte-wise and does not return a partial success.
+
+This proves only that the bytes read match the supplied SHA-256 digest. It does not prove
+who published the artifact, that the manifest is trusted, or that the file cannot be
+changed after verification. Parent-directory race resistance, immutable installation,
+signature verification and trust-store management remain separate requirements. The
+verifier is not yet wired into `AdmissionEvidence`, the installer or ProcessSupervisor;
+no component is authorized by this module.
+
+Five unit tests cover digest parsing, mismatch, the known SHA-256 vector for `abc`,
+symlink rejection and directory rejection. They are source-only and have not been
+compiled or executed on the target kernel.
