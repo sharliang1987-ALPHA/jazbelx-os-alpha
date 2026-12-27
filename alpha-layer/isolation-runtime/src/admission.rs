@@ -6,7 +6,7 @@
 //! kernel probes. An admission result is not yet wired to ProcessSupervisor.
 use crate::profile::{CompiledIsolationProfile, ComponentClass};
 use crate::artifact_verifier::ArtifactVerification;
-use crate::signature::SignatureVerification;
+use crate::signature::{SignatureVerification, TrustedKeyStore};
 use crate::{Report, State};
 use std::collections::BTreeSet;
 
@@ -22,6 +22,7 @@ pub enum AdmissionDenial {
     InvalidArtifactDigest,
     ArtifactSignatureNotVerified,
     ArtifactSignatureArtifactMismatch,
+    PublisherKeyUnknownOrRevoked,
     ComponentIdentityMismatch,
     ComponentClassMismatch,
     ProfileExecutionNotPrepared,
@@ -107,6 +108,7 @@ impl AdmissionEvidence {
 pub fn evaluate_admission(
     profile: &CompiledIsolationProfile,
     evidence: AdmissionEvidence,
+    trusted_keys: &TrustedKeyStore,
 ) -> Result<AdmissionPermit, Vec<AdmissionDenial>> {
     let mut denials = Vec::new();
     if !is_sha256_hex(evidence.artifact.sha256()) {
@@ -118,6 +120,8 @@ pub fn evaluate_admission(
             || signature.component_id() != evidence.manifest_component_id
             || signature.component_version() != evidence.manifest_component_version =>
                 denials.push(AdmissionDenial::ArtifactSignatureArtifactMismatch),
+        Some(signature) if !trusted_keys.is_active(signature.key_id()) =>
+            denials.push(AdmissionDenial::PublisherKeyUnknownOrRevoked),
         Some(_) => {}
     }
     if evidence.component_id != evidence.manifest_component_id
@@ -179,7 +183,7 @@ mod tests {
     use super::*;
     use crate::{Check, Report, State};
     use crate::artifact_verifier::verify_artifact_sha256;
-    use crate::signature::SignatureVerification;
+    use crate::signature::{SignatureVerification, TrustedKeyStore};
     use std::sync::atomic::{AtomicUsize, Ordering};
     static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
     use crate::profile::{CompiledIsolationProfile, NamespacePolicy};
@@ -204,6 +208,12 @@ mod tests {
             // Unit fixture only: model the result of a future independent admission preparation.
             execution_permitted: true,
         }
+    }
+
+    fn trusted_keys() -> TrustedKeyStore {
+        let mut store = TrustedKeyStore::new();
+        store.register_ed25519("test-publisher", &[7; 32]).unwrap();
+        store
     }
 
     fn evidence() -> AdmissionEvidence {
@@ -235,7 +245,7 @@ mod tests {
 
     #[test]
     fn admits_only_when_every_independent_gate_is_verified() {
-        let permit = evaluate_admission(&profile(), evidence()).unwrap();
+        let permit = evaluate_admission(&profile(), evidence(), &trusted_keys()).unwrap();
         assert_eq!(permit.component_id(), "alpha-worker-1");
         assert_eq!(permit.profile_id(), "worker-v1");
         assert_eq!(permit.profile_version(), 1);
@@ -245,7 +255,7 @@ mod tests {
     fn compiled_profile_cannot_be_admitted_while_execution_is_disabled() {
         let mut candidate = profile();
         candidate.execution_permitted = false;
-        assert!(evaluate_admission(&candidate, evidence()).unwrap_err().contains(
+        assert!(evaluate_admission(&candidate, evidence(), &trusted_keys()).unwrap_err().contains(
             &AdmissionDenial::ProfileExecutionNotPrepared
         ));
     }
@@ -254,7 +264,7 @@ mod tests {
     fn rejects_missing_capability_grant() {
         let mut value = evidence();
         value.granted_capabilities.clear();
-        assert!(evaluate_admission(&profile(), value).unwrap_err().contains(
+        assert!(evaluate_admission(&profile(), value, &trusted_keys()).unwrap_err().contains(
             &AdmissionDenial::MissingCapabilityGrant("storage.read".to_owned())
         ));
     }
