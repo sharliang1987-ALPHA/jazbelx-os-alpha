@@ -45,7 +45,7 @@ impl JournalStorageBackend {
         let lock_path = root.join(LOCK_NAME);
         let mut lock = OpenOptions::new().write(true).create_new(true).open(&lock_path)
             .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { StorageError::BackendUnavailable } else { StorageError::BackendUnavailable })?;
-        if lock.write_all(format!("pid={}\\n", std::process::id()).as_bytes()).is_err() || lock.sync_all().is_err() {
+        if lock.write_all(format!("pid={}\n", std::process::id()).as_bytes()).is_err() || lock.sync_all().is_err() {
             let _ = fs::remove_file(&lock_path);
             return Err(StorageError::BackendUnavailable);
         }
@@ -95,6 +95,7 @@ impl StorageBackend for JournalStorageBackend {
     fn read_at(&self, namespace: &StorageNamespace, snapshot_generation: u64, key: &[u8]) -> Result<Option<StoredValue>, StorageError> {
         if self.poisoned { return Err(StorageError::BackendUnavailable); }
         if key.is_empty() || key.len() > MAX_KEY_BYTES || key.contains(&0) { return Err(StorageError::InvalidKey); }
+        if snapshot_generation == 0 && !self.history.contains_key(namespace.as_str()) { return Ok(None); }
         let rows = self.rows_at(namespace, snapshot_generation)?;
         Ok(rows.get(key).map(|bytes| StoredValue { bytes: bytes.clone(), generation: snapshot_generation }))
     }
@@ -102,6 +103,7 @@ impl StorageBackend for JournalStorageBackend {
     fn scan_at(&self, namespace: &StorageNamespace, snapshot_generation: u64, prefix: &[u8], limit: usize) -> Result<Vec<(Vec<u8>, StoredValue)>, StorageError> {
         if self.poisoned { return Err(StorageError::BackendUnavailable); }
         if limit == 0 || limit > crate::MAX_SCAN_ROWS { return Err(StorageError::TransactionTooLarge); }
+        if snapshot_generation == 0 && !self.history.contains_key(namespace.as_str()) { return Ok(Vec::new()); }
         let rows = self.rows_at(namespace, snapshot_generation)?;
         Ok(rows.iter().filter(|(key, _)| key.starts_with(prefix)).take(limit)
             .map(|(key, value)| (key.clone(), StoredValue { bytes: value.clone(), generation: snapshot_generation })).collect())
