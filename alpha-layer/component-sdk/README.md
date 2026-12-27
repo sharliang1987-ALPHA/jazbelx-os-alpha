@@ -364,3 +364,14 @@ Legacy schema-v1 build records containing only boolean claims are intentionally 
 Successful output is `BUILD_PROVENANCE_VERIFIED`. It explicitly reports `package_signature_verified=false` and `install_permitted=false`: package release signature verification is a separate check, and neither check grants installation permission. A future installer must require both independently verified attestations, an approved component policy, and a separately authorized installation transaction.
 
 One regression test is defined to ensure legacy unsigned build records are rejected. The test suite has not been executed.
+
+
+## Verified component installation planner (non-writing)
+
+`alpha_component_install_plan.py` is the first integration point for the package inspector, JAZBELX release-signature verifier and BUILD ENGINE provenance verifier. It requires all three checks to succeed, validates exact component identity/version, confirms the package target matches the current host architecture, rejects an existing version rather than overwriting it, and computes a contained versioned destination under an existing absolute components root.
+
+The planner is intentionally non-writing. It does not extract the ZIP, create directories, copy binaries, modify registries or lifecycle ledgers, grant permissions, activate services, or execute component code. Its result `READY_FOR_AUTHORIZED_TRANSACTION_REVIEW` is a reviewable plan, not authorization; `install_permitted` remains false. The current package schema does not yet carry an independently reviewed requested-capabilities declaration, so the plan grants and requests no permissions.
+
+Five tests are defined in `ci/test-alpha-component-install-plan.py`: successful non-writing plan, release-signature rejection, provenance rejection, existing-version rejection and symlinked-root rejection. They have not yet been executed.
+
+Before a real installer can be implemented, ALPHA still needs: a reviewed component capability schema, a signed approval decision tied to the exact plan hash, a tested filesystem transaction/recovery journal, and a verified native Runtime integration. Do not treat the current planner as an installer.
