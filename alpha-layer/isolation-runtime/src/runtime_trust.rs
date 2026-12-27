@@ -150,19 +150,75 @@ pub(crate) enum OwnerApprovalError {
     ProviderUnavailable,
 }
 
-/// A platform-owner verifier must authenticate the canonical signed message
-/// against a platform-owned root key, enforce expiry, and durably consume nonce.
+const OWNER_APPROVAL_DOMAIN: &[u8] = b"JAZBELX-ALPHA-PLATFORM-OWNER-APPROVAL-V1\\0";
+
+/// Ed25519 (or equivalent reviewed provider) must verify the domain-prefixed
+/// canonical bytes against a platform-pinned owner root key.
 ///
 /// # Safety
-/// Implementors assert that the verification key cannot be replaced by ordinary
-/// components, signature verification is cryptographically sound, and nonce
-/// consumption is atomic and rollback-resistant. A boolean/config-file check is
-/// not a valid implementation. No implementation is supplied in this crate.
-pub(crate) unsafe trait PlatformOwnerApprovalVerifier: Send {
+/// Implementors guarantee that the selected root key is immutable to ordinary
+/// components and that verification is cryptographically sound.
+pub(crate) unsafe trait OwnerApprovalSignatureVerifier: Send {
+    fn verify(&mut self, message: &[u8], signature: &[u8; OWNER_SIGNATURE_BYTES])
+        -> Result<(), OwnerApprovalError>;
+}
+
+/// Supplies authenticated wall-clock time. It must fail closed when time is
+/// unavailable or has moved backwards beyond its trusted policy.
+pub(crate) trait OwnerApprovalClock: Send {
+    fn unix_time_seconds(&mut self) -> Result<u64, OwnerApprovalError>;
+}
+
+/// Atomically and durably consumes a nonce in the platform-owner namespace.
+///
+/// # Safety
+/// Implementors guarantee crash consistency and rollback resistance across
+/// reboot, restore, and concurrent callers. In-memory sets are not sufficient.
+pub(crate) unsafe trait OwnerApprovalNonceLedger: Send {
+    fn consume_once(&mut self, owner_key_id: &str, nonce: &[u8; OWNER_NONCE_BYTES])
+        -> Result<(), OwnerApprovalError>;
+}
+
+/// Composes independent security providers in a strict order:
+/// signature -> trusted expiry -> durable nonce consumption.
+/// A nonce is never consumed for an unauthenticated or expired envelope.
+pub(crate) struct VerifiedOwnerApprovalVerifier<S, C, N> {
+    owner_key_id: String,
+    signature: S,
+    clock: C,
+    nonce_ledger: N,
+}
+
+impl<S, C, N> VerifiedOwnerApprovalVerifier<S, C, N> {
+    pub(crate) fn new(owner_key_id: String, signature: S, clock: C, nonce_ledger: N) -> Self {
+        Self { owner_key_id, signature, clock, nonce_ledger }
+    }
+}
+
+impl<S, C, N> PlatformOwnerApprovalVerifier for VerifiedOwnerApprovalVerifier<S, C, N>
+where
+    S: OwnerApprovalSignatureVerifier,
+    C: OwnerApprovalClock,
+    N: OwnerApprovalNonceLedger,
+{
     fn verify_and_consume(
         &mut self,
         approval: &OwnerApprovalEnvelope,
-    ) -> Result<(), OwnerApprovalError>;
+    ) -> Result<(), OwnerApprovalError> {
+        if self.owner_key_id.is_empty() || self.owner_key_id.len() > 96 {
+            return Err(OwnerApprovalError::ProviderUnavailable);
+        }
+        let mut message = Vec::with_capacity(OWNER_APPROVAL_DOMAIN.len()
+            .saturating_add(approval.signed_message().len()));
+        message.extend_from_slice(OWNER_APPROVAL_DOMAIN);
+        message.extend_from_slice(approval.signed_message());
+        self.signature.verify(&message, approval.signature())?;
+        let now = self.clock.unix_time_seconds()?;
+        if now == 0 || now >= approval.expires_at_unix() {
+            return Err(OwnerApprovalError::Expired);
+        }
+        self.nonce_ledger.consume_once(&self.owner_key_id, approval.nonce())
+    }
 }
 
 pub(crate) struct RuntimeTrustAuthority<B: StorageBackend, A: MonotonicTrustAnchor> {
