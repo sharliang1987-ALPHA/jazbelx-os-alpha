@@ -171,7 +171,15 @@ pub(crate) fn kernel_sha256_bytes(bytes: &[u8]) -> Result<String, ArtifactVerifi
     #[cfg(target_os = "linux")]
     {
         let (socket, operation) = KernelSha256::new()?;
-        operation.send(bytes, false)?;
+        if bytes.is_empty() {
+            operation.send(&[], false)?;
+        } else {
+            let chunks = bytes.chunks(READ_CHUNK_BYTES);
+            let total = chunks.len();
+            for (index, chunk) in chunks.enumerate() {
+                operation.send(chunk, index + 1 < total)?;
+            }
+        }
         let digest = operation.finish()?;
         drop(operation);
         drop(socket);
