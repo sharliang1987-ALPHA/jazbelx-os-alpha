@@ -261,6 +261,26 @@ unsafe extern "C" fn release_host_buffer<B: StorageBackend + Send + 'static>(
     allocation.released = true;
 }
 
+/// Dispatch one request received through a trusted, already-authenticated
+/// IPC session. The component identity is supplied by the Runtime session,
+/// never parsed from the wire payload.
+pub(crate) fn dispatch_authenticated<B: StorageBackend + Send + 'static>(
+    authenticated_component_id: &str,
+    grants: &StorageGrantRegistry,
+    backend: &mut B,
+    opcode: u32,
+    payload: &[u8],
+) -> Result<Vec<u8>, ComponentStatusV1> {
+    let context = StorageHostContext {
+        component_id: authenticated_component_id.to_owned(),
+        grants: grants.clone(),
+        backend: Mutex::new(backend),
+        outstanding_buffers: Mutex::new(HostBufferRegistry::default()),
+        lifecycle: HostCallGate::default(),
+    };
+    dispatch(&context, opcode, payload)
+}
+
 fn dispatch<B: StorageBackend + Send + 'static>(
     context: &StorageHostContext<B>,
     opcode: u32,
