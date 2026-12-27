@@ -1,0 +1,10 @@
+[package]
+name = "alpha_example_component"
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
