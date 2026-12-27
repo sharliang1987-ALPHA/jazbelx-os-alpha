@@ -8,3 +8,4 @@ license = "UNLICENSED"
 crate-type = ["rlib"]
 
 [dependencies]
+alpha-storage-contract = { path = "../../component-sdk/storage" }
