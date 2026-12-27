@@ -64,8 +64,10 @@ def render_implementation(interface: dict, operations: list[dict]) -> str:
         if not isinstance(operation, dict) or set(operation) != {"function", "kind", "params"}:
             raise OperationGenerationError("Invalid normalized operation shape.")
         name, kind, params = operation["function"], operation["kind"], operation["params"]
-        if name not in functions or name in seen:
+        if not isinstance(name, str) or name not in functions or name in seen:
             raise OperationGenerationError("Operation target is unknown or duplicated.")
+        if not isinstance(kind, str) or not isinstance(params, list) or any(not isinstance(item, str) for item in params):
+            raise OperationGenerationError("Operation kind and parameter mapping must use strings.")
         fn = functions[name]
         signature_params = fn["params"]
         names = [p["name"] for p in signature_params]
