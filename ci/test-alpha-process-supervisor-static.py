@@ -50,7 +50,7 @@ def main() -> None:
     require("kill(-pid, 9)" in SOURCE, "process-group termination missing")
     require("target_pointer_width = \\"64\\"" in SOURCE, "rlimit ABI must be architecture-gated")
     require('[dependencies]' in MANIFEST, "crate manifest missing")
-    print("PASS: ALPHA process supervisor static contract (28 assertions)")
+    print("PASS: ALPHA process supervisor static contract (30 assertions)")
 
 
 if __name__ == "__main__":
