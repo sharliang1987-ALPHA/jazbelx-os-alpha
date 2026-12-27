@@ -233,7 +233,7 @@ pub fn parse_gguf<R: Read + Seek>(
     let mut alignment = DEFAULT_ALIGNMENT;
     for _ in 0..metadata_count {
         let key = r.string(limits.max_string_bytes, "metadata key")?;
-        if key.is_empty() || key.contains(&0) { return Err(ParseError::InvalidValue("metadata key")); }
+        if key.is_empty() || key.len() > 65_535 || !key.is_ascii() || key.contains(&0) { return Err(ParseError::InvalidValue("metadata key")); }
         if !keys.insert(key.clone()) { return Err(ParseError::DuplicateKey); }
         let value_type = r.u32()?;
         r.account_metadata(4)?;
@@ -490,4 +490,23 @@ mod tests {
         limits.max_file_bytes = 10;
         assert_eq!(parse_gguf(&mut cursor, 11, &limits), Err(ParseError::LimitExceeded("file bytes")));
     }
+
+    #[test]
+    fn rejects_non_ascii_metadata_key() {
+        let mut b = header(0, 1);
+        push_string(&mut b, &[0xFF]);
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, b"value");
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("metadata key")));
+    }
+
+    #[test]
+    fn rejects_metadata_key_over_format_limit() {
+        let mut b = header(0, 1);
+        push_string(&mut b, &vec![b'a'; 65_536]);
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, b"value");
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("metadata key")));
+    }
+
 }
