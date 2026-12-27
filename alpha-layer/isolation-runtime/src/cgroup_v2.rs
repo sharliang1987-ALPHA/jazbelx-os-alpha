@@ -8,7 +8,7 @@
 use crate::resource_policy::{CgroupV2Plan, ResourcePolicy};
 use std::ffi::CString;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::os::raw::{c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -112,7 +112,7 @@ impl PreparedCgroup {
     }
 
     /// Remove a scope only after the kernel reports that it is empty.
-    pub fn remove_if_empty(self) -> Result<(), CgroupError> {
+    pub fn remove_if_empty(&self) -> Result<(), CgroupError> {
         let events = fs::read_to_string(self.path.join("cgroup.events"))?;
         let populated = events.lines().find_map(|line| {
             let mut parts = line.split_whitespace();
@@ -125,8 +125,12 @@ impl PreparedCgroup {
 }
 
 fn write_and_verify(path: &Path, file: &'static str, expected: &str) -> Result<(), CgroupError> {
-    fs::write(path.join(file), expected)?;
-    let actual = fs::read_to_string(path.join(file))?;
+    let target = path.join(file);
+    let mut handle = fs::OpenOptions::new().write(true).open(&target)?;
+    handle.write_all(expected.as_bytes())?;
+    handle.flush()?;
+    drop(handle);
+    let actual = fs::read_to_string(target)?;
     if actual.trim() != expected { return Err(CgroupError::ReadbackMismatch(file)); }
     Ok(())
 }
