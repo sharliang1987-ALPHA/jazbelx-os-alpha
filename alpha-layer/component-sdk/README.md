@@ -737,3 +737,16 @@ execution of the authored tests remain outstanding.
 Twenty-one Rust unit tests and eleven Python static guardrails are defined
 across the storage contract, journal backend, and migration engine. They have
 not been compiled or executed.
+
+## ABI HostApi storage bridge
+
+The native storage crate now exports `StorageHost`, an ABI HostApi adapter.
+The trusted Runtime must create one host object per authenticated component
+instance, binding the verified component identity and exact namespace before
+passing `HostApiV1`. The component cannot choose its identity or namespace in
+request data. Read, prefix scan, put and delete are exposed through bounded
+opcodes and pass through the component's explicit storage grant.
+
+This adapter does not itself load components, authenticate processes, or
+provide OS-level fault containment. Runtime lifecycle wiring and end-to-end
+tests are still pending; do not treat this as production activation.
