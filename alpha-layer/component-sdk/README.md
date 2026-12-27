@@ -42,3 +42,10 @@ my-component/
 
 ## Primer objetivo
 Estabilizar un ABI de componentes Rust basado inicialmente en bibliotecas versionadas y llamadas explícitas desde consumidores autorizados. Mantener procesos separados para componentes que necesiten servicios, red o efectos sobre el sistema.
+## ABI v1.0
+
+The versioned ABI contract and dependency-free Rust crate are in `alpha-layer/component-sdk/abi/`.
+They define C-layout descriptors, host callbacks, explicit status codes and create/handle/destroy lifecycle.
+The ABI is not a permission grant, dynamic loader, sandbox or stable cross-compiler shared-library ABI.
+Untrusted components must execute out-of-process under ALPHA Runtime; in-process native code can corrupt its host.
+The ABI crate includes two unit tests, but they have not been compiled or executed.
