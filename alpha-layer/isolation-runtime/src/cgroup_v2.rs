@@ -106,7 +106,7 @@ impl PreparedCgroup {
     /// Install this closure with std::os::unix::process::CommandExt::pre_exec.
     /// It joins the already-configured cgroup before the executable is loaded.
     /// The closure uses open/write/close only; do not call it in the parent.
-    pub fn pre_exec_hook(&self) -> impl FnMut() -> io::Result<()> + Send + 'static {
+    pub fn pre_exec_hook(&self) -> impl FnMut() -> io::Result<()> + Send + Sync + 'static {
         let path = CString::new(self.path.join("cgroup.procs").as_os_str().as_encoded_bytes())
             .expect("canonical cgroup path cannot contain NUL");
         move || attach_current_process(&path)
