@@ -525,3 +525,14 @@ Una firma inválida no consulta el reloj ni consume el nonce. Una aprobación ex
 El proveedor de firma recibe ahora el `owner_key_id` explícitamente junto con el mensaje canónico y la firma. Ese mismo identificador se utiliza como espacio de nombres del ledger anti-repetición. El proveedor criptográfico debe resolverlo exclusivamente a una clave raíz previamente fijada por la plataforma; no puede aceptar claves suministradas por el envelope ni por componentes. La prueba de contrato comprueba que el identificador llega al proveedor.
 
 Se añadió además una prueba negativa que garantiza que una firma inválida no consulta el reloj ni toca el ledger. Esto refuerza el orden de autenticación antes de cualquier operación con estado.
+
+
+### Casos negativos adicionales de aprobación del propietario
+
+Se añadieron pruebas de contrato para tres fallos que deben permanecer cerrados:
+
+- Un identificador de raíz propietaria malformado se rechaza antes de invocar al proveedor criptográfico.
+- Un reloj que devuelve tiempo cero se considera no confiable; la aprobación se rechaza y el nonce no se consume.
+- Un nonce ya utilizado propaga el error Replay sin reintentar ni alterar el resultado.
+
+Estas pruebas verifican el orden y la propagación de errores del orquestador, no la seguridad de proveedores reales. Los proveedores de firma, reloj y ledger continúan siendo contratos sin implementación de producción. El administrador de confianza sigue deshabilitado.
