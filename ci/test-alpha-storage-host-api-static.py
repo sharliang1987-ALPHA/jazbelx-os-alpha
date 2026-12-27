@@ -72,6 +72,7 @@ def test_host_dispatch_tests_cover_grants_and_malformed_requests():
         "host_dispatch_puts_and_reads_only_from_granted_namespace",
         "host_dispatch_allows_second_explicit_namespace_but_not_an_ungranted_one",
         "host_dispatch_rejects_invalid_namespace_and_malformed_put",
+        "host_dispatch_observes_shared_grant_revocation",
         "host_dispatch_rejects_unknown_opcodes",
     ):
         assert token in source
