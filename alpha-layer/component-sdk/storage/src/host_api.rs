@@ -424,6 +424,18 @@ mod tests {
     }
 
     #[test]
+    fn host_dispatch_observes_shared_grant_revocation() {
+        let context = context();
+        let mut broker = context.grants.clone();
+        broker.revoke("org.jazbelx.notes").unwrap();
+        let read = request("org.jazbelx.notes", b"title");
+        assert_eq!(
+            dispatch(&context, STORAGE_OPCODE_READ, &read),
+            Err(ComponentStatusV1::PermissionDenied)
+        );
+    }
+
+    #[test]
     fn host_dispatch_rejects_invalid_namespace_and_malformed_put() {
         let context = context();
         assert_eq!(
