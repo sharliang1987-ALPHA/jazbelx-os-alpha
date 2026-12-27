@@ -53,7 +53,7 @@ class PromotionPlanTests(unittest.TestCase):
             active_pointer_path=self.root / "active.json", components_root=self.components)
 
     def test_creates_cas_plan_without_mutating_active_pointer(self):
-        with patch.object(promotion, "load_stage_receipt", return_value=self.receipt), \\
+        with patch.object(promotion, "load_stage_receipt", return_value=self.receipt), \
              patch.object(promotion, "_database", return_value=(FakeDB(("VERIFIED","a"*64,"org.alpha.demo","1.0.0")), None)):
             plan = self.build()
         self.assertEqual(plan["status"], "PROMOTION_PLAN_ONLY")
@@ -64,20 +64,20 @@ class PromotionPlanTests(unittest.TestCase):
         self.assertFalse((self.root / "active.json").exists())
 
     def test_rejects_transaction_not_verified(self):
-        with patch.object(promotion, "load_stage_receipt", return_value=self.receipt), \\
+        with patch.object(promotion, "load_stage_receipt", return_value=self.receipt), \
              patch.object(promotion, "_database", return_value=(FakeDB(("STAGED","a"*64,"org.alpha.demo","1.0.0")), None)):
             with self.assertRaises(promotion.PromotionPlanError): self.build()
 
     def test_detects_changed_staged_file(self):
         (self.stage / "component.bin").write_bytes(b"tampered")
-        with patch.object(promotion, "load_stage_receipt", return_value=self.receipt), \\
+        with patch.object(promotion, "load_stage_receipt", return_value=self.receipt), \
              patch.object(promotion, "_database", return_value=(FakeDB(("VERIFIED","a"*64,"org.alpha.demo","1.0.0")), None)):
             with self.assertRaises(promotion.PromotionPlanError): self.build()
 
     def test_rejects_existing_immutable_target(self):
         target = self.components / "org/alpha/demo/1.0.0" / self.digest
         target.mkdir(parents=True)
-        with patch.object(promotion, "load_stage_receipt", return_value=self.receipt), \\
+        with patch.object(promotion, "load_stage_receipt", return_value=self.receipt), \
              patch.object(promotion, "_database", return_value=(FakeDB(("VERIFIED","a"*64,"org.alpha.demo","1.0.0")), None)):
             with self.assertRaises(promotion.PromotionPlanError): self.build()
 
