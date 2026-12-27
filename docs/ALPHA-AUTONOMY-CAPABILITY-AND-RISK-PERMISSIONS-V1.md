@@ -151,3 +151,23 @@ been executed. This adapter does not provide universal capability authorization,
 does not verify reviewer identity or external sandbox attestations, and is not yet
 wired into the Agent API or task worker. The Runtime still independently controls
 whether any operation can execute.
+
+
+## Worker capability routing — partial integration
+
+The fixed worker now accepts an optional capability resolver. A
+`workspace_read_file` task that includes `capability_id` must resolve to a
+canonical AVAILABLE manifest and passes through `authorize_registered_capability`
+before the file descriptor is opened. If the resolver is absent, returns no
+manifest, or the manifest is not eligible, the tagged task fails closed.
+The worker runtime builder exposes this resolver as an explicit dependency.
+
+Legacy fixed-catalog reads without `capability_id` retain their existing path for
+backward compatibility; they are not dynamically registered capabilities.
+The API lifespan and workflow executor do not yet instantiate or inject a
+persistent registry. The current registry is in-memory, so this change is an
+integration seam and not yet an end-to-end operational capability lifecycle.
+
+Tests were added in `ci/test-alpha-worker-capability-routing.py` (4 cases).
+They have not been executed. No task queue schema, API behavior, or Runtime
+execution protocol was expanded by this change.
