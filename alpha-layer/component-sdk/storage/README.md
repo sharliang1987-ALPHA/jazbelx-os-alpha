@@ -22,10 +22,7 @@ consistent reads at the requested snapshot generation, compare-and-commit
 atomically, and return success only after durable persistence. It must recover
 and validate its journal before reporting readiness.
 
-The contract intentionally does not claim crash recovery, fsync durability,
-encryption-at-rest, quotas across processes, or filesystem safety: those are
-backend responsibilities and remain unimplemented until the Runtime adapter
-exists. The in-memory backend in unit tests is only a contract test double.
+The contract itself does not implement filesystem access. The trusted Runtime journal adapter provides append-only durable commits, replay, and MVCC snapshots. Encryption-at-rest, authenticated integrity, quotas across processes, cross-process locking, compaction, and hardened no-follow path traversal remain unimplemented. The in-memory backend in unit tests is only a contract test double.
 
 ## Project Manager integration
 
@@ -62,3 +59,19 @@ corruption and is not a security boundary.
 
 The journal backend has source-level tests for frame replay and CRC. They have
 not been compiled or executed in this authoring session.
+
+## Schema migration engine
+
+The crate exports MigrationEngine, SchemaMigration, and MigrationContext.
+Each migration moves one namespace from an exact source version to a higher
+version. Its data mutations and reserved schema-version marker are committed
+in the same storage transaction. A sequence is therefore resumable: after an
+interruption, the next run starts from the last committed version. Downgrades,
+duplicate source versions, missing steps, non-monotonic steps, and malformed
+version markers fail closed.
+
+Migration implementations are trusted code. They must be deterministic,
+bounded by storage transaction limits, and must not perform external side
+effects. The engine does not automatically invent or transform application
+schemas; each component supplies and reviews its own migration steps.
+Four Rust migration tests are defined but have not been compiled or executed.
