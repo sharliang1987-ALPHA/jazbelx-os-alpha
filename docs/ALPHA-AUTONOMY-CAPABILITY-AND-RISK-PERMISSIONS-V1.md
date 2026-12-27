@@ -1,0 +1,79 @@
+# ALPHA — extensible capabilities and risk-based permissions v1
+
+Status: design contract. This document does not itself grant device permissions or implement new capabilities.
+
+## Product principle
+
+ALPHA must be broadly capable and extensible, not constrained to a permanently closed task catalog. It should be able to understand goals, plan work, discover and combine available capabilities, create and improve tools, and verify outcomes across authorized desktop and mobile environments.
+
+The permission model limits sensitive actions, not ALPHA's ability to think, discuss, plan, create, or perform routine work inside its authorized scope.
+
+## Capability scope
+
+The capability system should support, as available:
+- conversational reasoning and research;
+- project memory and cross-session continuity;
+- file, document, code, image, audio, and video creation;
+- development, testing, debugging, and controlled software installation;
+- desktop and mobile interaction through platform-specific adapters;
+- local data analysis, scheduling, and workflow automation;
+- discovery, composition, and controlled development of new tools.
+
+No task catalog should be treated as a permanent ceiling. Capability availability must be discovered at runtime and reported honestly. Physical resources, OS APIs, network access, model quality, licensing, and platform policies remain real constraints.
+
+## Autonomy by risk
+
+### Routine — autonomous within granted scope
+Examples: read approved project files, organize workspace files, draft or revise artifacts, run approved local tests, generate assets, inspect logs, and perform reversible internal workflow steps.
+
+No repeated confirmation is needed when the action is low-risk, reversible, and already covered by a valid grant.
+
+### Sensitive — specific permission required
+Examples: access sensitive personal data, install software, change system settings, modify security configuration, access resources outside the normal workspace, or use device capabilities with privacy implications.
+
+Permission must be scoped to the principal, capability, resource, operation, limits, duration, and revocation method.
+
+### High impact — explicit confirmation required
+Examples: delete or irreversibly modify important data, publish externally, send messages to third parties, make purchases or payments, change account/security ownership, disclose sensitive data, perform privileged system changes, or take actions with material third-party consequences.
+
+Approval must identify the exact action, target, and relevant content; expire; and be non-reusable. A voice command is not by itself proof of identity or authorization.
+
+### Denied
+Bypassing OS security, concealing activity, covert persistence, evading revocation, or exceeding the user's granted authority.
+
+## Runtime architecture
+
+1. Agent interprets the goal and creates a plan.
+2. Capability Registry discovers typed tools and their declared scope.
+3. Policy Evaluator classifies action risk and checks current grants.
+4. Permission Broker obtains approval when required.
+5. ALPHA Runtime executes within isolation and resource limits.
+6. Observer verifies postconditions and captures audit provenance.
+7. Agent reports what succeeded, failed, or remains pending.
+
+The Agent must not execute arbitrary shell commands as an implicit fallback when a capability is missing. New tools must be developed and tested in a controlled workspace before they can be registered for use.
+
+## User experience
+
+- Do not interrupt the user for every harmless operation.
+- Explain why a sensitive permission is needed, what resource it affects, and how long it lasts.
+- Allow deny, approve once, or grant a narrow reusable scope where appropriate.
+- Make running work visible and cancellable.
+- Support spoken approval only when device/account authentication and exact action binding are satisfied; otherwise require an authenticated UI confirmation.
+- Log action metadata and outcomes, not raw microphone audio by default.
+
+## Acceptance tests
+
+- A routine reversible workspace task completes without repeated approval.
+- An action outside the granted workspace is blocked or requests the precise additional permission.
+- A destructive action requires confirmation bound to its exact target.
+- A spoken request cannot elevate privileges by itself.
+- Revoking a grant prevents subsequent use.
+- Tool discovery never bypasses Runtime or Permission Broker.
+- A missing capability is reported honestly; no unsafe shell fallback occurs.
+- ALPHA can propose and develop a new tool in an isolated workspace, test it, and request registration without self-granting production privileges.
+- Every completed action has verifiable outcome and audit provenance.
+
+## Status boundaries
+
+This contract defines intended architecture. It does not claim ALPHA currently has universal desktop/mobile control, arbitrary tool generation, or full voice interaction. Each capability must be implemented, tested on its target platform, and separately authorized before being called operational.
