@@ -76,3 +76,25 @@ bounded by storage transaction limits, and must not perform external side
 effects. The engine does not automatically invent or transform application
 schemas; each component supplies and reviews its own migration steps.
 Six Rust migration tests are defined but have not been compiled or executed.
+
+## Component-scoped storage capabilities
+
+The crate exports `StorageGrantRegistry`, `StorageGrant`, and
+`AuthorizedStorageBackend` for trusted Runtime adapters. A grant binds one
+authenticated component ID to one exact namespace and independent read,
+scan, put, and delete permissions. There are no wildcard namespaces or
+implicit prefix grants. Unknown components, namespace mismatches, undeclared
+operations, duplicate grants, and revoked grants fail closed.
+
+The Runtime must derive the component ID from its verified execution identity;
+it must never trust an ID supplied by a component request. The component
+receives only the scoped backend view, never the registry, journal root, or
+underlying backend. Schema migrations remain a trusted Runtime operation and
+are not included in the component grant surface.
+
+Revocation prevents issuance of new scoped views. A view already issued is
+a snapshot of the grant and is not asynchronously revoked; Runtime lifecycle
+management must stop or drain that component before treating revocation as
+complete. The registry is currently in-memory and is not yet wired to the
+host ABI or component activation lifecycle. Six Rust capability tests are
+defined but have not been compiled or executed.
