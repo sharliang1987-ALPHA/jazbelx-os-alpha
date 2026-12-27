@@ -342,3 +342,31 @@ not authenticate registry authors, verify artifact hashes/signatures, grant capa
 or set `execution_permitted`; resolved profiles still carry `false`. No Cargo build or
 tests have been executed for this change, and the lockfile was updated from the known
 local dependency graph but still requires Cargo validation.
+
+
+## Fail-closed component admission controller (source implemented; not wired)
+
+The `admission` module introduces an explicit admission decision after profile resolution.
+It checks the artifact SHA-256 representation, independent artifact-integrity and signature
+verification results, exact component identity and class, requested-versus-granted
+capabilities, required kernel preflight evidence, and verified cgroup, seccomp, namespace,
+filesystem, privilege-drop and process-tree controls.
+
+Admission rejects absent, non-available or duplicate required kernel evidence. Capability
+requests must be a subset of the Runtime grants. The resulting permit is bound to the
+component ID, artifact digest, profile ID/version and component class; callers can inspect
+these fields but cannot construct a permit directly.
+
+The evidence constructor is crate-private by design. Only a future trusted Runtime
+integration inside this crate may assemble evidence, and it must source each field from
+the corresponding verifier/probe rather than caller assertions. The module itself does
+not hash files, validate signatures, install seccomp, create namespaces, configure cgroups,
+drop privileges or supervise process trees. It is not yet connected to ProcessSupervisor
+and does not launch anything.
+
+Four initial unit tests cover successful gate evaluation, missing capability grants,
+missing/unavailable kernel evidence, artifact/isolation failures and identity/class
+mismatches; an additional test rejects duplicate kernel evidence. These tests are source
+only and have not been run. Until each evidence producer exists and is independently
+verified on the target kernel, ALPHA must not construct admission evidence and execution
+remains denied.
