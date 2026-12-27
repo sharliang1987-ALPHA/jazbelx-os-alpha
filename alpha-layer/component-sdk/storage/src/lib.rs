@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 
 pub mod journal;
 pub use journal::JournalStorageBackend;
+pub mod migration;
+pub use migration::{MigrationContext, MigrationEngine, MigrationError, MigrationReport, SchemaMigration};
 
 pub const STORAGE_CONTRACT_VERSION: u16 = 1;
 pub const MAX_NAMESPACE_BYTES: usize = 128;
