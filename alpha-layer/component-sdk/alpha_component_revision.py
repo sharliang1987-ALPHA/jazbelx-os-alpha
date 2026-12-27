@@ -112,7 +112,9 @@ def create_revision(*, source_dir: str | Path, components_root: str | Path,
     ]
     if len(previous_records) != 1:
         raise RevisionError("Source revision must have one exact matching registry record.")
-    previous_digest, _, _ = _tree_digest(source)\n    if previous_digest != previous_records[0]["source_sha256"]:\n        raise RevisionError("Source content no longer matches its registered digest.")
+    previous_digest, _, _ = _tree_digest(source)
+    if previous_digest != previous_records[0]["source_sha256"]:
+        raise RevisionError("Source content no longer matches its registered digest.")
     destination = root / f"{source.name}--{version}"
     if destination.exists() or destination.is_symlink():
         raise RevisionError("Revision destination already exists; refusing overwrite.")
