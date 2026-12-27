@@ -5,6 +5,7 @@
 //! namespace, and never spawns descendants or executes a workload.
 
 use crate::probe_protocol::{parse_single_id_map, ProbeFrame, MAX_FRAME_BYTES};
+use crate::probe_identity::{parse_namespace_identity, namespaces_are_distinct, NamespaceKind};
 use crate::probe_result::{ProbeResult, ProbeState};
 use std::env;
 use std::fs;
@@ -23,6 +24,14 @@ const PR_SET_PDEATHSIG: i32 = 1;
 const SIGKILL: i32 = 9;
 #[cfg(target_os = "linux")]
 const CLONE_NEWUSER: i32 = 0x1000_0000;
+#[cfg(target_os = "linux")]
+const CLONE_NEWNS: i32 = 0x0002_0000;
+#[cfg(target_os = "linux")]
+const CLONE_NEWIPC: i32 = 0x0800_0000;
+#[cfg(target_os = "linux")]
+const CLONE_NEWUTS: i32 = 0x0400_0000;
+#[cfg(target_os = "linux")]
+const CLONE_NEWNET: i32 = 0x4000_0000;
 #[cfg(target_os = "linux")]
 const POLLIN: i16 = 0x001;
 #[cfg(target_os = "linux")]
@@ -373,7 +382,7 @@ pub fn probe_user_namespace() -> ProbeResult {
                 result(
                     ProbeState::Available,
                     "user_namespace_and_maps_verified",
-                    "disposable child created a distinct user namespace; UID/GID maps and setgroups were read back; child exited and was reaped",
+                    "disposable child verified distinct user, mount, IPC, UTS and network namespace identities; UID/GID maps and setgroups were read back; child exited and was reaped",
                     uid_ok,
                     gid_ok,
                     true,
@@ -522,6 +531,38 @@ fn run_child(expected_parent_pid: i32, expected_uid: u32, expected_gid: u32) -> 
     };
     if own_namespace == parent_namespace {
         return 78;
+    }
+
+    // Create only empty namespaces. No mounts, network devices, routes, hostnames,
+    // IPC objects, or workloads are changed or created by this capability probe.
+    for (flag, kind, failure_code) in [
+        (CLONE_NEWNS, NamespaceKind::Mount, 80),
+        (CLONE_NEWIPC, NamespaceKind::Ipc, 81),
+        (CLONE_NEWUTS, NamespaceKind::Uts, 82),
+        (CLONE_NEWNET, NamespaceKind::Network, 83),
+    ] {
+        if unsafe { unshare(flag) } != 0 {
+            return failure_code;
+        }
+        let own = match fs::read_link(format!("/proc/self/ns/{}", kind.proc_name())) {
+            Ok(value) => value.to_string_lossy().into_owned(),
+            Err(_) => return failure_code,
+        };
+        let parent = match fs::read_link(format!("/proc/{expected_parent_pid}/ns/{}", kind.proc_name())) {
+            Ok(value) => value.to_string_lossy().into_owned(),
+            Err(_) => return failure_code,
+        };
+        let own_id = match parse_namespace_identity(&own, kind) {
+            Ok(value) => value,
+            Err(_) => return failure_code,
+        };
+        let parent_id = match parse_namespace_identity(&parent, kind) {
+            Ok(value) => value,
+            Err(_) => return failure_code,
+        };
+        if !namespaces_are_distinct(parent_id, own_id, kind) {
+            return failure_code;
+        }
     }
     0
 }
