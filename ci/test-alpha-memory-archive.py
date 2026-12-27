@@ -120,6 +120,48 @@ class MemoryArchiveTests(unittest.TestCase):
         self.assertEqual(len(before),len(after))
 
 
+    def test_project_scoped_search_keeps_projects_separate(self):
+        self.store.record_chat_message(
+            self.owner, "c-project-a", "user",
+            "Shar Rabbit character design and approved blue palette.",
+            project_id="shar-rabbit",
+        )
+        self.store.record_chat_message(
+            self.owner, "c-project-b", "user",
+            "Alpha OS kernel architecture and memory gateway.",
+            project_id="alpha-os",
+        )
+        rabbit = self.store.search(self.owner, "approved blue palette", project_id="shar-rabbit")
+        alpha = self.store.search(self.owner, "approved blue palette", project_id="alpha-os")
+        self.assertEqual(len(rabbit), 1)
+        self.assertEqual(rabbit[0]["project_id"], "shar-rabbit")
+        self.assertEqual(alpha, [])
+
+    def test_global_search_returns_project_identity(self):
+        self.store.record_chat_message(
+            self.owner, "c-global", "user", "Cross chat project continuity marker.",
+            project_id="freedom-network",
+        )
+        results = self.store.search(self.owner, "continuity marker")
+        self.assertEqual(results[0]["project_id"], "freedom-network")
+
+    def test_project_filter_applies_to_archived_events(self):
+        old = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+        self.store.record_chat_message(
+            self.owner, "c-archived-a", "user", "Archived project memory needle.",
+            project_id="project-a",
+        )
+        self.store.record_chat_message(
+            self.owner, "c-archived-b", "user", "Archived project memory needle.",
+            project_id="project-b",
+        )
+        with self.store._connect() as db:
+            db.execute("UPDATE memory_events SET occurred_at=?", (old.isoformat(),))
+        self.store.compact_due(datetime(2026, 12, 15, tzinfo=timezone.utc))
+        results = self.store.search(self.owner, "memory needle", project_id="project-a")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["project_id"], "project-a")
+
     def test_repository_commit_is_searchable_and_idempotent(self):
         files=[{"path":"alpha/main.py","status":"modified","additions":12,"deletions":2}]
         first=self.store.record_repository_commit(
