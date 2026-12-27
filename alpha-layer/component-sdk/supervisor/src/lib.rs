@@ -1,0 +1,297 @@
+//! ALPHA's first managed-process lifecycle primitive.
+//!
+//! This crate launches only explicitly approved executables beneath a trusted
+//! root, tracks their OS process handles, and binds peer credentials to the
+//! exact launched PID. It is not a sandbox: resource limits, privilege
+//! dropping, cgroups, namespaces, seccomp, and descendant-process control are
+//! separate Runtime responsibilities.
+
+#![cfg(unix)]
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Mutex;
+
+const MAX_COMPONENT_ID_BYTES: usize = 128;
+const MAX_ARGUMENTS: usize = 128;
+const MAX_ARGUMENT_BYTES: usize = 16 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PeerCredentials {
+    pub pid: i32,
+    pub uid: u32,
+    pub gid: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProcessState {
+    Running,
+    Exited,
+    Stopped,
+}
+
+#[derive(Debug)]
+pub enum SupervisorError {
+    Io(io::Error),
+    InvalidComponentId,
+    InvalidArguments,
+    ExecutableOutsideApprovedRoot,
+    ExecutableNotRegular,
+    ExecutableNotRunnable,
+    DuplicateComponent,
+    UnknownComponent,
+    ProcessExited,
+    Poisoned,
+}
+
+impl From<io::Error> for SupervisorError {
+    fn from(value: io::Error) -> Self { Self::Io(value) }
+}
+
+struct ManagedChild {
+    child: Child,
+    component_id: String,
+    pid: i32,
+    uid: u32,
+    gid: u32,
+    state: ProcessState,
+}
+
+pub struct ProcessSnapshot {
+    pub component_id: String,
+    pub pid: i32,
+    pub uid: u32,
+    pub gid: u32,
+    pub state: ProcessState,
+}
+
+pub struct ProcessSupervisor {
+    approved_root: PathBuf,
+    children: Mutex<BTreeMap<String, ManagedChild>>,
+}
+
+impl ProcessSupervisor {
+    /// The approved root must be provisioned and owned by the trusted Runtime.
+    pub fn new(approved_root: impl AsRef<Path>) -> Result<Self, SupervisorError> {
+        let root = fs::canonicalize(approved_root)?;
+        if !root.is_dir() {
+            return Err(SupervisorError::ExecutableOutsideApprovedRoot);
+        }
+        Ok(Self {
+            approved_root: root,
+            children: Mutex::new(BTreeMap::new()),
+        })
+    }
+
+    /// Spawn one executable with a clean environment and no inherited stdio.
+    /// Arguments are passed directly to exec; no shell is involved.
+    pub fn launch(
+        &self,
+        component_id: &str,
+        executable: impl AsRef<Path>,
+        arguments: &[OsString],
+    ) -> Result<ProcessSnapshot, SupervisorError> {
+        validate_component_id(component_id)?;
+        validate_arguments(arguments)?;
+        let path = fs::canonicalize(executable)?;
+        if !path.starts_with(&self.approved_root) {
+            return Err(SupervisorError::ExecutableOutsideApprovedRoot);
+        }
+        let metadata = fs::metadata(&path)?;
+        if !metadata.is_file() {
+            return Err(SupervisorError::ExecutableNotRegular);
+        }
+        if metadata.permissions().mode() & 0o111 == 0 {
+            return Err(SupervisorError::ExecutableNotRunnable);
+        }
+
+        let mut children = self.children.lock().map_err(|_| SupervisorError::Poisoned)?;
+        if children.contains_key(component_id) {
+            return Err(SupervisorError::DuplicateComponent);
+        }
+
+        let mut command = Command::new(&path);
+        command
+            .args(arguments)
+            .current_dir(path.parent().unwrap_or(&self.approved_root))
+            .env_clear()
+            .env("ALPHA_COMPONENT_ID", component_id)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        let child = command.spawn()?;
+        let pid = i32::try_from(child.id()).map_err(|_| SupervisorError::InvalidArguments)?;
+        let uid = current_uid();
+        let gid = current_gid();
+        let snapshot = ProcessSnapshot {
+            component_id: component_id.to_owned(),
+            pid,
+            uid,
+            gid,
+            state: ProcessState::Running,
+        };
+        children.insert(component_id.to_owned(), ManagedChild {
+            child,
+            component_id: component_id.to_owned(),
+            pid,
+            uid,
+            gid,
+            state: ProcessState::Running,
+        });
+        Ok(snapshot)
+    }
+
+    /// Return an ALPHA identity only when kernel peer credentials match the
+    /// exact process instance launched by this supervisor.
+    pub fn resolve_peer(&self, peer: PeerCredentials) -> Option<String> {
+        let children = self.children.lock().ok()?;
+        children.values().find_map(|managed| {
+            (managed.state == ProcessState::Running
+                && managed.pid == peer.pid
+                && managed.uid == peer.uid
+                && managed.gid == peer.gid)
+                .then(|| managed.component_id.clone())
+        })
+    }
+
+    /// Refresh process state without blocking.
+    pub fn refresh(&self, component_id: &str) -> Result<ProcessSnapshot, SupervisorError> {
+        let mut children = self.children.lock().map_err(|_| SupervisorError::Poisoned)?;
+        let managed = children.get_mut(component_id).ok_or(SupervisorError::UnknownComponent)?;
+        if managed.state == ProcessState::Running {
+            if managed.child.try_wait()?.is_some() {
+                managed.state = ProcessState::Exited;
+            }
+        }
+        Ok(snapshot(managed))
+    }
+
+    /// Terminate and reap the exact child process. This does not terminate
+    /// grandchildren or other descendants created by the component.
+    pub fn stop(&self, component_id: &str) -> Result<ExitStatus, SupervisorError> {
+        let mut children = self.children.lock().map_err(|_| SupervisorError::Poisoned)?;
+        let managed = children.get_mut(component_id).ok_or(SupervisorError::UnknownComponent)?;
+        if managed.state == ProcessState::Running {
+            match managed.child.try_wait()? {
+                Some(status) => {
+                    managed.state = ProcessState::Exited;
+                    return Ok(status);
+                }
+                None => {}
+            }
+            managed.child.kill()?;
+        }
+        let status = managed.child.wait()?;
+        managed.state = ProcessState::Stopped;
+        Ok(status)
+    }
+
+    pub fn snapshot(&self) -> Result<Vec<ProcessSnapshot>, SupervisorError> {
+        let children = self.children.lock().map_err(|_| SupervisorError::Poisoned)?;
+        Ok(children.values().map(snapshot).collect())
+    }
+}
+
+impl Drop for ProcessSupervisor {
+    fn drop(&mut self) {
+        if let Ok(children) = self.children.get_mut() {
+            for managed in children.values_mut() {
+                if managed.state == ProcessState::Running {
+                    let _ = managed.child.kill();
+                    let _ = managed.child.wait();
+                    managed.state = ProcessState::Stopped;
+                }
+            }
+        }
+    }
+}
+
+fn snapshot(managed: &ManagedChild) -> ProcessSnapshot {
+    ProcessSnapshot {
+        component_id: managed.component_id.clone(),
+        pid: managed.pid,
+        uid: managed.uid,
+        gid: managed.gid,
+        state: managed.state,
+    }
+}
+
+fn validate_component_id(value: &str) -> Result<(), SupervisorError> {
+    if value.is_empty()
+        || value.len() > MAX_COMPONENT_ID_BYTES
+        || !value.contains('.')
+        || !value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".-".contains(&b))
+        || value.starts_with('.')
+        || value.ends_with('.')
+        || value.contains("..")
+    {
+        return Err(SupervisorError::InvalidComponentId);
+    }
+    Ok(())
+}
+
+fn validate_arguments(arguments: &[OsString]) -> Result<(), SupervisorError> {
+    if arguments.len() > MAX_ARGUMENTS
+        || arguments.iter().any(|arg| arg.to_string_lossy().len() > MAX_ARGUMENT_BYTES)
+    {
+        return Err(SupervisorError::InvalidArguments);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn current_uid() -> u32 {
+    unsafe extern "C" { fn getuid() -> u32; }
+    // SAFETY: getuid has no arguments and no memory side effects.
+    unsafe { getuid() }
+}
+
+#[cfg(target_os = "linux")]
+fn current_gid() -> u32 {
+    unsafe extern "C" { fn getgid() -> u32; }
+    // SAFETY: getgid has no arguments and no memory side effects.
+    unsafe { getgid() }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn current_uid() -> u32 { 0 }
+
+#[cfg(not(target_os = "linux"))]
+fn current_gid() -> u32 { 0 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_component_ids_outside_reverse_domain_form() {
+        assert!(validate_component_id("org.alpha.worker").is_ok());
+        assert!(validate_component_id("bad id").is_err());
+        assert!(validate_component_id("../escape").is_err());
+    }
+
+    #[test]
+    fn rejects_excessive_argument_count() {
+        let args = vec![OsString::from("x"); MAX_ARGUMENTS + 1];
+        assert!(matches!(validate_arguments(&args), Err(SupervisorError::InvalidArguments)));
+    }
+
+    #[test]
+    fn refuses_executable_outside_approved_root() {
+        let root = std::env::temp_dir();
+        let supervisor = ProcessSupervisor::new(&root).unwrap();
+        let outside = Path::new("/bin/sh");
+        if outside.exists() && !fs::canonicalize(outside).unwrap().starts_with(fs::canonicalize(&root).unwrap()) {
+            assert!(matches!(
+                supervisor.launch("org.alpha.test", outside, &[]),
+                Err(SupervisorError::ExecutableOutsideApprovedRoot)
+            ));
+        }
+    }
+}
