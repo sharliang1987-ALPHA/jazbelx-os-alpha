@@ -16,6 +16,7 @@ from pathlib import Path
 from alpha_component_request import load_request, ComponentRequestError
 from alpha_component_new import create_component, ComponentCreationError
 from alpha_component_interface_generator import generate_interface, InterfaceGenerationError
+from alpha_component_type_generator import generate_types, TypeGenerationError
 from alpha_component_validate import validate_component, ComponentValidationError
 from alpha_component_registry import register_component, RegistryError
 from alpha_component_orchestrator import plan_component, OrchestrationError
@@ -117,6 +118,7 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
         interface_contract.write_text("\n".join(toml_lines), encoding="utf-8")
 
         interface = generate_interface(project)
+        types_result = generate_types(project, request["types"]) if request["types"] else None
         validation = validate_component(project)
         record = register_component(project, root, registry_path)
         registered = True
@@ -137,6 +139,8 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
                 "source_files": validation.source_files,
                 "generated_interface": interface["generated_file"],
                 "interface_functions": interface["function_count"],
+                "generated_types": types_result["type_count"] if types_result else 0,
+                "generated_types_file": types_result["generated_file"] if types_result else None,
             },
             "dossier": dossier,
             "actions_performed": [
@@ -144,6 +148,7 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
                 "TRUSTED_TEMPLATE_COPIED",
                 "REQUEST_METADATA_RECORDED",
                 "INTERFACE_DECLARATIONS_GENERATED",
+                *(["TYPE_DECLARATIONS_GENERATED"] if types_result else []),
                 "STATIC_VALIDATION_PASSED",
                 "SOURCE_SNAPSHOT_REGISTERED",
                 "STATIC_DEPENDENCY_AND_IMPACT_ANALYSIS",
@@ -159,7 +164,7 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
             ],
         }
     except (ComponentRequestError, ComponentCreationError,
-            InterfaceGenerationError, ComponentValidationError,
+            InterfaceGenerationError, TypeGenerationError, ComponentValidationError,
             RegistryError, OrchestrationError, OSError, ValueError) as exc:
         if created and not registered and destination.exists() and not destination.is_symlink():
             shutil.rmtree(destination)
