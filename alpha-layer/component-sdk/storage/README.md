@@ -1,7 +1,8 @@
 # ALPHA Native Storage Contract 0.1.0
 
 This crate introduces the first native storage contract for ALPHA Runtime.
-It is dependency-free and contains no filesystem driver, database engine,
+It has no external dependencies and uses only the local ALPHA component ABI
+crate. It contains no filesystem driver, database engine,
 network access, process execution, or automatic permission grant.
 
 ## Contract
@@ -140,4 +141,4 @@ This is the ABI adapter implementation, not yet a complete component loader
 or process supervisor. No existing loader currently constructs `StorageHost`
 or passes it to a running component. Runtime lifecycle wiring, authenticated
 instance creation, OS-level fault containment, and end-to-end ABI integration
-tests remain outstanding. The bridge source has not been compiled or executed.
+tests remain outstanding. Four Rust host-dispatch tests cover granted namespaces, denial of ungranted namespaces, malformed requests and unsupported opcodes. The bridge source and tests have not been compiled or executed.
