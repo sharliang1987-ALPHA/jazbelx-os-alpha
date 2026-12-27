@@ -477,3 +477,18 @@ The verifier validates the canonical intent digest and target identity before si
 This remains a verification-only boundary. It does not consume the approval nonce, persist authorization, write the active pointer, change the transaction journal, grant capabilities, start a service or execute component code. Nonce consumption must be implemented atomically with the eventual compare-and-swap pointer operation; separate steps would create a replay/race window.
 
 Five tests are defined in `ci/test-alpha-component-activation-approval.py`: canonical intent acceptance, intent tampering, target identity mismatch, approval for a different intent and malformed current-pointer digest. They have not yet been executed.
+
+
+## Durable activation reservation
+
+`alpha_component_activation_commit.py` introduces the first durable activation-transaction boundary. It verifies the separate Ed25519 activation approval, then uses one SQLite `BEGIN IMMEDIATE` transaction to:
+
+1. Require the install transaction to remain exactly `VERIFIED`.
+2. Recheck the intent's transaction, plan digest, component identity and version against the install journal.
+3. Create an `activation_operations` record in `PREPARED` state.
+4. Insert the nonce into a dedicated `consumed_activation_approvals` ledger.
+5. Move the install transaction to `ACTIVATION_PENDING`.
+
+The activation nonce ledger is deliberately separate from `consumed_approvals`, which is reserved for installation approvals. Unique constraints prevent reuse of the activation nonce, approval ID, intent digest or transaction. The operation record retains the expected active generation and pointer digest, the canonical target pointer and its digest, the pointer path and approval expiry. `inspect_activation_operations` provides read-only visibility into pending operations.
+
+This commit does not write the active pointer, grant capabilities, start services, execute component code or claim that SQLite and filesystem operations share one atomic transaction. The pointer-switch phase must be idempotent and recoverable using the durable `PREPARED` record. Five SQLite tests are defined in `ci/test-alpha-component-activation-commit.py`; they have not yet been executed.
