@@ -11,6 +11,8 @@
 #[cfg(all(target_os = "linux", not(target_pointer_width = "64")))]
 compile_error!("ALPHA process supervisor resource-limit ABI currently requires 64-bit Linux");
 
+use alpha_isolation_runtime::cgroup_v2::{CgroupV2Manager, PreparedCgroup};
+use alpha_isolation_runtime::resource_policy::ResourcePolicy;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
@@ -52,6 +54,7 @@ pub enum SupervisorError {
     UnknownComponent,
     ProcessExited,
     Poisoned,
+    CgroupSetup,
 }
 
 impl From<io::Error> for SupervisorError {
@@ -65,6 +68,7 @@ struct ManagedChild {
     uid: u32,
     gid: u32,
     state: ProcessState,
+    cgroup: Option<PreparedCgroup>,
 }
 
 pub struct ProcessSnapshot {
@@ -126,6 +130,31 @@ impl ProcessSupervisor {
         arguments: &[OsString],
         limits: ResourceLimits,
     ) -> Result<ProcessSnapshot, SupervisorError> {
+        self.launch_internal(component_id, executable, arguments, limits, None)
+    }
+
+    /// Provision a delegated cgroup and attach the child before exec.
+    pub fn launch_in_cgroup(
+        &self,
+        component_id: &str,
+        executable: impl AsRef<Path>,
+        arguments: &[OsString],
+        manager: &CgroupV2Manager,
+        policy: &ResourcePolicy,
+    ) -> Result<ProcessSnapshot, SupervisorError> {
+        let scope = manager.prepare_scope(component_id, policy)
+            .map_err(|_| SupervisorError::CgroupSetup)?;
+        self.launch_internal(component_id, executable, arguments, ResourceLimits::default(), Some(scope))
+    }
+
+    fn launch_internal(
+        &self,
+        component_id: &str,
+        executable: impl AsRef<Path>,
+        arguments: &[OsString],
+        limits: ResourceLimits,
+        mut cgroup: Option<PreparedCgroup>,
+    ) -> Result<ProcessSnapshot, SupervisorError> {
         validate_component_id(component_id)?;
         validate_resource_limits(limits)?;
         validate_arguments(arguments)?;
@@ -166,12 +195,32 @@ impl ProcessSupervisor {
         // SAFETY: pre_exec applies only fixed Linux syscalls with copied limits.
         unsafe { command.pre_exec(move || unsafe { apply_child_limits(limits) }); }
 
-        let mut child = command.spawn()?;
+        let mut attach_hook = cgroup.as_ref().map(|scope| {
+            Box::new(scope.pre_exec_hook()) as Box<dyn FnMut() -> io::Result<()> + Send>
+        });
+        // SAFETY: the hook uses fixed syscalls before exec; no Rust allocation
+        // occurs in the child-side cgroup attachment path.
+        unsafe {
+            command.pre_exec(move || {
+                unsafe { apply_child_limits(limits)?; }
+                if let Some(hook) = attach_hook.as_mut() { hook()?; }
+                Ok(())
+            });
+        }
+
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                if let Some(scope) = cgroup.as_ref() { let _ = scope.remove_if_empty(); }
+                return Err(SupervisorError::Io(error));
+            }
+        };
         let pid = match i32::try_from(child.id()) {
             Ok(pid) => pid,
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                if let Some(scope) = cgroup.as_ref() { let _ = scope.remove_if_empty(); }
                 return Err(SupervisorError::InvalidArguments);
             }
         };
@@ -191,9 +240,11 @@ impl ProcessSupervisor {
             uid,
             gid,
             state: ProcessState::Running,
+            cgroup,
         });
         Ok(snapshot)
     }
+
 
     /// Return an ALPHA identity only when kernel peer credentials match the
     /// exact process instance launched by this supervisor.
@@ -235,19 +286,24 @@ impl ProcessSupervisor {
     pub fn stop(&self, component_id: &str) -> Result<ExitStatus, SupervisorError> {
         let mut children = self.children.lock().map_err(|_| SupervisorError::Poisoned)?;
         let managed = children.get_mut(component_id).ok_or(SupervisorError::UnknownComponent)?;
-        if managed.state == ProcessState::Running {
-            match managed.child.try_wait()? {
-                Some(status) => {
-                    managed.state = ProcessState::Exited;
-                    return Ok(status);
-                }
-                None => {}
-            }
+        let observed_status = if managed.state == ProcessState::Running {
+            managed.child.try_wait()?
+        } else {
+            None
+        };
+        if let Some(scope) = managed.cgroup.as_ref() { let _ = scope.kill_all(); }
+        if observed_status.is_none() && managed.state == ProcessState::Running {
             let group_result = unsafe { kill_process_group(managed.pid) };
             if group_result != 0 { managed.child.kill()?; }
         }
-        let status = managed.child.wait()?;
+        let status = match observed_status {
+            Some(status) => status,
+            None => managed.child.wait()?,
+        };
         managed.state = ProcessState::Stopped;
+        if let Some(scope) = managed.cgroup.as_ref() {
+            if scope.remove_if_empty().is_ok() { managed.cgroup = None; }
+        }
         Ok(status)
     }
 
@@ -262,10 +318,14 @@ impl Drop for ProcessSupervisor {
         if let Ok(children) = self.children.get_mut() {
             for managed in children.values_mut() {
                 if managed.state == ProcessState::Running {
+                    if let Some(scope) = managed.cgroup.as_ref() { let _ = scope.kill_all(); }
                     let group_result = unsafe { kill_process_group(managed.pid) };
                     if group_result != 0 { let _ = managed.child.kill(); }
                     let _ = managed.child.wait();
                     managed.state = ProcessState::Stopped;
+                    if let Some(scope) = managed.cgroup.as_ref() {
+                        if scope.remove_if_empty().is_ok() { managed.cgroup = None; }
+                    }
                 }
             }
         }
