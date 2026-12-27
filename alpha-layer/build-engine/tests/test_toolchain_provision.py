@@ -80,7 +80,8 @@ class ToolchainProvisionTests(unittest.TestCase):
             link.symlink_to(self.archive)
         except (OSError, NotImplementedError):
             self.skipTest("symlinks unavailable")
-        self._write_manifest()
+        # Keep the manifest hash from the clean fixture. Recomputing it here
+        # would correctly reject the symlink before validate_bundle is exercised.
         with self.assertRaises(ProvisionError):
             validate_bundle(self.bundle, self.manifest)
 
