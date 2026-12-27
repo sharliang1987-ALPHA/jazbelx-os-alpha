@@ -237,3 +237,21 @@ required before the registry can transition to VALIDATED.
 
 Six validator tests and one additional API contract test were added. They have not
 been executed; no claim of passing tests or sandbox validation is made.
+## Dependency inspection — implementation status
+
+Added `alpha/dependency_inspector.py` and the authenticated endpoint
+`POST /api/v1/capabilities/inspect-dependencies`. It parses Python AST and classifies
+imports as standard-library, declared local modules, or external modules. It detects
+dynamic import calls and produces a deterministic report digest. It never imports,
+downloads, resolves, or installs submitted packages.
+
+The endpoint accepts only an existing PROPOSED capability and source matching its
+registered SHA-256. The response explicitly reports `dependencies_installed: false`.
+External modules are inventory findings, not an approval or an installation plan.
+A future lockfile resolver must verify exact versions, hashes, licenses, provenance,
+and offline availability before an artifact can enter an isolated test environment.
+
+Five dependency-inspector tests and one API contract test were added. They have not
+been executed. The Rust isolation protocol remains preflight-only; process execution,
+authenticated IPC, deadlines, and an effective sandbox are not implemented. No
+submitted capability source is executed by this stage.
