@@ -201,7 +201,7 @@ mod tests {
             ["storage.read".to_owned()].into_iter().collect(),
             ["storage.read".to_owned(), "logging.write".to_owned()].into_iter().collect(),
             Report { checks: REQUIRED_KERNEL_CHECKS.iter().map(|name| Check {
-                name, state: State::Available, evidence: "verified".to_owned(),
+                name: *name, state: State::Available, evidence: "verified".to_owned(),
             }).collect() },
             true, true, true, true, true, true,
         )
