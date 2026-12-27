@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Tests for bounded declarative ALPHA component requests."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SDK = ROOT / "alpha-layer" / "component-sdk"
+sys.path.insert(0, str(SDK))
+
+from alpha_component_request import (
+    normalize_request, load_request, ComponentRequestError,
+)
+
+
+def valid_payload():
+    return {
+        "schema_version": 1,
+        "component_id": "org.jazbelx.project-store",
+        "name": "Project Store",
+        "purpose": "Provide local project metadata storage.",
+        "features": ["Create project records", "List project records"],
+        "dependencies": [],
+        "requested_permissions": ["storage.project_data"],
+        "declared_effects": ["reads_user_data", "writes_user_data"],
+        "acceptance_criteria": ["Records persist between sessions"],
+    }
+
+
+class ComponentRequestTests(unittest.TestCase):
+    def test_normalizes_valid_request_and_hashes_it(self):
+        spec = normalize_request(valid_payload())
+        self.assertEqual(spec["component"]["language"], "rust")
+        self.assertEqual(spec["requirements"]["features"], [
+            "Create project records", "List project records"
+        ])
+        self.assertEqual(len(spec["request_sha256"]), 64)
+        self.assertFalse(spec["generation"]["source_generation_performed"])
+        self.assertFalse(spec["security"]["permission_grants_performed"])
+
+    def test_rejects_unknown_fields(self):
+        payload = valid_payload()
+        payload["shell_command"] = "arbitrary command"
+        with self.assertRaises(ComponentRequestError):
+            normalize_request(payload)
+
+    def test_rejects_unrecognized_permissions(self):
+        payload = valid_payload()
+        payload["requested_permissions"] = ["root.shell"]
+        with self.assertRaises(ComponentRequestError):
+            normalize_request(payload)
+
+    def test_rejects_duplicate_features(self):
+        payload = valid_payload()
+        payload["features"] = ["same", "same"]
+        with self.assertRaises(ComponentRequestError):
+            normalize_request(payload)
+
+    def test_rejects_unsupported_language(self):
+        payload = valid_payload()
+        payload["language"] = "python"
+        with self.assertRaises(ComponentRequestError):
+            normalize_request(payload)
+
+    def test_loads_bounded_json_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "request.json"
+            import json
+            source.write_text(json.dumps(valid_payload()), encoding="utf-8")
+            spec = load_request(source)
+            self.assertEqual(spec["component"]["component_id"],
+                             "org.jazbelx.project-store")
+
+
+if __name__ == "__main__":
+    unittest.main()
