@@ -9,7 +9,8 @@ from dataclasses import dataclass
 import os
 import re
 from pathlib import Path
-from typing import Any
+import threading
+from typing import Any, Callable
 
 from .permissions import Action, Decision, Operation, PermissionBroker
 from .sandbox import SandboxRunner, SandboxUnavailable
@@ -23,8 +24,12 @@ class WorkerOutcome:
     detail: str
 
 
+class _LeaseLost(RuntimeError):
+    """The worker can no longer prove ownership of its active task."""
+
+
 class SandboxWorker:
-    """Execute one approved task using a fixed server-side handler registry."""
+    """Execute approved tasks through a fixed server-side handler registry."""
 
     def __init__(
         self,
@@ -34,7 +39,7 @@ class SandboxWorker:
         *,
         worker_id: str,
     ):
-        if not worker_id or len(worker_id) > 128:
+        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
             raise ValueError("A valid worker_id is required")
         if sandbox.workspace != permissions.workspace:
             raise ValueError("Sandbox and PermissionBroker must use the same workspace")
@@ -43,24 +48,78 @@ class SandboxWorker:
         self.sandbox = sandbox
         self.worker_id = worker_id
 
-    def run_once(self) -> WorkerOutcome:
-        task = self.queue.claim(self.worker_id)
-        if task is None:
-            return WorkerOutcome(None, "idle", "No approved pending tasks.")
+    def _dispatch_with_heartbeat(self, task: Task, *, lease_seconds: int) -> dict[str, Any]:
+        """Renew the queue lease while dispatch is active; fail closed on any renewal error."""
+        stop_heartbeat = threading.Event()
+        lease_lost = threading.Event()
+        interval = max(1.0, lease_seconds / 3.0)
+
+        def renew() -> None:
+            while not stop_heartbeat.wait(interval):
+                try:
+                    self.queue.renew_lease(
+                        task.task_id, self.worker_id, lease_seconds=lease_seconds
+                    )
+                except Exception:
+                    # A failed renewal is treated as loss of ownership. Do not
+                    # guess whether the database or another worker still owns it.
+                    lease_lost.set()
+                    return
+
+        heartbeat = threading.Thread(
+            target=renew,
+            name=f"alpha-lease-{task.task_id[:8]}",
+            daemon=True,
+        )
+        heartbeat.start()
         try:
             result = self._dispatch(task)
-            completed = self.queue.complete(task.task_id, self.worker_id, result)
-            return WorkerOutcome(completed.task_id, completed.status, "Task completed.")
+        finally:
+            stop_heartbeat.set()
+            # SQLite calls have a bounded busy timeout. Do not wait indefinitely
+            # for a heartbeat thread if the database is unavailable.
+            heartbeat.join(timeout=11.0)
+
+        if heartbeat.is_alive() or lease_lost.is_set():
+            raise _LeaseLost("Worker lease renewal failed; task completion was withheld.")
+        return result
+
+    def run_once(
+        self, *, lease_seconds: int = 60, on_state: Callable[[str], None] | None = None
+    ) -> WorkerOutcome:
+        """Process at most one approved task while maintaining its queue lease."""
+        if not 5 <= lease_seconds <= 3600:
+            raise ValueError("lease_seconds must be between 5 and 3600")
+        task = self.queue.claim(self.worker_id, lease_seconds=lease_seconds)
+        if task is None:
+            return WorkerOutcome(None, "idle", "No approved pending tasks.")
+        if on_state is not None:
+            on_state("BUSY")
+
+        try:
+            result = self._dispatch_with_heartbeat(task, lease_seconds=lease_seconds)
+        except _LeaseLost:
+            # Do not complete or fail a task after ownership becomes uncertain.
+            return WorkerOutcome(task.task_id, "lease_lost", "Lease ownership lost; completion withheld.")
         except SandboxUnavailable as exc:
-            # Keep the task retryable; never fall back to host execution.
             failed = self.queue.fail(task.task_id, self.worker_id, str(exc), retry=True)
             return WorkerOutcome(failed.task_id, failed.status, "Sandbox unavailable; task left retryable.")
         except (ValueError, PermissionError) as exc:
             failed = self.queue.fail(task.task_id, self.worker_id, str(exc), retry=False)
             return WorkerOutcome(failed.task_id, failed.status, "Task rejected by worker policy.")
         except Exception as exc:
-            failed = self.queue.fail(task.task_id, self.worker_id, f"Worker error: {type(exc).__name__}", retry=False)
+            failed = self.queue.fail(
+                task.task_id, self.worker_id,
+                f"Worker error: {type(exc).__name__}", retry=False,
+            )
             return WorkerOutcome(failed.task_id, failed.status, "Task failed; internal details withheld.")
+
+        try:
+            completed = self.queue.complete(task.task_id, self.worker_id, result)
+        except ValueError:
+            # The lease may have expired between the final heartbeat and commit.
+            return WorkerOutcome(task.task_id, "lease_lost", "Lease expired before completion; result not committed.")
+        return WorkerOutcome(completed.task_id, completed.status, "Task completed.")
 
     def _read_workspace_file(self, task: Task) -> dict[str, Any]:
         if set(task.payload) != {"path"}:
@@ -129,7 +188,6 @@ class SandboxWorker:
             "preview": content[:1200],
             "preview_truncated": len(content) > 1200,
         }
-
 
     def execute_workflow_task(self, task: Task) -> dict[str, Any]:
         """Dispatch one pre-authorized workflow step through the fixed handler registry."""
