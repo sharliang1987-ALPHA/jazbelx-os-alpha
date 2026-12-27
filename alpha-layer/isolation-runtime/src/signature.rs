@@ -234,3 +234,150 @@ mod tests {
             Err(SignatureVerificationError::CryptographicBackendUnavailable));
     }
 }
+
+
+// Durable trust-store state. Persistence protects against accidental loss, not
+// malicious rollback or replacement of the storage backend.
+use serde::{Deserialize, Serialize};
+use alpha_native_storage::{
+    StorageBackend, StorageError, StorageNamespace, StorageTransaction, MAX_VALUE_BYTES,
+};
+
+const TRUST_STORE_SCHEMA_VERSION: u16 = 1;
+const TRUST_STORE_STORAGE_KEY: &[u8] = b"publisher-trust/state-v1";
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct PersistedTrustStore {
+    schema_version: u16,
+    store: TrustedKeyStore,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PersistentTrustStoreError {
+    Storage(String),
+    CorruptState,
+    StateTooLarge,
+    Trust(TrustStoreError),
+}
+
+impl fmt::Display for PersistentTrustStoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}", self)
+    }
+}
+impl std::error::Error for PersistentTrustStoreError {}
+
+/// Runtime-owned durable publisher trust store. The caller must ensure that
+/// the namespace is writable only by the trusted security/runtime authority.
+pub struct PersistentTrustedKeyStore<B: StorageBackend> {
+    backend: B,
+    namespace: StorageNamespace,
+}
+
+impl<B: StorageBackend> PersistentTrustedKeyStore<B> {
+    pub fn open(
+        backend: B,
+        namespace: StorageNamespace,
+    ) -> Result<Self, PersistentTrustStoreError> {
+        let store = Self { backend, namespace };
+        let _ = store.load()?;
+        Ok(store)
+    }
+
+    pub fn load(&self) -> Result<TrustedKeyStore, PersistentTrustStoreError> {
+        let generation = self.backend.current_generation(&self.namespace)
+            .map_err(persistent_storage_error)?;
+        let stored = self.backend.read_at(
+            &self.namespace, generation, TRUST_STORE_STORAGE_KEY,
+        ).map_err(persistent_storage_error)?;
+        match stored {
+            None => Ok(TrustedKeyStore::new()),
+            Some(value) => {
+                let persisted: PersistedTrustStore = serde_json::from_slice(&value.bytes)
+                    .map_err(|_| PersistentTrustStoreError::CorruptState)?;
+                if persisted.schema_version != TRUST_STORE_SCHEMA_VERSION {
+                    return Err(PersistentTrustStoreError::CorruptState);
+                }
+                validate_trust_store(&persisted.store)?;
+                Ok(persisted.store)
+            }
+        }
+    }
+
+    fn update(
+        &mut self,
+        operation: impl FnOnce(&mut TrustedKeyStore) -> Result<(), TrustStoreError>,
+    ) -> Result<(), PersistentTrustStoreError> {
+        let mut transaction = StorageTransaction::begin(
+            &mut self.backend, self.namespace.clone(),
+        ).map_err(persistent_storage_error)?;
+        let mut store = match transaction.get(TRUST_STORE_STORAGE_KEY)
+            .map_err(persistent_storage_error)? {
+            Some(bytes) => {
+                let persisted: PersistedTrustStore = serde_json::from_slice(&bytes)
+                    .map_err(|_| PersistentTrustStoreError::CorruptState)?;
+                if persisted.schema_version != TRUST_STORE_SCHEMA_VERSION {
+                    return Err(PersistentTrustStoreError::CorruptState);
+                }
+                validate_trust_store(&persisted.store)?;
+                persisted.store
+            }
+            None => TrustedKeyStore::new(),
+        };
+        operation(&mut store).map_err(PersistentTrustStoreError::Trust)?;
+        validate_trust_store(&store)?;
+        let bytes = serde_json::to_vec(&PersistedTrustStore {
+            schema_version: TRUST_STORE_SCHEMA_VERSION,
+            store,
+        }).map_err(|_| PersistentTrustStoreError::CorruptState)?;
+        if bytes.len() > MAX_VALUE_BYTES {
+            return Err(PersistentTrustStoreError::StateTooLarge);
+        }
+        transaction.put(TRUST_STORE_STORAGE_KEY.to_vec(), bytes)
+            .map_err(persistent_storage_error)?;
+        transaction.commit().map_err(persistent_storage_error)?;
+        Ok(())
+    }
+
+    pub fn register_ed25519(
+        &mut self, key_id: &str, public_key: &[u8],
+    ) -> Result<(), PersistentTrustStoreError> {
+        self.update(|store| store.register_ed25519(key_id, public_key))
+    }
+
+    pub fn revoke(&mut self, key_id: &str) -> Result<(), PersistentTrustStoreError> {
+        self.update(|store| store.revoke(key_id))
+    }
+
+    pub fn is_active(&self, key_id: &str) -> Result<bool, PersistentTrustStoreError> {
+        Ok(self.load()?.is_active(key_id))
+    }
+
+    pub fn len(&self) -> Result<usize, PersistentTrustStoreError> {
+        Ok(self.load()?.len())
+    }
+
+    pub fn is_empty(&self) -> Result<bool, PersistentTrustStoreError> {
+        Ok(self.load()?.is_empty())
+    }
+}
+
+fn persistent_storage_error(error: StorageError) -> PersistentTrustStoreError {
+    PersistentTrustStoreError::Storage(format!("{error:?}"))
+}
+
+fn validate_trust_store(store: &TrustedKeyStore) -> Result<(), PersistentTrustStoreError> {
+    if store.keys.len() > MAX_TRUSTED_KEYS {
+        return Err(PersistentTrustStoreError::CorruptState);
+    }
+    for (key_id, key) in &store.keys {
+        if !valid_key_id(key_id)
+            || key.key_id != *key_id
+            || key.algorithm != SignatureAlgorithm::Ed25519
+        {
+            return Err(PersistentTrustStoreError::CorruptState);
+        }
+    }
+    Ok(())
+}
