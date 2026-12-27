@@ -681,3 +681,12 @@ The request validator checks exact operation shape, unique target, parameter map
 This is real but intentionally limited Rust implementation generation. It does not generate filesystem/database persistence, networking, process execution, permissions, unsafe code, or arbitrary source snippets. Functions without an operation remain declarations in the trait and therefore still require an implementation before a complete concrete implementation can compile. No compiler, tests, or generated code have been executed.
 
 The coordinator now reports generated operation count and output path. Request and integration tests cover a nonzero predicate and reject a signature mismatch. Tests remain unexecuted.
+
+
+## Complete Pure Operation Implementations
+
+The pure operation generator now supports four operation forms: `identity`, `is_nonzero`, `equals`, and `return_zero`. If a request supplies any operations, every function in its interface must have exactly one supported implementation. This is checked during request normalization and again by the generator, so the generated Rust trait implementation is complete rather than a partial `impl` that cannot compile.
+
+The integration fixture covers a `ProjectStore` implementation: `create_project(u64) -> bool` maps to `is_nonzero`, and `list_projects() -> u32` maps to `return_zero`. The generated implementation imports the trait from `crate::alpha_interface`.
+
+These operations are deliberately illustrative pure functions. In particular, `return_zero` is a placeholder behavior, not a real project listing implementation. The generator does not yet produce persistent project storage, CRUD behavior, database access, or arbitrary business logic. No compilation or tests have been run.
