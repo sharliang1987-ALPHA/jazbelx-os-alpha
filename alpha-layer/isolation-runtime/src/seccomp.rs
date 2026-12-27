@@ -1,9 +1,9 @@
-use serde::{Deserialize, Serialize};
 //! Declarative classic-BPF seccomp policy compiler.
 //!
 //! This module only compiles and validates a filter program. It never calls
 //! prctl/seccomp, changes process state, or claims that a workload is confined.
 //! The initial backend is intentionally pinned to Linux x86_64.
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 pub const AUDIT_ARCH_X86_64: u32 = 0xC000_003E;
