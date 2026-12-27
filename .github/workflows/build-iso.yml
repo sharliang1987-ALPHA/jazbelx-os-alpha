@@ -69,6 +69,17 @@ jobs:
           set -euo pipefail
           python3 ci/validate-alpha-preflight.py jazbelx-os-alpha-0.1.zip alpha-layer ci/test-iso-qemu.sh
 
+      - name: Enforce owner-root trust material gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This pipeline currently emits development/candidate ISOs only.
+          # Until boot-time Ed25519 verification is integrated, do not embed
+          # an unverified owner-root manifest or any installation private key.
+          python3 ci/guard-owner-root-image.py alpha-layer/config/includes.chroot jazbelx-os-alpha/build/config/includes.chroot
+          python3 ci/test-owner-root-image-guard.py
+          python3 ci/test-owner-root-manifest-tool.py
+
       - name: Install Debian Trixie live-build without replacing host boot packages
         shell: bash
         run: |
