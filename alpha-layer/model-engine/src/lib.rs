@@ -235,6 +235,19 @@ pub fn parse_gguf<R: Read + Seek>(
     if tensor_count > limits.max_tensor_entries { return Err(ParseError::LimitExceeded("tensor entries")); }
     if metadata_count > limits.max_metadata_entries { return Err(ParseError::LimitExceeded("metadata entries")); }
 
+    // A metadata entry needs at least an 8-byte key length and a 4-byte
+    // value-type tag. A tensor descriptor needs at least 32 bytes:
+    // name length, rank, one dimension, tensor type and relative offset.
+    // These conservative lower bounds prevent hostile header counts from
+    // triggering large allocations before the corresponding records exist.
+    let remaining = file_len.checked_sub(r.pos).ok_or(ParseError::ArithmeticOverflow)?;
+    if metadata_count > remaining / 12 {
+        return Err(ParseError::Truncated);
+    }
+    if tensor_count > remaining / 32 {
+        return Err(ParseError::Truncated);
+    }
+
     let mut keys: HashSet<Vec<u8>> = HashSet::new();
     let mut alignment = DEFAULT_ALIGNMENT;
     let mut architecture: Option<Vec<u8>> = None;
@@ -568,6 +581,24 @@ mod tests {
         b.extend_from_slice(&TENSOR_F32.to_le_bytes());
         b.extend_from_slice(&0u64.to_le_bytes());
         assert_eq!(parse_bytes(&b), Err(ParseError::ArithmeticOverflow));
+    }
+
+    #[test]
+    fn rejects_metadata_count_impossible_for_file_before_loop() {
+        let b = header(0, 2);
+        assert_eq!(parse_bytes(&b), Err(ParseError::Truncated));
+    }
+
+    #[test]
+    fn rejects_tensor_count_impossible_for_file_before_allocation() {
+        let b = header(65_536, 0);
+        let mut limits = Limits::default();
+        limits.max_tensor_entries = 65_536;
+        let mut cursor = std::io::Cursor::new(b.clone());
+        assert_eq!(
+            parse_gguf(&mut cursor, b.len() as u64, &limits),
+            Err(ParseError::Truncated)
+        );
     }
 
     #[test]
