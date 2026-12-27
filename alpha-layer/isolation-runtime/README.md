@@ -344,11 +344,13 @@ tests have been executed for this change, and the lockfile was updated from the 
 local dependency graph but still requires Cargo validation.
 
 
-## Fail-closed component admission controller (source implemented; not wired)
+## Fail-closed component admission controller (source implemented; not wired to ProcessSupervisor)
 
 The `admission` module introduces an explicit admission decision after profile resolution.
-It checks the artifact SHA-256 representation, independent artifact-integrity and signature
-verification results, exact component identity and class, requested-versus-granted
+It requires an `ArtifactVerification` token produced by `verify_artifact_sha256`; callers
+can no longer supply a digest string plus an `artifact_integrity_verified` boolean. The
+admission digest is derived directly from that token. It also checks the independent
+publisher-signature result, exact component identity and class, requested-versus-granted
 capabilities, required kernel preflight evidence, and verified cgroup, seccomp, namespace,
 filesystem, privilege-drop and process-tree controls.
 
@@ -357,11 +359,11 @@ requests must be a subset of the Runtime grants. The resulting permit is bound t
 component ID, artifact digest, profile ID/version and component class; callers can inspect
 these fields but cannot construct a permit directly.
 
-The evidence constructor is crate-private by design. Only a future trusted Runtime
-integration inside this crate may assemble evidence, and it must source each field from
-the corresponding verifier/probe rather than caller assertions. The module itself does
-not hash files, validate signatures, install seccomp, create namespaces, configure cgroups,
-drop privileges or supervise process trees. It is not yet connected to ProcessSupervisor
+The evidence constructor is crate-private by design. Its artifact-integrity input is now
+a non-forgeable verifier token; signature and isolation booleans still require future
+trusted producers inside the crate and must not be populated from caller assertions. The
+module does not validate publisher signatures, install seccomp, create namespaces,
+configure cgroups, drop privileges or supervise process trees. It is not yet connected to ProcessSupervisor
 and does not launch anything.
 
 Four initial unit tests cover successful gate evaluation, missing capability grants,
