@@ -25,6 +25,7 @@ pub enum AdmissionDenial {
     ProfileExecutionNotPrepared,
     MissingCapabilityGrant(String),
     KernelEvidenceMissing(String),
+    DuplicateKernelEvidence(String),
     KernelEvidenceNotAvailable(String),
     CgroupNotVerified,
     SeccompNotVerified,
@@ -130,12 +131,14 @@ pub fn evaluate_admission(
         denials.push(AdmissionDenial::MissingCapabilityGrant(requested.clone()));
     }
     for required in REQUIRED_KERNEL_CHECKS {
-        match evidence.kernel_report.checks.iter().find(|check| check.name == *required) {
-            None => denials.push(AdmissionDenial::KernelEvidenceMissing((*required).to_owned())),
-            Some(check) if check.state != State::Available => denials.push(
+        let mut matches = evidence.kernel_report.checks.iter().filter(|check| check.name == *required);
+        match (matches.next(), matches.next()) {
+            (None, _) => denials.push(AdmissionDenial::KernelEvidenceMissing((*required).to_owned())),
+            (Some(_), Some(_)) => denials.push(AdmissionDenial::DuplicateKernelEvidence((*required).to_owned())),
+            (Some(check), None) if check.state != State::Available => denials.push(
                 AdmissionDenial::KernelEvidenceNotAvailable((*required).to_owned())
             ),
-            Some(_) => {}
+            (Some(_), None) => {}
         }
     }
     if !evidence.cgroup_scope_verified { denials.push(AdmissionDenial::CgroupNotVerified); }
@@ -235,6 +238,17 @@ mod tests {
         value.kernel_report.checks[0].state = State::Unknown;
         assert!(evaluate_admission(&profile(), value).unwrap_err().contains(
             &AdmissionDenial::KernelEvidenceNotAvailable("kernel_os".to_owned())
+        ));
+    }
+
+    #[test]
+    fn rejects_ambiguous_duplicate_kernel_evidence() {
+        let mut value = evidence();
+        value.kernel_report.checks.push(Check {
+            name: "kernel_os", state: State::Available, evidence: "duplicate".to_owned(),
+        });
+        assert!(evaluate_admission(&profile(), value).unwrap_err().contains(
+            &AdmissionDenial::DuplicateKernelEvidence("kernel_os".to_owned())
         ));
     }
 
