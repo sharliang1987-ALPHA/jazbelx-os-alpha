@@ -55,6 +55,25 @@ class OperationGeneratorTests(unittest.TestCase):
                 {"function": "count", "kind": "return_zero", "params": []},
             ])
 
+    def test_rejects_rust_identifier_injection_in_interface_name(self):
+        malicious = dict(self.interface)
+        malicious["name"] = "ProjectStore; compile_error!(\"injected\")"
+        with self.assertRaises(OperationGenerationError):
+            render_implementation(malicious, [])
+
+    def test_rejects_malformed_direct_operation_target(self):
+        with self.assertRaises(OperationGenerationError):
+            render_implementation(self.interface, [
+                {"function": ["is_valid"], "kind": "is_nonzero", "params": ["project_id"]}
+            ])
+
+    def test_rejects_malformed_direct_parameter_mapping(self):
+        with self.assertRaises(OperationGenerationError):
+            render_implementation(self.interface, [
+                {"function": "is_valid", "kind": "is_nonzero", "params": [1]},
+                {"function": "count", "kind": "return_zero", "params": []},
+            ])
+
     def test_rejects_unsupported_operation_kind(self):
         with self.assertRaises(OperationGenerationError):
             render_implementation(self.interface, [
