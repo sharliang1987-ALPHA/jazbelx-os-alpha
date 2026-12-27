@@ -180,13 +180,13 @@ struct CgroupLimitSnapshot {
     io_max: Option<String>,
 }
 
-fn read_trimmed(path: &str, name: &str) -> Option<String> {
+fn read_cgroup_file(path: &str, name: &str) -> Option<String> {
     fs::read_to_string(format!("{path}/{name}")).ok().map(|value| value.trim().to_owned())
 }
 
 fn parse_limit_value(value: Option<String>) -> Option<String> {
     let value = value?;
-    if value == "max" || value.bytes().all(|byte| byte.is_ascii_digit()) {
+    if !value.is_empty() && (value == "max" || value.bytes().all(|byte| byte.is_ascii_digit())) {
         Some(value)
     } else {
         None
@@ -200,24 +200,27 @@ fn parse_u64_value(value: Option<String>) -> Option<u64> {
 fn parse_cpu_max(value: Option<String>) -> (Option<String>, Option<u64>) {
     let value = match value { Some(value) => value, None => return (None, None) };
     let mut parts = value.split_whitespace();
-    let quota = parts.next()?;
-    let period = parts.next()?.parse::<u64>().ok()?;
-    if parts.next().is_some() || period == 0 { return (None, None); }
+    let quota = match parts.next() { Some(value) => value, None => return (None, None) };
+    let period = match parts.next().and_then(|value| value.parse::<u64>().ok()) {
+        Some(value) if value > 0 => value,
+        _ => return (None, None),
+    };
+    if parts.next().is_some() { return (None, None); }
     if quota != "max" && quota.parse::<u64>().is_err() { return (None, None); }
     (Some(quota.to_owned()), Some(period))
 }
 
 fn cgroup_limit_snapshot(path: &str) -> CgroupLimitSnapshot {
-    let (cpu_quota, cpu_period) = parse_cpu_max(read_trimmed(path, "cpu.max"));
+    let (cpu_quota, cpu_period) = parse_cpu_max(read_cgroup_file(path, "cpu.max"));
     CgroupLimitSnapshot {
-        memory_max: parse_limit_value(read_trimmed(path, "memory.max")),
-        memory_high: parse_limit_value(read_trimmed(path, "memory.high")),
-        memory_current: parse_u64_value(read_trimmed(path, "memory.current")),
+        memory_max: parse_limit_value(read_cgroup_file(path, "memory.max")),
+        memory_high: parse_limit_value(read_cgroup_file(path, "memory.high")),
+        memory_current: parse_u64_value(read_cgroup_file(path, "memory.current")),
         cpu_quota,
         cpu_period,
-        pids_max: parse_limit_value(read_trimmed(path, "pids.max")),
-        pids_current: parse_u64_value(read_trimmed(path, "pids.current")),
-        io_max: read_trimmed(path, "io.max"),
+        pids_max: parse_limit_value(read_cgroup_file(path, "pids.max")),
+        pids_current: parse_u64_value(read_cgroup_file(path, "pids.current")),
+        io_max: read_cgroup_file(path, "io.max"),
     }
 }
 
