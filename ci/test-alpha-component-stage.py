@@ -42,16 +42,19 @@ class ComponentStageTests(unittest.TestCase):
             "artifact_size": len(self.entries["payload/component.bin"]),
         }
         self.plan = {
+            "schema_version": 1,
             "status": "READY_FOR_AUTHORIZED_TRANSACTION_REVIEW",
             "component_id": self.manifest["component_id"],
             "version": self.manifest["version"],
             "package_sha256": "b" * 64,
             "source_sha256": self.manifest["source_sha256"],
             "artifact_sha256": self.manifest["artifact_sha256"],
-            "plan_sha256": "c" * 64,
             "permissions_granted": False,
+            "activation_performed": False,
             "install_permitted": False,
         }
+        canonical = json.dumps(self.plan, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        self.plan["plan_sha256"] = hashlib.sha256(canonical).hexdigest()
         self.inspection = {
             "package_sha256": self.plan["package_sha256"],
             "package_entries": len(self.entries),
