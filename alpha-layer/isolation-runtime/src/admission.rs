@@ -5,6 +5,7 @@
 //! from the artifact verifier, manifest parser, capability manager and active
 //! kernel probes. An admission result is not yet wired to ProcessSupervisor.
 use crate::profile::{CompiledIsolationProfile, ComponentClass};
+use crate::artifact_verifier::ArtifactVerification;
 use crate::{Report, State};
 use std::collections::BTreeSet;
 
@@ -18,7 +19,6 @@ const REQUIRED_KERNEL_CHECKS: &[&str] = &[
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AdmissionDenial {
     InvalidArtifactDigest,
-    ArtifactIntegrityNotVerified,
     ArtifactSignatureNotVerified,
     ComponentIdentityMismatch,
     ComponentClassMismatch,
@@ -58,8 +58,7 @@ pub struct AdmissionEvidence {
     component_id: String,
     manifest_component_id: String,
     manifest_class: ComponentClass,
-    artifact_sha256: String,
-    artifact_integrity_verified: bool,
+    artifact: ArtifactVerification,
     artifact_signature_verified: bool,
     requested_capabilities: BTreeSet<String>,
     granted_capabilities: BTreeSet<String>,
@@ -78,8 +77,7 @@ impl AdmissionEvidence {
         component_id: String,
         manifest_component_id: String,
         manifest_class: ComponentClass,
-        artifact_sha256: String,
-        artifact_integrity_verified: bool,
+        artifact: ArtifactVerification,
         artifact_signature_verified: bool,
         requested_capabilities: BTreeSet<String>,
         granted_capabilities: BTreeSet<String>,
@@ -92,8 +90,8 @@ impl AdmissionEvidence {
         process_tree_control_verified: bool,
     ) -> Self {
         Self {
-            component_id, manifest_component_id, manifest_class, artifact_sha256,
-            artifact_integrity_verified, artifact_signature_verified,
+            component_id, manifest_component_id, manifest_class, artifact,
+            artifact_signature_verified,
             requested_capabilities, granted_capabilities, kernel_report,
             cgroup_scope_verified, seccomp_installed_and_verified,
             namespace_isolation_verified, filesystem_isolation_verified,
@@ -107,11 +105,8 @@ pub fn evaluate_admission(
     evidence: AdmissionEvidence,
 ) -> Result<AdmissionPermit, Vec<AdmissionDenial>> {
     let mut denials = Vec::new();
-    if !is_sha256_hex(&evidence.artifact_sha256) {
+    if !is_sha256_hex(evidence.artifact.sha256()) {
         denials.push(AdmissionDenial::InvalidArtifactDigest);
-    }
-    if !evidence.artifact_integrity_verified {
-        denials.push(AdmissionDenial::ArtifactIntegrityNotVerified);
     }
     if !evidence.artifact_signature_verified {
         denials.push(AdmissionDenial::ArtifactSignatureNotVerified);
@@ -153,7 +148,7 @@ pub fn evaluate_admission(
     }
     Ok(AdmissionPermit {
         component_id: evidence.component_id,
-        artifact_sha256: evidence.artifact_sha256,
+        artifact_sha256: evidence.artifact.sha256().to_owned(),
         profile_id: profile.profile_id.clone(),
         profile_version: profile.version,
         component_class: profile.component_class,
@@ -174,6 +169,9 @@ fn profile_component_id_is_invalid(value: &str) -> bool {
 mod tests {
     use super::*;
     use crate::{Check, Report, State};
+    use crate::artifact_verifier::verify_artifact_sha256;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
     use crate::profile::{CompiledIsolationProfile, NamespacePolicy};
     use crate::resource_policy::ResourcePolicy;
     use crate::seccomp::{CompiledSeccompPolicy, BpfInstruction, AUDIT_ARCH_X86_64, SECCOMP_RET_ERRNO, EPERM};
@@ -199,9 +197,18 @@ mod tests {
     }
 
     fn evidence() -> AdmissionEvidence {
+        let fixture_path = std::env::temp_dir().join(format!(
+            "alpha-admission-{}-{}", std::process::id(), NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::write(&fixture_path, b"alpha admission fixture").unwrap();
+        let artifact = verify_artifact_sha256(
+            &fixture_path,
+            "3565ce9ed854e2d1d4eb8e4326cae80f104407e3a3075daf709a5928474f89e6",
+        ).expect("fixture must be verified by the platform artifact verifier");
+        let _ = std::fs::remove_file(&fixture_path);
         AdmissionEvidence::from_runtime(
             "alpha-worker-1".to_owned(), "alpha-worker-1".to_owned(),
-            ComponentClass::Worker, "a".repeat(64), true, true,
+            ComponentClass::Worker, artifact, true,
             ["storage.read".to_owned()].into_iter().collect(),
             ["storage.read".to_owned(), "logging.write".to_owned()].into_iter().collect(),
             Report { checks: REQUIRED_KERNEL_CHECKS.iter().map(|name| Check {
@@ -265,12 +272,10 @@ mod tests {
     #[test]
     fn rejects_unverified_artifact_identity_and_isolation() {
         let mut value = evidence();
-        value.artifact_sha256 = "not-a-digest".to_owned();
         value.artifact_signature_verified = false;
         value.cgroup_scope_verified = false;
         value.seccomp_installed_and_verified = false;
         let denials = evaluate_admission(&profile(), value).unwrap_err();
-        assert!(denials.contains(&AdmissionDenial::InvalidArtifactDigest));
         assert!(denials.contains(&AdmissionDenial::ArtifactSignatureNotVerified));
         assert!(denials.contains(&AdmissionDenial::CgroupNotVerified));
         assert!(denials.contains(&AdmissionDenial::SeccompNotVerified));
