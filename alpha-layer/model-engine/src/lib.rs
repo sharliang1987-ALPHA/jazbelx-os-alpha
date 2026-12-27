@@ -103,9 +103,6 @@ impl<'a, R: Read + Seek> Reader<'a, R> {
     fn u32(&mut self) -> Result<u32, ParseError> {
         let mut b = [0; 4]; self.read_exact(&mut b)?; Ok(u32::from_le_bytes(b))
     }
-    fn i32(&mut self) -> Result<i32, ParseError> {
-        let mut b = [0; 4]; self.read_exact(&mut b)?; Ok(i32::from_le_bytes(b))
-    }
     fn u64(&mut self) -> Result<u64, ParseError> {
         let mut b = [0; 8]; self.read_exact(&mut b)?; Ok(u64::from_le_bytes(b))
     }
@@ -216,6 +213,8 @@ pub fn parse_gguf<R: Read + Seek>(
 ) -> Result<GgufInventory, ParseError> {
     if file_len > limits.max_file_bytes { return Err(ParseError::LimitExceeded("file bytes")); }
     if file_len < 24 { return Err(ParseError::Truncated); }
+    let actual_len = input.seek(SeekFrom::End(0)).map_err(|_| ParseError::Io)?;
+    if actual_len != file_len { return Err(ParseError::InvalidHeader); }
     input.seek(SeekFrom::Start(0)).map_err(|_| ParseError::Io)?;
     let mut r = Reader::new(input, file_len, limits);
     let mut magic = [0; 4]; r.read_exact(&mut magic)?;
@@ -363,6 +362,126 @@ mod tests {
         data[type_offset..type_offset + 4].copy_from_slice(&2u32.to_le_bytes());
         let mut cursor = std::io::Cursor::new(data.clone());
         assert_eq!(parse_gguf(&mut cursor, data.len() as u64, &Limits::default()), Err(ParseError::UnsupportedTensorType(2)));
+    }
+
+
+    fn header(tensors: i64, metadata: i64) -> Vec<u8> {
+        let mut b = Vec::new();
+        b.extend_from_slice(b"GGUF");
+        b.extend_from_slice(&3u32.to_le_bytes());
+        b.extend_from_slice(&tensors.to_le_bytes());
+        b.extend_from_slice(&metadata.to_le_bytes());
+        b
+    }
+
+    fn push_string(b: &mut Vec<u8>, value: &[u8]) {
+        b.extend_from_slice(&(value.len() as u64).to_le_bytes());
+        b.extend_from_slice(value);
+    }
+
+    fn one_tensor(name: &[u8], dimension: i64, offset: u64) -> Vec<u8> {
+        let mut b = header(1, 0);
+        push_string(&mut b, name);
+        b.extend_from_slice(&1u32.to_le_bytes());
+        b.extend_from_slice(&dimension.to_le_bytes());
+        b.extend_from_slice(&TENSOR_F32.to_le_bytes());
+        b.extend_from_slice(&offset.to_le_bytes());
+        while b.len() % 32 != 0 { b.push(0); }
+        b.extend_from_slice(&vec![0u8; (dimension.max(0) as usize).saturating_mul(4)]);
+        b
+    }
+
+    fn parse_bytes(data: &[u8]) -> Result<GgufInventory, ParseError> {
+        let mut cursor = std::io::Cursor::new(data.to_vec());
+        parse_gguf(&mut cursor, data.len() as u64, &Limits::default())
+    }
+
+    #[test]
+    fn rejects_duplicate_metadata_keys() {
+        let mut b = header(0, 2);
+        for _ in 0..2 {
+            push_string(&mut b, b"general.name");
+            b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+            push_string(&mut b, b"alpha");
+        }
+        assert_eq!(parse_bytes(&b), Err(ParseError::DuplicateKey));
+    }
+
+    #[test]
+    fn rejects_invalid_boolean_scalar() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.test");
+        b.extend_from_slice(&7u32.to_le_bytes());
+        b.push(2);
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("boolean")));
+    }
+
+    #[test]
+    fn rejects_invalid_alignment_metadata() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.alignment");
+        b.extend_from_slice(&TYPE_UINT32.to_le_bytes());
+        b.extend_from_slice(&3u32.to_le_bytes());
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("general.alignment")));
+    }
+
+    #[test]
+    fn rejects_tensor_name_with_nul() {
+        let mut b = one_tensor(b"x", 2, 0);
+        b[24..33].copy_from_slice(&1u64.to_le_bytes());
+        b[32] = 0;
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("tensor name")));
+    }
+
+    #[test]
+    fn rejects_zero_tensor_dimension() {
+        let mut b = one_tensor(b"x", 2, 0);
+        let dimension_offset = 4 + 4 + 8 + 8 + 8 + 1 + 4;
+        b[dimension_offset..dimension_offset + 8].copy_from_slice(&0i64.to_le_bytes());
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("tensor dimension")));
+    }
+
+    #[test]
+    fn rejects_overlapping_tensor_payloads() {
+        let mut b = header(2, 0);
+        for name in [b"x".as_slice(), b"y".as_slice()] {
+            push_string(&mut b, name);
+            b.extend_from_slice(&1u32.to_le_bytes());
+            b.extend_from_slice(&2i64.to_le_bytes());
+            b.extend_from_slice(&TENSOR_F32.to_le_bytes());
+            b.extend_from_slice(&0u64.to_le_bytes());
+        }
+        while b.len() % 32 != 0 { b.push(0); }
+        b.extend_from_slice(&[0u8; 8]);
+        assert_eq!(parse_bytes(&b), Err(ParseError::TensorOverlap));
+    }
+
+    #[test]
+    fn rejects_misaligned_tensor_offset() {
+        let b = one_tensor(b"x", 2, 1);
+        assert_eq!(parse_bytes(&b), Err(ParseError::Misaligned));
+    }
+
+    #[test]
+    fn rejects_caller_supplied_file_length_mismatch() {
+        let b = fixture();
+        let mut cursor = std::io::Cursor::new(b.clone());
+        assert_eq!(
+            parse_gguf(&mut cursor, (b.len() as u64) + 1, &Limits::default()),
+            Err(ParseError::InvalidHeader)
+        );
+    }
+
+    #[test]
+    fn rejects_tensor_dimension_product_overflow() {
+        let mut b = header(1, 0);
+        push_string(&mut b, b"x");
+        b.extend_from_slice(&2u32.to_le_bytes());
+        b.extend_from_slice(&i64::MAX.to_le_bytes());
+        b.extend_from_slice(&2i64.to_le_bytes());
+        b.extend_from_slice(&TENSOR_F32.to_le_bytes());
+        b.extend_from_slice(&0u64.to_le_bytes());
+        assert_eq!(parse_bytes(&b), Err(ParseError::ArithmeticOverflow));
     }
 
     #[test]
