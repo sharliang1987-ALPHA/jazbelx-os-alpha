@@ -304,6 +304,64 @@ mod tests {
         let _ = fs::remove_file(path);
     }
 
+    fn temporary_root(label: &str) -> PathBuf {
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        std::env::temp_dir().join(format!("alpha-journal-{}-{}-{}", label, std::process::id(), nonce))
+    }
+
+    #[test]
+    fn durable_backend_reopens_and_preserves_old_snapshots() {
+        let root = temporary_root("reopen");
+        let ns = StorageNamespace::new("org.jazbelx.test").unwrap();
+        {
+            let mut backend = JournalStorageBackend::open(&root).unwrap();
+            assert_eq!(backend.read_at(&ns, 0, b"missing").unwrap(), None);
+            let receipt = backend.commit(&ns, 0, &[Mutation::Put { key: b"k".to_vec(), value: b"v1".to_vec() }]).unwrap();
+            assert_eq!(receipt.committed_generation, 1);
+            backend.commit(&ns, 1, &[Mutation::Put { key: b"k".to_vec(), value: b"v2".to_vec() }]).unwrap();
+            assert_eq!(backend.read_at(&ns, 1, b"k").unwrap().unwrap().bytes, b"v1");
+            assert_eq!(backend.read_at(&ns, 2, b"k").unwrap().unwrap().bytes, b"v2");
+        }
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            assert_eq!(backend.current_generation(&ns).unwrap(), 2);
+            assert_eq!(backend.read_at(&ns, 1, b"k").unwrap().unwrap().bytes, b"v1");
+            assert_eq!(backend.read_at(&ns, 2, b"k").unwrap().unwrap().bytes, b"v2");
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn exclusive_lock_prevents_two_runtime_writers() {
+        let root = temporary_root("lock");
+        let first = JournalStorageBackend::open(&root).unwrap();
+        assert!(JournalStorageBackend::open(&root).is_err());
+        drop(first);
+        assert!(JournalStorageBackend::open(&root).is_ok());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn recovery_discards_only_an_incomplete_final_frame() {
+        let root = temporary_root("tail");
+        let ns = StorageNamespace::new("org.jazbelx.test").unwrap();
+        {
+            let mut backend = JournalStorageBackend::open(&root).unwrap();
+            backend.commit(&ns, 0, &[Mutation::Put { key: b"k".to_vec(), value: b"v".to_vec() }]).unwrap();
+        }
+        let journal_path = root.join(JOURNAL_NAME);
+        let mut file = OpenOptions::new().append(true).open(&journal_path).unwrap();
+        file.write_all(b"ALP").unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            assert_eq!(backend.current_generation(&ns).unwrap(), 1);
+            assert_eq!(backend.read_at(&ns, 1, b"k").unwrap().unwrap().bytes, b"v");
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn crc32_known_vector() {
         assert_eq!(crc32(b"123456789"), 0xcbf43926);
