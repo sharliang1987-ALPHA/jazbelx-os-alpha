@@ -78,7 +78,7 @@ impl TrustedKeyStore {
     }
 
     /// Revocation is one-way for a key ID. Rotation requires a new key ID.
-    pub fn revoke(&mut self, key_id: &str) -> Result<(), TrustStoreError> {
+    pub(crate) fn revoke(&mut self, key_id: &str) -> Result<(), TrustStoreError> {
         let key = self.keys.get_mut(key_id).ok_or(TrustStoreError::UnknownKey)?;
         key.status = KeyStatus::Revoked;
         Ok(())
@@ -279,7 +279,7 @@ pub struct PersistentTrustedKeyStore<B: StorageBackend> {
 }
 
 impl<B: StorageBackend> PersistentTrustedKeyStore<B> {
-    pub fn open(
+    pub(crate) fn open(
         backend: B,
         namespace: StorageNamespace,
     ) -> Result<Self, PersistentTrustStoreError> {
@@ -343,7 +343,7 @@ impl<B: StorageBackend> PersistentTrustedKeyStore<B> {
         Ok(())
     }
 
-    pub fn register_ed25519(
+    pub(crate) fn register_ed25519(
         &mut self, key_id: &str, public_key: &[u8],
     ) -> Result<(), PersistentTrustStoreError> {
         self.update(|store| store.register_ed25519(key_id, public_key))
