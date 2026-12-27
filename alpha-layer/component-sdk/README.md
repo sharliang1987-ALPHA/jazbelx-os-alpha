@@ -492,3 +492,14 @@ Five tests are defined in `ci/test-alpha-component-activation-approval.py`: cano
 The activation nonce ledger is deliberately separate from `consumed_approvals`, which is reserved for installation approvals. Unique constraints prevent reuse of the activation nonce, approval ID, intent digest or transaction. The operation record retains the expected active generation and pointer digest, the canonical target pointer and its digest, the pointer path and approval expiry. `inspect_activation_operations` provides read-only visibility into pending operations.
 
 This commit does not write the active pointer, grant capabilities, start services, execute component code or claim that SQLite and filesystem operations share one atomic transaction. The pointer-switch phase must be idempotent and recoverable using the durable `PREPARED` record. Five SQLite tests are defined in `ci/test-alpha-component-activation-commit.py`; they have not yet been executed.
+
+
+## Recoverable active-pointer switch
+
+`alpha_component_activation_switch.py` performs the filesystem half of a reserved activation. It requires a durable `PREPARED` operation, revalidates the canonical target pointer digest, checks the stored artifact and store receipt, verifies the expected current pointer generation and digest, and serializes cooperating writers with a per-pointer advisory lock.
+
+The target pointer is written to a same-directory temporary file, flushed with `fsync`, atomically installed with `os.replace`, and followed by a parent-directory `fsync`. Only then is the journal operation advanced to `POINTER_SWITCHED`. It does not grant capabilities, start a service or execute the component.
+
+Crash reconciliation is explicit: if the pointer already equals the exact authorized target while the journal remains `PREPARED`, the operation can be marked `POINTER_SWITCHED` without rewriting the pointer. If the current pointer differs from both the expected prior state and the exact target, the operation is marked `RECOVERY_REQUIRED`; the switch never overwrites an unexpected pointer. This is a recoverable two-resource protocol, not a claim that SQLite and the filesystem share a single atomic transaction.
+
+The advisory lock coordinates ALPHA writers that honor the same lock. It does not prevent an unrelated privileged process from changing the pointer outside this protocol; the implementation rechecks the pointer immediately before replacement but cannot provide a kernel-level compare-and-swap rename against hostile external writers. Five tests are defined in `ci/test-alpha-component-activation-switch.py`; they have not yet been executed.
