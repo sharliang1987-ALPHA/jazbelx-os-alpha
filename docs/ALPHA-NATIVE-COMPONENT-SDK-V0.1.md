@@ -1,0 +1,48 @@
+# ALPHA Native Component SDK v0.1
+
+## Objective
+Allow ALPHA and its developers to create first-party native components in the OS repository, validate them, build them reproducibly, and integrate them through explicit OS/runtime contracts. A component is not considered native merely because it is a Python script or a downloaded package.
+
+## Initial implementation
+- `alpha-layer/component-sdk/templates/rust-library/`: first-party Rust library template with component manifest and Cargo package.
+- `alpha-layer/component-sdk/alpha_component_new.py`: standard-library-only project generator. It creates a new project directory and refuses to overwrite an existing destination.
+- `ci/test-alpha-component-sdk.py`: four tests defined for generation, overwrite refusal and invalid identifiers/names.
+
+Example invocation from the repository root:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_new.py \
+  alpha-layer/components/image-tools \
+  --id org.jazbelx.image-tools \
+  --name 'Image Tools'
+```
+
+The generator only creates source scaffolding. It does not compile, install, activate, grant permissions, modify the live OS, or run generated code.
+
+## Native component kinds
+1. Rust library (`rlib`): linked into a specific approved consumer.
+2. CLI tool: separate executable, invoked only through Runtime capability grants.
+3. User service: separate supervised process with per-user state.
+4. System service: privileged integration requiring explicit administrative approval.
+5. Kernel module: out of initial scope; requires separate ABI, signing, compatibility and recovery design.
+
+## Required component manifest
+Each component must declare a stable ID, semantic version, component kind, API version, target, source tree digest, locked dependencies, build settings, effects, requested permissions, test evidence, SBOM and provenance. Declared effects are not granted permissions.
+
+## Integration lifecycle
+`DRAFT -> PROPOSED -> STATICALLY_VALIDATED -> BUILT_IN_ISOLATION -> TESTED -> REVIEWED -> APPROVED -> STAGED -> INTEGRATED -> AVAILABLE`.
+
+Permission grants remain separate from build approval. Runtime is the only execution/supervision boundary. BUILD ENGINE owns isolated compilation and artifact provenance. Permission Broker authorizes sensitive effects. OS integration owns transactional activation and rollback.
+
+## Safety and reliability requirements
+- No arbitrary host build or host fallback.
+- No dynamic loading into Agent processes by default.
+- Prefer separate processes for services and tools.
+- Stable versioned API/ABI and explicit compatibility declarations.
+- Offline pinned toolchains and dependency lockfiles.
+- Build/test in verified isolation with resource limits and no network by default.
+- Verify hashes, signatures/provenance, SBOM and license evidence.
+- Stage changes, preserve last-known-good version, health-check and rollback atomically.
+- User-visible voice confirmation for sensitive changes; low-risk reversible project-local work can proceed within granted scope.
+
+## Current limitations
+The SDK is a source scaffold and project generator only. BUILD ENGINE currently blocks compilation because verified native isolation is not yet implemented. There is no stable plugin ABI, component installer, activation manager, or live ISO integration. The four tests are defined but have not been executed. Do not label components built, installed, or operational until those stages are implemented and verified.
