@@ -90,3 +90,159 @@ mod tests {
         assert_eq!(parse_process_identity(status), Err(IdentityParseError::DuplicateGid));
     }
 }
+
+
+/// Linux namespace kinds exposed through /proc/<pid>/ns symlink targets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NamespaceKind {
+    User,
+    Mount,
+    Pid,
+    Ipc,
+    Uts,
+    Network,
+}
+
+impl NamespaceKind {
+    pub fn proc_name(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Mount => "mnt",
+            Self::Pid => "pid",
+            Self::Ipc => "ipc",
+            Self::Uts => "uts",
+            Self::Network => "net",
+        }
+    }
+}
+
+/// Parsed kernel namespace identity. The inode is meaningful only together
+/// with its namespace kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NamespaceIdentity {
+    pub kind: NamespaceKind,
+    pub inode: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NamespaceIdentityError {
+    InvalidSyntax,
+    WrongKind,
+    InvalidInode,
+    ZeroInode,
+}
+
+/// Parse an exact /proc namespace link target such as `user:[4026531837]`.
+pub fn parse_namespace_identity(
+    target: &str,
+    expected_kind: NamespaceKind,
+) -> Result<NamespaceIdentity, NamespaceIdentityError> {
+    let (kind, remainder) = target
+        .split_once(":[")
+        .ok_or(NamespaceIdentityError::InvalidSyntax)?;
+    if remainder.len() < 2 || !remainder.ends_with(']') || remainder[..remainder.len() - 1].contains(']') {
+        return Err(NamespaceIdentityError::InvalidSyntax);
+    }
+    let actual_kind = match kind {
+        "user" => NamespaceKind::User,
+        "mnt" => NamespaceKind::Mount,
+        "pid" => NamespaceKind::Pid,
+        "ipc" => NamespaceKind::Ipc,
+        "uts" => NamespaceKind::Uts,
+        "net" => NamespaceKind::Network,
+        _ => return Err(NamespaceIdentityError::WrongKind),
+    };
+    if actual_kind != expected_kind {
+        return Err(NamespaceIdentityError::WrongKind);
+    }
+    let digits = &remainder[..remainder.len() - 1];
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(NamespaceIdentityError::InvalidInode);
+    }
+    let inode = digits.parse::<u64>().map_err(|_| NamespaceIdentityError::InvalidInode)?;
+    if inode == 0 {
+        return Err(NamespaceIdentityError::ZeroInode);
+    }
+    Ok(NamespaceIdentity { kind: actual_kind, inode })
+}
+
+/// Return true only for two valid identities of the requested kind with
+/// distinct kernel inode numbers.
+pub fn namespaces_are_distinct(
+    left: NamespaceIdentity,
+    right: NamespaceIdentity,
+    expected_kind: NamespaceKind,
+) -> bool {
+    left.kind == expected_kind
+        && right.kind == expected_kind
+        && left.inode != 0
+        && right.inode != 0
+        && left.inode != right.inode
+}
+
+
+#[cfg(test)]
+mod namespace_tests {
+    use super::*;
+
+    #[test]
+    fn parses_all_supported_proc_namespace_names() {
+        for (target, kind) in [
+            ("user:[1]", NamespaceKind::User),
+            ("mnt:[2]", NamespaceKind::Mount),
+            ("pid:[3]", NamespaceKind::Pid),
+            ("ipc:[4]", NamespaceKind::Ipc),
+            ("uts:[5]", NamespaceKind::Uts),
+            ("net:[6]", NamespaceKind::Network),
+        ] {
+            assert_eq!(
+                parse_namespace_identity(target, kind),
+                Ok(NamespaceIdentity { kind, inode: kind.proc_name().len() as u64 })
+                    .map(|_| NamespaceIdentity {
+                        kind,
+                        inode: target.split_once(":[")
+                            .unwrap().1.trim_end_matches(']').parse().unwrap(),
+                    })
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_wrong_kind_zero_and_overflow_values() {
+        assert_eq!(
+            parse_namespace_identity("user:1", NamespaceKind::User),
+            Err(NamespaceIdentityError::InvalidSyntax)
+        );
+        assert_eq!(
+            parse_namespace_identity("pid:[42]", NamespaceKind::User),
+            Err(NamespaceIdentityError::WrongKind)
+        );
+        assert_eq!(
+            parse_namespace_identity("user:[0]", NamespaceKind::User),
+            Err(NamespaceIdentityError::ZeroInode)
+        );
+        assert_eq!(
+            parse_namespace_identity("user:[18446744073709551616]", NamespaceKind::User),
+            Err(NamespaceIdentityError::InvalidInode)
+        );
+        assert_eq!(
+            parse_namespace_identity("user:[12]junk", NamespaceKind::User),
+            Err(NamespaceIdentityError::InvalidSyntax)
+        );
+        assert_eq!(
+            parse_namespace_identity("user:[12]]", NamespaceKind::User),
+            Err(NamespaceIdentityError::InvalidSyntax)
+        );
+    }
+
+    #[test]
+    fn distinct_comparison_requires_matching_kinds_and_different_inodes() {
+        let user_a = NamespaceIdentity { kind: NamespaceKind::User, inode: 10 };
+        let user_b = NamespaceIdentity { kind: NamespaceKind::User, inode: 11 };
+        let mount = NamespaceIdentity { kind: NamespaceKind::Mount, inode: 12 };
+        assert!(namespaces_are_distinct(user_a, user_b, NamespaceKind::User));
+        assert!(!namespaces_are_distinct(user_a, user_a, NamespaceKind::User));
+        assert!(!namespaces_are_distinct(user_a, mount, NamespaceKind::User));
+        assert!(!namespaces_are_distinct(user_a, user_b, NamespaceKind::Mount));
+    }
+}
