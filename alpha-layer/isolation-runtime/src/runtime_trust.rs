@@ -1,9 +1,9 @@
 //! Runtime-only facade for publisher trust administration.
 //!
 //! Components never receive this authority or its administration APIs. Owner
-//! approvals are verified and consumed by a separately provisioned platform
-//! verifier. No verifier implementation is included, so administration remains
-//! unavailable until that security boundary is implemented and reviewed.
+//! approvals are verified and consumed by a composed platform verifier.
+//! Concrete cryptographic, trusted-clock, and rollback-resistant nonce providers
+//! are not included, so administration remains unavailable until they are reviewed.
 
 use alpha_native_storage::{StorageBackend, StorageNamespace};
 
@@ -213,7 +213,11 @@ where
         &mut self,
         approval: &OwnerApprovalEnvelope,
     ) -> Result<(), OwnerApprovalError> {
-        if self.owner_key_id.is_empty() || self.owner_key_id.len() > 96 {
+        if self.owner_key_id.is_empty() || self.owner_key_id.len() > 96
+            || !self.owner_key_id.as_bytes()[0].is_ascii_lowercase()
+            || !self.owner_key_id.bytes().all(|byte| byte.is_ascii_lowercase()
+                || byte.is_ascii_digit() || byte == b'-' || byte == b'_' || byte == b'.')
+        {
             return Err(OwnerApprovalError::ProviderUnavailable);
         }
         let mut message = Vec::with_capacity(OWNER_APPROVAL_DOMAIN.len()
