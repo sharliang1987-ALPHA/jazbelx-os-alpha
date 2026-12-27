@@ -98,3 +98,40 @@ management must stop or drain that component before treating revocation as
 complete. The registry is currently in-memory and is not yet wired to the
 host ABI or component activation lifecycle. Seven Rust capability tests are
 defined but have not been compiled or executed.
+
+## ABI HostApi storage bridge
+
+The crate now depends only on the local `alpha-component-abi` crate and exports
+`StorageHost`. The Runtime constructs one host object per authenticated
+component instance, fixing its component ID and exact namespace before
+supplying the resulting `HostApiV1`. Component request payloads cannot select
+or override identity, namespace, or permissions.
+
+The request callback supports four bounded opcodes:
+
+| Opcode | Operation | Payload |
+|---|---|---|
+| `0x1001` | Read | Raw key bytes |
+| `0x1002` | Prefix scan | Raw prefix bytes; result capped by storage limits |
+| `0x1003` | Put | 2-byte big-endian key length, 4-byte big-endian value length, key, value |
+| `0x1004` | Delete | Raw key bytes |
+
+Read responses are one byte `0` for absent, or `1` followed by a 4-byte
+big-endian value length and value. Scan responses start with a 4-byte row
+count, followed by repeated 2-byte key length, 4-byte value length, key and
+value. Mutations return an empty response on success. Unsupported opcodes,
+malformed payloads, permission failures and storage failures return explicit
+ABI status codes. Request and response sizes are bounded.
+
+Host-owned output allocations are tracked by pointer and exact capacity before
+the release callback can free them; forged or mismatched release requests are
+ignored. The Runtime must keep each `StorageHost` alive and stationary until
+the component is destroyed and all in-flight callbacks have completed.
+Foreign pointers still require a fault-contained ABI boundary: Rust cannot
+validate arbitrary foreign memory by inspecting a raw pointer.
+
+This is the ABI adapter implementation, not yet a complete component loader
+or process supervisor. No existing loader currently constructs `StorageHost`
+or passes it to a running component. Runtime lifecycle wiring, authenticated
+instance creation, OS-level fault containment, and end-to-end ABI integration
+tests remain outstanding. The bridge source has not been compiled or executed.
