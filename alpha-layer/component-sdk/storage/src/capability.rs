@@ -7,6 +7,7 @@ use crate::{
     CommitReceipt, Mutation, StorageBackend, StorageError, StorageNamespace, StoredValue,
 };
 use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock};
 
 const RESERVED_SCHEMA_VERSION_KEY: &[u8] = b"__alpha/schema_version";
 
@@ -76,11 +77,12 @@ pub enum CapabilityError {
     UnknownComponent,
     NamespaceMismatch,
     PermissionDenied,
+    RegistryUnavailable,
 }
 
 #[derive(Clone, Default)]
 pub struct StorageGrantRegistry {
-    grants: BTreeMap<(String, StorageNamespace), StorageGrant>,
+    grants: Arc<RwLock<BTreeMap<(String, StorageNamespace), StorageGrant>>>,
 }
 
 impl StorageGrantRegistry {
@@ -90,17 +92,19 @@ impl StorageGrantRegistry {
     /// must be an explicit revoke followed by a new registration.
     pub fn register(&mut self, grant: StorageGrant) -> Result<(), CapabilityError> {
         let key = (grant.component_id.clone(), grant.namespace.clone());
-        if self.grants.contains_key(&key) {
+        let mut grants = self.grants.write().map_err(|_| CapabilityError::RegistryUnavailable)?;
+        if grants.contains_key(&key) {
             return Err(CapabilityError::DuplicateGrant);
         }
-        self.grants.insert(key, grant);
+        grants.insert(key, grant);
         Ok(())
     }
 
     pub fn revoke(&mut self, component_id: &str) -> Result<(), CapabilityError> {
-        let before = self.grants.len();
-        self.grants.retain(|(id, _), _| id != component_id);
-        if self.grants.len() == before { Err(CapabilityError::UnknownComponent) } else { Ok(()) }
+        let mut grants = self.grants.write().map_err(|_| CapabilityError::RegistryUnavailable)?;
+        let before = grants.len();
+        grants.retain(|(id, _), _| id != component_id);
+        if grants.len() == before { Err(CapabilityError::UnknownComponent) } else { Ok(()) }
     }
 
     /// Creates a backend view bound to the authenticated component and exact
@@ -112,15 +116,17 @@ impl StorageGrantRegistry {
         namespace: &StorageNamespace,
         backend: &'a mut B,
     ) -> Result<AuthorizedStorageBackend<'a, B>, CapabilityError> {
-        let grant = self.grants.get(&(component_id.to_owned(), namespace.clone()))
+        let grants = self.grants.read().map_err(|_| CapabilityError::RegistryUnavailable)?;
+        let grant = grants.get(&(component_id.to_owned(), namespace.clone()))
             .ok_or_else(|| {
-                if self.grants.keys().any(|(id, _)| id == component_id) {
+                if grants.keys().any(|(id, _)| id == component_id) {
                     CapabilityError::NamespaceMismatch
                 } else {
                     CapabilityError::UnknownComponent
                 }
-            })?;
-        Ok(AuthorizedStorageBackend { backend, grant: grant.clone() })
+            })?
+            .clone();
+        Ok(AuthorizedStorageBackend { backend, grant })
     }
 }
 
@@ -320,6 +326,19 @@ mod tests {
             Err(StorageError::PermissionDenied)
         );
         assert_eq!(backend.generation, 0);
+    }
+
+    #[test]
+    fn revocation_is_shared_with_cloned_runtime_registry_handles() {
+        let mut registry = StorageGrantRegistry::new();
+        registry.register(grant(true, true, true, true)).unwrap();
+        let runtime_handle = registry.clone();
+        registry.revoke("alpha-notes").unwrap();
+        let mut backend = MemoryBackend::default();
+        assert!(matches!(
+            runtime_handle.authorize("alpha-notes", &ns("org.alpha.notes"), &mut backend),
+            Err(CapabilityError::UnknownComponent)
+        ));
     }
 
     #[test]
