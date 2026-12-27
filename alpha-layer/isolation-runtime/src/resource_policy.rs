@@ -1,6 +1,6 @@
-use serde::{Deserialize, Serialize};
 //! Declarative resource policy validation for future delegated cgroup v2 scopes.
 //! This module computes an application plan only; it never writes to cgroupfs.
+use serde::{Deserialize, Serialize};
 
 use std::fmt;
 
