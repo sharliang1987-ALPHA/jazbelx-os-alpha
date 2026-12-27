@@ -16,7 +16,7 @@ from pathlib import Path
 import zipfile
 from alpha_component_package_inspector import inspect_package, PackageInspectionError
 
-DOMAIN = b"ALPHA-BUILD-PROVENANCE-V1\\n"
+DOMAIN = b"ALPHA-BUILD-PROVENANCE-V1\n"
 MAX_RECORD_BYTES = 1024 * 1024
 MAX_TRUST_BYTES = 256 * 1024
 MAX_SIGNATURE_BYTES = 16 * 1024
@@ -130,7 +130,7 @@ def verify_build_provenance(package_path, attestation_path, trust_store_path):
     try: signature = base64.b64decode(attestation["signature_base64"], validate=True)
     except (ValueError, TypeError) as exc: raise ProvenanceError("Invalid signature encoding.") from exc
     if len(signature) != 64: raise ProvenanceError("Ed25519 signature must be 64 bytes.")
-    payload = DOMAIN + key_id.encode("ascii") + b"\\n" + record_digest.encode("ascii") + b"\\n"
+    payload = DOMAIN + key_id.encode("ascii") + b"\n" + record_digest.encode("ascii") + b"\n"
     with tempfile.TemporaryDirectory(prefix="alpha-build-attestation-") as directory:
         root = Path(directory); message = root / "message"; sig = root / "signature"
         message.write_bytes(payload); sig.write_bytes(signature)
