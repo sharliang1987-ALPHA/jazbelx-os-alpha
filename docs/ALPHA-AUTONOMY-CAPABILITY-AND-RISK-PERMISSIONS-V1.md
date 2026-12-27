@@ -298,3 +298,24 @@ The store is not yet wired into an HTTP upload endpoint or service bootstrap; th
 avoids adding an unverified multipart dependency to the ISO. The next stages are
 wheel archive/metadata verification, explicit artifact-store path configuration,
 and only then a bounded authenticated ingestion API.
+## Wheel Inspector — first structural verification implementation
+
+Added `alpha/wheel_inspector.py`. It accepts bounded wheel bytes, verifies the
+whole-file SHA-256 against the approved artifact digest, opens the ZIP in memory
+without extracting it, and checks member count, per-member and aggregate uncompressed
+size, compression ratio, duplicate/unsafe paths, symlinks, and encrypted entries.
+It requires one matching `.dist-info/METADATA`, `WHEEL`, and `RECORD`; checks the
+distribution name and version against the lock; reads declared compatibility tags;
+and verifies each RECORD SHA-256 and byte count against the archive member contents.
+
+The inspector returns license-expression metadata and identifies license files,
+but does not establish legal license compliance or verify that the declared license
+matches the actual license text. It does not import, install, or execute package code.
+Archive processing is bounded but has not yet been fuzzed or tested against a broad
+real-world wheel corpus. ZIP central-directory parsing and malformed archive behavior
+still require adversarial validation.
+
+Five tests were added for a valid fixture, RECORD tampering, metadata name mismatch,
+whole-file digest mismatch, and path traversal. Test fixture newline escapes were
+corrected after source review. The tests have not been executed. The inspector is not
+yet connected to Artifact Store or an authenticated ingestion endpoint.
