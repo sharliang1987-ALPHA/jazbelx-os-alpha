@@ -62,6 +62,24 @@ class ComponentRegistryTests(unittest.TestCase):
         with self.assertRaises(RegistryError):
             register_component(alias, self.components, self.registry)
 
+
+    def test_symlinked_components_root_is_rejected(self):
+        alias = self.base / "components-link"
+        try:
+            alias.symlink_to(self.components, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(RegistryError):
+            register_component(self.project, alias, self.registry)
+
+    def test_symlinked_registry_destination_is_rejected(self):
+        target = self.base / "real-registry.json"
+        target.write_text('{"schema_version":1,"components":[]}', encoding="utf-8")
+        self.registry.parent.mkdir(parents=True, exist_ok=True)
+        self.registry.symlink_to(target)
+        with self.assertRaises(RegistryError):
+            register_component(self.project, self.components, self.registry)
+
     def test_corrupt_registry_is_rejected(self):
         self.registry.parent.mkdir(parents=True)
         self.registry.write_text("{broken", encoding="utf-8")
