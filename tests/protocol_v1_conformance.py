@@ -19,20 +19,21 @@ import unittest
 
 
 MAX_FRAME_BYTES = 1_048_576
+if len(sys.argv) != 2:
+    raise SystemExit("usage: protocol_v1_conformance.py /path/to/alpha-memory")
+BINARY_ARG = sys.argv[1]
+# Remove the executable argument before unittest parses its own arguments.
+sys.argv = [sys.argv[0]]
 
 
 class ProtocolV1Conformance(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        if len(sys.argv) != 2:
-            raise SystemExit("usage: protocol_v1_conformance.py /path/to/alpha-memory")
-        cls.binary = str(Path(sys.argv[1]).resolve())
+        cls.binary = str(Path(BINARY_ARG).resolve())
         if not Path(cls.binary).is_file():
             raise SystemExit(f"binary not found: {cls.binary}")
         if not os.access(cls.binary, os.X_OK):
             raise SystemExit(f"binary is not executable: {cls.binary}")
-        # Keep unittest's own argument parser from seeing the binary path.
-        sys.argv = [sys.argv[0]]
 
     def run_engine(self, payload: bytes) -> tuple[int, list[dict], bytes]:
         with tempfile.TemporaryDirectory(prefix="alpha-memory-v1-") as home:
@@ -235,7 +236,7 @@ class ProtocolV1Conformance(unittest.TestCase):
             {"protocol_version": 1, "request_id": "x-search-b", "action": "search", "query": "private project", "project_id": "project-b", "limit": 8},
             {"protocol_version": 1, "request_id": "x-delete-b", "action": "delete", "record_id": "protected-record", "project_id": "project-b"},
         ]
-        payload = b"".join((json.dumps(item) + "\\n").encode() for item in requests)
+        payload = b"".join((json.dumps(item) + "\n").encode() for item in requests)
         code, responses, _ = self.run_engine(payload)
         self.assertEqual(code, 0)
         self.assertEqual(len(responses), len(requests))
