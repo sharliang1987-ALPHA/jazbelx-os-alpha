@@ -702,9 +702,9 @@ The pure operation renderer now independently validates its interface and operat
 
 ## First native domain component: Project Manager
 
-The first concrete component now exists at `alpha-layer/components/org-jazbelx-project-manager/`. It is a dependency-free Rust library with project create/read/list/update/state-transition/delete operations, bounded input sizes, a 10,000-project cap, deterministic ID ordering, and optimistic revision checks. The storage boundary is expressed as a `ProjectRepository` trait; the initial `MemoryProjectRepository` uses a `BTreeMap`.
+The first concrete component now exists at `alpha-layer/components/org-jazbelx-project-manager/`. It provides project create/read/list/update/state-transition/delete operations, bounded input sizes, a 10,000-project cap, deterministic ID ordering, and optimistic revision checks. The domain boundary remains the `ProjectRepository` trait. `MemoryProjectRepository` supports isolated domain tests; `JournalProjectRepository` is now available for trusted Runtime use through the local ALPHA Native Storage crate.
 
-This component is intentionally **in-memory only**. It does not yet persist records across process restarts, access files, use SQLite, connect to the Component ABI, or run as a service. The repository abstraction is the seam for a future separately reviewed persistent adapter. Nine Rust unit tests and four static Python checks are authored; neither suite has been executed. No Cargo build, component registration, installation, activation, or ISO integration has occurred.
+The persistent adapter stores project records and the next-ID allocator in the same journal transaction, restores the allocator during manager initialization, validates record encoding/key identity, and preserves revision-guarded update/delete semantics. The Runtime must supply and protect the storage root. The adapter is not wired into OS startup or component ABI, and it does not add migrations, cross-process locking, or journal compaction. Nine domain tests and two adapter tests are defined; none have been compiled or executed. No Cargo build, component registration, installation, activation, or ISO integration has occurred.
 
 ## Native Storage Contract 0.1
 
