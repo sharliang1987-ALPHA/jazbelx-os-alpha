@@ -450,9 +450,8 @@ validated, persistent trust-store operations cannot be enabled in production.
 
 A crate-private `RuntimeTrustAuthority` facade now centralizes publisher provisioning,
 revocation and verification for trusted Runtime code. It is not exposed to components.
-The persistent adapter does not own or provision its namespace. Root-key provisioning,
-authenticated platform-owner authorization, revocation distribution and operational
-key-rotation policy remain outstanding.
+The persistent adapter does not own or provision its namespace. Root-key provisioning, a concrete authenticated platform-owner verifier, revocation
+distribution and operational key-rotation policy remain outstanding.
 
 **Critical limitation:** no audited Ed25519 implementation is present in the offline
 dependency set. `verify_component_signature` therefore always fails closed for an
@@ -460,3 +459,22 @@ active key with `CryptographicBackendUnavailable`; it never mints a production
 verification token. Unknown keys, revoked keys, malformed digest/identity/version and
 wrong signature lengths are rejected before backend invocation. No publisher signature
 is currently accepted and no component can become executable through this contract.
+
+
+### Operation-bound platform-owner approval boundary
+
+Publisher provisioning and revocation now require a signed owner-approval envelope
+through the Runtime-only `PlatformOwnerApprovalVerifier` contract. The verifier receives
+the exact requested operation: provisioning binds the key ID and SHA-256 digest of the
+submitted public key; revocation binds the key ID. Envelopes are bounded to 4 KiB.
+The verifier contract requires platform-root authentication, operation binding, expiry
+validation and durable, rollback-resistant nonce consumption before it may approve an
+operation. The approval is consumed before the trust-store mutation; if the subsequent
+storage update fails, the owner must issue a fresh approval.
+
+The verifier is an `unsafe` platform contract because its implementation is part of
+the trusted computing base. No concrete verifier, owner-key enrollment flow, signed
+envelope format or hardware-backed replay ledger is included. Therefore there is
+currently no implementation capable of authorizing publisher changes. Components
+cannot implement or call this crate-private interface. This is an enforced integration
+boundary, not a claim that owner authentication is already operational.
