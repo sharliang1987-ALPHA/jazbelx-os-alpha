@@ -1,0 +1,13 @@
+[package]
+name = "alpha-model-engine"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+license = "UNLICENSED"
+description = "ALPHA local model engine foundation: bounded GGUF v3 inspection"
+
+[lib]
+name = "alpha_model_engine"
+path = "src/lib.rs"
+
+[dependencies]
