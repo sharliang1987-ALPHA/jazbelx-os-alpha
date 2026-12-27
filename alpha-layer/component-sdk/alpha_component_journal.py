@@ -278,6 +278,21 @@ def inspect_recovery(*, journal_path: str | Path) -> list[dict]:
     return [dict(zip(fields, row)) for row in rows]
 
 
+
+def inspect_transaction_recovery(*, journal_path: str | Path) -> list[dict]:
+    pending = inspect_recovery(journal_path=journal_path)
+    results = []
+    for item in pending:
+        receipt = load_stage_receipt(journal_path=journal_path, transaction_id=item["transaction_id"])
+        item["staging_receipt"] = receipt
+        item["recovery_hint"] = (
+            "VERIFY_PERSISTED_STAGING" if receipt is not None else
+            "LOCATE_TRANSACTION_STAGING_DIRECTORY" if item["state"] in {"STAGING", "STAGED", "VERIFYING"} else
+            "REVIEW_TRANSACTION_STATE"
+        )
+        results.append(item)
+    return results
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Inspect ALPHA component transaction recovery state; never installs or activates.")
@@ -286,7 +301,7 @@ def main() -> int:
     show.add_argument("--journal", required=True)
     args = parser.parse_args()
     try:
-        result = inspect_recovery(journal_path=args.journal)
+        result = inspect_transaction_recovery(journal_path=args.journal)
     except (JournalError, OSError, sqlite3.Error) as exc:
         parser.error(str(exc))
     print(json.dumps({"pending_recovery": result}, ensure_ascii=False, indent=2))
