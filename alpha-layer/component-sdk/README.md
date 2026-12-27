@@ -742,10 +742,11 @@ not been compiled or executed.
 
 The native storage crate now exports `StorageHost`, an ABI HostApi adapter.
 The trusted Runtime must create one host object per authenticated component
-instance, binding the verified component identity and exact namespace before
-passing `HostApiV1`. The component cannot choose its identity or namespace in
-request data. Read, prefix scan, put and delete are exposed through bounded
-opcodes and pass through the component's explicit storage grant.
+instance, binding the verified component identity before passing `HostApiV1`. Each
+request may identify a namespace, but the Runtime authorizes only exact grants
+for that component; multiple separately granted namespaces are supported.
+Read, prefix scan, put and delete use bounded opcodes and pass through the
+component's explicit storage grant.
 
 This adapter does not itself load components, authenticate processes, or
 provide OS-level fault containment. Runtime lifecycle wiring and end-to-end
