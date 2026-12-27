@@ -263,7 +263,7 @@ pub fn parse_gguf<R: Read + Seek>(
     let mut context_length: Option<u64> = None;
     let mut context_key_architecture: Option<Vec<u8>> = None;
     for _ in 0..metadata_count {
-        let key = r.string(limits.max_string_bytes, "metadata key")?;
+        let key = r.string(limits.max_string_bytes.min(65_535), "metadata key")?;
         if key.is_empty() || key.len() > 65_535 || !key.is_ascii() || key.contains(&0) { return Err(ParseError::InvalidValue("metadata key")); }
         if !keys.insert(key.clone()) { return Err(ParseError::DuplicateKey); }
         let value_type = r.u32()?;
@@ -750,12 +750,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_metadata_key_over_format_limit() {
+    fn rejects_metadata_key_over_format_limit_before_allocating_value() {
         let mut b = header(0, 1);
         push_string(&mut b, &vec![b'a'; 65_536]);
         b.extend_from_slice(&TYPE_STRING.to_le_bytes());
         push_string(&mut b, b"value");
-        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("metadata key")));
+        assert_eq!(parse_bytes(&b), Err(ParseError::LimitExceeded("metadata key")));
     }
 
     #[test]
