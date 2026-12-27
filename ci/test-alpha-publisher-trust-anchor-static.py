@@ -40,12 +40,16 @@ assert "pub(crate) fn revoke_publisher" in authority
 assert "pub(crate) fn verify_component" in authority
 assert "pub(crate) trait PlatformOwnerApprovalVerifier" in authority
 assert "pub(crate) unsafe trait OwnerApprovalSignatureVerifier" in authority
+assert "pub(crate) struct PlatformOwnerRootKey" in authority
+assert "from_platform_image(" in authority
+assert "image_pinned_sha256" in authority
+assert "self.signature.verify(&self.pinned_root, &message, approval.signature())?" in authority
+assert "assert_eq!(pinned_root.public_key(), &[7u8; 32])" in authority
+assert "platform_root_pin_rejects_malformed_identity_and_wrong_image_digest" in authority
 assert "pub(crate) trait OwnerApprovalClock" in authority
 assert "pub(crate) unsafe trait OwnerApprovalNonceLedger" in authority
 assert "pub(crate) struct VerifiedOwnerApprovalVerifier" in authority
 assert "OWNER_APPROVAL_DOMAIN" in authority
-assert "self.signature.verify(&self.owner_key_id, &message, approval.signature())?" in authority
-assert "assert_eq!(owner_key_id, \"platform-root-1\")" in authority
 assert "composite_verifier_rejects_bad_signature_before_clock_or_nonce_access" in authority
 assert "self.clock.unix_time_seconds()?" in authority
 assert "self.nonce_ledger.consume_once(self.pinned_root.key_id(), approval.nonce())" in authority
