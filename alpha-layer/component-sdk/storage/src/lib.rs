@@ -11,6 +11,9 @@
 
 use std::collections::BTreeMap;
 
+pub mod journal;
+pub use journal::JournalStorageBackend;
+
 pub const STORAGE_CONTRACT_VERSION: u16 = 1;
 pub const MAX_NAMESPACE_BYTES: usize = 128;
 pub const MAX_KEY_BYTES: usize = 1024;
