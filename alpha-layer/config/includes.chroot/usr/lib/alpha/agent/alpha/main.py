@@ -39,6 +39,7 @@ from .repository_analyzer import RepositoryAnalyzer, RepositoryAnalysisError
 from .capability_store import PersistentCapabilityRegistry
 from .capability_registry import RegistryError, CapabilityState
 from .capability_validator import validate_python_source
+from .dependency_inspector import inspect_python_dependencies
 
 settings = get_settings()
 memory: MemoryStore | None = None
@@ -380,6 +381,43 @@ async def list_registered_capabilities(owner_id: str = Depends(require_owner)):
         ]
     }
 
+
+@app.post("/api/v1/capabilities/inspect-dependencies")
+async def inspect_capability_dependencies(request: CapabilityStaticValidationRequest, owner_id: str = Depends(require_owner)):
+    """Inventory imports without importing or installing submitted dependencies."""
+    store = capability_registry
+    if store is None:
+        raise HTTPException(status_code=503, detail="Capability registry is not ready.")
+    item = store.get(request.capability_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Unknown capability.")
+    if item.state is not CapabilityState.PROPOSED:
+        raise HTTPException(status_code=409, detail="Only proposed capabilities can be inspected.")
+    if item.source_digest != request.source_sha256:
+        raise HTTPException(status_code=422, detail="Source digest does not match the registered manifest.")
+    try:
+        report = inspect_python_dependencies(request.source, expected_sha256=request.source_sha256)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    _remember_agent_event(owner_id, "agent.capability.dependencies_inspected", {
+        "capability_id": item.capability_id,
+        "source_sha256": report.source_sha256,
+        "report_sha256": report.report_sha256,
+        "external_modules": list(report.external_modules),
+        "dynamic_imports_detected": report.dynamic_imports_detected,
+        "dependencies_installed": False,
+    })
+    return {
+        "capability_id": item.capability_id,
+        "source_sha256": report.source_sha256,
+        "report_sha256": report.report_sha256,
+        "standard_library": list(report.standard_library),
+        "local_modules": list(report.local_modules),
+        "external_modules": list(report.external_modules),
+        "dynamic_imports_detected": report.dynamic_imports_detected,
+        "dependencies_installed": False,
+        "next_required_stage": "dependency_lock_and_artifact_review",
+    }
 
 @app.post("/api/v1/capabilities/validate-static")
 async def validate_capability_static(request: CapabilityStaticValidationRequest, owner_id: str = Depends(require_owner)):
