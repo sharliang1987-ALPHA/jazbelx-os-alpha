@@ -112,6 +112,16 @@ impl PreparedCgroup {
         move || attach_current_process(&path)
     }
 
+    /// Ask the kernel to kill every process in this cgroup, including descendants
+    /// that escaped their original process group. Requires cgroup.kill support.
+    pub fn kill_all(&self) -> Result<(), CgroupError> {
+        let target = self.path.join("cgroup.kill");
+        let mut handle = fs::OpenOptions::new().write(true).open(target)?;
+        handle.write_all(b"1")?;
+        handle.flush()?;
+        Ok(())
+    }
+
     /// Remove a scope only after the kernel reports that it is empty.
     pub fn remove_if_empty(&self) -> Result<(), CgroupError> {
         let events = fs::read_to_string(self.path.join("cgroup.events"))?;
