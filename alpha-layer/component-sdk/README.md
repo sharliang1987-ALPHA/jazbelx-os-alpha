@@ -215,3 +215,10 @@ This generates Rust trait declarations only. It does not generate business logic
 a stable binary ABI, host callbacks, permissions or runtime behavior. It does not compile or
 execute the generated code. Six generator tests and updated factory assertions are defined but
 have not been run.
+
+## Registry path hardening
+
+The registry now rejects a symbolic-link components root and a symbolic-link registry
+destination or parent directory before registration. Dedicated regression tests were added
+to `ci/test-alpha-component-registry.py`. These changes are source-reviewed only; the tests
+have not yet been executed.
