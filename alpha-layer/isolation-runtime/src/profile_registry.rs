@@ -388,10 +388,10 @@ mod tests {
             }]).unwrap();
         }
         let backend = JournalStorageBackend::open(&root).unwrap();
-        assert_eq!(
-            PersistentProfileRegistry::open(backend, namespace).unwrap_err(),
-            RegistryError::CorruptPersistentState
-        );
+        assert!(matches!(
+            PersistentProfileRegistry::open(backend, namespace),
+            Err(RegistryError::CorruptPersistentState)
+        ));
         let _ = fs::remove_dir_all(root);
     }
 
