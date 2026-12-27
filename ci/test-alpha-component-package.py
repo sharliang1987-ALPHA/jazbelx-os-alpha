@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Tests for deterministic, non-installing ALPHA component packaging."""
+import hashlib
+import json
+import struct
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SDK = ROOT / "alpha-layer" / "component-sdk"
+sys.path.insert(0, str(SDK))
+from alpha_component_package import PackageError, build_package
+from alpha_component_registry import register_component
+
+
+def elf64():
+    data = bytearray(64)
+    data[:4] = b"\\x7fELF"
+    data[4] = 2
+    data[5] = 1
+    struct.pack_into("<H", data, 18, 62)
+    return bytes(data)
+
+
+class ComponentPackageTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name)
+        self.components = self.base / "components"
+        self.components.mkdir()
+        self.project = self.components / "example"
+        (self.project / "src").mkdir(parents=True)
+        (self.project / "component.toml").write_text(
+            'schema_version = 1\\n\\n[component]\\nid = "org.jazbelx.example"\\n'
+            'name = "Example Native Component"\\nversion = "0.1.0"\\n'
+            'kind = "rust-library"\\napi_version = "1"\\n\\n[build]\\n'
+            'language = "rust"\\nedition = "2021"\\ntarget = "host"\\nnetwork = false\\n'
+            '[permissions]\\nrequested = []\\n\\n[effects]\\ndeclared = ["read"]\\n'
+            '[dependencies]\\npolicy = "locked-offline"\\nlockfile = "Cargo.lock"\\n',
+            encoding="utf-8")
+        (self.project / "Cargo.toml").write_text(
+            '[package]\\nname = "alpha_example_component"\\nversion = "0.1.0"\\n'
+            'edition = "2021"\\nlicense = "UNLICENSED"\\n\\n[lib]\\n'
+            'crate-type = ["rlib"]\\n\\n[dependencies]\\n', encoding="utf-8")
+        (self.project / "Cargo.lock").write_text("version = 4\\n", encoding="utf-8")
+        (self.project / "src" / "lib.rs").write_text("pub fn answer() -> u32 { 42 }\\n", encoding="utf-8")
+        self.registry = self.base / "registry.json"
+        register_component(self.project, self.components, self.registry)
+        self.artifacts = self.base / "artifacts"
+        self.artifacts.mkdir()
+        self.artifact = self.artifacts / "component.rlib"
+        self.artifact.write_bytes(elf64() + b"fixture")
+        self.digest = hashlib.sha256(self.artifact.read_bytes()).hexdigest()
+        from alpha_component_registry import _tree_digest
+        source_digest, _, _ = _tree_digest(self.project)
+        self.evidence = self.base / "evidence"
+        self.evidence.mkdir()
+        artifact_record = {
+            "schema_version": 1, "component_id": "org.jazbelx.example",
+            "version": "0.1.0", "source_sha256": source_digest,
+            "target_triple": "x86_64-unknown-linux-gnu", "artifact_format": "ar-elf64",
+            "artifact_size": self.artifact.stat().st_size, "artifact_sha256": self.digest,
+            "abi_profile_sha256": "b" * 64, "build_executed": False,
+            "artifact_executed": False, "installed": False,
+        }
+        build_record = {
+            "schema_version": 1, "component_id": "org.jazbelx.example",
+            "version": "0.1.0", "source_sha256": source_digest,
+            "target_triple": artifact_record["target_triple"],
+            "artifact_sha256": self.digest, "abi_profile_sha256": "b" * 64,
+            "toolchain_sha256": "d" * 64, "build_executed": True,
+            "isolation_verified": True, "toolchain_verified": True,
+        }
+        (self.evidence / "artifact.json").write_text(json.dumps(artifact_record), encoding="utf-8")
+        (self.evidence / "build_record.json").write_text(json.dumps(build_record), encoding="utf-8")
+        self.output = self.base / "packages" / "example.alpha.zip"
+        (self.base / "packages").mkdir()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def build(self):
+        return build_package(
+            component_dir=self.project, components_root=self.components,
+            registry_path=self.registry, artifact_path=self.artifact,
+            artifact_evidence_path=self.evidence / "artifact.json",
+            build_record_path=self.evidence / "build_record.json",
+            output_path=self.output)
+
+    def test_creates_package_with_manifest_source_artifact_and_evidence(self):
+        result = self.build()
+        self.assertEqual(result["status"], "PACKAGE_PREPARED")
+        self.assertFalse(result["installed"])
+        with zipfile.ZipFile(self.output) as archive:
+            names = set(archive.namelist())
+            self.assertIn("META/manifest.json", names)
+            self.assertIn("source/component.toml", names)
+            self.assertIn("source/src/lib.rs", names)
+            self.assertIn("payload/component.bin", names)
+            manifest = json.loads(archive.read("META/manifest.json"))
+            self.assertEqual(manifest["artifact_sha256"], self.digest)
+            self.assertEqual(manifest["package_state"], "PREPARED_NOT_INSTALLED")
+
+    def test_rejects_modified_source_after_registration(self):
+        (self.project / "src" / "lib.rs").write_text("tampered\\n", encoding="utf-8")
+        with self.assertRaises(PackageError):
+            self.build()
+
+    def test_rejects_artifact_bytes_that_do_not_match_evidence(self):
+        self.artifact.write_bytes(elf64() + b"tampered")
+        with self.assertRaises(PackageError):
+            self.build()
+
+    def test_refuses_overwrite_and_output_inside_component(self):
+        self.build()
+        with self.assertRaises(PackageError):
+            self.build()
+        nested = self.project / "package.zip"
+        with self.assertRaises(PackageError):
+            build_package(
+                component_dir=self.project, components_root=self.components,
+                registry_path=self.registry, artifact_path=self.artifact,
+                artifact_evidence_path=self.evidence / "artifact.json",
+                build_record_path=self.evidence / "build_record.json",
+                output_path=nested)
+
+
+if __name__ == "__main__":
+    unittest.main()
