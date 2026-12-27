@@ -61,7 +61,7 @@ class ComponentPackageTests(unittest.TestCase):
         artifact_record = {
             "schema_version": 1, "component_id": "org.jazbelx.example",
             "version": "0.1.0", "source_sha256": source_digest,
-            "target_triple": "x86_64-unknown-linux-gnu", "artifact_format": "ar-elf64",
+            "target_triple": "x86_64-unknown-linux-gnu", "artifact_format": "elf64",
             "artifact_size": self.artifact.stat().st_size, "artifact_sha256": self.digest,
             "abi_profile_sha256": "b" * 64, "build_executed": False,
             "artifact_executed": False, "installed": False,
