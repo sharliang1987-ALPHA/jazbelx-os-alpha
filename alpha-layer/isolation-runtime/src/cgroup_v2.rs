@@ -168,7 +168,7 @@ fn valid_component_id(value: &str) -> bool {
 fn attach_current_process(path: &CString) -> io::Result<()> {
     const O_WRONLY: i32 = 1;
     const O_CLOEXEC: i32 = 0o2000000;
-    unsafe extern "C" {
+    extern "C" {
         fn open(path: *const c_char, flags: i32, ...) -> i32;
         fn write(fd: i32, buffer: *const c_void, count: usize) -> isize;
         fn close(fd: i32) -> i32;
