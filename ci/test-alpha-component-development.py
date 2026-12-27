@@ -31,6 +31,13 @@ class ComponentDevelopmentTests(unittest.TestCase):
             "requested_permissions": ["filesystem.write"],
             "declared_effects": ["read", "write"],
             "acceptance_criteria": ["Records persist between sessions"],
+            "interface": {
+                "name": "ProjectStore",
+                "functions": [
+                    {"name": "create_project", "params": [{"name": "project_id", "type": "u64"}], "result": "bool"},
+                    {"name": "list_projects", "params": [], "result": "u32"},
+                ],
+            },
         }
         self.request.write_text(json.dumps(self.payload), encoding="utf-8")
 
@@ -47,7 +54,13 @@ class ComponentDevelopmentTests(unittest.TestCase):
         self.assertEqual(result["component"]["component_id"], self.payload["component_id"])
         self.assertEqual(result["dossier"]["status"], "STATIC_PLAN_READY")
         self.assertTrue((Path(result["component"]["directory"]) / "component-request.json").is_file())
-        self.assertTrue((Path(result["component"]["directory"]) / "src" / "alpha_interface.rs").is_file())
+        generated = Path(result["component"]["directory"]) / "src" / "alpha_interface.rs"
+        self.assertTrue(generated.is_file())
+        generated_text = generated.read_text(encoding="utf-8")
+        self.assertIn("pub trait ProjectStore", generated_text)
+        self.assertIn("fn create_project(&self, project_id: u64) -> bool;", generated_text)
+        self.assertIn("fn list_projects(&self) -> u32;", generated_text)
+        self.assertEqual(result["component"]["interface_functions"], 2)
         self.assertFalse(result["dossier"]["decision"]["build_execution_authorized"])
         self.assertIn("PERMISSION_GRANTS", result["actions_not_performed"])
 
