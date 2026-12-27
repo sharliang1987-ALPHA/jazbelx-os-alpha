@@ -133,13 +133,20 @@ Host-owned output allocations are tracked by pointer and exact capacity.
 The release callback invalidates a buffer but retains its allocation until
 component teardown, preventing stale/double-release address reuse. Cumulative
 host output allocations are capped at 64 MiB per component instance; forged,
-double, or mismatched release requests are ignored. The Runtime must keep each `StorageHost` alive and stationary until
-the component is destroyed and all in-flight callbacks have completed.
-Foreign pointers still require a fault-contained ABI boundary: Rust cannot
-validate arbitrary foreign memory by inspecting a raw pointer.
+double, or mismatched release requests are ignored. `StorageHost::shutdown()` now revokes every grant for the authenticated component,
+closes the callback admission gate, and waits on a condition variable until all
+callbacks admitted before closure have returned. New request and buffer-release
+callbacks fail closed once shutdown begins. `HostLifecycleError` reports a
+poisoned lifecycle gate or a closed session. `Drop` performs best-effort shutdown.
+
+This gate does not itself stop component code. The Runtime must first stop/destroy
+the component and establish that no future callback can begin, then call
+`shutdown()`, and only then drop the host context. The host must remain alive
+through this sequence. Foreign pointers still require a fault-contained ABI
+boundary: Rust cannot validate arbitrary foreign memory by inspecting a raw pointer.
 
 This is the ABI adapter implementation, not yet a complete component loader
 or process supervisor. No existing loader currently constructs `StorageHost`
 or passes it to a running component. Runtime lifecycle wiring, authenticated
 instance creation, OS-level fault containment, and end-to-end ABI integration
-tests remain outstanding. Five Rust host-dispatch tests cover granted namespaces, denial of ungranted namespaces, live grant revocation, malformed requests and unsupported opcodes. The bridge source and tests have not been compiled or executed.
+tests remain outstanding. Five Rust host-dispatch tests cover granted namespaces, denial of ungranted namespaces, live grant revocation, malformed requests and unsupported opcodes; two additional lifecycle tests cover callback draining and rejection after closure. The bridge source and tests have not been compiled or executed.
