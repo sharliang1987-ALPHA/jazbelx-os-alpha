@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .capability_registry import CapabilityManifest, CapabilityState
 from .permissions import Action, Authorization, Operation, PermissionBroker
 
 
@@ -36,11 +37,12 @@ def authorize_registered_capability(
     The manifest is metadata, not a grant. The Permission Broker still checks
     the exact owner, path, operation, content digest, approval and ticket state.
     """
-    capability_id = getattr(manifest, "capability_id", None)
-    state = getattr(getattr(manifest, "state", None), "value", None)
-    effects = getattr(manifest, "effects", ())
-    if state != "available" or not isinstance(capability_id, str):
+    if not isinstance(manifest, CapabilityManifest):
+        raise CapabilityAuthorizationError("A validated capability manifest is required.")
+    capability_id = manifest.capability_id
+    if manifest.state is not CapabilityState.AVAILABLE:
         raise CapabilityAuthorizationError("Capability is not registered as available.")
+    effects = manifest.effects
     if operation not in {"read", "write", "delete"}:
         raise CapabilityAuthorizationError("This broker adapter supports file read/write/delete only.")
     required_effect = operation
