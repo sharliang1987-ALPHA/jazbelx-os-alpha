@@ -305,4 +305,29 @@ mod tests {
             ));
         }
     }
+
+    #[test]
+    fn launches_tracks_authenticates_and_stops_managed_process() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = std::env::temp_dir().join(format!("alpha-supervisor-test-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let executable = root.join("worker");
+        fs::write(&executable, "#!/bin/sh\\nexec /bin/sleep 30\\n").unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+
+        {
+            let supervisor = ProcessSupervisor::new(&root).unwrap();
+            let started = supervisor.launch("org.alpha.worker", &executable, &[]).unwrap();
+            assert_eq!(started.state, ProcessState::Running);
+            let peer = PeerCredentials { pid: started.pid, uid: started.uid, gid: started.gid };
+            assert_eq!(supervisor.resolve_peer(peer), Some("org.alpha.worker".to_owned()));
+            assert_eq!(supervisor.resolve_peer(PeerCredentials { pid: started.pid + 1, ..peer }), None);
+            let status = supervisor.stop("org.alpha.worker").unwrap();
+            assert!(!status.success());
+            assert_eq!(supervisor.refresh("org.alpha.worker").unwrap().state, ProcessState::Stopped);
+        }
+
+        fs::remove_dir_all(root).unwrap();
+    }
 }
