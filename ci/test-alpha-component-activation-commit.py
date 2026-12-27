@@ -40,6 +40,7 @@ class ActivationCommitTests(unittest.TestCase):
             "transaction_id": "tx-0001", "plan_sha256": "a"*64,
             "component_id": "org.alpha.demo", "version": "1.0.0",
             "artifact_sha256": "b"*64, "active_pointer_path": str(self.root / "active.json"),
+            "activation_intent_sha256": "c"*64,
             "expected_active_generation": 0, "expected_active_pointer_sha256": None,
             "target_pointer": target, "target_pointer_sha256": target_digest,
         }
