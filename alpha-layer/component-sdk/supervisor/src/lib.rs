@@ -13,6 +13,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Mutex;
@@ -48,6 +49,7 @@ pub enum SupervisorError {
     UnknownComponent,
     ProcessExited,
     Poisoned,
+    SandboxSetupFailed(i32),
 }
 
 impl From<io::Error> for SupervisorError {
@@ -69,6 +71,21 @@ pub struct ProcessSnapshot {
     pub uid: u32,
     pub gid: u32,
     pub state: ProcessState,
+}
+
+/// Per-process kernel-enforced resource ceilings applied before exec.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResourceLimits {
+    pub cpu_seconds: u64,
+    pub address_space_bytes: u64,
+    pub max_open_files: u64,
+    pub max_file_bytes: u64,
+}
+
+impl Default for ResourceLimits {
+    fn default() -> Self {
+        Self { cpu_seconds: 60, address_space_bytes: 512 * 1024 * 1024, max_open_files: 64, max_file_bytes: 64 * 1024 * 1024 }
+    }
 }
 
 pub struct ProcessSupervisor {
@@ -97,7 +114,18 @@ impl ProcessSupervisor {
         executable: impl AsRef<Path>,
         arguments: &[OsString],
     ) -> Result<ProcessSnapshot, SupervisorError> {
+        self.launch_with_limits(component_id, executable, arguments, ResourceLimits::default())
+    }
+
+    pub fn launch_with_limits(
+        &self,
+        component_id: &str,
+        executable: impl AsRef<Path>,
+        arguments: &[OsString],
+        limits: ResourceLimits,
+    ) -> Result<ProcessSnapshot, SupervisorError> {
         validate_component_id(component_id)?;
+        validate_resource_limits(limits)?;
         validate_arguments(arguments)?;
         let path = fs::canonicalize(executable)?;
         if !path.starts_with(&self.approved_root) {
@@ -132,6 +160,9 @@ impl ProcessSupervisor {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+
+        // SAFETY: pre_exec applies only fixed Linux syscalls with copied limits.
+        unsafe { command.pre_exec(move || apply_child_limits(limits)); }
 
         let mut child = command.spawn()?;
         let pid = match i32::try_from(child.id()) {
@@ -235,6 +266,41 @@ impl Drop for ProcessSupervisor {
             }
         }
     }
+}
+
+fn validate_resource_limits(limits: ResourceLimits) -> Result<(), SupervisorError> {
+    if limits.cpu_seconds == 0 || limits.cpu_seconds > 86400
+        || limits.address_space_bytes < 16 * 1024 * 1024 || limits.address_space_bytes > 16 * 1024 * 1024 * 1024
+        || limits.max_open_files == 0 || limits.max_open_files > 4096
+        || limits.max_file_bytes == 0 || limits.max_file_bytes > 1024 * 1024 * 1024 {
+        return Err(SupervisorError::InvalidArguments);
+    }
+    Ok(())
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct LinuxRLimit { current: u64, maximum: u64 }
+
+unsafe fn apply_child_limits(limits: ResourceLimits) -> io::Result<()> {
+    unsafe extern "C" { fn setpgid(pid: i32, pgid: i32) -> i32; fn setrlimit(resource: i32, limit: *const LinuxRLimit) -> i32; }
+    fn apply(resource: i32, value: u64) -> io::Result<()> {
+        let limit = LinuxRLimit { current: value, maximum: value };
+        if unsafe { setrlimit(resource, &limit) } != 0 { return Err(io::Error::last_os_error()); }
+        Ok(())
+    }
+    if unsafe { setpgid(0, 0) } != 0 { return Err(io::Error::last_os_error()); }
+    apply(0, limits.cpu_seconds)?;
+    apply(1, limits.max_file_bytes)?;
+    apply(4, 0)?;
+    apply(7, limits.max_open_files)?;
+    apply(9, limits.address_space_bytes)?;
+    Ok(())
+}
+
+unsafe fn kill_process_group(pid: i32) -> i32 {
+    unsafe extern "C" { fn kill(pid: i32, signal: i32) -> i32; }
+    unsafe { kill(-pid, 9) }
 }
 
 fn snapshot(managed: &ManagedChild) -> ProcessSnapshot {
