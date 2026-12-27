@@ -198,5 +198,6 @@ class IdempotentRefreshTests(unittest.TestCase):
         self.assertFalse(self.store.is_session_active(
             "user-1", self.paired["session_id"], "mobile", now=self.now + 4
         ))
-\nif __name__ == "__main__":
+
+if __name__ == "__main__":
     unittest.main(verbosity=2)
