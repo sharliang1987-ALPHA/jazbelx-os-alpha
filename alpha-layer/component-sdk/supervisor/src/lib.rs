@@ -144,7 +144,8 @@ impl ProcessSupervisor {
     ) -> Result<ProcessSnapshot, SupervisorError> {
         let scope = manager.prepare_scope(component_id, policy)
             .map_err(|_| SupervisorError::CgroupSetup)?;
-        self.launch_internal(component_id, executable, arguments, ResourceLimits::default(), Some(scope))
+        let limits = ResourceLimits { cpu_seconds: 86400, address_space_bytes: policy.memory_max_bytes.min(16 * 1024 * 1024 * 1024).max(16 * 1024 * 1024), max_open_files: 64, max_file_bytes: 64 * 1024 * 1024 };
+        self.launch_internal(component_id, executable, arguments, limits, Some(scope))
     }
 
     fn launch_internal(
@@ -191,9 +192,6 @@ impl ProcessSupervisor {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-
-        // SAFETY: pre_exec applies only fixed Linux syscalls with copied limits.
-        unsafe { command.pre_exec(move || unsafe { apply_child_limits(limits) }); }
 
         let mut attach_hook = cgroup.as_ref().map(|scope| {
             Box::new(scope.pre_exec_hook()) as Box<dyn FnMut() -> io::Result<()> + Send>
