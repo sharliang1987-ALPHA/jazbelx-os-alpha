@@ -38,10 +38,14 @@ impl StorageGrant {
         delete: bool,
     ) -> Result<Self, CapabilityError> {
         let component_id = component_id.into();
-        if component_id.is_empty()
-            || component_id.len() > 64
-            || !component_id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-            || !component_id.as_bytes()[0].is_ascii_lowercase()
+        let id_bytes = component_id.as_bytes();
+        if id_bytes.is_empty()
+            || id_bytes.len() > 128
+            || !id_bytes[0].is_ascii_lowercase()
+            || !(id_bytes[id_bytes.len() - 1].is_ascii_lowercase() || id_bytes[id_bytes.len() - 1].is_ascii_digit())
+            || !id_bytes.iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'.')
+            || component_id.contains("..")
+            || component_id.split('.').any(|part| part.is_empty() || part.starts_with('-') || part.ends_with('-'))
         {
             return Err(CapabilityError::InvalidComponentId);
         }
@@ -76,7 +80,7 @@ pub enum CapabilityError {
 
 #[derive(Clone, Default)]
 pub struct StorageGrantRegistry {
-    grants: BTreeMap<String, StorageGrant>,
+    grants: BTreeMap<(String, StorageNamespace), StorageGrant>,
 }
 
 impl StorageGrantRegistry {
@@ -85,15 +89,18 @@ impl StorageGrantRegistry {
     /// Registers one exact namespace grant for a component. Re-registration
     /// must be an explicit revoke followed by a new registration.
     pub fn register(&mut self, grant: StorageGrant) -> Result<(), CapabilityError> {
-        if self.grants.contains_key(grant.component_id()) {
+        let key = (grant.component_id.clone(), grant.namespace.clone());
+        if self.grants.contains_key(&key) {
             return Err(CapabilityError::DuplicateGrant);
         }
-        self.grants.insert(grant.component_id.clone(), grant);
+        self.grants.insert(key, grant);
         Ok(())
     }
 
     pub fn revoke(&mut self, component_id: &str) -> Result<(), CapabilityError> {
-        self.grants.remove(component_id).map(|_| ()).ok_or(CapabilityError::UnknownComponent)
+        let before = self.grants.len();
+        self.grants.retain(|(id, _), _| id != component_id);
+        if self.grants.len() == before { Err(CapabilityError::UnknownComponent) } else { Ok(()) }
     }
 
     /// Creates a backend view bound to the authenticated component and exact
@@ -105,10 +112,14 @@ impl StorageGrantRegistry {
         namespace: &StorageNamespace,
         backend: &'a mut B,
     ) -> Result<AuthorizedStorageBackend<'a, B>, CapabilityError> {
-        let grant = self.grants.get(component_id).ok_or(CapabilityError::UnknownComponent)?;
-        if grant.namespace != *namespace {
-            return Err(CapabilityError::NamespaceMismatch);
-        }
+        let grant = self.grants.get(&(component_id.to_owned(), namespace.clone()))
+            .ok_or_else(|| {
+                if self.grants.keys().any(|(id, _)| id == component_id) {
+                    CapabilityError::NamespaceMismatch
+                } else {
+                    CapabilityError::UnknownComponent
+                }
+            })?;
         Ok(AuthorizedStorageBackend { backend, grant: grant.clone() })
     }
 }
@@ -241,6 +252,19 @@ mod tests {
     fn rejects_invalid_or_empty_grants() {
         assert_eq!(StorageGrant::new("../escape", ns("org.alpha.notes"), true, false, false, false), Err(CapabilityError::InvalidComponentId));
         assert_eq!(StorageGrant::new("alpha-notes", ns("org.alpha.notes"), false, false, false, false), Err(CapabilityError::EmptyGrant));
+    }
+
+    #[test]
+    fn component_ids_support_reverse_domain_notation_and_multiple_namespaces() {
+        let mut registry = StorageGrantRegistry::new();
+        let first = StorageGrant::new("org.jazbelx.project-manager", ns("org.jazbelx.project-manager"), true, true, true, true).unwrap();
+        let second = StorageGrant::new("org.jazbelx.project-manager", ns("org.jazbelx.project-manager.cache"), true, true, true, false).unwrap();
+        registry.register(first).unwrap();
+        registry.register(second).unwrap();
+        let mut backend = MemoryBackend::default();
+        assert!(registry.authorize("org.jazbelx.project-manager", &ns("org.jazbelx.project-manager.cache"), &mut backend).is_ok());
+        registry.revoke("org.jazbelx.project-manager").unwrap();
+        assert!(matches!(registry.authorize("org.jazbelx.project-manager", &ns("org.jazbelx.project-manager"), &mut backend), Err(CapabilityError::UnknownComponent)));
     }
 
     #[test]
