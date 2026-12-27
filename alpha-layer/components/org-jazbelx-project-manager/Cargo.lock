@@ -1,1 +1,12 @@
 version = 4
+
+[[package]]
+name = "alpha_project_manager"
+version = "0.1.0"
+dependencies = [
+ "alpha-storage-contract",
+]
+
+[[package]]
+name = "alpha-storage-contract"
+version = "0.1.0"
