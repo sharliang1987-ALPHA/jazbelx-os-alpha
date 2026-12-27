@@ -17,13 +17,13 @@ import tempfile
 import time
 from pathlib import Path
 
-DOMAIN = b"ALPHA-COMPONENT-ACTIVATION-APPROVAL-V1\\n"
+DOMAIN = b"ALPHA-COMPONENT-ACTIVATION-APPROVAL-V1\n"
 MAX_RECORD_BYTES = 64 * 1024
 MAX_TRUST_BYTES = 256 * 1024
 MAX_KEY_BYTES = 16 * 1024
 MAX_VALIDITY_SECONDS = 5 * 60
-ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\Z")
-SHA_RE = re.compile(r"[0-9a-f]{64}\\Z")
+ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
+SHA_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 
 class ActivationApprovalError(ValueError):
@@ -215,7 +215,7 @@ def verify_activation_approval(intent: dict, approval_path: str | Path,
     signed_digest = hashlib.sha256(
         json.dumps(signed_fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     ).hexdigest()
-    payload = DOMAIN + approval["key_id"].encode("ascii") + b"\\n" + signed_digest.encode("ascii") + b"\\n"
+    payload = DOMAIN + approval["key_id"].encode("ascii") + b"\n" + signed_digest.encode("ascii") + b"\n"
     with tempfile.TemporaryDirectory(prefix="alpha-activation-approval-") as directory:
         root = Path(directory)
         message, sig = root / "message", root / "signature"
