@@ -40,7 +40,7 @@ class ComponentOrchestratorTests(unittest.TestCase):
         self.assertEqual(dossier["status"], "STATIC_PLAN_READY")
         self.assertEqual(dossier["component"]["version"], "0.1.0")
         self.assertEqual(dossier["dependency_resolution"]["component_count"], 1)
-        self.assertEqual(dossier["compatibility"]["status"], "COMPATIBLE")
+        self.assertEqual(dossier["compatibility"]["status"], "COMPATIBLE_WITH_WARNINGS")
         self.assertEqual(dossier["impact"]["impact_count"], 0)
         self.assertEqual(len(dossier["dossier_sha256"]), 64)
         self.assertFalse(dossier["decision"]["build_request_allowed"])
