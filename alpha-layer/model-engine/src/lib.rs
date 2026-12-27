@@ -135,6 +135,14 @@ impl<'a, R: Read + Seek> Reader<'a, R> {
         self.account_metadata(8)?;
         self.bytes(len, limit, what)
     }
+    fn string_unaccounted(&mut self, limit: u64, what: &'static str) -> Result<Vec<u8>, ParseError> {
+        let len = self.u64()?;
+        if len > limit { return Err(ParseError::LimitExceeded(what)); }
+        let size = usize::try_from(len).map_err(|_| ParseError::ArithmeticOverflow)?;
+        let mut out = vec![0; size];
+        self.read_exact(&mut out)?;
+        Ok(out)
+    }
     fn skip(&mut self, len: u64) -> Result<(), ParseError> {
         let next = self.pos.checked_add(len).ok_or(ParseError::ArithmeticOverflow)?;
         if next > self.end { return Err(ParseError::Truncated); }
@@ -337,17 +345,15 @@ pub fn parse_gguf<R: Read + Seek>(
     let mut tensors = Vec::with_capacity(usize::try_from(tensor_count).map_err(|_| ParseError::ArithmeticOverflow)?);
     let mut names: HashSet<Vec<u8>> = HashSet::new();
     for _ in 0..tensor_count {
-        let name = r.string(limits.max_tensor_name_bytes, "tensor name")?;
+        let name = r.string_unaccounted(limits.max_tensor_name_bytes, "tensor name")?;
         if name.is_empty() || name.contains(&0) { return Err(ParseError::InvalidValue("tensor name")); }
         if !names.insert(name.clone()) { return Err(ParseError::DuplicateTensor); }
         let rank = r.u32()?;
-        r.account_metadata(4)?;
         if rank == 0 || rank > limits.max_tensor_rank { return Err(ParseError::LimitExceeded("tensor rank")); }
         let mut dimensions = Vec::with_capacity(rank as usize);
         let mut elements = 1u64;
         for _ in 0..rank {
             let d = r.i64()?;
-            r.account_metadata(8)?;
             if d <= 0 { return Err(ParseError::InvalidValue("tensor dimension")); }
             let d = d as u64;
             elements = elements.checked_mul(d).ok_or(ParseError::ArithmeticOverflow)?;
@@ -355,7 +361,6 @@ pub fn parse_gguf<R: Read + Seek>(
         }
         let ggml_type = r.u32()?;
         let relative_offset = r.u64()?;
-        r.account_metadata(12)?;
         let element_bytes = match ggml_type {
             TENSOR_F32 => 4u64,
             TENSOR_F16 => 2u64,
@@ -1008,6 +1013,17 @@ mod tests {
             parse_gguf(&mut cursor, b.len() as u64, &limits),
             Err(ParseError::LimitExceeded("total metadata bytes"))
         );
+    }
+
+    #[test]
+    fn tensor_descriptors_do_not_consume_metadata_byte_budget() {
+        let data = one_tensor(b"weight", 2, 0);
+        let mut limits = Limits::default();
+        limits.max_total_metadata_bytes = 0;
+        let mut cursor = std::io::Cursor::new(data.clone());
+        let parsed = parse_gguf(&mut cursor, data.len() as u64, &limits).unwrap();
+        assert_eq!(parsed.tensor_count, 1);
+        assert_eq!(parsed.metadata_entries, 0);
     }
 
 
