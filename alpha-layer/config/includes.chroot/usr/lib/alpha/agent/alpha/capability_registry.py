@@ -5,7 +5,7 @@ or make a capability available until a separate approval/integration step.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import hashlib
 import json
@@ -46,6 +46,12 @@ class CapabilityManifest:
     effects: tuple[str, ...]
     state: CapabilityState = CapabilityState.PROPOSED
     source_digest: str | None = None
+    validation_digest: str | None = None
+    sandbox_profile: str | None = None
+    reviewer_id: str | None = None
+    review_ref: str | None = None
+    permission_ref: str | None = None
+    runtime_profile: str | None = None
 
 
 def _text(value: object, field: str, maximum: int = _MAX_TEXT) -> str:
@@ -155,6 +161,72 @@ class CapabilityRegistry:
             "permissions_granted": False,
             "executable": False,
         }
+
+    def record_validation(
+        self, capability_id: str, *, source_digest: str,
+        test_report_digest: str, sandbox_profile: str, sandbox_passed: bool,
+    ) -> CapabilityManifest:
+        item = self._items.get(capability_id)
+        if item is None or item.state is not CapabilityState.PROPOSED:
+            raise RegistryError("Only a proposed capability can be validated.")
+        if item.source_digest is None or source_digest != item.source_digest:
+            raise RegistryError("Validation must match the declared source digest.")
+        for digest in (source_digest, test_report_digest):
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise RegistryError("Validation digests must be lowercase SHA-256.")
+        sandbox_profile = _text(sandbox_profile, "sandbox profile", 100)
+        if sandbox_passed is not True:
+            raise RegistryError("A passing isolated test result is required.")
+        evidence = json.dumps(
+            {"source_digest": source_digest, "test_report_digest": test_report_digest,
+             "sandbox_profile": sandbox_profile, "sandbox_passed": True},
+            sort_keys=True, separators=(",", ":"),
+        ).encode()
+        updated = replace(
+            item, state=CapabilityState.VALIDATED,
+            validation_digest=hashlib.sha256(evidence).hexdigest(),
+            sandbox_profile=sandbox_profile,
+        )
+        self._items[capability_id] = updated
+        return updated
+
+    def record_review(
+        self, capability_id: str, *, reviewer_id: str, review_ref: str,
+    ) -> CapabilityManifest:
+        item = self._items.get(capability_id)
+        if item is None or item.state is not CapabilityState.VALIDATED:
+            raise RegistryError("Only a validated capability can be reviewed.")
+        reviewer_id = _text(reviewer_id, "reviewer ID", 128)
+        review_ref = _text(review_ref, "review reference", 256)
+        updated = replace(
+            item, state=CapabilityState.APPROVED,
+            reviewer_id=reviewer_id, review_ref=review_ref,
+        )
+        self._items[capability_id] = updated
+        return updated
+
+    def mark_available(
+        self, capability_id: str, *, permission_ref: str, runtime_profile: str,
+    ) -> CapabilityManifest:
+        item = self._items.get(capability_id)
+        if item is None or item.state is not CapabilityState.APPROVED:
+            raise RegistryError("Only an approved capability can be marked available.")
+        permission_ref = _text(permission_ref, "permission reference", 256)
+        runtime_profile = _text(runtime_profile, "runtime profile", 100)
+        updated = replace(
+            item, state=CapabilityState.AVAILABLE,
+            permission_ref=permission_ref, runtime_profile=runtime_profile,
+        )
+        self._items[capability_id] = updated
+        return updated
+
+    def disable(self, capability_id: str) -> CapabilityManifest:
+        item = self._items.get(capability_id)
+        if item is None:
+            raise RegistryError("Unknown capability.")
+        updated = replace(item, state=CapabilityState.DISABLED)
+        self._items[capability_id] = updated
+        return updated
 
     def get(self, capability_id: str) -> CapabilityManifest | None:
         return self._items.get(capability_id)
