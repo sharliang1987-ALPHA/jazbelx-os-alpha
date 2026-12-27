@@ -101,7 +101,7 @@ pub struct StorageHost<B: StorageBackend + Send + 'static> {
     _not_sync: PhantomData<*mut ()>,
 }
 
-struct StorageHostContext<B: StorageBackend + Send + 'static> {
+struct StorageHostContext<B: StorageBackend + Send> {
     component_id: String,
     grants: StorageGrantRegistry,
     backend: Mutex<B>,
@@ -298,7 +298,7 @@ impl<B: StorageBackend> StorageBackend for BorrowedBackend<'_, B> {
     }
 }
 
-fn dispatch<B: StorageBackend + Send + 'static>(
+fn dispatch<B: StorageBackend + Send>(
     context: &StorageHostContext<B>,
     opcode: u32,
     payload: &[u8],
