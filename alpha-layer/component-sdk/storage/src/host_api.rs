@@ -148,14 +148,12 @@ impl<B: StorageBackend + Send + 'static> StorageHost<B> {
     /// callbacks after this method returns. The context must remain alive until
     /// that external quiescence guarantee is established.
     pub fn shutdown(&mut self) -> Result<(), HostLifecycleError> {
-        let was_closing = self.context.lifecycle.is_closing()?;
         // Close admission and drain existing work before removing the grants.
         // This ordering makes repeated shutdown (including Drop after an
         // explicit shutdown) idempotent without leaving a callback race.
         self.context.lifecycle.close_and_drain()?;
         match self.context.grants.revoke(&self.context.component_id) {
-            Ok(()) => Ok(()),
-            Err(crate::CapabilityError::UnknownComponent) if was_closing => Ok(()),
+            Ok(()) | Err(crate::CapabilityError::UnknownComponent) => Ok(()),
             Err(_) => Err(HostLifecycleError::Poisoned),
         }
     }
