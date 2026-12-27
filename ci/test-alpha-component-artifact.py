@@ -13,7 +13,7 @@ from alpha_component_artifact import ArtifactError, verify_artifact
 
 def elf64(machine=62):
     data = bytearray(64)
-    data[:4] = b"\\x7fELF"
+    data[:4] = b"\x7fELF"
     data[4] = 2
     data[5] = 1
     struct.pack_into("<H", data, 18, machine)
@@ -21,10 +21,10 @@ def elf64(machine=62):
 
 def ar_member(name, payload):
     name_field = (name[:16]).ljust(16)
-    fields = [name_field, "0".ljust(12), "0".ljust(6), "0".ljust(6), "100644".ljust(8), str(len(payload)).ljust(10), "`\\n"]
+    fields = [name_field, "0".ljust(12), "0".ljust(6), "0".ljust(6), "100644".ljust(8), str(len(payload)).ljust(10), "`\n"]
     header = "".join(fields).encode("ascii")
     assert len(header) == 60
-    return header + payload + (b"\\n" if len(payload) & 1 else b"")
+    return header + payload + (b"\n" if len(payload) & 1 else b"")
 
 class ArtifactVerifierTests(unittest.TestCase):
     def setUp(self):
