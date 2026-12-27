@@ -14,6 +14,7 @@ from .permissions import PermissionBroker
 from .sandbox import SandboxRunner, SandboxUnavailable
 from .task_queue import TaskQueue
 from .worker import SandboxWorker, WorkerOutcome
+from .capability_store import PersistentCapabilityRegistry
 
 
 def _executable(candidate: str | None, label: str) -> str:
@@ -46,10 +47,11 @@ def build_worker(
     find = _executable(find_path or shutil.which("find"), "find")
     queue = TaskQueue(settings.task_database_path)
     broker = PermissionBroker(workspace, settings.approval_database_path)
+    capability_registry = PersistentCapabilityRegistry(settings.capability_database_path)
     sandbox = SandboxRunner(workspace, {"find": find}, bwrap_path=bwrap)
     return SandboxWorker(
         queue, broker, sandbox, worker_id=worker_id,
-        capability_resolver=capability_resolver,
+        capability_resolver=capability_resolver or capability_registry.get,
     )
 
 
