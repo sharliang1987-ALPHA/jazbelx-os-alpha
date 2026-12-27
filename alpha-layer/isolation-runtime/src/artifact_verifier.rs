@@ -34,9 +34,15 @@ impl std::error::Error for ArtifactVerificationError {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactVerification {
-    pub canonical_path: String,
-    pub size_bytes: u64,
-    pub sha256: String,
+    canonical_path: String,
+    size_bytes: u64,
+    sha256: String,
+}
+
+impl ArtifactVerification {
+    pub fn canonical_path(&self) -> &str { &self.canonical_path }
+    pub fn size_bytes(&self) -> u64 { self.size_bytes }
+    pub fn sha256(&self) -> &str { &self.sha256 }
 }
 
 /// Hashes an already-installed candidate file and compares it with a manifest digest.
@@ -320,8 +326,8 @@ mod tests {
         );
         let _ = fs::remove_file(&path);
         let verified = result.expect("Linux kernel AF_ALG sha256 must be available");
-        assert_eq!(verified.size_bytes, 3);
-        assert_eq!(verified.sha256, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(verified.size_bytes(), 3);
+        assert_eq!(verified.sha256(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
     #[cfg(target_os = "linux")]
