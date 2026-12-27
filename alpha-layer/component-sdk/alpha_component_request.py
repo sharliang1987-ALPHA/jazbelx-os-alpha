@@ -78,7 +78,7 @@ def normalize_request(payload: dict[str, Any]) -> dict:
     allowed = {
         "schema_version", "component_id", "name", "purpose", "kind",
         "language", "features", "dependencies", "requested_permissions",
-        "declared_effects", "acceptance_criteria", "interface", "types",
+        "declared_effects", "acceptance_criteria", "interface", "types", "operations",
     }
     unknown = set(payload) - allowed
     missing = {"schema_version", "component_id", "name", "purpose", "features"} - set(payload)
@@ -225,6 +225,40 @@ def normalize_request(payload: dict[str, Any]) -> dict:
             fields.append({"name": field_name, "type": field_type})
         types.append({"name": type_name, "fields": fields})
 
+    operations_input = payload.get("operations", [])
+    if not isinstance(operations_input, list) or len(operations_input) > MAX_INTERFACE_FUNCTIONS:
+        raise ComponentRequestError("operations must be a list of at most 64 pure operations.")
+    interface_by_name = {fn["name"]: fn for fn in interface["functions"]}
+    operations = []
+    seen_operations = set()
+    for operation in operations_input:
+        if not isinstance(operation, dict) or set(operation) != {"function", "kind", "params"}:
+            raise ComponentRequestError("Each operation requires exactly function, kind and params.")
+        function_name = operation["function"]
+        kind = operation["kind"]
+        if not isinstance(function_name, str) or function_name not in interface_by_name or function_name in seen_operations:
+            raise ComponentRequestError("Operation must target one unique declared interface function.")
+        if kind not in {"identity", "is_nonzero", "equals"}:
+            raise ComponentRequestError("Unsupported pure operation kind.")
+        params_map = operation["params"]
+        if not isinstance(params_map, list) or any(not isinstance(x, str) for x in params_map):
+            raise ComponentRequestError("Operation params must be a list of parameter names.")
+        fn = interface_by_name[function_name]
+        fn_params = fn["params"]
+        param_names = [p["name"] for p in fn_params]
+        param_types = [p["type"] for p in fn_params]
+        result_type = fn["result"]
+        if kind == "identity":
+            valid = len(fn_params) == 1 and param_types[0] == result_type and params_map == param_names
+        elif kind == "is_nonzero":
+            valid = len(fn_params) == 1 and param_types[0] in {"u32", "u64", "i32", "i64"} and result_type == "bool" and params_map == param_names
+        else:
+            valid = len(fn_params) == 2 and param_types[0] == param_types[1] and result_type == "bool" and params_map == param_names
+        if not valid:
+            raise ComponentRequestError("Operation kind does not match its function signature.")
+        seen_operations.add(function_name)
+        operations.append({"function": function_name, "kind": kind, "params": params_map})
+
     spec = {
         "schema_version": 1,
         "component": {
@@ -240,6 +274,7 @@ def normalize_request(payload: dict[str, Any]) -> dict:
         },
         "interface": interface,
         "types": types,
+        "operations": operations,
         "dependencies": sorted(
             normalized_dependencies,
             key=lambda d: (d["component_id"], d["version"], d["api_version"]),
