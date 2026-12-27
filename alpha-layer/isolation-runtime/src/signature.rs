@@ -121,6 +121,7 @@ pub enum SignatureVerificationError {
     RevokedKey,
     UnsupportedAlgorithm,
     CryptographicBackendUnavailable,
+    TrustStateUnavailable,
     InvalidSignature,
 }
 
@@ -263,6 +264,7 @@ pub enum PersistentTrustStoreError {
     CorruptState,
     StateTooLarge,
     AnchorUnavailable,
+    AnchorProviderInvalid,
     AnchorMismatch { stored: u64, anchored: u64 },
     AnchorDigestMismatch,
     AnchorSequenceExhausted,
@@ -319,6 +321,13 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A>
         namespace: StorageNamespace,
         anchor: A,
     ) -> Result<Self, PersistentTrustStoreError> {
+        let provider_id = anchor.provider_id();
+        if provider_id.is_empty() || provider_id.len() > 64
+            || !provider_id.bytes().all(|byte| byte.is_ascii_lowercase()
+                || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
+        {
+            return Err(PersistentTrustStoreError::AnchorProviderInvalid);
+        }
         let mut store = Self { backend, namespace, anchor };
         let _ = store.load()?;
         Ok(store)
