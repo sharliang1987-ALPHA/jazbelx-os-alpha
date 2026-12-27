@@ -1,0 +1,24 @@
+schema_version = 1
+
+[component]
+id = "org.jazbelx.example"
+name = "Example Native Component"
+version = "0.1.0"
+kind = "rust-library"
+api_version = "1"
+
+[build]
+language = "rust"
+edition = "2021"
+target = "host"
+network = false
+
+[permissions]
+requested = []
+
+[effects]
+declared = ["read"]
+
+[dependencies]
+policy = "locked-offline"
+lockfile = "Cargo.lock"
