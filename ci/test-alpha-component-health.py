@@ -32,17 +32,20 @@ class ComponentHealthTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_reports_integrity_without_claiming_runtime_health(self):
-        with patch.object(health, "_verify_stored_artifact", return_value=self.root / "dummy"):
-            with patch("alpha_component_activation_switch._read_pointer",
-                       return_value=(self.pointer.read_bytes(),
-                                     hashlib.sha256(self.pointer.read_bytes()).hexdigest())):
-                with patch("builtins.open", side_effect=AssertionError("unexpected open")):
-                    # Receipt traversal is intentionally replaced at the verifier boundary.
-                    with patch("os.open", side_effect=[
-                        os.open(self.pointer, os.O_RDONLY),
-                        os.open(self.root / "receipt.json", os.O_CREAT | os.O_RDWR, 0o600),
-                    ]):
-                        pass
+        store = self.components / "org" / "alpha" / "demo" / "1.0.0" / ("a" * 64)
+        store.mkdir(parents=True, mode=0o700)
+        receipt = {
+            "transaction_id": "tx-01", "plan_sha256": "b" * 64,
+        }
+        (store / "store-receipt.json").write_text(json.dumps(receipt))
+        with patch.object(health, "_verify_stored_artifact", return_value=store / "component.bin"):
+            result = health.assess_active_component(
+                active_pointer_path=self.pointer, components_root=self.components)
+        self.assertEqual(result["status"], "INTEGRITY_VERIFIED_RUNTIME_UNCHECKED")
+        self.assertEqual(result["artifact_integrity"], "VERIFIED")
+        self.assertEqual(result["service_health"], "NOT_CHECKED")
+        self.assertFalse(result["component_code_executed"])
+        self.assertFalse(result["permissions_granted"])
 
     def test_rejects_invalid_pointer_schema(self):
         self.pointer.write_text('{"unexpected":true}')
