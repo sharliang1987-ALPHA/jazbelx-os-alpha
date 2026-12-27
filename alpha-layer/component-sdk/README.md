@@ -512,3 +512,12 @@ The advisory lock coordinates ALPHA writers that honor the same lock. It does no
 The active-pointer switch now also binds the stored receipt to the exact installation transaction: transaction ID, plan SHA-256, component identity/version, artifact SHA-256 and actual artifact byte size must match. This closes a gap where a valid artifact digest alone did not prove that the receipt belonged to the transaction being activated.
 
 Four coordinator tests are defined in `ci/test-alpha-component-recovery.py`. They have not yet been executed. The coordinator is not wired into system startup; automatic startup recovery must wait until local execution tests validate the state machine and filesystem assumptions.
+
+
+## Read-only Component Health Assessment
+
+`alpha_component_health.py` validates the active pointer's bounded JSON schema, re-reads it safely to detect changes during inspection, resolves the content-addressed store path without following symbolic links, and delegates artifact/receipt verification to the activation switch's shared verifier.
+
+Its strongest positive result is deliberately named `INTEGRITY_VERIFIED_RUNTIME_UNCHECKED`. It does not claim ABI compatibility, service health, runtime readiness or safe execution. It does not load or execute component code, grant permissions, or start services. Runtime health probes must be added only through an authenticated, isolated ALPHA Runtime contract.
+
+Three tests are defined in `ci/test-alpha-component-health.py`; they have not yet been executed.
