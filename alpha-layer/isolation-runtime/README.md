@@ -429,23 +429,29 @@ invalidates the candidate. The token cannot be constructed
 by external callers. Unit tests use a clearly test-only constructor solely to exercise
 the admission gate; it is not compiled into production builds.
 
-The trust store now also exposes `PersistentTrustedKeyStore<B: StorageBackend>`
-over the Runtime-owned storage contract. It stores a versioned state record in a
-dedicated namespace and commits key registration and revocation as atomic
-compare-generation transactions. Reopening the journal backend restores both active
-keys and revoked status; unknown schema versions and malformed state fail closed.
-The persistent adapter does not own or provision the namespace. Its constructor and
-key-registration/revocation methods are crate-private, so only trusted Runtime code in
-this crate can administer publisher trust. External consumers receive no mutation API;
-they cannot register an arbitrary publisher key or reverse a revocation through this
-adapter. The in-memory trust-store constructor/mutators and signature-verification
-entry point are also crate-private, preventing an external component from minting its
-own `SignatureVerification` admission evidence by trusting a self-supplied key.
+The trust store now uses `PersistentTrustedKeyStore<B, A>` over the
+Runtime-owned storage contract and a `MonotonicTrustAnchor`. The versioned state
+record stores the anchor sequence alongside publisher keys. Every load compares that
+sequence with the external anchor and rejects any mismatch. Every mutation advances
+the anchor using an atomic compare-and-advance operation BEFORE committing ordinary
+storage. A crash or storage conflict after anchor advancement can make the store
+unavailable, but cannot make an older trust snapshot acceptable; recovery must be
+performed by the trusted platform authority, never by silently lowering the counter.
 
-Persistence is not a root of trust: a privileged attacker able to replace or roll back
-the backing store could restore an older key state. Secure root-key provisioning,
-authenticated revocation distribution, monotonic anti-rollback state and key rotation
-policy remain unimplemented.
+The anchor trait is only an integration contract. No hardware-backed implementation
+is included, and no software/file/database fallback is provided. A production provider
+must use a rollback-resistant hardware security facility and guarantee atomic,
+durable monotonic updates. Until such a provider is integrated and independently
+validated, persistent trust-store operations cannot be enabled in production. Tests
+use an in-memory fake anchor solely to exercise sequence mismatch behavior; this is
+not security evidence.
+
+The persistent adapter does not own or provision its namespace. Its constructor and
+key-registration/revocation methods are crate-private. The in-memory trust-store
+constructor/mutators and signature-verification entry point are also crate-private,
+preventing external components from minting their own publisher evidence. Root-key
+provisioning, authenticated revocation distribution, and operational key-rotation
+policy remain outstanding.
 
 **Critical limitation:** no audited Ed25519 implementation is present in the offline
 dependency set. `verify_component_signature` therefore always fails closed for an
