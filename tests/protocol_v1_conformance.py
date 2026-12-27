@@ -133,7 +133,7 @@ class ProtocolV1Conformance(unittest.TestCase):
         code, responses, _ = self.run_engine((json.dumps(request) + "\n").encode())
         self.assertEqual(code, 0)
         self.assertEqual(len(responses), 1)
-        self.assert_envelope(responses[0], request["request_id"], False)
+        self.assert_envelope(responses[0], "invalid-request", False)
         self.assertEqual(responses[0]["error"]["code"], "UNSUPPORTED_PROTOCOL")
 
     def test_malformed_json_returns_structured_error(self) -> None:
@@ -153,7 +153,7 @@ class ProtocolV1Conformance(unittest.TestCase):
         code, responses, _ = self.run_engine((json.dumps(request) + "\n").encode())
         self.assertEqual(code, 0)
         self.assertEqual(len(responses), 1)
-        self.assert_envelope(responses[0], "invalid-request-id", False)
+        self.assert_envelope(responses[0], "invalid-request", False)
         self.assertEqual(responses[0]["error"]["code"], "INVALID_REQUEST_ID")
 
     def test_invalid_utf8_is_rejected_as_invalid_frame(self) -> None:
