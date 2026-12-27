@@ -246,13 +246,14 @@ mod tests {
 // malicious rollback or replacement of the storage backend.
 // Uses the storage and serde interfaces imported at module scope.
 
-const TRUST_STORE_SCHEMA_VERSION: u16 = 1;
+const TRUST_STORE_SCHEMA_VERSION: u16 = 2;
 const TRUST_STORE_STORAGE_KEY: &[u8] = b"publisher-trust/state-v1";
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct PersistedTrustStore {
     schema_version: u16,
+    anchor_sequence: u64,
     store: TrustedKeyStore,
 }
 
@@ -261,6 +262,9 @@ pub enum PersistentTrustStoreError {
     Storage(String),
     CorruptState,
     StateTooLarge,
+    AnchorUnavailable,
+    AnchorMismatch { stored: u64, anchored: u64 },
+    AnchorSequenceExhausted,
     Trust(TrustStoreError),
 }
 
@@ -271,36 +275,52 @@ impl fmt::Display for PersistentTrustStoreError {
 }
 impl std::error::Error for PersistentTrustStoreError {}
 
-/// Runtime-owned durable publisher trust store. The caller must ensure that
-/// the namespace is writable only by the trusted security/runtime authority.
-pub struct PersistentTrustedKeyStore<B: StorageBackend> {
-    backend: B,
-    namespace: StorageNamespace,
+/// Hardware-backed monotonic counter. Implementations must make compare_and_advance
+/// atomic and resistant to rollback. A file or ordinary database is NOT secure.
+pub trait MonotonicTrustAnchor {
+    fn read_sequence(&mut self) -> Result<u64, ()>;
+    fn compare_and_advance(&mut self, expected: u64, next: u64) -> Result<bool, ()>;
 }
 
-impl<B: StorageBackend> PersistentTrustedKeyStore<B> {
+/// Runtime-owned trust store. No software fallback exists for the monotonic anchor.
+pub struct PersistentTrustedKeyStore<B: StorageBackend, A: MonotonicTrustAnchor> {
+    backend: B,
+    namespace: StorageNamespace,
+    anchor: A,
+}
+
+impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A> {
     pub(crate) fn open(
         backend: B,
         namespace: StorageNamespace,
+        anchor: A,
     ) -> Result<Self, PersistentTrustStoreError> {
-        let store = Self { backend, namespace };
+        let store = Self { backend, namespace, anchor };
         let _ = store.load()?;
         Ok(store)
     }
 
-    pub fn load(&self) -> Result<TrustedKeyStore, PersistentTrustStoreError> {
+    pub fn load(&mut self) -> Result<TrustedKeyStore, PersistentTrustStoreError> {
         let generation = self.backend.current_generation(&self.namespace)
             .map_err(persistent_storage_error)?;
         let stored = self.backend.read_at(
             &self.namespace, generation, TRUST_STORE_STORAGE_KEY,
         ).map_err(persistent_storage_error)?;
+        let anchored = self.anchor.read_sequence()
+            .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
         match stored {
-            None => Ok(TrustedKeyStore::new()),
+            None if anchored == 0 => Ok(TrustedKeyStore::new()),
+            None => Err(PersistentTrustStoreError::AnchorMismatch { stored: 0, anchored }),
             Some(value) => {
                 let persisted: PersistedTrustStore = serde_json::from_slice(&value.bytes)
                     .map_err(|_| PersistentTrustStoreError::CorruptState)?;
                 if persisted.schema_version != TRUST_STORE_SCHEMA_VERSION {
                     return Err(PersistentTrustStoreError::CorruptState);
+                }
+                if persisted.anchor_sequence != anchored {
+                    return Err(PersistentTrustStoreError::AnchorMismatch {
+                        stored: persisted.anchor_sequence, anchored,
+                    });
                 }
                 validate_trust_store(&persisted.store)?;
                 Ok(persisted.store)
@@ -315,7 +335,7 @@ impl<B: StorageBackend> PersistentTrustedKeyStore<B> {
         let mut transaction = StorageTransaction::begin(
             &mut self.backend, self.namespace.clone(),
         ).map_err(persistent_storage_error)?;
-        let mut store = match transaction.get(TRUST_STORE_STORAGE_KEY)
+        let (mut store, stored_sequence) = match transaction.get(TRUST_STORE_STORAGE_KEY)
             .map_err(persistent_storage_error)? {
             Some(bytes) => {
                 let persisted: PersistedTrustStore = serde_json::from_slice(&bytes)
@@ -324,14 +344,22 @@ impl<B: StorageBackend> PersistentTrustedKeyStore<B> {
                     return Err(PersistentTrustStoreError::CorruptState);
                 }
                 validate_trust_store(&persisted.store)?;
-                persisted.store
+                (persisted.store, persisted.anchor_sequence)
             }
-            None => TrustedKeyStore::new(),
+            None => (TrustedKeyStore::new(), 0),
         };
+        let anchored = self.anchor.read_sequence()
+            .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
+        if stored_sequence != anchored {
+            return Err(PersistentTrustStoreError::AnchorMismatch { stored: stored_sequence, anchored });
+        }
         operation(&mut store).map_err(PersistentTrustStoreError::Trust)?;
         validate_trust_store(&store)?;
+        let next_sequence = stored_sequence.checked_add(1)
+            .ok_or(PersistentTrustStoreError::AnchorSequenceExhausted)?;
         let bytes = serde_json::to_vec(&PersistedTrustStore {
             schema_version: TRUST_STORE_SCHEMA_VERSION,
+            anchor_sequence: next_sequence,
             store,
         }).map_err(|_| PersistentTrustStoreError::CorruptState)?;
         if bytes.len() > MAX_VALUE_BYTES {
@@ -339,6 +367,17 @@ impl<B: StorageBackend> PersistentTrustedKeyStore<B> {
         }
         transaction.put(TRUST_STORE_STORAGE_KEY.to_vec(), bytes)
             .map_err(persistent_storage_error)?;
+        // Advance the protected counter before ordinary storage. A crash between
+        // these steps causes a detectable mismatch (fail-closed), never rollback acceptance.
+        let advanced = self.anchor.compare_and_advance(stored_sequence, next_sequence)
+            .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
+        if !advanced {
+            return Err(PersistentTrustStoreError::AnchorMismatch {
+                stored: stored_sequence,
+                anchored: self.anchor.read_sequence()
+                    .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?,
+            });
+        }
         transaction.commit().map_err(persistent_storage_error)?;
         Ok(())
     }
@@ -353,15 +392,15 @@ impl<B: StorageBackend> PersistentTrustedKeyStore<B> {
         self.update(|store| store.revoke(key_id))
     }
 
-    pub fn is_active(&self, key_id: &str) -> Result<bool, PersistentTrustStoreError> {
+    pub fn is_active(&mut self, key_id: &str) -> Result<bool, PersistentTrustStoreError> {
         Ok(self.load()?.is_active(key_id))
     }
 
-    pub fn len(&self) -> Result<usize, PersistentTrustStoreError> {
+    pub fn len(&mut self) -> Result<usize, PersistentTrustStoreError> {
         Ok(self.load()?.len())
     }
 
-    pub fn is_empty(&self) -> Result<bool, PersistentTrustStoreError> {
+    pub fn is_empty(&mut self) -> Result<bool, PersistentTrustStoreError> {
         Ok(self.load()?.is_empty())
     }
 }
