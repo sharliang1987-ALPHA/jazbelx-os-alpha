@@ -428,7 +428,6 @@ mod tests {
     #[test]
     fn rejects_tensor_name_with_nul() {
         let mut b = one_tensor(b"x", 2, 0);
-        b[24..33].copy_from_slice(&1u64.to_le_bytes());
         b[32] = 0;
         assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("tensor name")));
     }
