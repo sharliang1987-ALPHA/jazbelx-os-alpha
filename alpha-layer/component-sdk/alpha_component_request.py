@@ -235,10 +235,10 @@ def normalize_request(payload: dict[str, Any]) -> dict:
         if not isinstance(operation, dict) or set(operation) != {"function", "kind", "params"}:
             raise ComponentRequestError("Each operation requires exactly function, kind and params.")
         function_name = operation["function"]
-        kind = operation["kind"]
+        operation_kind = operation["kind"]
         if not isinstance(function_name, str) or function_name not in interface_by_name or function_name in seen_operations:
             raise ComponentRequestError("Operation must target one unique declared interface function.")
-        if not isinstance(kind, str) or kind not in {"identity", "is_nonzero", "equals", "return_zero"}:
+        if not isinstance(operation_kind, str) or operation_kind not in {"identity", "is_nonzero", "equals", "return_zero"}:
             raise ComponentRequestError("Unsupported pure operation kind.")
         params_map = operation["params"]
         if not isinstance(params_map, list) or any(not isinstance(x, str) for x in params_map):
@@ -248,18 +248,18 @@ def normalize_request(payload: dict[str, Any]) -> dict:
         param_names = [p["name"] for p in fn_params]
         param_types = [p["type"] for p in fn_params]
         result_type = fn["result"]
-        if kind == "identity":
+        if operation_kind == "identity":
             valid = len(fn_params) == 1 and param_types[0] == result_type and params_map == param_names
-        elif kind == "is_nonzero":
+        elif operation_kind == "is_nonzero":
             valid = len(fn_params) == 1 and param_types[0] in {"u32", "u64", "i32", "i64"} and result_type == "bool" and params_map == param_names
-        elif kind == "equals":
+        elif operation_kind == "equals":
             valid = len(fn_params) == 2 and param_types[0] == param_types[1] and result_type == "bool" and params_map == param_names
         else:
             valid = len(fn_params) == 0 and result_type in {"u32", "u64", "i32", "i64"} and params_map == []
         if not valid:
             raise ComponentRequestError("Operation kind does not match its function signature.")
         seen_operations.add(function_name)
-        operations.append({"function": function_name, "kind": kind, "params": params_map})
+        operations.append({"function": function_name, "kind": operation_kind, "params": params_map})
 
     if operations and seen_operations != set(interface_by_name):
         raise ComponentRequestError("When operations are supplied, every interface function must have one implementation.")
