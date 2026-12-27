@@ -505,3 +505,16 @@ consuming the nonce in rollback-resistant state.
 This defines the serialization and parsing contract only. It does not implement
 Ed25519 verification, trusted time, owner-root provisioning or durable nonce
 storage. No production verifier exists; trust administration remains unavailable.
+
+
+### Composición verificable de aprobación del propietario
+
+La fachada ahora separa tres proveedores: `OwnerApprovalSignatureVerifier` para verificar la firma contra una raíz fijada por la plataforma, `OwnerApprovalClock` para obtener tiempo autenticado y `OwnerApprovalNonceLedger` para consumir nonces de forma atómica y resistente a rollback. `VerifiedOwnerApprovalVerifier` coordina los pasos en este orden estricto:
+
+1. Anteponer el dominio binario `JAZBELX-ALPHA-PLATFORM-OWNER-APPROVAL-V1\0` al prefijo canónico firmado y verificar la firma.
+2. Consultar el reloj confiable y rechazar si el tiempo es cero o la aprobación ya expiró (`now >= expires_at`).
+3. Consumir el nonce bajo el identificador de la raíz propietaria; el proveedor debe garantizar durabilidad, atomicidad y resistencia a restauraciones/rollback.
+
+Una firma inválida no consulta el reloj ni consume el nonce. Una aprobación expirada no consume el nonce. Los contratos de firma y ledger son `unsafe` deliberadamente porque sus implementaciones forman parte de la base de cómputo confiable. Las pruebas añadidas usan proveedores ficticios solo para comprobar orden y contrato; no constituyen criptografía, reloj seguro ni almacenamiento anti-replay real.
+
+**Estado:** el orquestador está implementado, pero no hay proveedor Ed25519 de producción, fuente de tiempo autenticada ni ledger anti-rollback integrado. La administración de publicadores continúa bloqueada y no debe habilitarse.
