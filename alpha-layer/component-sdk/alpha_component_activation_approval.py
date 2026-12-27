@@ -117,12 +117,18 @@ def _intent_digest(intent: dict) -> str:
     if type(intent.get("expected_active_generation")) is not int or intent["expected_active_generation"] < 0:
         raise ActivationApprovalError("Activation intent generation is invalid.")
     target = intent.get("target_pointer")
-    if (not isinstance(target, dict) or type(target.get("generation")) is not int or
+    target_fields = {"schema_version", "component_id", "version", "artifact_sha256", "generation"}
+    if (not isinstance(target, dict) or set(target) != target_fields or
+            type(target.get("schema_version")) is not int or target["schema_version"] != 1 or
+            type(target.get("generation")) is not int or
             target.get("generation") != intent["expected_active_generation"] + 1 or
             target.get("component_id") != intent["component_id"] or
             target.get("version") != intent["version"] or
             target.get("artifact_sha256") != intent["artifact_sha256"]):
         raise ActivationApprovalError("Activation target generation or identity is invalid.")
+    target_canonical = json.dumps(target, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    if hashlib.sha256(target_canonical).hexdigest() != intent["target_pointer_sha256"]:
+        raise ActivationApprovalError("Activation target pointer digest does not match its contents.")
     return actual
 
 
