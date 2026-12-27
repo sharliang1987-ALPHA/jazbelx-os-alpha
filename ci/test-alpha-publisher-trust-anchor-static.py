@@ -42,6 +42,14 @@ assert "pub(crate) trait PlatformOwnerApprovalVerifier" in authority
 assert "pub(crate) unsafe trait OwnerApprovalSignatureVerifier" in authority
 assert "pub(crate) struct PlatformOwnerRootKey" in authority
 assert "from_platform_image(" in authority
+assert "OWNER_ROOT_MANIFEST_MAGIC" in authority
+assert "OWNER_ROOT_MANIFEST_DOMAIN" in authority
+assert "pub(crate) unsafe trait InstallationManifestVerifier" in authority
+assert "pub(crate) struct PlatformOwnerRootBootstrap" in authority
+assert "authenticate_manifest" in authority
+assert "bootstrap_authenticates_manifest_before_constructing_owner_pin" in authority
+assert "bootstrap_rejects_tampered_manifest_signature_and_trailing_data" in authority
+assert "No son una implementación criptográfica" in readme
 assert "image_pinned_sha256" in authority
 assert "self.signature.verify(&self.pinned_root, &message, approval.signature())?" in authority
 assert "assert_eq!(pinned_root.public_key(), &[7u8; 32])" in authority
