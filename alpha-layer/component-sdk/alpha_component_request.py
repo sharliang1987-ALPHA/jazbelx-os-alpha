@@ -24,20 +24,18 @@ MAX_TEXT = 4000
 MAX_DEPENDENCIES = 64
 COMPONENT_ID_RE = re.compile(r"[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*\Z")
 PERMISSION_ALLOWLIST = {
-    "storage.private_data",
-    "storage.project_data",
-    "network.outbound",
-    "notifications.user_visible",
-    "device.audio_input",
-    "device.audio_output",
+    "filesystem.read",
+    "filesystem.write",
+    "network.connect",
+    "process.spawn",
+    "system.service",
 }
 EFFECT_ALLOWLIST = {
-    "reads_user_data",
-    "writes_user_data",
-    "network_communication",
-    "background_activity",
-    "device_input",
-    "device_output",
+    "read",
+    "write",
+    "network",
+    "process",
+    "system",
 }
 
 
