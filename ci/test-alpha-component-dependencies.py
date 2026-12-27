@@ -29,19 +29,13 @@ class DependencyResolverTests(unittest.TestCase):
         self.temp.cleanup()
 
     def create(self, component_id, name):
-        folder = self.components / component_id.replace(".", "-")
-        shutil.copytree(TEMPLATE, folder)
-        manifest = folder / "component.toml"
-        text = manifest.read_text(encoding="utf-8")
-        text = text.replace('org.jazbelx.example', component_id).replace('Example Native Component', name)
-        manifest.write_text(text, encoding="utf-8")
-        prepare_component(
+        result = prepare_component(
             components_root=self.components,
             component_id=component_id,
             name=name,
             registry_path=self.registry,
         )
-        return folder
+        return Path(result["directory"])
 
     def register_again(self, folder):
         register_component(folder, self.components, self.registry)
