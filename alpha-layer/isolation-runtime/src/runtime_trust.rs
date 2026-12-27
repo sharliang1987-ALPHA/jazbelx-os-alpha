@@ -476,22 +476,21 @@ mod tests {
     }
 
     #[test]
-    fn invalid_platform_root_identity_is_rejected_before_signature_provider() {
-        struct NeverVerify;
-        unsafe impl OwnerApprovalSignatureVerifier for NeverVerify {
-            fn verify(&mut self, _pinned_root: &PlatformOwnerRootKey, _message: &[u8],
-                _signature: &[u8; OWNER_SIGNATURE_BYTES]) -> Result<(), OwnerApprovalError> {
-                panic!("signature provider called with an invalid platform root identity")
-            }
+    fn platform_root_pin_rejects_malformed_identity_and_wrong_image_digest() {
+        let public_key = [7u8; 32];
+        let digest_hex = crate::artifact_verifier::kernel_sha256_bytes(&public_key).unwrap();
+        let mut digest = [0u8; 32];
+        for (index, byte) in digest.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&digest_hex[index * 2..index * 2 + 2], 16).unwrap();
         }
-        let input = revoke_envelope(b"publisher-a");
-        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
-        let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
-        let mut verifier = VerifiedOwnerApprovalVerifier::new(
-            test_root_pin(), NeverVerify, FixedClock(1000), MemoryNonceLedger,
-        );
-        assert_eq!(verifier.verify_and_consume(&parsed),
-            Err(OwnerApprovalError::ProviderUnavailable));
+        assert!(matches!(
+            PlatformOwnerRootKey::from_platform_image("Platform-Root".into(), public_key, digest),
+            Err(OwnerApprovalError::ProviderUnavailable)
+        ));
+        assert!(matches!(
+            PlatformOwnerRootKey::from_platform_image("platform-root-1".into(), public_key, [0u8; 32]),
+            Err(OwnerApprovalError::ProviderUnavailable)
+        ));
     }
 
     #[test]
