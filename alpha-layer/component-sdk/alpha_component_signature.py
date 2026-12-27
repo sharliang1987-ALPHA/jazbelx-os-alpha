@@ -14,6 +14,7 @@ import stat
 import subprocess
 import tempfile
 from pathlib import Path
+from alpha_component_package_inspector import inspect_package, PackageInspectionError
 
 MAX_TRUST_STORE = 256 * 1024
 MAX_SIGNATURE_FILE = 16 * 1024
@@ -61,6 +62,12 @@ def verify_package_signature(package_path, signature_path, trust_store_path):
     package = Path(package_path).expanduser()
     signature_file = Path(signature_path).expanduser()
     if package.is_symlink() or not package.is_file(): raise SignatureError("Package must be a regular non-symlink file.")
+    try:
+        inspection = inspect_package(str(package))
+    except (PackageInspectionError, OSError, ValueError) as exc:
+        raise SignatureError("Package failed structural inspection.") from exc
+    if inspection.get("status") != "STRUCTURALLY_VALID_UNTRUSTED":
+        raise SignatureError("Package is not structurally valid.")
     envelope = _load_json(signature_file, MAX_SIGNATURE_FILE)
     trust = _load_json(trust_store_path, MAX_TRUST_STORE)
     if not isinstance(envelope, dict) or envelope.get("schema_version") != 1:
@@ -87,9 +94,13 @@ def verify_package_signature(package_path, signature_path, trust_store_path):
     if len(matches) != 1: raise SignatureError("Signing key is absent or ambiguous in trust store.")
     entry = matches[0]
     if entry.get("status") != "trusted": raise SignatureError("Signing key is not currently trusted.")
-    key_path = Path(entry.get("public_key_path", "")).expanduser()
-    trust_root = Path(trust.get("key_directory", "")).expanduser()
-    if not str(key_path) or not str(trust_root) or key_path.is_symlink() or trust_root.is_symlink():
+    key_path_value = entry.get("public_key_path")
+    trust_root_value = trust.get("key_directory")
+    if not isinstance(key_path_value, str) or not key_path_value or not isinstance(trust_root_value, str) or not trust_root_value:
+        raise SignatureError("Trust store key paths are missing.")
+    key_path = Path(key_path_value).expanduser()
+    trust_root = Path(trust_root_value).expanduser()
+    if key_path.is_symlink() or trust_root.is_symlink():
         raise SignatureError("Trust store key paths are invalid.")
     key_path = key_path.resolve(strict=True); trust_root = trust_root.resolve(strict=True)
     try: key_path.relative_to(trust_root)
