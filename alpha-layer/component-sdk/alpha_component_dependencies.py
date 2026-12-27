@@ -60,37 +60,28 @@ def _read_declarations(project: Path) -> list[dict]:
     return deps
 
 
-def resolve_dependencies(component_dir: str | Path, registry_path: str | Path) -> dict:
+def resolve_dependencies(component_dir: str | Path, *, components_root: str | Path, registry_path: str | Path) -> dict:
     supplied = Path(component_dir).expanduser()
     if supplied.is_symlink():
         raise DependencyResolutionError("Root component directory must not be a symbolic link.")
     root = supplied.resolve(strict=True)
     if not root.is_dir():
         raise DependencyResolutionError("Root component must be a directory.")
+    supplied_components = Path(components_root).expanduser()
+    if supplied_components.is_symlink():
+        raise DependencyResolutionError("Components root must not be a symbolic link.")
+    components = supplied_components.resolve(strict=True)
+    if not components.is_dir():
+        raise DependencyResolutionError("Components root must be a directory.")
+    try:
+        relative_root = root.relative_to(components).as_posix()
+    except ValueError as exc:
+        raise DependencyResolutionError("Root component is outside the approved components root.") from exc
     records = list_components(registry_path)
     by_key = {(r["component_id"], r["version"]): r for r in records}
-    root_records = [
-        r for r in records
-        if r["relative_path"] == _registry_relative_path(root, records)
-    ]
+    root_records = [r for r in records if r["relative_path"] == relative_root]
     if len(root_records) != 1:
-        # Resolve root by its own manifest identity, then bind to the registered digest.
-        try:
-            import sys
-            sdk = str(Path(__file__).resolve().parent)
-            if sdk not in sys.path:
-                sys.path.insert(0, sdk)
-            from alpha_component_validate import validate_component
-            report = validate_component(root)
-        except Exception as exc:
-            raise DependencyResolutionError(f"Root component validation failed: {exc}") from exc
-        root_records = [
-            r for r in records
-            if r["component_id"] == report.component_id
-            and r["version"] == report.version
-        ]
-    if len(root_records) != 1:
-        raise DependencyResolutionError("Root component must have one exact registered ID/version.")
+        raise DependencyResolutionError("Root component must have one exact registered path.")
     root_record = root_records[0]
     if root_record["state"] != "STATICALLY_VALIDATED" or not SHA_RE.fullmatch(root_record["source_sha256"]):
         raise DependencyResolutionError("Root component registry state or source digest is invalid.")
@@ -122,7 +113,7 @@ def resolve_dependencies(component_dir: str | Path, registry_path: str | Path) -
                 raise DependencyResolutionError(f"API mismatch for dependency: {dep['id']}")
             if target["state"] != "STATICALLY_VALIDATED":
                 raise DependencyResolutionError(f"Dependency is not statically validated: {dep['id']}")
-            target_path = _component_path_for_record(target, registry_path, root)
+            target_path = _component_path_for_record(target, components)
             edges.append(dep_key)
             visit(target, target_path)
         graph[key] = edges
@@ -166,30 +157,7 @@ def resolve_dependencies(component_dir: str | Path, registry_path: str | Path) -
     }
 
 
-def _registry_relative_path(root: Path, records: list[dict]) -> str | None:
-    # Fast path only when root matches a known registry path under the SDK's project tree.
-    for record in records:
-        candidate = root
-        if candidate.name == Path(record["relative_path"]).name:
-            return record["relative_path"]
-    return None
-
-
-def _component_path_for_record(record: dict, registry_path: str | Path, root_component: Path) -> Path:
-    # The registry stores paths relative to a configured components root. Infer it only
-    # from the root component's registered relative path and actual directory.
-    root_records = [
-        r for r in list_components(registry_path)
-        if r["component_id"] == record.get("component_id")
-        and r["version"] == record.get("version")
-    ]
-    if len(root_records) != 1:
-        raise DependencyResolutionError("Dependency registry identity is ambiguous.")
-    # Resolve registry root from the selected root component, not from untrusted manifest text.
-    root_identity = _active_root_context.get("root_identity")
-    if root_identity is None:
-        raise DependencyResolutionError("Internal resolver root context is unavailable.")
-    components_root = root_identity.parent
+def _component_path_for_record(record: dict, components_root: Path) -> Path:
     candidate = (components_root / record["relative_path"]).resolve(strict=True)
     try:
         candidate.relative_to(components_root)
@@ -200,28 +168,18 @@ def _component_path_for_record(record: dict, registry_path: str | Path, root_com
     return candidate
 
 
-class _RootContext:
-    def __init__(self):
-        self.root_identity: Path | None = None
-
-
-_active_root_context = _RootContext()
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Resolve exact-version ALPHA component dependencies without building.")
     parser.add_argument("component_dir")
+    parser.add_argument("--components-root", required=True)
     parser.add_argument("--registry", required=True)
     parser.add_argument("--output")
     args = parser.parse_args()
     try:
         root = Path(args.component_dir).expanduser().resolve(strict=True)
-        _active_root_context.root_identity = root
-        result = resolve_dependencies(root, args.registry)
+        result = resolve_dependencies(root, components_root=args.components_root, registry_path=args.registry)
     except (DependencyResolutionError, OSError, ValueError) as exc:
         parser.error(str(exc))
-    finally:
-        _active_root_context.root_identity = None
     output = json.dumps(result, ensure_ascii=False, indent=2)
     if args.output:
         Path(args.output).write_text(output + "\n", encoding="utf-8")
