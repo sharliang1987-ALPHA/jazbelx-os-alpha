@@ -76,7 +76,9 @@ def load_registry(path: Path) -> dict[str, Toolchain]:
             value = item[key]
             if len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
                 raise RegistryError(f"Toolchain {name!r} has invalid {key}")
-        if not isinstance(item["target_triple"], str) or not item["target_triple"]:\n            raise RegistryError(f"Toolchain {name!r} has invalid target_triple")\n        result[name] = Toolchain(name=name, **{key: item[key] for key in required})
+        if not isinstance(item["target_triple"], str) or not item["target_triple"]:
+            raise RegistryError(f"Toolchain {name!r} has invalid target_triple")
+        result[name] = Toolchain(name=name, **{key: item[key] for key in required})
     return result
 
 
@@ -96,10 +98,10 @@ def verify_toolchain(toolchain: Toolchain) -> None:
         if stat.S_ISLNK(info.st_mode):
             raise RegistryError(f"Symlink in toolchain sysroot: {relative}")
         if stat.S_ISDIR(info.st_mode):
-            tree.update(b"D" + relative.encode("utf-8") + b"\\0")
+            tree.update(b"D" + relative.encode("utf-8") + b"\0")
         elif stat.S_ISREG(info.st_mode):
-            tree.update(b"F" + relative.encode("utf-8") + b"\\0")
-            tree.update(str(info.st_size).encode("ascii") + b"\\0")
+            tree.update(b"F" + relative.encode("utf-8") + b"\0")
+            tree.update(str(info.st_size).encode("ascii") + b"\0")
             tree.update(bytes.fromhex(sha256_file(entry)))
         else:
             raise RegistryError(f"Special file in toolchain sysroot: {relative}")
