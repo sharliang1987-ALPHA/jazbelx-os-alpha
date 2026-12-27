@@ -6,6 +6,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import hashlib
+import os
+import stat
 import tomllib
 from typing import Any
 
@@ -30,6 +32,8 @@ class Toolchain:
     executable_sha256: str
     archive_sha256: str
     sysroot: str
+    sysroot_sha256: str
+    target_triple: str
 
 
 @dataclass(frozen=True)
@@ -64,15 +68,15 @@ def load_registry(path: Path) -> dict[str, Toolchain]:
     for name, item in entries.items():
         if not isinstance(item, dict):
             raise RegistryError(f"Toolchain {name!r} must be a table")
-        required = ("version", "executable", "executable_sha256", "archive_sha256", "sysroot")
+        required = ("version", "executable", "executable_sha256", "archive_sha256", "sysroot", "sysroot_sha256", "target_triple")
         missing = [key for key in required if not item.get(key)]
         if missing:
             raise RegistryError(f"Toolchain {name!r} missing: {', '.join(missing)}")
-        for key in ("executable_sha256", "archive_sha256"):
+        for key in ("executable_sha256", "archive_sha256", "sysroot_sha256"):
             value = item[key]
             if len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
                 raise RegistryError(f"Toolchain {name!r} has invalid {key}")
-        result[name] = Toolchain(name=name, **{key: item[key] for key in required})
+        if not isinstance(item["target_triple"], str) or not item["target_triple"]:\n            raise RegistryError(f"Toolchain {name!r} has invalid target_triple")\n        result[name] = Toolchain(name=name, **{key: item[key] for key in required})
     return result
 
 
@@ -83,8 +87,24 @@ def verify_toolchain(toolchain: Toolchain) -> None:
     if sha256_file(executable) != toolchain.executable_sha256:
         raise RegistryError(f"Executable hash mismatch for {toolchain.name}")
     sysroot = Path(toolchain.sysroot)
-    if not sysroot.is_absolute() or not sysroot.is_dir():
-        raise RegistryError(f"Toolchain sysroot is unavailable: {sysroot}")
+    if not sysroot.is_absolute() or sysroot.is_symlink() or not sysroot.is_dir():
+        raise RegistryError(f"Toolchain sysroot is unavailable or unsafe: {sysroot}")
+    tree = hashlib.sha256()
+    for entry in sorted(sysroot.rglob("*"), key=lambda p: p.relative_to(sysroot).as_posix()):
+        relative = entry.relative_to(sysroot).as_posix()
+        info = entry.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            raise RegistryError(f"Symlink in toolchain sysroot: {relative}")
+        if stat.S_ISDIR(info.st_mode):
+            tree.update(b"D" + relative.encode("utf-8") + b"\\0")
+        elif stat.S_ISREG(info.st_mode):
+            tree.update(b"F" + relative.encode("utf-8") + b"\\0")
+            tree.update(str(info.st_size).encode("ascii") + b"\\0")
+            tree.update(bytes.fromhex(sha256_file(entry)))
+        else:
+            raise RegistryError(f"Special file in toolchain sysroot: {relative}")
+    if tree.hexdigest() != toolchain.sysroot_sha256:
+        raise RegistryError(f"Sysroot hash mismatch for {toolchain.name}")
 
 
 def create_plan(config: dict[str, Any], registry: dict[str, Toolchain]) -> BuildPlan:
