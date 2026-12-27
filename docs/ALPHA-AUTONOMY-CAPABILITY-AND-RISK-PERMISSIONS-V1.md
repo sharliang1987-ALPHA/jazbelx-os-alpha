@@ -194,3 +194,24 @@ SQLite integrity digests detect accidental or unauthorized content changes when 
 but do not provide cryptographic protection against an attacker who can rewrite both
 the database and its stored digest. Stronger tamper resistance requires an external
 protected key or OS-backed trust anchor, which is not claimed here.
+## API and user-service wiring — partial completion
+
+The FastAPI lifespan now initializes `PersistentCapabilityRegistry` from
+`settings.capability_database_path` and clears the process reference on shutdown.
+The existing read-only `/api/v1/capabilities` built-in catalog endpoint is preserved.
+Two owner-authenticated endpoints were added:
+
+- `GET /api/v1/capabilities/registered` lists persisted manifests and lifecycle state.
+- `POST /api/v1/capabilities/propose` validates and persists a metadata-only proposal.
+
+Proposal registration explicitly reports `permissions_granted: false` and `executable: false`;
+it does not validate source code, approve a reviewer, create a broker grant, or enable Runtime.
+The per-user service bootstrap now sets `ALPHA_CAPABILITY_DATABASE_PATH` to
+`~/.local/share/alpha/agent/capabilities.sqlite3`, avoiding the relative `./data` default
+for the packaged user service.
+
+Six static API/service contract tests were added in
+`ci/test-alpha-capability-api-contract.py`. They have not been executed. The persistent
+store is initialized in the API process, and the one-shot worker constructs its own store
+against the same configured database path. No autonomous background worker or task
+execution was enabled by this integration.
