@@ -1152,7 +1152,7 @@ mod tests {
         ));
     }
     #[test]
-    fn schema_v5_is_applied_and_legacy_projects_remain_unclaimed() {
+    fn schema_v6_is_applied_and_legacy_projects_remain_unclaimed() {
         let mut store = MemoryStore::in_memory().unwrap();
         store.register_project("legacy", "Proyecto heredado", "now").unwrap();
         let version: i64 = store.connection.query_row(
@@ -1161,7 +1161,7 @@ mod tests {
         let memberships: i64 = store.connection.query_row(
             "SELECT count(*) FROM project_memberships", [], |row| row.get(0)
         ).unwrap();
-        assert_eq!(version, 5);
+        assert_eq!(version, 6);
         assert_eq!(memberships, 0);
     }
 
