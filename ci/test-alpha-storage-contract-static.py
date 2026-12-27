@@ -38,5 +38,5 @@ def test_storage_contract_does_not_implement_direct_filesystem_access():
 def test_runtime_durability_obligations_are_documented():
     readme = (CRATE / "README.md").read_text()
     assert "durable persistence" in readme
-    assert "recover and validate its journal" in readme
+    assert "journal recovery/validation" in readme
     assert "not by opening files" in readme
