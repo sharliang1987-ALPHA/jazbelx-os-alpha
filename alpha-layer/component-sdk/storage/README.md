@@ -103,9 +103,11 @@ defined but have not been compiled or executed.
 
 The crate now depends only on the local `alpha-component-abi` crate and exports
 `StorageHost`. The Runtime constructs one host object per authenticated
-component instance, fixing its component ID and exact namespace before
-supplying the resulting `HostApiV1`. Component request payloads cannot select
-or override identity, namespace, or permissions.
+component instance, fixing its component ID before supplying the resulting
+`HostApiV1`. A request may name a namespace, but it can reach only an exact
+namespace grant registered for that authenticated component; it cannot
+change identity or permissions. One component can therefore use multiple
+separately granted namespaces.
 
 The request callback supports four bounded opcodes:
 
@@ -116,6 +118,8 @@ The request callback supports four bounded opcodes:
 | `0x1003` | Put | 2-byte big-endian key length, 4-byte big-endian value length, key, value |
 | `0x1004` | Delete | Raw key bytes |
 
+Every opcode payload begins with a 2-byte big-endian namespace length and
+that many UTF-8 namespace bytes. The operation-specific payload follows.
 Read responses are one byte `0` for absent, or `1` followed by a 4-byte
 big-endian value length and value. Scan responses start with a 4-byte row
 count, followed by repeated 2-byte key length, 4-byte value length, key and
