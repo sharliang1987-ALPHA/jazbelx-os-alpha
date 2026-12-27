@@ -2,30 +2,45 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "alpha-layer/isolation-runtime/src/signature.rs"
+HASHING = ROOT / "alpha-layer/isolation-runtime/src/artifact_verifier.rs"
+AUTHORITY = ROOT / "alpha-layer/isolation-runtime/src/runtime_trust.rs"
+LIB = ROOT / "alpha-layer/isolation-runtime/src/lib.rs"
 README = ROOT / "alpha-layer/isolation-runtime/README.md"
 
 source = SOURCE.read_text(encoding="utf-8")
+hashing = HASHING.read_text(encoding="utf-8")
+authority = AUTHORITY.read_text(encoding="utf-8")
+lib = LIB.read_text(encoding="utf-8")
 readme = README.read_text(encoding="utf-8")
 
 required_source = (
-    "pub trait MonotonicTrustAnchor",
-    "fn read_sequence(&mut self) -> Result<u64, ()>;",
-    "fn compare_and_advance(&mut self, expected: u64, next: u64) -> Result<bool, ()>;",
-    "anchor_sequence: u64",
+    "pub struct TrustAnchorState",
+    "pub unsafe trait MonotonicTrustAnchor",
+    "fn read_state(&mut self) -> Result<TrustAnchorState, TrustAnchorError>;",
+    "fn compare_and_advance(",
+    "state_sha256: String",
     "PersistentTrustStoreError::AnchorMismatch",
+    "PersistentTrustStoreError::AnchorDigestMismatch",
     "PersistentTrustStoreError::AnchorUnavailable",
-    "self.anchor.compare_and_advance(stored_sequence, next_sequence)",
-    "transaction.commit().map_err(persistent_storage_error)?;",
+    "self.anchor.compare_and_advance(&anchored, next_anchor)",
     "persistent_trust_store_detects_rollback_against_anchor",
 )
 for marker in required_source:
     assert marker in source, f"missing monotonic trust invariant: {marker}"
 
-advance = source.index("self.anchor.compare_and_advance(stored_sequence, next_sequence)")
-commit = source.index("transaction.commit().map_err(persistent_storage_error)?;", advance)
-assert advance < commit, "ordinary storage must never commit before the protected anchor advances"
+assert "pub(crate) fn kernel_sha256_bytes" in hashing
+assert "AF_ALG" in hashing and "sha256" in hashing
+assert "pub(crate) struct RuntimeTrustAuthority" in authority
+assert "pub(crate) fn provision_publisher" in authority
+assert "pub(crate) fn revoke_publisher" in authority
+assert "pub(crate) fn verify_component" in authority
+assert "mod runtime_trust;" in lib
 
-assert "No software fallback" in source
+advance = source.index("self.anchor.compare_and_advance(&anchored, next_anchor)")
+commit = source.index("transaction.commit().map_err(persistent_storage_error)?;", advance)
+assert advance < commit, "ordinary storage must never commit before protected anchor advances"
+assert "kernel_sha256_bytes(&bytes)" in source
+assert "AnchorDigestMismatch" in source
 assert "not security evidence" in readme
-assert "not secure" in source
-print("publisher trust monotonic-anchor static checks passed")
+assert "No hardware-backed" in readme
+print("publisher trust anchor static checks passed")
