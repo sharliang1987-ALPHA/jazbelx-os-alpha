@@ -53,9 +53,9 @@ impl fmt::Display for TrustStoreError {
 impl std::error::Error for TrustStoreError {}
 
 impl TrustedKeyStore {
-    pub fn new() -> Self { Self::default() }
+    pub(crate) fn new() -> Self { Self::default() }
 
-    pub fn register_ed25519(
+    pub(crate) fn register_ed25519(
         &mut self,
         key_id: &str,
         public_key: &[u8],
@@ -132,7 +132,7 @@ impl std::error::Error for SignatureVerificationError {}
 /// Verifies a detached Ed25519 signature over a domain-separated canonical message:
 /// "ALPHA-COMPONENT-SIGNATURE-V1\0" || digest || "\0" || component_id || "\0" || version.
 /// This currently fails closed because no audited Ed25519 implementation is bundled.
-pub fn verify_component_signature(
+pub(crate) fn verify_component_signature(
     store: &TrustedKeyStore,
     key_id: &str,
     artifact_sha256: &str,
@@ -349,7 +349,7 @@ impl<B: StorageBackend> PersistentTrustedKeyStore<B> {
         self.update(|store| store.register_ed25519(key_id, public_key))
     }
 
-    pub fn revoke(&mut self, key_id: &str) -> Result<(), PersistentTrustStoreError> {
+    pub(crate) fn revoke(&mut self, key_id: &str) -> Result<(), PersistentTrustStoreError> {
         self.update(|store| store.revoke(key_id))
     }
 
