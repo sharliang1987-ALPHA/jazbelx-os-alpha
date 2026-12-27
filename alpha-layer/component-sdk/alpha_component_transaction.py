@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from alpha_component_journal import (
     JournalError,
     reserve_approved_transaction,
+    record_stage_receipt,
     transition_transaction,
 )
 from alpha_component_stage import StageError, stage_verified_package
@@ -128,6 +129,14 @@ def prepare_component_transaction(*, package_path, plan, approval_path,
             package_path=package_path,
             plan=plan,
             staging_root=staging_root,
+            transaction_id=transaction_id,
+        )
+        record_stage_receipt(
+            journal_path=journal_path,
+            transaction_id=transaction_id,
+            plan_sha256=reservation["plan_sha256"],
+            inventory=inventory,
+            now=now,
         )
         transition_transaction(
             journal_path=journal_path,
