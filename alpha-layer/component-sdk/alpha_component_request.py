@@ -24,8 +24,8 @@ MAX_TEXT = 4000
 MAX_DEPENDENCIES = 64
 MAX_INTERFACE_FUNCTIONS = 64
 MAX_PARAMETERS = 16
-IDENTIFIER_RE = re.compile(r"[a-z][a-z0-9_]{0,63}\\Z")
-INTERFACE_NAME_RE = re.compile(r"[A-Z][A-Za-z0-9]{0,63}\\Z")
+IDENTIFIER_RE = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
+INTERFACE_NAME_RE = re.compile(r"[A-Z][A-Za-z0-9]{0,63}\Z")
 INTERFACE_TYPES = {"u32", "u64", "i32", "i64", "bool"}
 COMPONENT_ID_RE = re.compile(r"[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*\Z")
 PERMISSION_ALLOWLIST = {
@@ -182,12 +182,12 @@ def normalize_request(payload: dict[str, Any]) -> dict:
                 param_type = param["type"]
                 if not IDENTIFIER_RE.fullmatch(param_name) or param_name in seen_param_names:
                     raise ComponentRequestError("Interface parameter names must be unique lower_snake_case identifiers.")
-                if param_type not in INTERFACE_TYPES:
+                if not isinstance(param_type, str) or param_type not in INTERFACE_TYPES:
                     raise ComponentRequestError("Unsupported interface parameter type.")
                 seen_param_names.add(param_name)
                 params.append({"name": param_name, "type": param_type})
             result_type = fn["result"]
-            if result_type not in INTERFACE_TYPES | {"unit"}:
+            if not isinstance(result_type, str) or result_type not in INTERFACE_TYPES | {"unit"}:
                 raise ComponentRequestError("Unsupported interface result type.")
             functions.append({"name": fn_name, "params": params, "result": result_type})
         interface = {"name": interface_name, "version": "1", "functions": functions}
