@@ -240,6 +240,7 @@ pub fn parse_gguf<R: Read + Seek>(
     let mut architecture: Option<Vec<u8>> = None;
     let mut model_name: Option<Vec<u8>> = None;
     let mut context_length: Option<u64> = None;
+    let mut context_key_architecture: Option<Vec<u8>> = None;
     for _ in 0..metadata_count {
         let key = r.string(limits.max_string_bytes, "metadata key")?;
         if key.is_empty() || key.len() > 65_535 || !key.is_ascii() || key.contains(&0) { return Err(ParseError::InvalidValue("metadata key")); }
@@ -249,6 +250,16 @@ pub fn parse_gguf<R: Read + Seek>(
         let is_architecture = key.as_slice() == b"general.architecture";
         let is_model_name = key.as_slice() == b"general.name";
         let is_context_length = key.ends_with(b".context_length");
+        if is_context_length {
+            let prefix_len = key.len() - b".context_length".len();
+            if prefix_len == 0 {
+                return Err(ParseError::InvalidValue("context_length architecture prefix"));
+            }
+            let prefix = key[..prefix_len].to_vec();
+            if context_key_architecture.replace(prefix).is_some() {
+                return Err(ParseError::InvalidValue("multiple context_length fields"));
+            }
+        }
         let value = if value_type == TYPE_ARRAY {
             skip_array(&mut r)?;
             None
@@ -293,6 +304,13 @@ pub fn parse_gguf<R: Read + Seek>(
             }
             alignment = a;
         }
+    }
+
+    match (&context_key_architecture, &architecture) {
+        (Some(context_arch), Some(model_arch)) if context_arch == model_arch => {}
+        (Some(_), Some(_)) => return Err(ParseError::InvalidValue("context_length architecture mismatch")),
+        (Some(_), None) => return Err(ParseError::InvalidValue("context_length requires general.architecture")),
+        (None, _) => {}
     }
 
     let mut tensors = Vec::with_capacity(usize::try_from(tensor_count).map_err(|_| ParseError::ArithmeticOverflow)?);
@@ -745,5 +763,58 @@ mod tests {
         assert!(parsed.tensors.is_empty());
         assert_eq!(parsed.alignment, DEFAULT_ALIGNMENT);
     }
+
+    #[test]
+    fn accepts_context_metadata_before_matching_architecture() {
+        let mut b = header(0, 2);
+        push_string(&mut b, b"llama.context_length");
+        b.extend_from_slice(&TYPE_UINT32.to_le_bytes());
+        b.extend_from_slice(&4096u32.to_le_bytes());
+        push_string(&mut b, b"general.architecture");
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, b"llama");
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.architecture.as_deref(), Some(b"llama".as_slice()));
+        assert_eq!(parsed.context_length, Some(4096));
+    }
+
+    #[test]
+    fn rejects_context_metadata_with_mismatched_architecture() {
+        let mut b = header(0, 2);
+        push_string(&mut b, b"mistral.context_length");
+        b.extend_from_slice(&TYPE_UINT32.to_le_bytes());
+        b.extend_from_slice(&4096u32.to_le_bytes());
+        push_string(&mut b, b"general.architecture");
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, b"llama");
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("context_length architecture mismatch")));
+    }
+
+    #[test]
+    fn rejects_context_metadata_without_general_architecture() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"llama.context_length");
+        b.extend_from_slice(&TYPE_UINT32.to_le_bytes());
+        b.extend_from_slice(&4096u32.to_le_bytes());
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("context_length requires general.architecture")));
+    }
+
+    #[test]
+    fn malformed_prefixes_never_panic() {
+        use std::panic::{catch_unwind, AssertUnwindSafe};
+        let valid = fixture();
+        for end in 0..=valid.len() {
+            let candidate = valid[..end].to_vec();
+            let outcome = catch_unwind(AssertUnwindSafe(|| parse_bytes(&candidate)));
+            assert!(outcome.is_ok(), "parser panicked on prefix length {end}");
+        }
+        for index in 0..valid.len().min(96) {
+            let mut candidate = valid.clone();
+            candidate[index] ^= 0xA5;
+            let outcome = catch_unwind(AssertUnwindSafe(|| parse_bytes(&candidate)));
+            assert!(outcome.is_ok(), "parser panicked after mutation at byte {index}");
+        }
+    }
+
 
 }
