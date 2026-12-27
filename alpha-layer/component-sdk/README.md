@@ -530,3 +530,20 @@ Three tests are defined in `ci/test-alpha-component-health.py`; they have not ye
 The request remains `BUILD_PENDING`; it is not a build authorization. Network access is false, requested component permissions remain declarations, and no compiler is invoked. The bridge fails closed when the toolchain registry is empty, the named toolchain is absent, or its integrity verification fails. The BUILD ENGINE still refuses execution until a verified native isolation backend exists.
 
 Three tests are defined in `ci/test-alpha-component-build-request.py`: empty-registry rejection, output/source separation, and deterministic pending-request generation with the toolchain verifier isolated by a test double. These tests have not yet been executed.
+
+
+## Versioned Component Revision Manager
+
+`alpha_component_revision.py` creates a new source snapshot from an existing, registered component revision. It validates the original project and its exact registry identity/digest, copies the source tree into a new versioned directory without following symbolic links, increments the patch version by default (or accepts an explicit SemVer version), updates only `[component].version` and `[package].version`, validates the copied project again, and registers the new ID/version/source digest. The original directory and registry record are retained.
+
+The operation refuses an existing destination, requires the source to be inside the approved components root, applies bounded file/count/total-size limits, and returns both the previous and new source digests. The versioned directory is immutable by SDK workflow (no in-place revision operation); filesystem ownership and permissions remain an OS-level protection and are not claimed to be tamper-proof.
+
+Example:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_revision.py \
+  /var/lib/alpha/components/org-jazbelx-example \
+  --components-root /var/lib/alpha/components \
+  --registry /var/lib/alpha/component-registry.json
+```
+
+Four tests are defined in `ci/test-alpha-component-revision.py`: patch revision creation with original preservation, overwrite refusal, invalid version rejection, and source symlink rejection. They have not yet been executed. Revision creation does not compile, test, install, activate, execute code, or grant permissions.
