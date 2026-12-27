@@ -42,7 +42,12 @@ def main() -> None:
             "missing negative authorization broker test")
     require("broker_executes_put_and_read_using_session_identity" in IPC,
             "missing broker end-to-end storage operation test")
-    print("PASS: Storage IPC static contract (18 assertions)")
+    require("open_authenticated_session" in IPC, "missing identity-bound IPC session factory")
+    require("component_id: String" in IPC, "session must retain authenticated identity")
+    require("SessionClosed" in IPC, "closed sessions must reject requests")
+    require("authenticated_session_pins_identity_and_rejects_after_close" in IPC,
+            "missing pinned-identity session test")
+    print("PASS: Storage IPC static contract (22 assertions)")
 
 
 if __name__ == "__main__":
