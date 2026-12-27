@@ -276,3 +276,25 @@ artifact acquisition, wheel RECORD verification, metadata/license verification,
 transitive dependency closure, platform tag compatibility, and offline cache
 verification remain future work. The license field is declared metadata, not yet
 independently verified against the artifact.
+## Content-addressed artifact store — first implementation
+
+Added `alpha/artifact_store.py`. The store accepts a binary stream and a package
+record produced by the validated dependency lock. It writes to a private,
+service-owned directory, applies a 256 MiB streaming limit, calculates SHA-256
+while writing, and publishes the artifact under its content digest only when
+the digest matches one of the lockfile hashes. Publication uses a same-directory
+hard link to avoid replacing an existing object. Repeated insertion is idempotent
+only after re-hashing and size-checking the existing object.
+
+The store uses no-follow opens for the root directory and stored objects, private
+directory/file permissions, fsync, bounded reads, and cleanup of incomplete writes.
+`verify()` re-hashes a stored object before reuse. The store does not extract wheel
+archives, inspect wheel metadata/RECORD, import code, resolve dependencies, download
+artifacts, install packages, or execute submitted code.
+
+Six local unit tests are defined for insertion, idempotency, hash mismatch, empty
+input, corruption detection, and invalid identifiers. They have not been executed.
+The store is not yet wired into an HTTP upload endpoint or service bootstrap; this
+avoids adding an unverified multipart dependency to the ISO. The next stages are
+wheel archive/metadata verification, explicit artifact-store path configuration,
+and only then a bounded authenticated ingestion API.
