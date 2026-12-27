@@ -494,13 +494,12 @@ mod tests {
     fn lifecycle_gate_rejects_calls_after_close_and_drains_admitted_calls() {
         use std::sync::Arc;
         use std::thread;
-        use std::time::Duration;
 
         let gate = Arc::new(HostCallGate::default());
         let active = gate.enter().unwrap();
         let worker_gate = Arc::clone(&gate);
         let worker = thread::spawn(move || worker_gate.close_and_drain().unwrap());
-        thread::sleep(Duration::from_millis(10));
+        while !gate.is_closing().unwrap() { thread::yield_now(); }
         assert_eq!(gate.enter().err(), Some(HostLifecycleError::Closing));
         drop(active);
         worker.join().unwrap();
