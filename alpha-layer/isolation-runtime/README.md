@@ -605,36 +605,29 @@ La puerta permite construir una ISO candidata **sin** raíz propietaria provisio
 Este guard no sustituye la futura verificación Ed25519 ni convierte el arranque en verificado. La habilitación de una ISO de producción requerirá reemplazar esta política de bloqueo por un paso de verificación criptográfica real, enlazado al arranque y a una clave de instalación pública fijada de forma independiente.
 
 
-## Feature-gated Ed25519 verification provider (source added; not provisioned)
+## Ed25519 provider source staged but not linked
 
-The isolation runtime now contains a concrete Ed25519 verifier backed by
-`ed25519-dalek 2.1.1`. It uses strict verification for both trust transitions:
-the installation signature over an ALPHAROT manifest is checked against a
-compile-time embedded installation public key, while owner approvals are
-checked against the exact `PlatformOwnerRootKey` authenticated by that bootstrap.
+A concrete Ed25519 provider implementation is staged in
+`src/runtime_trust/crypto.rs`, using strict verification and RFC 8032
+known-answer test vectors. It is deliberately **not linked into the crate yet**.
 
-The provider is isolated behind the opt-in Cargo feature
-`owner-root-production`; the default feature set remains empty. Enabling the
-feature requires the release process to provision this exact build input:
+The installation public-key input
+`config/owner-root/installation-root.pub` has not been provisioned. The
+private key must be created and retained offline through a documented key
+ceremony; it must never enter Git, CI secrets, the ISO build context, or runtime
+storage. No test key is substituted for a production key.
 
-`alpha-layer/isolation-runtime/config/owner-root/installation-root.pub`
+To keep ordinary builds and installation validation reproducible, the Cargo
+manifest currently does not declare the optional Ed25519 dependency or expose
+an owner-root production feature. This keeps the committed Cargo.lock
+consistent and prevents an accidental feature activation from failing because
+the public-key file is absent. Re-linking the provider is a separate release
+change: provision and verify the public key, regenerate Cargo.lock with Cargo,
+then run the complete Rust test suite before enabling it.
 
-It must contain exactly 32 raw public-key bytes. The file is deliberately not
-committed and no key has been generated or invented. A production-feature build
-therefore cannot compile until the owner provisions the real public key through
-the offline key ceremony. The private key must remain offline and must never
-enter Git, CI secrets, the ISO build context, or runtime storage.
-
-The provider includes RFC 8032 test-vector coverage for valid signatures and
-negative cases for modified messages/signatures. Those tests are compiled only
-when `owner-root-production` is enabled, which itself requires the provisioned
-public key file. The repository connector has not compiled or executed these
-Rust tests; the source addition is not a claim of cryptographic validation.
-
-This closes the missing algorithm implementation at source level, but it does
-**not** activate owner trust: there is still no boot-time callsite, no real
-installation key provisioned, no signed production manifest, no trusted clock,
-no rollback-resistant nonce ledger, and no complete verified-boot chain. The
-ISO workflow remains candidate-only. Do not enable the feature or ship a
-production image until the key ceremony, boot integration, trusted time,
+The existing owner-root bootstrap is still not connected to boot. There is no
+signed production manifest, authenticated clock, rollback-resistant nonce
+ledger, or complete verified-boot chain. The ISO workflow remains
+candidate-only, and publisher trust administration remains unavailable. Do not
+ship a production image until the key ceremony, boot integration, trusted time,
 anti-rollback provider, and target-device verification are complete.
