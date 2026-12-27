@@ -521,3 +521,12 @@ Four coordinator tests are defined in `ci/test-alpha-component-recovery.py`. The
 Its strongest positive result is deliberately named `INTEGRITY_VERIFIED_RUNTIME_UNCHECKED`. It does not claim ABI compatibility, service health, runtime readiness or safe execution. It does not load or execute component code, grant permissions, or start services. Runtime health probes must be added only through an authenticated, isolated ALPHA Runtime contract.
 
 Three tests are defined in `ci/test-alpha-component-health.py`; they have not yet been executed.
+
+
+## Component Factory → BUILD ENGINE request bridge
+
+`alpha_component_build_request.py` is the next non-executing stage after the existing Factory scaffold, static validator and metadata registry. It revalidates the component, computes a deterministic source-tree digest, requires a named toolchain in the BUILD ENGINE registry, invokes the toolchain integrity verifier, and emits a canonical JSON build request bound to the component identity/version, source digest, toolchain executable/archive/sysroot digests and a separate output root.
+
+The request remains `BUILD_PENDING`; it is not a build authorization. Network access is false, requested component permissions remain declarations, and no compiler is invoked. The bridge fails closed when the toolchain registry is empty, the named toolchain is absent, or its integrity verification fails. The BUILD ENGINE still refuses execution until a verified native isolation backend exists.
+
+Three tests are defined in `ci/test-alpha-component-build-request.py`: empty-registry rejection, output/source separation, and deterministic pending-request generation with the toolchain verifier isolated by a test double. These tests have not yet been executed.
