@@ -22,8 +22,8 @@ def valid_payload():
         "purpose": "Provide local project metadata storage.",
         "features": ["Create project records", "List project records"],
         "dependencies": [],
-        "requested_permissions": ["storage.project_data"],
-        "declared_effects": ["reads_user_data", "writes_user_data"],
+        "requested_permissions": ["filesystem.write"],
+        "declared_effects": ["read", "write"],
         "acceptance_criteria": ["Records persist between sessions"],
     }
 
