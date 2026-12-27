@@ -3,8 +3,11 @@
 //! The adapter parses source bytes but emits only sanitized symbol metadata.
 //! It never executes project code and never returns source excerpts or ASTs.
 
-use crate::knowledge::{CandidateError, RelationCandidate, RelationKind, SourceProvenance, SymbolCandidate, SymbolKind, Visibility};
 use crate::contains_secret_marker;
+use crate::knowledge::{
+    CandidateError, RelationCandidate, RelationKind, SourceProvenance, SymbolCandidate, SymbolKind,
+    Visibility,
+};
 use quote::ToTokens;
 use sha2::{Digest, Sha256};
 use std::fmt;
@@ -53,7 +56,9 @@ pub fn extract_rust_symbols(
     }
     std::str::from_utf8(source).map_err(|_| RustExtractError::InvalidUtf8)?;
     check_syntax_depth(source)?;
-    provenance.validate().map_err(RustExtractError::InvalidProvenance)?;
+    provenance
+        .validate()
+        .map_err(RustExtractError::InvalidProvenance)?;
 
     let syntax = syn::parse_file(std::str::from_utf8(source).expect("UTF-8 validated"))
         .map_err(|_| RustExtractError::Parse("syntax error".into()))?;
@@ -69,8 +74,11 @@ pub fn extract_rust_symbols(
         return Err(RustExtractError::TooManySymbols);
     }
     visitor.symbols.sort_by(|a, b| {
-        (a.line_start, &a.qualified_name, a.kind as u8)
-            .cmp(&(b.line_start, &b.qualified_name, b.kind as u8))
+        (a.line_start, &a.qualified_name, a.kind as u8).cmp(&(
+            b.line_start,
+            &b.qualified_name,
+            b.kind as u8,
+        ))
     });
     Ok(visitor.symbols)
 }
@@ -88,11 +96,15 @@ fn check_syntax_depth(source: &[u8]) -> Result<(), RustExtractError> {
             } else if source.get(index..index + 2) == Some(b"*/") {
                 block_comment_depth -= 1;
                 index += 2;
-            } else { index += 1; }
+            } else {
+                index += 1;
+            }
             continue;
         }
         if source.get(index..index + 2) == Some(b"//") {
-            while index < source.len() && source[index] != b'\n' { index += 1; }
+            while index < source.len() && source[index] != b'\n' {
+                index += 1;
+            }
             continue;
         }
         if source.get(index..index + 2) == Some(b"/*") {
@@ -104,10 +116,14 @@ fn check_syntax_depth(source: &[u8]) -> Result<(), RustExtractError> {
             Some(index)
         } else if source.get(index..index + 2) == Some(b"br") {
             Some(index + 1)
-        } else { None };
+        } else {
+            None
+        };
         if let Some(start) = raw_start {
             let mut quote = start + 1;
-            while quote < source.len() && source[quote] == b'#' { quote += 1; }
+            while quote < source.len() && source[quote] == b'#' {
+                quote += 1;
+            }
             if quote < source.len() && source[quote] == b'"' {
                 let hashes = quote - start - 1;
                 index = quote + 1;
@@ -124,20 +140,30 @@ fn check_syntax_depth(source: &[u8]) -> Result<(), RustExtractError> {
                 continue;
             }
         }
-        if source[index] == b'"' || (source[index] == b'b' && source.get(index + 1) == Some(&b'"')) {
-            if source[index] == b'b' { index += 1; }
+        if source[index] == b'"' || (source[index] == b'b' && source.get(index + 1) == Some(&b'"'))
+        {
+            if source[index] == b'b' {
+                index += 1;
+            }
             index += 1;
             while index < source.len() {
-                if source[index] == b'\\' { index = (index + 2).min(source.len()); }
-                else if source[index] == b'"' { index += 1; break; }
-                else { index += 1; }
+                if source[index] == b'\\' {
+                    index = (index + 2).min(source.len());
+                } else if source[index] == b'"' {
+                    index += 1;
+                    break;
+                } else {
+                    index += 1;
+                }
             }
             continue;
         }
         match source[index] {
             b'(' | b'[' | b'{' => {
                 depth += 1;
-                if depth > MAX_RUST_SYNTAX_DEPTH { return Err(RustExtractError::SyntaxTooDeep); }
+                if depth > MAX_RUST_SYNTAX_DEPTH {
+                    return Err(RustExtractError::SyntaxTooDeep);
+                }
             }
             b')' | b']' | b'}' => depth = depth.saturating_sub(1),
             _ => {}
@@ -161,7 +187,14 @@ impl RustSymbolVisitor {
         parts.join("::")
     }
 
-    fn emit(&mut self, name: &str, kind: SymbolKind, visibility: Visibility, tokens: String, span: proc_macro2::Span) {
+    fn emit(
+        &mut self,
+        name: &str,
+        kind: SymbolKind,
+        visibility: Visibility,
+        tokens: String,
+        span: proc_macro2::Span,
+    ) {
         if self.symbols.len() >= MAX_RUST_SYMBOLS {
             self.exceeded_limit = true;
             return;
@@ -214,48 +247,104 @@ fn kind_label(kind: SymbolKind) -> &'static str {
 
 impl<'ast> Visit<'ast> for RustSymbolVisitor {
     fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
-        self.emit(&node.ident.to_string(), SymbolKind::Module, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+        self.emit(
+            &node.ident.to_string(),
+            SymbolKind::Module,
+            visibility(&node.vis),
+            node.to_token_stream().to_string(),
+            node.span(),
+        );
         if let Some((_, items)) = &node.content {
             self.scope.push(node.ident.to_string());
-            for item in items { self.visit_item(item); }
+            for item in items {
+                self.visit_item(item);
+            }
             self.scope.pop();
         }
     }
 
     fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
-        self.emit(&node.sig.ident.to_string(), SymbolKind::Function, visibility(&node.vis), node.sig.to_token_stream().to_string(), node.span());
+        self.emit(
+            &node.sig.ident.to_string(),
+            SymbolKind::Function,
+            visibility(&node.vis),
+            node.sig.to_token_stream().to_string(),
+            node.span(),
+        );
         visit::visit_item_fn(self, node);
     }
 
     fn visit_item_struct(&mut self, node: &'ast syn::ItemStruct) {
-        self.emit(&node.ident.to_string(), SymbolKind::Type, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+        self.emit(
+            &node.ident.to_string(),
+            SymbolKind::Type,
+            visibility(&node.vis),
+            node.to_token_stream().to_string(),
+            node.span(),
+        );
     }
 
     fn visit_item_enum(&mut self, node: &'ast syn::ItemEnum) {
-        self.emit(&node.ident.to_string(), SymbolKind::Enum, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+        self.emit(
+            &node.ident.to_string(),
+            SymbolKind::Enum,
+            visibility(&node.vis),
+            node.to_token_stream().to_string(),
+            node.span(),
+        );
     }
 
     fn visit_item_trait(&mut self, node: &'ast syn::ItemTrait) {
-        self.emit(&node.ident.to_string(), SymbolKind::Trait, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+        self.emit(
+            &node.ident.to_string(),
+            SymbolKind::Trait,
+            visibility(&node.vis),
+            node.to_token_stream().to_string(),
+            node.span(),
+        );
         self.scope.push(node.ident.to_string());
         for item in &node.items {
             if let syn::TraitItem::Fn(method) = item {
-                self.emit(&method.sig.ident.to_string(), SymbolKind::Method, Visibility::Unknown, method.sig.to_token_stream().to_string(), method.span());
+                self.emit(
+                    &method.sig.ident.to_string(),
+                    SymbolKind::Method,
+                    Visibility::Unknown,
+                    method.sig.to_token_stream().to_string(),
+                    method.span(),
+                );
             }
         }
         self.scope.pop();
     }
 
     fn visit_item_type(&mut self, node: &'ast syn::ItemType) {
-        self.emit(&node.ident.to_string(), SymbolKind::Type, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+        self.emit(
+            &node.ident.to_string(),
+            SymbolKind::Type,
+            visibility(&node.vis),
+            node.to_token_stream().to_string(),
+            node.span(),
+        );
     }
 
     fn visit_item_const(&mut self, node: &'ast syn::ItemConst) {
-        self.emit(&node.ident.to_string(), SymbolKind::Constant, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+        self.emit(
+            &node.ident.to_string(),
+            SymbolKind::Constant,
+            visibility(&node.vis),
+            node.to_token_stream().to_string(),
+            node.span(),
+        );
     }
 
     fn visit_item_static(&mut self, node: &'ast syn::ItemStatic) {
-        self.emit(&node.ident.to_string(), SymbolKind::Static, visibility(&node.vis), node.to_token_stream().to_string(), node.span());
+        self.emit(
+            &node.ident.to_string(),
+            SymbolKind::Static,
+            visibility(&node.vis),
+            node.to_token_stream().to_string(),
+            node.span(),
+        );
     }
 
     fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
@@ -268,7 +357,10 @@ impl<'ast> Visit<'ast> for RustSymbolVisitor {
         if owner_type.qself.is_some() {
             return;
         }
-        let owner = owner_type.path.segments.iter()
+        let owner = owner_type
+            .path
+            .segments
+            .iter()
             .map(|segment| segment.ident.to_string())
             .collect::<Vec<_>>()
             .join("::");
@@ -292,7 +384,6 @@ impl<'ast> Visit<'ast> for RustSymbolVisitor {
     }
 }
 
-
 /// Extract statically declared Rust imports. Wildcard imports are skipped because
 /// they do not identify a bounded target symbol.
 pub fn extract_rust_imports(
@@ -307,9 +398,11 @@ pub fn extract_rust_imports(
     }
     let source_text = std::str::from_utf8(source).map_err(|_| RustExtractError::InvalidUtf8)?;
     check_syntax_depth(source)?;
-    provenance.validate().map_err(RustExtractError::InvalidProvenance)?;
-    let syntax = syn::parse_file(source_text)
-        .map_err(|_| RustExtractError::Parse("syntax error".into()))?;
+    provenance
+        .validate()
+        .map_err(RustExtractError::InvalidProvenance)?;
+    let syntax =
+        syn::parse_file(source_text).map_err(|_| RustExtractError::Parse("syntax error".into()))?;
     let mut visitor = RustImportVisitor {
         provenance,
         scope: Vec::new(),
@@ -415,7 +508,11 @@ impl<'ast> Visit<'ast> for RustImportVisitor {
     }
 
     fn visit_item_use(&mut self, node: &'ast syn::ItemUse) {
-        let prefix = node.leading_colon.as_ref().map(|_| String::new()).unwrap_or_default();
+        let prefix = node
+            .leading_colon
+            .as_ref()
+            .map(|_| String::new())
+            .unwrap_or_default();
         self.visit_use_tree(&prefix, &node.tree);
     }
 }
