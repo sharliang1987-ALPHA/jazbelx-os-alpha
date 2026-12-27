@@ -252,3 +252,22 @@ ELF/linker validation, symbol/layout ABI proof, provenance attestation or sandbo
 source digest and ABI profile digest must come from independently verified sources. It
 does not compile, execute, install or activate anything. Six adversarial tests are defined
 in `ci/test-alpha-component-artifact.py`; they have not yet been run.
+
+
+## BUILT evidence validation hardening
+
+The lifecycle manager no longer accepts the mere presence of `artifact.json` as proof of a
+successful build. A `BUILT` transition now requires both `artifact.json` and `build_record.json`.
+It parses both JSON objects and binds component ID, version, registered source SHA-256, target
+triple, ABI profile digest and actual artifact digest across the two records. It rejects
+unsupported artifact formats/targets, malformed digests, invalid sizes, or verifier claims
+that the artifact was executed or installed.
+
+The build record must independently attest `build_executed`, `isolation_verified` and
+`toolchain_verified` as true and include a valid toolchain SHA-256. This is structural
+consistency validation, not cryptographic signature verification: a future trusted BUILD
+ENGINE attestor must generate and authenticate that record. Until that attestor exists, the
+lifecycle manager must not be treated as proof that a build actually occurred.
+
+Lifecycle regression tests now cover a valid matching evidence pair, a mismatched source
+digest and an unverified isolation claim. These tests are defined but have not yet been run.
