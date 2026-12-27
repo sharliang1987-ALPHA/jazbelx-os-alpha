@@ -86,8 +86,16 @@ class PersistentCapabilityRegistry:
                 connection.close()
 
     def _load(self, connection, capability_id):
-        row = connection.execute("SELECT manifest_json FROM capabilities WHERE capability_id=?", (capability_id,)).fetchone()
-        return _from_json(row["manifest_json"]) if row else None
+        row = connection.execute(
+            "SELECT manifest_json,manifest_digest FROM capabilities WHERE capability_id=?",
+            (capability_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        item = _from_json(row["manifest_json"])
+        if canonical_digest(item) != row["manifest_digest"]:
+            raise RegistryError("Stored capability manifest integrity check failed.")
+        return item
 
     def _save_transition(self, connection, old, new, event):
         revision_row = connection.execute("SELECT revision FROM capabilities WHERE capability_id=?", (new.capability_id,)).fetchone()
@@ -203,8 +211,16 @@ class PersistentCapabilityRegistry:
     def snapshot(self):
         connection = self._connect()
         try:
-            rows = connection.execute("SELECT manifest_json FROM capabilities ORDER BY capability_id").fetchall()
-            return tuple(_from_json(row["manifest_json"]) for row in rows)
+            rows = connection.execute(
+                "SELECT capability_id,manifest_json,manifest_digest FROM capabilities ORDER BY capability_id"
+            ).fetchall()
+            items = []
+            for row in rows:
+                item = _from_json(row["manifest_json"])
+                if canonical_digest(item) != row["manifest_digest"]:
+                    raise RegistryError("Stored capability manifest integrity check failed.")
+                items.append(item)
+            return tuple(items)
         finally:
             connection.close()
 
