@@ -466,3 +466,14 @@ Four tests are defined in `ci/test-alpha-component-store-verify.py`: successful 
 The planner rejects a pointer belonging to another component, malformed pointer metadata, unsafe parent directories and generation overflow. Its intent is bound to the transaction, install-plan digest, stored artifact digest, expected current pointer generation/hash and canonical target pointer digest. The companion `inspect_active_component` reports pointer metadata only; it does not claim runtime health or execute the target.
 
 The result is `ACTIVATION_REVIEW_REQUIRED`. A separate activation authorization is mandatory. This module does not consume an activation nonce, write the active pointer, change the transaction journal, grant capabilities, start a service or execute code. The existing install approval is not reused as activation approval. Five tests are defined in `ci/test-alpha-component-activation.py`; they have not yet been executed.
+
+
+## Separate cryptographic authorization for activation
+
+`alpha_component_activation_approval.py` verifies a dedicated Ed25519 approval for one exact activation intent. The signed approval is bound to the intent digest, transaction ID, component ID, version, artifact digest, expected active generation, expected active-pointer digest and target-pointer digest. It uses a distinct trust-store key usage, `component-activation-approval`, and a maximum five-minute validity window. This prevents reusing an install approval as an activation approval.
+
+The verifier validates the canonical intent digest and target identity before signature verification. It rejects duplicate JSON keys, malformed digests, expired/future approvals, mismatched intent bindings, untrusted key usage, fingerprint mismatch and invalid Ed25519 signatures.
+
+This remains a verification-only boundary. It does not consume the approval nonce, persist authorization, write the active pointer, change the transaction journal, grant capabilities, start a service or execute component code. Nonce consumption must be implemented atomically with the eventual compare-and-swap pointer operation; separate steps would create a replay/race window.
+
+Five tests are defined in `ci/test-alpha-component-activation-approval.py`: canonical intent acceptance, intent tampering, target identity mismatch, approval for a different intent and malformed current-pointer digest. They have not yet been executed.
