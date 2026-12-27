@@ -252,3 +252,24 @@ delegation, terminate workloads, set namespaces or seccomp, drop credentials,
 or authorize execution.
 
 The supervisor now consumes this module through `launch_in_cgroup`: it prepares the leaf scope before spawn and installs the attachment hook in `pre_exec`, so the child joins the cgroup before the component executable runs. Stop/drop requests `cgroup.kill` where supported and removes only an empty scope. This wiring is source-level only; no live delegated-cgroup probe, kernel readback, Cargo build, or end-to-end process test has been run. The module does not itself authorize execution, and the feature must remain disabled unless the Runtime has a verified delegated subtree.
+
+
+## Declarative seccomp policy compiler (source implemented; not activated)
+
+The `seccomp` module compiles an explicit x86_64 syscall allowlist into classic-BPF
+instructions. The generated filter checks the audit architecture first (a mismatch
+terminates the process), permits only exact syscall-number matches, and returns
+`EPERM` for every other syscall. Profiles are bounded to 256 unique syscall numbers;
+profile identifiers and syscall-number ranges are validated before compilation.
+
+The resulting policy records that `no_new_privs` is required, but the compiler does
+not call `prctl` or `seccomp`, install a filter, select a workload profile, or authorize
+execution. An empty allowlist is a valid deny-all policy. The structural validator
+checks the compiler's own fixed instruction layout; it is not a general verifier for
+arbitrary BPF programs.
+
+This is a policy-construction primitive, not a production sandbox. A reviewed syscall
+inventory is still required for each component class, followed by architecture-aware
+kernel validation and disposable-process tests for installation, expected denials,
+required runtime behavior, and irreversible filter semantics. No filter has been
+installed and no Cargo build or test suite has been executed for this change.
