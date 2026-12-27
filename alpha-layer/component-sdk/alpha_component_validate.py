@@ -121,9 +121,11 @@ def validate_component(root: str | Path) -> ValidationReport:
     if not (source_root / "lib.rs").is_file() or (source_root / "lib.rs").is_symlink():
         raise ComponentValidationError("Rust library src/lib.rs is required.")
     lockfile = project / "Cargo.lock"
-    if lockfile.exists() and (lockfile.is_symlink() or not lockfile.is_file()):
-        raise ComponentValidationError("Cargo.lock must be a regular file when present.")
-    return ValidationReport(cid, name, version, kind, api, tuple(requested), tuple(declared), count, total, lockfile.is_file())
+    if lockfile.is_symlink() or not lockfile.is_file():
+        raise ComponentValidationError("Cargo.lock is required and must be a regular file.")
+    if lockfile.stat().st_size > MAX_CARGO_BYTES:
+        raise ComponentValidationError("Cargo.lock exceeds its size limit.")
+    return ValidationReport(cid, name, version, kind, api, tuple(requested), tuple(declared), count, total, True)
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate an ALPHA native component manifest and source tree.")
