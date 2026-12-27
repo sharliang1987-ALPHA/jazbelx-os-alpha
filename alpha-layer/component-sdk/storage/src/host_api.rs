@@ -22,6 +22,19 @@ pub const STORAGE_OPCODE_SCAN: u32 = 0x1002;
 pub const STORAGE_OPCODE_PUT: u32 = 0x1003;
 pub const STORAGE_OPCODE_DELETE: u32 = 0x1004;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_LIFETIME_BUFFER_BYTES: usize = 64 * 1024 * 1024;
+
+struct HostBufferAllocation {
+    capacity: usize,
+    _allocation: Box<[u8]>,
+    released: bool,
+}
+
+#[derive(Default)]
+struct HostBufferRegistry {
+    allocations: HashMap<usize, HostBufferAllocation>,
+    total_bytes: usize,
+}
 
 /// Own this object for the complete component lifetime. Do not move it after
 /// obtaining HostApiV1 (the internal context is boxed and remains stable).
@@ -35,7 +48,7 @@ struct StorageHostContext<B: StorageBackend + Send + 'static> {
     namespace: StorageNamespace,
     grants: StorageGrantRegistry,
     backend: Mutex<B>,
-    outstanding_buffers: Mutex<HashMap<usize, usize>>,
+    outstanding_buffers: Mutex<HostBufferRegistry>,
 }
 
 impl<B: StorageBackend + Send + 'static> StorageHost<B> {
@@ -52,7 +65,7 @@ impl<B: StorageBackend + Send + 'static> StorageHost<B> {
                 namespace,
                 grants,
                 backend: Mutex::new(backend),
-                outstanding_buffers: Mutex::new(HashMap::new()),
+                outstanding_buffers: Mutex::new(HostBufferRegistry::default()),
             }),
             _not_sync: PhantomData,
         }
@@ -97,20 +110,27 @@ unsafe extern "C" fn storage_request<B: StorageBackend + Send + 'static>(
         match dispatch(context, opcode, payload) {
             Ok(bytes) => {
                 let mut owned = bytes.into_boxed_slice();
-                let buffer = ByteBuffer {
-                    ptr: owned.as_mut_ptr(),
-                    len: owned.len(),
-                    capacity: owned.len(),
-                };
-                if buffer.capacity > 0 {
+                let mut buffer = ByteBuffer { ptr: ptr::null_mut(), len: 0, capacity: 0 };
+                if !owned.is_empty() {
                     let context = unsafe { &*(host_context as *const StorageHostContext<B>) };
-                    let mut outstanding = match context.outstanding_buffers.lock() {
+                    let mut registry = match context.outstanding_buffers.lock() {
                         Ok(value) => value,
                         Err(_) => return ComponentStatusV1::Failed,
                     };
-                    outstanding.insert(buffer.ptr as usize, buffer.capacity);
+                    let next_total = match registry.total_bytes.checked_add(owned.len()) {
+                        Some(value) if value <= MAX_LIFETIME_BUFFER_BYTES => value,
+                        _ => return ComponentStatusV1::ResourceExhausted,
+                    };
+                    let pointer = owned.as_mut_ptr();
+                    let capacity = owned.len();
+                    registry.allocations.insert(pointer as usize, HostBufferAllocation {
+                        capacity,
+                        _allocation: owned,
+                        released: false,
+                    });
+                    registry.total_bytes = next_total;
+                    buffer = ByteBuffer { ptr: pointer, len: capacity, capacity };
                 }
-                core::mem::forget(owned);
                 unsafe { output.write(buffer); }
                 ComponentStatusV1::Ok
             }
@@ -131,18 +151,20 @@ unsafe extern "C" fn release_host_buffer<B: StorageBackend + Send + 'static>(
         return;
     }
     let context = unsafe { &*(host_context as *const StorageHostContext<B>) };
-    let mut outstanding = match context.outstanding_buffers.lock() {
+    let mut registry = match context.outstanding_buffers.lock() {
         Ok(value) => value,
         Err(_) => return,
     };
-    if outstanding.get(&(buffer.ptr as usize)).copied() != Some(buffer.capacity) {
+    let allocation = match registry.allocations.get_mut(&(buffer.ptr as usize)) {
+        Some(value) => value,
+        None => return,
+    };
+    if allocation.capacity != buffer.capacity || allocation.released {
         return;
     }
-    outstanding.remove(&(buffer.ptr as usize));
-    drop(outstanding);
-    // SAFETY: pointer and exact allocation capacity were recorded by this host.
-    let slice = ptr::slice_from_raw_parts_mut(buffer.ptr, buffer.capacity);
-    unsafe { drop(Box::from_raw(slice)); }
+    // Keep the allocation until component teardown to prevent allocator
+    // address reuse (ABA) from making stale/double releases unsafe.
+    allocation.released = true;
 }
 
 fn dispatch<B: StorageBackend + Send + 'static>(
