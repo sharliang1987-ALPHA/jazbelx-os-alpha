@@ -2,7 +2,7 @@ name: Validate ALPHA OS before ISO
 
 on:
   push:
-    branches: [main]
+    branches: [main, "integration/**"]
     paths:
       - ".github/workflows/**"
       - "alpha-layer/**"
@@ -91,6 +91,15 @@ jobs:
           bash ci/test-runtime-validator.sh
           bash -n jazbelx-os-alpha/scripts/build-iso.sh jazbelx-os-alpha/scripts/sync-desktop.sh
           /bin/sh -n jazbelx-os-alpha/build/auto/config jazbelx-os-alpha/build/auto/build jazbelx-os-alpha/build/auto/clean
+
+      - name: Test ALPHA MEMORY schema and Rust engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile alpha-layer/alpha-memory/tests/test_schema.py
+          python3 alpha-layer/alpha-memory/tests/test_schema.py
+          cargo generate-lockfile --manifest-path alpha-layer/alpha-memory/Cargo.toml
+          cargo test --locked --manifest-path alpha-layer/alpha-memory/Cargo.toml
 
       - name: Test native build and repository acquisition engines
         shell: bash
