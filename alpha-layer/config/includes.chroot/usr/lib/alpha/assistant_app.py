@@ -58,8 +58,12 @@ class AlphaAssistant:
         self.status.pack(side="right")
         controls = ttk.Frame(self.root, padding=(12, 0, 12, 8))
         controls.pack(fill="x")
+        ttk.Label(controls, text="Proyecto:").pack(side="left")
+        self.project_var = tk.StringVar(value="personal")
+        self.project_entry = ttk.Entry(controls, textvariable=self.project_var, width=20)
+        self.project_entry.pack(side="left", padx=(6, 10))
         ttk.Label(controls, text="Modelo local:").pack(side="left")
-        self.model_box = ttk.Combobox(controls, state="readonly", width=34)
+        self.model_box = ttk.Combobox(controls, state="readonly", width=28)
         self.model_box.pack(side="left", padx=8)
         self.model_box.bind("<<ComboboxSelected>>", self._select_model)
         ttk.Button(controls, text="Comprobar motor", command=self.refresh_models).pack(side="left")
@@ -196,7 +200,10 @@ class AlphaAssistant:
         self._append("ALPHA", "Procesando solicitud…")
         def worker():
             try:
-                answer = self.agent.chat(prompt, self.model_id, use_memory=self.memory_var.get())
+                project_id = self.project_var.get().strip() or "personal"
+                answer = self.agent.chat(prompt, self.model_id,
+                                         use_memory=self.memory_var.get(),
+                                         project_id=project_id)
                 self.root.after(0, lambda: self._response_ready(answer))
             except (AgentRuntimeError, AssistantError) as exc:
                 self.root.after(0, lambda: self._agent_failed(str(exc)))
