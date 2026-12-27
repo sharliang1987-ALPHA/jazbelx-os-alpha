@@ -655,3 +655,14 @@ The declarative request schema now accepts an optional `interface` object with a
 The development coordinator serializes this normalized interface into `component-interface.toml` and invokes the existing interface generator. The generated `src/alpha_interface.rs` now reflects the requested trait and signatures instead of always retaining the template's example interface. The interface remains declaration-only: it does not implement business logic, persistence, file access, networking, or host operations.
 
 The request validator also checks exact identifier syntax and rejects non-string or unsupported interface types. The integration test uses a `ProjectStore` contract and asserts the generated Rust signatures. The request test suite includes custom interface normalization and unsupported type rejection. Tests are defined but have not been run in this repository or on the user's machine.
+
+
+## Native Rust Type Generator
+
+`alpha_component_type_generator.py` generates declaration-only Rust structures from the normalized request's `types` array. Version 1 accepts up to 32 uniquely named PascalCase structures, each with 1–32 uniquely named fields. Field types are restricted to `u32`, `u64`, `i32`, `i64` and `bool`. The generator writes `src/alpha_types.rs` and adds the module declaration to `src/lib.rs`; it refuses to overwrite an existing generated file or module declaration.
+
+The development coordinator invokes this generator only when the request contains at least one type. Its result includes the generated type count and file path. The component is then validated and registered with both the interface and type declarations included in the source snapshot.
+
+This stage creates data declarations only. It does not create constructors, persistence, serialization, database access, business logic, or executable behavior. No compiler or test process is started.
+
+The request validator and integration tests were updated for the current permission vocabulary and custom interface/type fields. The dependency semantic-version expression was corrected. Tests are defined but have not been executed.
