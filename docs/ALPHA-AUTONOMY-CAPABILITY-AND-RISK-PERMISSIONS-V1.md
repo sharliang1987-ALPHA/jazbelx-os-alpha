@@ -171,3 +171,26 @@ integration seam and not yet an end-to-end operational capability lifecycle.
 Tests were added in `ci/test-alpha-worker-capability-routing.py` (4 cases).
 They have not been executed. No task queue schema, API behavior, or Runtime
 execution protocol was expanded by this change.
+
+## Persistent capability registry — implementation status
+
+A SQLite-backed store now exists at `alpha/capability_store.py`. It persists capability
+manifests, lifecycle state, revision numbers, and transition events. Updates use
+`BEGIN IMMEDIATE`; event rows have update/delete rejection triggers; the database file
+is set to owner-only mode. Reads verify a SHA-256 over the complete stored manifest
+including lifecycle state and approval evidence, not merely the static capability definition.
+
+The runtime configuration now includes `ALPHA_CAPABILITY_DATABASE_PATH`, defaulting to
+`./data/capabilities.sqlite3`. `build_worker()` constructs the persistent store and injects
+its `get` resolver into the worker. Thus capability-tagged workspace reads can resolve
+persisted manifests across worker invocations. The registry remains separate from actual
+Permission Broker grants and Runtime execution authorization.
+
+Seven persistence tests plus a tamper-detection test are defined in
+`ci/test-alpha-capability-store.py`; they have not been run. The database path is currently
+configured through the existing settings mechanism and should be set to an absolute
+per-user data path in the packaged service configuration before ISO integration.
+SQLite integrity digests detect accidental or unauthorized content changes when read,
+but do not provide cryptographic protection against an attacker who can rewrite both
+the database and its stored digest. Stronger tamper resistance requires an external
+protected key or OS-backed trust anchor, which is not claimed here.
