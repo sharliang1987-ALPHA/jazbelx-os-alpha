@@ -151,7 +151,7 @@ def _validate_built_evidence(base: Path, component_id: str, version: str, source
         raise LifecycleError("Artifact evidence has an unsupported artifact format.")
     if type(artifact.get("artifact_size")) is not int or artifact["artifact_size"] <= 0:
         raise LifecycleError("Artifact evidence has an invalid artifact size.")
-    if artifact.get("artifact_executed") is not False or artifact.get("installed") is not False:
+    if artifact.get("build_executed") is not False or artifact.get("artifact_executed") is not False or artifact.get("installed") is not False:
         raise LifecycleError("Artifact verifier evidence must attest no execution or installation.")
     abi_digest = artifact.get("abi_profile_sha256")
     if not isinstance(abi_digest, str) or not HEX64.fullmatch(abi_digest):
