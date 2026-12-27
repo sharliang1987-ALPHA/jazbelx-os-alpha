@@ -142,4 +142,4 @@ This is the ABI adapter implementation, not yet a complete component loader
 or process supervisor. No existing loader currently constructs `StorageHost`
 or passes it to a running component. Runtime lifecycle wiring, authenticated
 instance creation, OS-level fault containment, and end-to-end ABI integration
-tests remain outstanding. Four Rust host-dispatch tests cover granted namespaces, denial of ungranted namespaces, malformed requests and unsupported opcodes. The bridge source and tests have not been compiled or executed.
+tests remain outstanding. Five Rust host-dispatch tests cover granted namespaces, denial of ungranted namespaces, live grant revocation, malformed requests and unsupported opcodes. The bridge source and tests have not been compiled or executed.
