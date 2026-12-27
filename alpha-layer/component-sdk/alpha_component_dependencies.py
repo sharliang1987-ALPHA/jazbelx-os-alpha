@@ -91,9 +91,9 @@ def _verified_record_path(record: dict, components_root: Path) -> Path:
     for item in sorted(files, key=lambda p: p.relative_to(resolved).as_posix()):
         raw = item.read_bytes()
         digest.update(item.relative_to(resolved).as_posix().encode("utf-8"))
-        digest.update(b"\\0")
+        digest.update(b"\0")
         digest.update(str(len(raw)).encode("ascii"))
-        digest.update(b"\\0")
+        digest.update(b"\0")
         digest.update(hashlib.sha256(raw).digest())
     if digest.hexdigest() != record["source_sha256"]:
         raise DependencyResolutionError("Registered source digest does not match current component files.")
