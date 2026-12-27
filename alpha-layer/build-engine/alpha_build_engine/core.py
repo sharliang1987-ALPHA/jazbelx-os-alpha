@@ -84,8 +84,10 @@ def load_registry(path: Path) -> dict[str, Toolchain]:
 
 def verify_toolchain(toolchain: Toolchain) -> None:
     executable = Path(toolchain.executable)
-    if not executable.is_absolute() or not executable.is_file():
-        raise RegistryError(f"Toolchain executable is not an installed absolute file: {executable}")
+    if not executable.is_absolute() or executable.is_symlink() or not executable.is_file():
+        raise RegistryError(f"Toolchain executable is not an installed regular absolute file: {executable}")
+    if not os.access(executable, os.X_OK):
+        raise RegistryError(f"Toolchain executable lacks execute permission: {executable}")
     if sha256_file(executable) != toolchain.executable_sha256:
         raise RegistryError(f"Executable hash mismatch for {toolchain.name}")
     sysroot = Path(toolchain.sysroot)
