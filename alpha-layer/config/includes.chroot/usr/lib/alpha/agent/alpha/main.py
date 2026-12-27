@@ -37,7 +37,8 @@ from .recovery import classify_workflow_failure, recovery_context
 from .github_repository import (normalize_github_repository_url, GitHubRepositoryImporter, RepositoryImportError)
 from .repository_analyzer import RepositoryAnalyzer, RepositoryAnalysisError
 from .capability_store import PersistentCapabilityRegistry
-from .capability_registry import RegistryError
+from .capability_registry import RegistryError, CapabilityState
+from .capability_validator import validate_python_source
 
 settings = get_settings()
 memory: MemoryStore | None = None
@@ -348,6 +349,12 @@ class CapabilityProposalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     manifest: dict[str, object]
 
+class CapabilityStaticValidationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    capability_id: str = Field(min_length=1, max_length=80)
+    source: str = Field(min_length=1, max_length=262144)
+    source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
 
 @app.get("/api/v1/capabilities/registered")
 async def list_registered_capabilities(owner_id: str = Depends(require_owner)):
@@ -373,6 +380,44 @@ async def list_registered_capabilities(owner_id: str = Depends(require_owner)):
         ]
     }
 
+
+@app.post("/api/v1/capabilities/validate-static")
+async def validate_capability_static(request: CapabilityStaticValidationRequest, owner_id: str = Depends(require_owner)):
+    """Inspect Python source without executing it or granting validation status."""
+    store = capability_registry
+    if store is None:
+        raise HTTPException(status_code=503, detail="Capability registry is not ready.")
+    item = store.get(request.capability_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Unknown capability.")
+    if item.state is not CapabilityState.PROPOSED:
+        raise HTTPException(status_code=409, detail="Only proposed capabilities can be inspected.")
+    if item.source_digest != request.source_sha256:
+        raise HTTPException(status_code=422, detail="Source digest does not match the registered manifest.")
+    try:
+        report = validate_python_source(request.source, expected_sha256=request.source_sha256)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    _remember_agent_event(owner_id, "agent.capability.static_inspection", {
+        "capability_id": item.capability_id,
+        "source_sha256": report.source_sha256,
+        "report_sha256": report.report_sha256,
+        "static_checks_passed": report.passed,
+        "sandbox_executed": False,
+        "validation_state_changed": False,
+    })
+    return {
+        "capability_id": item.capability_id,
+        "source_sha256": report.source_sha256,
+        "report_sha256": report.report_sha256,
+        "language": report.language,
+        "static_checks_passed": report.passed,
+        "checks": dict(report.checks),
+        "findings": list(report.findings),
+        "sandbox_executed": False,
+        "validation_state_changed": False,
+        "next_required_stage": "isolated_test_execution",
+    }
 
 @app.post("/api/v1/capabilities/propose", status_code=201)
 async def propose_capability(request: CapabilityProposalRequest, owner_id: str = Depends(require_owner)):
