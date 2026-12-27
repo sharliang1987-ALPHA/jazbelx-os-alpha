@@ -20,7 +20,7 @@ class LockedPackage:
     normalized_name: str
     version: str
     wheel: str
-    sha256: str
+    sha256s: tuple[str, ...]
     license: str
     source: str
 
@@ -71,6 +71,9 @@ def validate_dependency_lock(raw: bytes) -> DependencyLock:
         wheel = item["wheel"]
         if not isinstance(wheel, str) or not WHEEL_RE.fullmatch(wheel) or "/" in wheel or "\\" in wheel:
             raise DependencyLockError(f"Package {normalized} has an invalid wheel filename.")
+        wheel_parts = wheel[:-4].split("-")
+        if len(wheel_parts) != 5 or _normalized_name(wheel_parts[0]) != normalized or wheel_parts[1] != version:
+            raise DependencyLockError(f"Package {normalized} wheel identity does not match its pinned name and version.")
         hashes = item["sha256"]
         if not isinstance(hashes, list) or not 1 <= len(hashes) <= MAX_HASHES_PER_PACKAGE:
             raise DependencyLockError(f"Package {normalized} must have 1 to 16 SHA-256 hashes.")
@@ -82,7 +85,7 @@ def validate_dependency_lock(raw: bytes) -> DependencyLock:
             raise DependencyLockError(f"Package {normalized} requires a declared license identifier.")
         if item["source"] != ALLOWED_SOURCE:
             raise DependencyLockError(f"Package {normalized} has an unapproved source.")
-        packages.append(LockedPackage(name, normalized, version, wheel, hashes[0], item["license"].strip(), ALLOWED_SOURCE))
+        packages.append(LockedPackage(name, normalized, version, wheel, tuple(hashes), item["license"].strip(), ALLOWED_SOURCE))
     packages.sort(key=lambda package: package.normalized_name)
     canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return DependencyLock(1, python, tuple(packages), hashlib.sha256(canonical).hexdigest())
