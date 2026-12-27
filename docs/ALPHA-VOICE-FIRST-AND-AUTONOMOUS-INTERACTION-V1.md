@@ -1,6 +1,6 @@
 # ALPHA — voice-first interaction and autonomous environment control v1
 
-Status: architecture requirement and acceptance contract. Voice capture, speech recognition, speech synthesis, mobile client, and autonomous OS action integration are not implemented or validated by this document.
+Status: architecture requirement and acceptance contract. ALPHA is intended to have broad, extensible work capabilities with risk-based permissions. Voice capture, speech recognition, speech synthesis, mobile client, and autonomous OS action integration are not implemented or validated by this document.
 
 ## Product decision
 
@@ -29,9 +29,11 @@ The user expects ALPHA to control the computer or phone environment autonomously
 - Reports what it heard when recognition confidence is low; asks only for clarification that changes the action.
 
 ### ALPHA ACTION
-- Tool registry with typed input/output contracts.
+- Extensible tool/capability registry with typed input/output contracts; it is not a closed task allowlist.
+- Capability discovery, composition, and controlled tool development for legitimate tasks, with provenance and tests.
 - Goal decomposition, dependency ordering, bounded retries, timeouts, cancellation, and result verification.
-- Runs only through the approved Runtime and permission broker.
+- Routine reversible actions run autonomously inside pre-authorized scope; sensitive actions trigger a narrow permission/confirmation check.
+- Runs through the approved Runtime and permission broker; no direct bypass of those controls.
 - Reports task state and audit events to Command Center and voice channel.
 - Supports desktop and mobile capabilities through separate platform adapters; never assumes a desktop API exists on a phone.
 
@@ -44,15 +46,31 @@ The user expects ALPHA to control the computer or phone environment autonomously
 - Confirmation is bound to the exact action, target, and relevant content; it expires and cannot be reused.
 - User can stop or revoke an active task. The system must expose a visible and audible stop/status affordance.
 
-## Autonomy levels
+## Capability model and autonomy
 
-1. Observe: read approved telemetry, files, and status.
-2. Recommend: explain findings and propose a plan without changing state.
-3. Execute bounded: perform reversible, pre-authorized actions within a declared workspace/device capability.
-4. Confirmed execution: perform a specific consequential action only after explicit scoped approval.
-5. Prohibited: bypass platform security, conceal actions, persist covertly, or exceed granted capabilities.
+ALPHA is not designed around a small, permanently closed catalog of tasks. Its capabilities must be extensible so it can select, combine, develop, test, and improve the tools needed to complete legitimate work efficiently across the environments it is authorized to use.
 
-The default level is the least privilege required by the task. Policies may grant recurring autonomy to narrowly defined task classes, not blanket authority over every device resource.
+"Broad capability" means:
+- no arbitrary restriction to a fixed set of conversation topics, project types, or predefined workflows;
+- ability to plan multi-step work, discover available tools, compose existing capabilities, and propose or develop new tools;
+- ability to create and revise code, images, video, documents, and other project artifacts when the corresponding engines and resources are available;
+- ability to operate desktop and mobile environments through platform-specific adapters;
+- ability to verify results, recover from safe failures, and report actual completion status.
+
+It does not mean physically unlimited resources, guaranteed access to every device API, unrestricted root privileges, or permission to affect other people or external systems without authorization. Platform limits, available hardware, model quality, network access, licensing, and explicit user permissions remain real constraints.
+
+Routine, low-risk, reversible operations inside an authorized workspace should proceed autonomously without asking the user to approve every small step. ALPHA should request approval only when the operation crosses a defined sensitive-action boundary or when scope is ambiguous.
+
+### Risk-based permission levels
+
+1. **Routine autonomy:** read and organize approved project data, create/edit files in granted workspaces, run approved tests, generate project assets, and manage reversible internal tasks.
+2. **Scoped elevated action:** install software, change system configuration, access sensitive personal data, modify security settings, or act outside the normal workspace only under a specific grant appropriate to the impact.
+3. **Explicit confirmation:** deletion or irreversible modification, external publication or messaging, purchases/payments, account/security changes, disclosure or transfer of sensitive data, privileged system changes, or actions affecting third parties.
+4. **Denied:** bypass platform security, conceal activity, persist covertly, evade revocation, or exceed granted capabilities.
+
+Every permission grant must define the principal, capability, resource/target, permitted operation, limits, duration/expiry, and revocation method. High-impact approval is bound to the exact action and target, expires, and cannot be reused. Spoken identity alone is not authentication.
+
+The default is least privilege, not least capability: ALPHA should have broad ability to reason and work, while the authority of each consequential action is independently checked. The user should not have to confirm every harmless step, but must retain visibility, cancellation, and revocation.
 
 ## Desktop and mobile parity
 
