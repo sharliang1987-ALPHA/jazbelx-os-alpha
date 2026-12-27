@@ -429,8 +429,18 @@ invalidates the candidate. The token cannot be constructed
 by external callers. Unit tests use a clearly test-only constructor solely to exercise
 the admission gate; it is not compiled into production builds.
 
-The trust store is currently in-memory only; durable root-key provisioning, signed
-revocation distribution, rotation policy and rollback protection remain unimplemented.
+The trust store now also exposes `PersistentTrustedKeyStore<B: StorageBackend>`
+over the Runtime-owned storage contract. It stores a versioned state record in a
+dedicated namespace and commits key registration and revocation as atomic
+compare-generation transactions. Reopening the journal backend restores both active
+keys and revoked status; unknown schema versions and malformed state fail closed.
+The persistent adapter does not own or provision the namespace and must only be
+constructed by the trusted Runtime authority.
+
+Persistence is not a root of trust: a privileged attacker able to replace or roll back
+the backing store could restore an older key state. Secure root-key provisioning,
+authenticated revocation distribution, monotonic anti-rollback state and key rotation
+policy remain unimplemented.
 
 **Critical limitation:** no audited Ed25519 implementation is present in the offline
 dependency set. `verify_component_signature` therefore always fails closed for an
