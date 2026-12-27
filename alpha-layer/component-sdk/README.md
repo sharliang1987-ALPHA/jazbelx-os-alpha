@@ -222,3 +222,33 @@ The registry now rejects a symbolic-link components root and a symbolic-link reg
 destination or parent directory before registration. Dedicated regression tests were added
 to `ci/test-alpha-component-registry.py`. These changes are source-reviewed only; the tests
 have not yet been executed.
+
+
+## Native artifact verifier
+
+`alpha_component_artifact.py` verifies a real, already-built artifact without executing it.
+It confines the artifact to an approved artifact root, rejects symlinks and special files,
+enforces a 2 GiB size ceiling, computes SHA-256 from the actual bytes, and checks ELF64
+class, little-endian encoding and machine against a supported Linux target triple.
+For Rust `.rlib`/`.a` archives it parses bounded ar member headers and requires at least
+one ELF64 object with the expected machine; malformed or truncated archives are rejected.
+
+The emitted JSON report binds component ID/version, registered source digest, target triple,
+declared ABI-profile digest, actual artifact digest, size, format and architecture. The report
+can be supplied as `artifact.json` evidence to the lifecycle ledger's BUILT transition.
+
+Example after a separately authorized isolated build:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_artifact.py /path/to/component.rlib \\
+  --artifact-root /path/to/approved-build-output \\
+  --id org.jazbelx.example --version 0.1.0 \\
+  --source-sha256 <registered-source-sha256> \\
+  --target-triple x86_64-unknown-linux-gnu \\
+  --abi-profile-sha256 <trusted-host-abi-profile-sha256> > artifact.json
+```
+
+Scope is intentionally limited: this is not a signature verifier, SBOM generator, full
+ELF/linker validation, symbol/layout ABI proof, provenance attestation or sandbox. The
+source digest and ABI profile digest must come from independently verified sources. It
+does not compile, execute, install or activate anything. Six adversarial tests are defined
+in `ci/test-alpha-component-artifact.py`; they have not yet been run.
