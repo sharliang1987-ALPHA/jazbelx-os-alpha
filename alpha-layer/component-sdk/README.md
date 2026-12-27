@@ -694,3 +694,7 @@ These operations are deliberately illustrative pure functions. In particular, `r
 ## Request-to-source provenance binding
 
 The component registry digest now includes `component-request.json` alongside Rust source and TOML manifests. This binds the normalized feature/interface/type/operation request to the registered component snapshot. Changing the recorded request under the same component ID/version changes the digest and is rejected as modified registered content. A regression test covers this behavior. The registry does not cryptographically sign requests or prove that generated source semantically satisfies every natural-language requirement; it binds the exact request artifact bytes into the snapshot hash.
+
+## Generator input hardening
+
+The pure operation renderer now independently validates its interface and operation objects, even when called outside the normalized request pipeline. It checks PascalCase trait names, unique lower_snake_case function and parameter identifiers, bounded function/parameter counts, supported primitive types, exact object keys, and string-only operation mappings. This prevents malformed direct callers from injecting Rust syntax through generated identifiers or causing avoidable type errors. Three regression tests cover a Rust identifier injection attempt, a malformed operation target, and a malformed parameter mapping. These tests are authored but have not been executed.
