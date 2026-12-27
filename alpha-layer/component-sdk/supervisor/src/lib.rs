@@ -6,7 +6,7 @@
 //! dropping, cgroups, namespaces, seccomp, and descendant-process control are
 //! separate Runtime responsibilities.
 
-#![cfg(unix)]
+#![cfg(target_os = "linux")]
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -258,12 +258,6 @@ fn current_gid() -> u32 {
     // SAFETY: getgid has no arguments and no memory side effects.
     unsafe { getgid() }
 }
-
-#[cfg(not(target_os = "linux"))]
-fn current_uid() -> u32 { 0 }
-
-#[cfg(not(target_os = "linux"))]
-fn current_gid() -> u32 { 0 }
 
 #[cfg(test)]
 mod tests {
