@@ -14,6 +14,8 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from alpha_component_approval import ApprovalError, _canonical_plan_digest
+
 from alpha_component_package_inspector import (
     inspect_package,
     PackageInspectionError,
@@ -113,8 +115,14 @@ def stage_verified_package(*, package_path: str | Path, plan: dict,
         raise StageError("Package structural inspection failed.") from exc
     if plan.get("status") != "READY_FOR_AUTHORIZED_TRANSACTION_REVIEW":
         raise StageError("Install plan is not in the reviewable state.")
-    if plan.get("install_permitted") is not False or plan.get("permissions_granted") is not False:
-        raise StageError("Install plan contains an invalid authorization state.")
+    try:
+        plan_digest = _canonical_plan_digest(plan)
+    except (ApprovalError, ValueError) as exc:
+        raise StageError("Install plan digest is invalid.") from exc
+    if (plan.get("install_permitted") is not False or
+            plan.get("permissions_granted") is not False or
+            plan.get("activation_performed") is not False):
+        raise StageError("Install plan contains an invalid authorization or activation state.")
     if inspection.get("package_sha256") != plan.get("package_sha256"):
         raise StageError("Package digest does not match the reviewed plan.")
     manifest = inspection.get("manifest")
@@ -181,7 +189,7 @@ def stage_verified_package(*, package_path: str | Path, plan: dict,
             "component_id": manifest["component_id"],
             "version": manifest["version"],
             "package_sha256": inspection["package_sha256"],
-            "plan_sha256": plan["plan_sha256"],
+            "plan_sha256": plan_digest,
             "staging_path": str(stage_dir),
             "entry_count": len(expected),
             "total_bytes": staged_total,
