@@ -30,6 +30,13 @@ def manifest(state="available", effects=("read", "write", "delete"), capability_
         inputs=(("path", "relative_path"),),
         effects=tuple(effects),
         state=CapabilityState(state),
+        source_digest="a" * 64,
+        validation_digest="b" * 64,
+        sandbox_profile="isolated-python-v1",
+        reviewer_id="reviewer-1",
+        review_ref="review-001",
+        permission_ref="broker-grant-ref-001",
+        runtime_profile="alpha-isolated-v1",
     )
 
 
