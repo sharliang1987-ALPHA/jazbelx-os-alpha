@@ -17,7 +17,7 @@ class AssistantClientTests(unittest.TestCase):
 
     def test_accepts_loopback_variants(self):
         self.assertEqual(module.validate_base_url("http://localhost:8766/v1"), "http://localhost:8766/v1")
-        self.assertEqual(module.validate_base_url("http://[::1]:8766/v1"), "http://[::1]:1337/v1")
+        self.assertEqual(module.validate_base_url("http://[::1]:8766/v1"), "http://[::1]:8766/v1")
 
     def test_rejects_remote_hosts(self):
         for endpoint in ("http://192.168.1.5:8766/v1", "https://api.example.com/v1", "http://evil.example"):
