@@ -135,6 +135,17 @@ impl PreparedCgroup {
     }
 }
 
+impl Drop for PreparedCgroup {
+    fn drop(&mut self) {
+        let events = match fs::read_to_string(self.path.join("cgroup.events")) {
+            Ok(events) => events,
+            Err(_) => return,
+        };
+        let empty = events.lines().any(|line| line.split_whitespace().collect::<Vec<_>>() == ["populated", "0"]);
+        if empty { let _ = fs::remove_dir(&self.path); }
+    }
+}
+
 fn write_and_verify(path: &Path, file: &'static str, expected: &str) -> Result<(), CgroupError> {
     let target = path.join(file);
     let mut handle = fs::OpenOptions::new().write(true).open(&target)?;
