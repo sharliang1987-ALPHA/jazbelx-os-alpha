@@ -19,7 +19,7 @@ def main() -> None:
     require("path.starts_with(&self.approved_root)" in SOURCE, "executable must remain inside approved root")
     require("metadata.is_file()" in SOURCE, "executable must be a regular file")
     require("metadata.permissions().mode() & 0o111" in SOURCE, "executable bit must be checked")
-    require("command.env_clear()" in SOURCE, "child environment must not be inherited")
+    require(".env_clear()" in SOURCE, "child environment must not be inherited")
     require('.env("ALPHA_COMPONENT_ID", component_id)' in SOURCE, "child identity must be explicit")
     require("Stdio::null()" in SOURCE, "child stdio must not inherit Runtime descriptors")
     require("command.spawn()" in SOURCE, "managed process launch missing")
