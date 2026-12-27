@@ -106,6 +106,16 @@ jobs:
           python3 ci/test-alpha-ed25519-provider-static.py
           cargo test --manifest-path alpha-layer/isolation-runtime/Cargo.toml --locked
 
+      - name: Test component SDK, process supervisor, Project Manager and model engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path alpha-layer/component-sdk/abi/Cargo.toml --locked
+          cargo test --manifest-path alpha-layer/component-sdk/storage/Cargo.toml --locked
+          cargo test --manifest-path alpha-layer/component-sdk/supervisor/Cargo.toml
+          cargo test --manifest-path alpha-layer/components/org-jazbelx-project-manager/Cargo.toml
+          sh ci/validate-alpha-model-engine.sh
+
       - name: Install Tkinter for desktop module tests
         shell: bash
         run: |
