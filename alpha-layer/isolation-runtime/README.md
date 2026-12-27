@@ -273,3 +273,24 @@ inventory is still required for each component class, followed by architecture-a
 kernel validation and disposable-process tests for installation, expected denials,
 required runtime behavior, and irreversible filter semantics. No filter has been
 installed and no Cargo build or test suite has been executed for this change.
+
+
+## Versioned component isolation profile contract (source implemented; not activated)
+
+The new `profile` module defines a versioned profile envelope for Worker, Storage,
+Network and Build component classes. Each profile must explicitly declare its namespace
+requirements, bounded cgroup resource policy and exact seccomp syscall inventory. The
+compiler validates the profile version, identifier, required user/mount/PID/IPC/UTS
+namespaces, resource plan and matching seccomp profile identifier.
+
+No class receives an implicit syscall allowlist. In particular, the example Worker
+fixture uses an empty allowlist, which denies all syscalls; it is a structural fixture,
+not a runnable worker profile. A profile compilation result always carries
+`execution_permitted=false`. Network namespace use is an explicit per-profile choice.
+
+This contract is intentionally not an admission controller: it does not inspect artifacts,
+resolve capability grants, probe kernel support, create namespaces, install seccomp,
+create cgroups, or start processes. Before any profile becomes runnable, ALPHA must
+maintain a reviewed syscall inventory for the exact binary/runtime and test it in a
+disposable process against the target kernel. The six profile unit tests have not been
+compiled or executed.
