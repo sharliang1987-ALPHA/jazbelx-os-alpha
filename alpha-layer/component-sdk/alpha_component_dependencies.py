@@ -13,6 +13,7 @@ import tomllib
 from pathlib import Path
 
 from alpha_component_registry import list_components
+from alpha_component_validate import validate_component
 
 ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -60,6 +61,44 @@ def _read_declarations(project: Path) -> list[dict]:
     return deps
 
 
+
+def _verified_record_path(record: dict, components_root: Path) -> Path:
+    relative = Path(record["relative_path"])
+    if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+        raise DependencyResolutionError("Registry contains an unsafe relative component path.")
+    candidate = components_root
+    for part in relative.parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise DependencyResolutionError("Component path contains a symbolic link.")
+    resolved = candidate.resolve(strict=True)
+    try:
+        resolved.relative_to(components_root)
+    except ValueError as exc:
+        raise DependencyResolutionError("Component path escapes approved components root.") from exc
+    if not resolved.is_dir():
+        raise DependencyResolutionError("Registered component path is not a directory.")
+    report = validate_component(resolved)
+    if report.component_id != record["component_id"] or report.version != record["version"] or report.api_version != record["api_version"]:
+        raise DependencyResolutionError("Registered component manifest identity no longer matches.")
+    digest = hashlib.sha256()
+    files = []
+    for item in resolved.rglob("*"):
+        if item.is_symlink():
+            raise DependencyResolutionError("Component source tree contains a symbolic link.")
+        if item.is_file() and (item.suffix in {".rs", ".toml"} or item.name == "Cargo.lock"):
+            files.append(item)
+    for item in sorted(files, key=lambda p: p.relative_to(resolved).as_posix()):
+        raw = item.read_bytes()
+        digest.update(item.relative_to(resolved).as_posix().encode("utf-8"))
+        digest.update(b"\\0")
+        digest.update(str(len(raw)).encode("ascii"))
+        digest.update(b"\\0")
+        digest.update(hashlib.sha256(raw).digest())
+    if digest.hexdigest() != record["source_sha256"]:
+        raise DependencyResolutionError("Registered source digest does not match current component files.")
+    return resolved
+
 def resolve_dependencies(component_dir: str | Path, *, components_root: str | Path, registry_path: str | Path) -> dict:
     supplied = Path(component_dir).expanduser()
     if supplied.is_symlink():
@@ -83,6 +122,9 @@ def resolve_dependencies(component_dir: str | Path, *, components_root: str | Pa
     if len(root_records) != 1:
         raise DependencyResolutionError("Root component must have one exact registered path.")
     root_record = root_records[0]
+    verified_root = _verified_record_path(root_record, components)
+    if verified_root != root:
+        raise DependencyResolutionError("Root path does not match its registered directory.")
     if root_record["state"] != "STATICALLY_VALIDATED" or not SHA_RE.fullmatch(root_record["source_sha256"]):
         raise DependencyResolutionError("Root component registry state or source digest is invalid.")
 
@@ -113,7 +155,7 @@ def resolve_dependencies(component_dir: str | Path, *, components_root: str | Pa
                 raise DependencyResolutionError(f"API mismatch for dependency: {dep['id']}")
             if target["state"] != "STATICALLY_VALIDATED":
                 raise DependencyResolutionError(f"Dependency is not statically validated: {dep['id']}")
-            target_path = _component_path_for_record(target, components)
+            target_path = _verified_record_path(target, components)
             edges.append(dep_key)
             visit(target, target_path)
         graph[key] = edges
@@ -155,17 +197,6 @@ def resolve_dependencies(component_dir: str | Path, *, components_root: str | Pa
         "build_executed": False,
         "permissions_granted": False,
     }
-
-
-def _component_path_for_record(record: dict, components_root: Path) -> Path:
-    candidate = (components_root / record["relative_path"]).resolve(strict=True)
-    try:
-        candidate.relative_to(components_root)
-    except ValueError as exc:
-        raise DependencyResolutionError("Dependency path escapes components root.") from exc
-    if candidate.is_symlink() or not candidate.is_dir():
-        raise DependencyResolutionError("Dependency path is not a regular directory.")
-    return candidate
 
 
 def main() -> int:
