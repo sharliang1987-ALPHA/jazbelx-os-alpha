@@ -72,3 +72,24 @@ They define C-layout descriptors, host callbacks, explicit status codes and crea
 The ABI is not a permission grant, dynamic loader, sandbox or stable cross-compiler shared-library ABI.
 Untrusted components must execute out-of-process under ALPHA Runtime; in-process native code can corrupt its host.
 The ABI crate includes two unit tests, but they have not been compiled or executed.
+## Local component registry
+
+`alpha-layer/component-sdk/alpha_component_registry.py` provides a metadata-only local catalog.
+It accepts only components that pass the static manifest validator and reside beneath an explicitly
+approved components root. It records component identity/version, relative path, source SHA-256,
+source size/count, timestamp and the state `STATICALLY_VALIDATED`.
+
+Example:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_registry.py add \
+  alpha-layer/components/image-tools \
+  --components-root alpha-layer/components \
+  --registry ~/.local/share/alpha/component-registry.json
+python3 alpha-layer/component-sdk/alpha_component_registry.py list \
+  --registry ~/.local/share/alpha/component-registry.json
+```
+
+Registration is idempotent for identical content and rejects a changed source under the same
+component ID/version. The registry uses an exclusive lock and atomic replacement. It does not
+compile, install, activate, execute, or grant permissions. Six adversarial tests are defined;
+they have not yet been run.
