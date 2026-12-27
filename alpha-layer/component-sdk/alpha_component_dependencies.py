@@ -12,7 +12,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from alpha_component_registry import list_components
+from alpha_component_registry import list_components, _tree_digest, RegistryError
 from alpha_component_validate import validate_component
 
 ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$")
@@ -81,21 +81,11 @@ def _verified_record_path(record: dict, components_root: Path) -> Path:
     report = validate_component(resolved)
     if report.component_id != record["component_id"] or report.version != record["version"] or report.api_version != record["api_version"]:
         raise DependencyResolutionError("Registered component manifest identity no longer matches.")
-    digest = hashlib.sha256()
-    files = []
-    for item in resolved.rglob("*"):
-        if item.is_symlink():
-            raise DependencyResolutionError("Component source tree contains a symbolic link.")
-        if item.is_file() and (item.suffix in {".rs", ".toml"} or item.name in {"Cargo.lock", "component-request.json"}):
-            files.append(item)
-    for item in sorted(files, key=lambda p: p.relative_to(resolved).as_posix()):
-        raw = item.read_bytes()
-        digest.update(item.relative_to(resolved).as_posix().encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(str(len(raw)).encode("ascii"))
-        digest.update(b"\0")
-        digest.update(hashlib.sha256(raw).digest())
-    if digest.hexdigest() != record["source_sha256"]:
+    try:
+        digest, _, _ = _tree_digest(resolved)
+    except RegistryError as exc:
+        raise DependencyResolutionError("Registered component source tree is invalid.") from exc
+    if digest != record["source_sha256"]:
         raise DependencyResolutionError("Registered source digest does not match current component files.")
     return resolved
 
