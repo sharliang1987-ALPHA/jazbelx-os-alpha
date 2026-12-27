@@ -74,7 +74,7 @@ pub enum CapabilityError {
     PermissionDenied,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct StorageGrantRegistry {
     grants: BTreeMap<String, StorageGrant>,
 }
