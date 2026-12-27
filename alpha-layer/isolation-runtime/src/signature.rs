@@ -295,7 +295,7 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A>
         namespace: StorageNamespace,
         anchor: A,
     ) -> Result<Self, PersistentTrustStoreError> {
-        let store = Self { backend, namespace, anchor };
+        let mut store = Self { backend, namespace, anchor };
         let _ = store.load()?;
         Ok(store)
     }
