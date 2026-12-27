@@ -261,6 +261,9 @@ def normalize_request(payload: dict[str, Any]) -> dict:
         seen_operations.add(function_name)
         operations.append({"function": function_name, "kind": kind, "params": params_map})
 
+    if operations and seen_operations != set(interface_by_name):
+        raise ComponentRequestError("When operations are supplied, every interface function must have one implementation.")
+
     spec = {
         "schema_version": 1,
         "component": {
