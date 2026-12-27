@@ -46,3 +46,22 @@ Permission grants remain separate from build approval. Runtime is the only execu
 
 ## Current limitations
 The SDK is a source scaffold and project generator only. BUILD ENGINE currently blocks compilation because verified native isolation is not yet implemented. There is no stable plugin ABI, component installer, activation manager, or live ISO integration. The four tests are defined but have not been executed. Do not label components built, installed, or operational until those stages are implemented and verified.
+## Static manifest validator — implementation update
+
+Added `alpha-layer/component-sdk/alpha_component_validate.py`, using Python's
+standard-library TOMllib parser. It rejects unknown manifest keys, unsupported
+schema/API versions and component kinds, invalid semantic versions, unknown or
+duplicate requested capability identifiers, unknown or duplicate declared effects,
+network-enabled build profiles, mismatched Cargo package versions, symlinked
+component roots/source entries, oversized files, missing lockfiles and unsupported
+Cargo configuration.
+
+The first validator profile is intentionally dependency-free: it accepts only a
+version-4 Cargo.lock with an empty package list and a Cargo manifest matching the
+minimal Rust `rlib` template. It rejects external Cargo dependencies and build-script
+or extra package configuration until dependency provenance and isolated build controls
+are implemented. `VALIDATED_STATICALLY` means only that these structural checks pass;
+it does not mean the source is safe, compiled, tested, signed, installed or authorized.
+
+Eight tests are defined for the valid template and adversarial cases. They have not
+been executed. Validation does not grant permissions and does not invoke Cargo.
