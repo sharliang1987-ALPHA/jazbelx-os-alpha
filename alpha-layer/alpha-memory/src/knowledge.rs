@@ -108,12 +108,18 @@ impl SourceProvenance {
         bounded_nonempty(&self.source_root_id, "source_root_id", 160)?;
         bounded_nonempty(&self.relative_path, "relative_path", MAX_PATH_BYTES)?;
         bounded_nonempty(&self.extractor, "extractor", MAX_VERSION_BYTES)?;
-        bounded_nonempty(&self.extractor_version, "extractor_version", MAX_VERSION_BYTES)?;
+        bounded_nonempty(
+            &self.extractor_version,
+            "extractor_version",
+            MAX_VERSION_BYTES,
+        )?;
         bounded_nonempty(&self.language, "language", 32)?;
 
         let path = Path::new(&self.relative_path);
         if path.is_absolute()
-            || path.components().any(|component| !matches!(component, Component::Normal(_)))
+            || path
+                .components()
+                .any(|component| !matches!(component, Component::Normal(_)))
             || self.relative_path.contains('\\')
         {
             return Err(CandidateError::InvalidRelativePath);
@@ -164,10 +170,7 @@ impl RelationCandidate {
         if !self.confidence.is_finite() || !(0.0..=1.0).contains(&self.confidence) {
             return Err(CandidateError::InvalidConfidence);
         }
-        if metadata_has_secret(&[
-            &self.source_qualified_name,
-            &self.target_qualified_name,
-        ]) {
+        if metadata_has_secret(&[&self.source_qualified_name, &self.target_qualified_name]) {
             return Err(CandidateError::SecretLikeMetadata);
         }
         Ok(())
@@ -181,7 +184,10 @@ fn bounded_nonempty(value: &str, field: &'static str, max: usize) -> Result<(), 
     if value.len() > max {
         return Err(CandidateError::FieldTooLong(field));
     }
-    if value.chars().any(|character| matches!(character, '\n' | '\r' | '\0')) {
+    if value
+        .chars()
+        .any(|character| matches!(character, '\n' | '\r' | '\0'))
+    {
         return Err(CandidateError::SecretLikeMetadata);
     }
     Ok(())
@@ -197,10 +203,13 @@ fn validate_identifier(value: &str) -> Result<(), CandidateError> {
     // Only identifier segments and language namespace separators are accepted.
     // This excludes signatures, generic arguments, comments, literals and snippets.
     let normalized = value.replace("::", ".");
-    let valid = !normalized.contains(':') && normalized.split('.').all(|segment| {
-        !segment.is_empty()
-            && segment.chars().all(|character| character == '_' || character.is_alphanumeric())
-    });
+    let valid = !normalized.contains(':')
+        && normalized.split('.').all(|segment| {
+            !segment.is_empty()
+                && segment
+                    .chars()
+                    .all(|character| character == '_' || character.is_alphanumeric())
+        });
     if !valid {
         return Err(CandidateError::InvalidIdentifier);
     }
@@ -212,5 +221,7 @@ fn is_hex_digest(value: &str, lengths: &[usize]) -> bool {
 }
 
 fn metadata_has_secret(values: &[&str]) -> bool {
-    values.iter().any(|value| contains_secret_marker(value.as_bytes()))
+    values
+        .iter()
+        .any(|value| contains_secret_marker(value.as_bytes()))
 }
