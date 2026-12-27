@@ -48,9 +48,9 @@ assert "self.signature.verify(&self.owner_key_id, &message, approval.signature()
 assert "assert_eq!(owner_key_id, \"platform-root-1\")" in authority
 assert "composite_verifier_rejects_bad_signature_before_clock_or_nonce_access" in authority
 assert "self.clock.unix_time_seconds()?" in authority
-assert "self.nonce_ledger.consume_once(&self.owner_key_id, approval.nonce())" in authority
+assert "self.nonce_ledger.consume_once(self.pinned_root.key_id(), approval.nonce())" in authority
 assert "composite_verifier_rejects_expired_approval_before_nonce_consumption" in authority
-assert "invalid_platform_root_identity_is_rejected_before_signature_provider" in authority
+assert "platform_root_pin_rejects_malformed_identity_and_wrong_image_digest" in authority
 assert "zero_trusted_time_fails_closed_without_consuming_nonce" in authority
 assert "nonce_ledger_replay_result_is_propagated_without_retry" in authority
 assert "composite_verifier_checks_domain_and_accepts_unexpired_approval" in authority
