@@ -11,7 +11,7 @@ pub trait MigrationContext {
     fn scan(&self, prefix: &[u8], limit: usize) -> Result<Vec<(Vec<u8>, Vec<u8>)>, StorageError>;
 }
 
-impl<B: StorageBackend> MigrationContext for StorageTransaction<'_, B> {
+impl<'a, B: StorageBackend> MigrationContext for StorageTransaction<'a, B> {
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StorageError> { StorageTransaction::get(self, key) }
     fn put(&mut self, key: Vec<u8>, value: Vec<u8>) -> Result<(), StorageError> { StorageTransaction::put(self, key, value) }
     fn delete(&mut self, key: Vec<u8>) -> Result<(), StorageError> { StorageTransaction::delete(self, key) }
