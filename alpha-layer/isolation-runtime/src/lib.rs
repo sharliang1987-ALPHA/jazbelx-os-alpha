@@ -168,6 +168,20 @@ fn cgroup2_mount() -> Option<Cgroup2Mount> {
     let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
     parse_cgroup2_mount(&mountinfo)
 }
+fn read_cgroup_limit_evidence(path: &str) -> String {
+    let mut fields = Vec::new();
+    for name in ["cgroup.type", "cgroup.events", "memory.max", "memory.high", "memory.current", "cpu.max", "cpu.weight", "pids.max", "pids.current", "io.max"] {
+        let value = fs::read_to_string(format!("{path}/{name}"))
+            .map(|contents| contents.trim().replace('\n', "; "))
+            .unwrap_or_else(|_| "unreadable_or_unavailable".to_owned());
+        fields.push(format!("{name}={value}"));
+    }
+    format!(
+        "current process cgroup limits (ancestor constraints may also apply): {}",
+        fields.join(", ")
+    )
+}
+
 fn current_uid() -> Option<u32> {
     let status = fs::read_to_string("/proc/self/status").ok()?;
     probe_identity::parse_process_identity(&status).ok().map(|identity| identity.effective_uid)
@@ -285,7 +299,8 @@ pub fn collect_preflight() -> Report {
                     .map(|value| value.split_whitespace().collect::<Vec<_>>().join(" "));
                 let subtree = fs::read_to_string(format!("{path}/cgroup.subtree_control"))
                     .map(|value| value.split_whitespace().collect::<Vec<_>>().join(" "));
-                format!("process cgroup resolved to {path}; controllers={controllers:?}; subtree_control={subtree:?}; writability and effective limits remain untested")
+                let limits = read_cgroup_limit_evidence(&path);
+                format!("process cgroup resolved to {path}; controllers={controllers:?}; subtree_control={subtree:?}; {limits}; this is read-only evidence, not proof of delegated write authority")
             }
             None => "cannot safely map process cgroup membership to the cgroup2 mount".to_owned(),
         },
