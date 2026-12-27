@@ -145,8 +145,43 @@ the component and establish that no future callback can begin, then call
 through this sequence. Foreign pointers still require a fault-contained ABI
 boundary: Rust cannot validate arbitrary foreign memory by inspecting a raw pointer.
 
+## Transport-neutral Storage IPC broker
+
+The crate now exports `StorageIpcBroker` and a bounded binary frame codec.
+The protocol uses a fixed 28-byte big-endian header:
+
+| Offset | Size | Field |
+|---|---:|---|
+| 0 | 4 | Magic: ASCII `ALPH` |
+| 4 | 2 | Protocol version (currently 1) |
+| 6 | 2 | Message kind: 1 request, 2 response |
+| 8 | 4 | Storage opcode |
+| 12 | 8 | Request correlation ID |
+| 20 | 4 | ABI status (requests must send zero) |
+| 24 | 4 | Payload length |
+| 28 | variable | Existing storage opcode payload |
+
+The decoder rejects truncated headers, bad magic, unsupported versions or
+message kinds, oversized payloads, and any length mismatch (including trailing
+bytes). The broker accepts request frames only and returns response frames
+with the same opcode and correlation ID. Permission and storage failures are
+returned as ABI status codes, not as transport-level parser failures.
+
+Peer authentication is intentionally outside this codec. A trusted transport
+adapter must authenticate a local process/session and pass its verified
+component ID as the separate `authenticated_component_id` argument. The
+identity is never accepted from frame bytes. The broker serializes access to
+its backend and applies the same exact namespace grants and operation checks
+as the native HostApi adapter.
+
+This is a transport-neutral broker core, not a socket server, process launcher,
+or sandbox. No Unix-domain socket, peer-credential verification, process
+supervisor, or OS-level fault containment is implemented yet. Do not expose
+this broker over an unauthenticated network transport. Six Rust frame tests
+are defined but have not been compiled or executed.
+
 This is the ABI adapter implementation, not yet a complete component loader
 or process supervisor. No existing loader currently constructs `StorageHost`
 or passes it to a running component. Runtime lifecycle wiring, authenticated
-instance creation, OS-level fault containment, and end-to-end ABI integration
-tests remain outstanding. Five Rust host-dispatch tests cover granted namespaces, denial of ungranted namespaces, live grant revocation, malformed requests and unsupported opcodes; three additional lifecycle tests cover callback draining, rejection after closure, and host shutdown revocation/idempotence. The bridge source and tests have not been compiled or executed.
+instance creation, OS-level fault containment, Unix-domain socket transport,
+peer-credential verification, and end-to-end integration tests remain outstanding. Five Rust host-dispatch tests cover granted namespaces, denial of ungranted namespaces, live grant revocation, malformed requests and unsupported opcodes; three additional lifecycle tests cover callback draining, rejection after closure, and host shutdown revocation/idempotence. The bridge source and tests have not been compiled or executed.
