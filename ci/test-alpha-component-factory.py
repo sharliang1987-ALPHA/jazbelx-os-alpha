@@ -38,6 +38,10 @@ class ComponentFactoryTests(unittest.TestCase):
             ["COMPILE", "TEST", "INSTALL", "ACTIVATE", "EXECUTE", "GRANT_PERMISSIONS"],
         )
         self.assertTrue((Path(result["directory"]) / "src" / "lib.rs").is_file())
+        self.assertTrue((Path(result["directory"]) / "src" / "alpha_interface.rs").is_file())
+        self.assertEqual(result["interface_name"], "ExampleService")
+        self.assertEqual(result["interface_functions"], 2)
+        self.assertIn("INTERFACE_GENERATED", result["actions_performed"])
         self.assertEqual(len(list_components(self.registry)), 1)
 
     def test_factory_refuses_to_overwrite_existing_destination(self):
