@@ -131,3 +131,21 @@ the previous timing assumption that a short sleep would leave the nested process
 long enough for inspection. The child also retains its parent-death signal. This is a source
 correction only; compilation and live execution are still required to validate the FFI and
 kernel behavior.
+
+
+
+## Read-only cgroup v2 delegation discovery
+
+The preflight now parses both the cgroup2 mount root/mountpoint from
+`/proc/self/mountinfo` and the unified membership entry from `/proc/self/cgroup`.
+It maps the process membership beneath the visible mount root, rejects malformed paths
+and dot-segment traversal, and reads the process cgroup's `cgroup.controllers` and
+`cgroup.subtree_control` files when available. This improves diagnostics over inspecting
+only the cgroup2 mount root.
+
+This remains read-only discovery. It does not create a delegated subtree, write controller
+settings, move processes, or set resource limits. The `cgroup_delegation` check therefore
+remains `unknown` even when controller files are readable. Effective memory, CPU, PID and
+I/O limits require a separate disposable cgroup probe with explicit delegation and readback.
+Unit tests were added for unified membership parsing, traversal rejection, mount-root mapping
+and mountinfo parsing; they have not been executed.
