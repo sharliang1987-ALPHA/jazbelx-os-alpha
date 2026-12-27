@@ -419,7 +419,7 @@ async def validate_capability_lockfile(request: CapabilityDependencyLockRequest,
         "lock_sha256": lock.lock_sha256,
         "python": lock.python,
         "packages": [
-            {"name": p.normalized_name, "version": p.version, "wheel": p.wheel, "sha256": p.sha256, "license": p.license, "source": p.source}
+            {"name": p.normalized_name, "version": p.version, "wheel": p.wheel, "sha256s": list(p.sha256s), "license": p.license, "source": p.source}
             for p in lock.packages
         ],
         "dependencies_installed": False,
