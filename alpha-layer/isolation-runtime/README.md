@@ -149,3 +149,18 @@ remains `unknown` even when controller files are readable. Effective memory, CPU
 I/O limits require a separate disposable cgroup probe with explicit delegation and readback.
 Unit tests were added for unified membership parsing, traversal rejection, mount-root mapping
 and mountinfo parsing; they have not been executed.
+
+
+
+### Read-only effective cgroup limit snapshot
+
+The preflight now reads the current process cgroup's `cgroup.type`, `cgroup.events`,
+`memory.max`, `memory.high`, `memory.current`, `cpu.max`, `cpu.weight`,
+`pids.max`, `pids.current` and `io.max` files when they are readable. This makes
+configured limits visible in diagnostics rather than inferring them from controller
+advertisement alone. The report explicitly warns that ancestor cgroups may impose additional
+constraints and that read access does not prove delegated write authority.
+
+This is strictly read-only: no cgroup directory is created, no process is moved, and no
+controller file is written. A future active delegation test must be restricted to an
+administrator-provisioned delegated subtree and must verify readback and cleanup there.
