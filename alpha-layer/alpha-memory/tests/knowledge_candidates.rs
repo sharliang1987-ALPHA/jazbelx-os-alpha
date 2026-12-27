@@ -1,6 +1,6 @@
 use alpha_memory_policy::knowledge::{
-    CandidateError, RelationCandidate, RelationKind, SourceProvenance,
-    SymbolCandidate, SymbolKind, Visibility,
+    CandidateError, RelationCandidate, RelationKind, SourceProvenance, SymbolCandidate, SymbolKind,
+    Visibility,
 };
 
 fn provenance() -> SourceProvenance {
@@ -43,25 +43,37 @@ fn rejects_source_snippets_and_signature_text_as_identifiers() {
 fn rejects_absolute_and_parent_traversal_paths() {
     let mut candidate = symbol();
     candidate.provenance.relative_path = "/home/user/project/src/lib.rs".into();
-    assert_eq!(candidate.validate(), Err(CandidateError::InvalidRelativePath));
+    assert_eq!(
+        candidate.validate(),
+        Err(CandidateError::InvalidRelativePath)
+    );
 
     let mut candidate = symbol();
     candidate.provenance.relative_path = "src/../../secrets.rs".into();
-    assert_eq!(candidate.validate(), Err(CandidateError::InvalidRelativePath));
+    assert_eq!(
+        candidate.validate(),
+        Err(CandidateError::InvalidRelativePath)
+    );
 }
 
 #[test]
 fn rejects_secret_like_identifiers() {
     let mut candidate = symbol();
     candidate.qualified_name = "ghp_example".into();
-    assert_eq!(candidate.validate(), Err(CandidateError::SecretLikeMetadata));
+    assert_eq!(
+        candidate.validate(),
+        Err(CandidateError::SecretLikeMetadata)
+    );
 }
 
 #[test]
 fn rejects_invalid_fingerprints_and_line_ranges() {
     let mut candidate = symbol();
     candidate.declaration_fingerprint = "not-a-digest".into();
-    assert_eq!(candidate.validate(), Err(CandidateError::InvalidFingerprint));
+    assert_eq!(
+        candidate.validate(),
+        Err(CandidateError::InvalidFingerprint)
+    );
 
     let mut candidate = symbol();
     candidate.line_start = 30;
