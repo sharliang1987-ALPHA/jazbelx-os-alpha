@@ -6,6 +6,7 @@
 
 pub mod frame;
 pub mod resource_policy;
+pub mod cgroup_v2;
 pub mod component;
 pub mod probe_protocol;
 pub mod probe_identity;
