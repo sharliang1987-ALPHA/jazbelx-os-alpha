@@ -38,6 +38,7 @@ class EngineFoundationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             executable = Path(directory) / "compiler"
             executable.write_bytes(b"compiler-binary")
+            executable.chmod(0o755)
             sysroot = Path(directory) / "sysroot"
             sysroot.mkdir()
             (sysroot / "include").mkdir()
