@@ -370,3 +370,14 @@ mismatches; an additional test rejects duplicate kernel evidence. These tests ar
 only and have not been run. Until each evidence producer exists and is independently
 verified on the target kernel, ALPHA must not construct admission evidence and execution
 remains denied.
+
+
+### Admission fail-closed correction
+
+Admission now rejects a compiled profile when `execution_permitted` is false. Since the
+current profile compiler deliberately sets this field to false, profiles produced by the
+normal compilation path cannot receive an admission permit yet. The positive unit fixture
+sets the field to true only to exercise the gate evaluator; it is not a production profile.
+A separate test asserts that a non-executable compiled profile is denied. This intentionally
+keeps the runtime closed until a future trusted preparation pipeline can establish all
+execution prerequisites.
