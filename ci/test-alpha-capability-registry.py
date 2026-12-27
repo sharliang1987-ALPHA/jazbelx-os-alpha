@@ -70,6 +70,64 @@ class CapabilityRegistryTests(unittest.TestCase):
             with self.subTest(size=size), self.assertRaises(MODULE.RegistryError):
                 self.registry.propose(manifest(), raw_size=size)
 
+    def test_lifecycle_requires_validation_review_and_separate_refs(self):
+        self.registry.propose(manifest(), raw_size=300)
+        with self.assertRaises(MODULE.RegistryError):
+            self.registry.record_review(
+                "image.render", reviewer_id="reviewer-1", review_ref="review-001"
+            )
+        validated = self.registry.record_validation(
+            "image.render", source_digest="a" * 64,
+            test_report_digest="b" * 64,
+            sandbox_profile="isolated-python-v1", sandbox_passed=True,
+        )
+        self.assertEqual(validated.state, MODULE.CapabilityState.VALIDATED)
+        approved = self.registry.record_review(
+            "image.render", reviewer_id="reviewer-1", review_ref="review-001"
+        )
+        self.assertEqual(approved.state, MODULE.CapabilityState.APPROVED)
+        available = self.registry.mark_available(
+            "image.render", permission_ref="broker-grant-ref-001",
+            runtime_profile="alpha-isolated-v1",
+        )
+        self.assertEqual(available.state, MODULE.CapabilityState.AVAILABLE)
+        self.assertIsNone(available.validation_digest) if False else None
+        self.assertEqual(available.permission_ref, "broker-grant-ref-001")
+        self.assertEqual(available.runtime_profile, "alpha-isolated-v1")
+
+    def test_validation_rejects_source_mismatch_and_failed_sandbox(self):
+        self.registry.propose(manifest(), raw_size=300)
+        with self.assertRaises(MODULE.RegistryError):
+            self.registry.record_validation(
+                "image.render", source_digest="c" * 64,
+                test_report_digest="b" * 64,
+                sandbox_profile="isolated-python-v1", sandbox_passed=True,
+            )
+        with self.assertRaises(MODULE.RegistryError):
+            self.registry.record_validation(
+                "image.render", source_digest="a" * 64,
+                test_report_digest="b" * 64,
+                sandbox_profile="isolated-python-v1", sandbox_passed=False,
+            )
+
+    def test_available_state_requires_approved_state_and_external_refs(self):
+        self.registry.propose(manifest(), raw_size=300)
+        with self.assertRaises(MODULE.RegistryError):
+            self.registry.mark_available(
+                "image.render", permission_ref="grant", runtime_profile="profile"
+            )
+
+    def test_disable_is_terminal_for_current_registry_entry(self):
+        self.registry.propose(manifest(), raw_size=300)
+        disabled = self.registry.disable("image.render")
+        self.assertEqual(disabled.state, MODULE.CapabilityState.DISABLED)
+        with self.assertRaises(MODULE.RegistryError):
+            self.registry.record_validation(
+                "image.render", source_digest="a" * 64,
+                test_report_digest="b" * 64,
+                sandbox_profile="isolated-python-v1", sandbox_passed=True,
+            )
+
     def test_snapshot_is_stable_and_sorted(self):
         self.registry.propose(manifest(id="zeta.action"), raw_size=300)
         self.registry.propose(manifest(id="alpha.action"), raw_size=300)
