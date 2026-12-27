@@ -592,7 +592,18 @@ fn run_child(expected_parent_pid: i32, expected_uid: u32, expected_gid: u32) -> 
         return 84;
     }
     if nested_pid == 0 {
-        let valid = unsafe { getpid() } == 1
+        // The nested PID 1 must not outlive its disposable supervisor.
+        let parent = unsafe { getppid() };
+        let armed = unsafe {
+            prctl(
+                PR_SET_PDEATHSIG,
+                SIGKILL as std::os::raw::c_ulong,
+                0 as std::os::raw::c_ulong,
+                0 as std::os::raw::c_ulong,
+                0 as std::os::raw::c_ulong,
+            )
+        } == 0 && unsafe { getppid() } == parent;
+        let valid = armed && unsafe { getpid() } == 1
             && fs::read_link("/proc/self/ns/pid")
                 .ok()
                 .and_then(|value| parse_namespace_identity(&value.to_string_lossy(), NamespaceKind::Pid).ok())
