@@ -698,3 +698,10 @@ The component registry digest now includes `component-request.json` alongside Ru
 ## Generator input hardening
 
 The pure operation renderer now independently validates its interface and operation objects, even when called outside the normalized request pipeline. It checks PascalCase trait names, unique lower_snake_case function and parameter identifiers, bounded function/parameter counts, supported primitive types, exact object keys, and string-only operation mappings. This prevents malformed direct callers from injecting Rust syntax through generated identifiers or causing avoidable type errors. Three regression tests cover a Rust identifier injection attempt, a malformed operation target, and a malformed parameter mapping. These tests are authored but have not been executed.
+
+
+## First native domain component: Project Manager
+
+The first concrete component now exists at `alpha-layer/components/org-jazbelx-project-manager/`. It is a dependency-free Rust library with project create/read/list/update/state-transition/delete operations, bounded input sizes, a 10,000-project cap, deterministic ID ordering, and optimistic revision checks. The storage boundary is expressed as a `ProjectRepository` trait; the initial `MemoryProjectRepository` uses a `BTreeMap`.
+
+This component is intentionally **in-memory only**. It does not yet persist records across process restarts, access files, use SQLite, connect to the Component ABI, or run as a service. The repository abstraction is the seam for a future separately reviewed persistent adapter. Nine Rust unit tests and four static Python checks are authored; neither suite has been executed. No Cargo build, component registration, installation, activation, or ISO integration has occurred.
