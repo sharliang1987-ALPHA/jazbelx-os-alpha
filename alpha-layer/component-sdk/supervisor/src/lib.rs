@@ -313,7 +313,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("alpha-supervisor-test-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let executable = root.join("worker");
-        fs::write(&executable, "#!/bin/sh\\nexec /bin/sleep 30\\n").unwrap();
+        fs::write(&executable, "#!/bin/sh\nexec /bin/sleep 30\n").unwrap();
         fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
 
         {
