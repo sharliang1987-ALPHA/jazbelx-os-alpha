@@ -26,7 +26,7 @@ class ComponentValidatorTests(unittest.TestCase):
 
     def test_unknown_manifest_key_is_rejected(self):
         p=self.project/"component.toml"
-        p.write_text(p.read_text()+'unexpected = true\\n')
+        p.write_text(p.read_text()+chr(10)+'unexpected = true'+chr(10))
         with self.assertRaises(ComponentValidationError): validate_component(self.project)
 
     def test_unknown_permission_is_rejected(self):
@@ -46,7 +46,7 @@ class ComponentValidatorTests(unittest.TestCase):
 
     def test_external_cargo_dependency_is_rejected(self):
         p=self.project/"Cargo.toml"
-        p.write_text(p.read_text()+'\\n[dependencies]\\nserde = "1"\\n')
+        p.write_text(p.read_text()+chr(10)+'[dependencies]'+chr(10)+'serde = "1"'+chr(10))
         with self.assertRaises(ComponentValidationError): validate_component(self.project)
 
     def test_missing_lockfile_is_rejected(self):
