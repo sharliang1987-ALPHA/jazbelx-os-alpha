@@ -22,7 +22,7 @@ def main() -> None:
     require("state.in_flight = state.in_flight.checked_add(1)" in SOURCE,
             "callback admission must increment with overflow protection")
     require("self.drained.wait(state)" in SOURCE, "shutdown must wait for admitted callbacks")
-    require("context.lifecycle.enter()" in SOURCE,
+    require(SOURCE.count("context.lifecycle.enter()") >= 2,
             "both ABI callback paths must acquire lifecycle admission")
     require("self.context.grants.revoke(&self.context.component_id)" in SOURCE,
             "shutdown must revoke the authenticated component grants")
@@ -34,9 +34,9 @@ def main() -> None:
             "lifecycle error must be exported")
     require("stop/destroy the component" in SOURCE,
             "Runtime quiescence obligation must be documented in code")
-    require("Two additional lifecycle tests" in README,
+    require("two additional lifecycle tests" in README,
             "README must document lifecycle coverage")
-    print("PASS: StorageHost lifecycle static contract (13 assertions)")
+    print("PASS: StorageHost lifecycle static contract (12 assertions)")
 
 
 if __name__ == "__main__":
