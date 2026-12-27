@@ -7,12 +7,46 @@ use crate::{
 };
 use alpha_storage_contract::{
     JournalStorageBackend, Mutation, StorageBackend, StorageError,
-    StorageNamespace, StorageTransaction,
+    StorageNamespace, StorageTransaction, MigrationContext, MigrationEngine, MigrationError, SchemaMigration,
 };
 use std::path::Path;
 
 const NEXT_ID_KEY: &[u8] = b"meta/next_id";
 const PROJECT_PREFIX: &[u8] = b"project/";
+struct ProjectManagerSchemaV1;
+
+impl SchemaMigration for ProjectManagerSchemaV1 {
+    fn from_version(&self) -> u32 { 0 }
+    fn to_version(&self) -> u32 { 1 }
+
+    fn apply(&self, context: &mut dyn MigrationContext) -> Result<(), StorageError> {
+        let rows = context.scan(PROJECT_PREFIX, MAX_PROJECTS)?;
+        let mut maximum_id = 0u64;
+        for (key, bytes) in rows {
+            let project = decode_project(&bytes).map_err(|_| StorageError::CorruptData)?;
+            if key != project_key(project.id) { return Err(StorageError::CorruptData); }
+            maximum_id = maximum_id.max(project.id);
+        }
+        match context.get(NEXT_ID_KEY)? {
+            Some(bytes) => {
+                let next_id = decode_u64(&bytes).map_err(|_| StorageError::CorruptData)?;
+                if next_id <= maximum_id { return Err(StorageError::CorruptData); }
+            }
+            None if maximum_id == 0 => {}
+            None => return Err(StorageError::CorruptData),
+        }
+        Ok(())
+    }
+}
+
+fn map_migration_error(error: MigrationError) -> ProjectError {
+    match error {
+        MigrationError::Storage(storage) => map_storage_error(storage),
+        MigrationError::InvalidSchemaVersion => ProjectError::CorruptStorage,
+        MigrationError::InvalidPlan | MigrationError::UnsupportedDowngrade { .. } => ProjectError::CorruptStorage,
+    }
+}
+
 
 pub struct JournalProjectRepository {
     backend: JournalStorageBackend,
@@ -21,8 +55,11 @@ pub struct JournalProjectRepository {
 
 impl JournalProjectRepository {
     pub fn open(root: impl AsRef<Path>) -> Result<Self, ProjectError> {
-        let backend = JournalStorageBackend::open(root).map_err(map_storage_error)?;
+        let mut backend = JournalStorageBackend::open(root).map_err(map_storage_error)?;
         let namespace = StorageNamespace::new(COMPONENT_ID).map_err(map_storage_error)?;
+        let schema_v1 = ProjectManagerSchemaV1;
+        MigrationEngine::migrate(&mut backend, namespace.clone(), 1, &[&schema_v1])
+            .map_err(map_migration_error)?;
         Ok(Self { backend, namespace })
     }
 
