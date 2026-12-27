@@ -37,3 +37,23 @@ fn helper_runs_real_user_namespace_probe_and_never_falsely_authorizes() {
         }
     }
 }
+
+#[test]
+fn active_preflight_reports_userns_but_never_authorizes_execution() {
+    let helper = env!("CARGO_BIN_EXE_alpha-isolation-preflight");
+    let output = Command::new(helper)
+        .arg("preflight-active-userns")
+        .output()
+        .expect("the isolation helper binary must launch");
+    let report: Value = serde_json::from_slice(&output.stdout)
+        .expect("active preflight must return one JSON report");
+    assert_eq!(report["component"], "alpha-isolation-runtime");
+    assert_eq!(report["operation"], "preflight");
+    assert_eq!(report["execution_permitted"], false);
+    let checks = report["checks"].as_array().expect("checks must be an array");
+    assert!(checks.iter().any(|check| check["name"] == "user_namespace_active_probe"));
+    assert!(checks.iter().any(|check| check["name"] == "user_namespace_probe_child_reaped"));
+    // Other required controls remain Unknown, so this diagnostic can never unlock builds.
+    assert!(checks.iter().any(|check| check["state"] == "unknown"));
+    assert_eq!(output.status.code(), Some(2));
+}
