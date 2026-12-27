@@ -126,3 +126,39 @@ verifier and Permission Broker integration exist.
 Eight tests are defined in `ci/test-alpha-component-lifecycle.py`; they have not yet been run.
 The ledger is local metadata, not a tamper-proof audit log against an administrator who can rewrite
 the file and its lock.
+
+## Exact-version Component Dependency Resolver
+
+`alpha_component_dependencies.py` resolves dependencies declared in an optional
+`component-dependencies.toml`, preserving the v1 component manifest and registry schema.
+Each entry requires an exact component ID, semantic version and API version. The resolver
+rejects missing or duplicate dependencies, unsupported API versions, dependency cycles,
+unregistered roots, symbolic links, changed source digests and paths outside the approved
+components directory.
+
+The output is a deterministic dependency-first build order and a canonical lock payload
+with SHA-256. Resolution is metadata-only: it does not compile, test, install, activate,
+execute or grant permissions. Version ranges, automatic upgrades, capability-conflict
+policy and transitive ABI compatibility negotiation are not implemented yet.
+
+Example declaration:
+```toml
+schema_version = 1
+
+[[dependency]]
+id = "org.jazbelx.core"
+version = "0.1.0"
+api_version = "1"
+```
+
+Example:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_dependencies.py \
+  alpha-layer/components/image-tools \
+  --components-root alpha-layer/components \
+  --registry ~/.local/share/alpha/component-registry.json \
+  --output /tmp/alpha-component-lock.json
+```
+
+Five tests are defined in `ci/test-alpha-component-dependencies.py`; they have not yet
+been executed.
