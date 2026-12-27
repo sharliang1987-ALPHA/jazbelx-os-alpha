@@ -150,7 +150,7 @@ pub(crate) enum OwnerApprovalError {
     ProviderUnavailable,
 }
 
-const OWNER_APPROVAL_DOMAIN: &[u8] = b"JAZBELX-ALPHA-PLATFORM-OWNER-APPROVAL-V1\\0";
+const OWNER_APPROVAL_DOMAIN: &[u8] = b"JAZBELX-ALPHA-PLATFORM-OWNER-APPROVAL-V1\0";
 
 /// Ed25519 (or equivalent reviewed provider) must verify the domain-prefixed
 /// canonical bytes against a platform-pinned owner root key.
@@ -177,6 +177,14 @@ pub(crate) trait OwnerApprovalClock: Send {
 pub(crate) unsafe trait OwnerApprovalNonceLedger: Send {
     fn consume_once(&mut self, owner_key_id: &str, nonce: &[u8; OWNER_NONCE_BYTES])
         -> Result<(), OwnerApprovalError>;
+}
+
+/// Runtime-only composition boundary. It is never exposed to component code.
+pub(crate) trait PlatformOwnerApprovalVerifier: Send {
+    fn verify_and_consume(
+        &mut self,
+        approval: &OwnerApprovalEnvelope,
+    ) -> Result<(), OwnerApprovalError>;
 }
 
 /// Composes independent security providers in a strict order:
