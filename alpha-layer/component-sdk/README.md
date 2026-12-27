@@ -503,3 +503,12 @@ The target pointer is written to a same-directory temporary file, flushed with `
 Crash reconciliation is explicit: if the pointer already equals the exact authorized target while the journal remains `PREPARED`, the operation can be marked `POINTER_SWITCHED` without rewriting the pointer. If the current pointer differs from both the expected prior state and the exact target, the operation is marked `RECOVERY_REQUIRED`; the switch never overwrites an unexpected pointer. This is a recoverable two-resource protocol, not a claim that SQLite and the filesystem share a single atomic transaction.
 
 The advisory lock coordinates ALPHA writers that honor the same lock. It does not prevent an unrelated privileged process from changing the pointer outside this protocol; the implementation rechecks the pointer immediately before replacement but cannot provide a kernel-level compare-and-swap rename against hostile external writers. Five tests are defined in `ci/test-alpha-component-activation-switch.py`; they have not yet been executed.
+
+
+## Component activation recovery coordinator
+
+`alpha_component_recovery.py` provides an explicit startup/manual recovery scan for pending component activations. It enumerates durable PREPARED, POINTER_SWITCHED and RECOVERY_REQUIRED operations, then delegates each to the pointer reconciliation procedure. It reports per-operation outcomes and never grants capabilities, starts services or executes component code. A failed or ambiguous operation remains visible as RECOVERY_REQUIRED rather than being silently discarded.
+
+The active-pointer switch now also binds the stored receipt to the exact installation transaction: transaction ID, plan SHA-256, component identity/version, artifact SHA-256 and actual artifact byte size must match. This closes a gap where a valid artifact digest alone did not prove that the receipt belonged to the transaction being activated.
+
+Four coordinator tests are defined in `ci/test-alpha-component-recovery.py`. They have not yet been executed. The coordinator is not wired into system startup; automatic startup recovery must wait until local execution tests validate the state machine and filesystem assumptions.
