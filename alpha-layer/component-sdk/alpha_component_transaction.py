@@ -88,7 +88,11 @@ def _verify_stage_inventory(inventory: dict) -> dict:
     artifact = root / "payload" / "component.bin"
     if artifact.is_symlink() or not artifact.is_file():
         raise TransactionError("Staged component artifact is missing.")
-    artifact_hash = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    artifact_digest = hashlib.sha256()
+    with artifact.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            artifact_digest.update(chunk)
+    artifact_hash = artifact_digest.hexdigest()
     if artifact_hash != inventory.get("artifact_sha256"):
         raise TransactionError("Staged component artifact digest changed.")
     return {
