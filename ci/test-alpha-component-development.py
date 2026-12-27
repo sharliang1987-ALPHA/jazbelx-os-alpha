@@ -31,6 +31,7 @@ class ComponentDevelopmentTests(unittest.TestCase):
             "requested_permissions": ["filesystem.write"],
             "declared_effects": ["read", "write"],
             "acceptance_criteria": ["Records persist between sessions"],
+            "types": [{"name": "ProjectRecord", "fields": [{"name": "project_id", "type": "u64"}, {"name": "active", "type": "bool"}]}],
             "interface": {
                 "name": "ProjectStore",
                 "functions": [
@@ -61,6 +62,13 @@ class ComponentDevelopmentTests(unittest.TestCase):
         self.assertIn("fn create_project(&self, project_id: u64) -> bool;", generated_text)
         self.assertIn("fn list_projects(&self) -> u32;", generated_text)
         self.assertEqual(result["component"]["interface_functions"], 2)
+        self.assertEqual(result["component"]["generated_types"], 1)
+        types_file = Path(result["component"]["directory"]) / "src" / "alpha_types.rs"
+        self.assertTrue(types_file.is_file())
+        types_text = types_file.read_text(encoding="utf-8")
+        self.assertIn("pub struct ProjectRecord", types_text)
+        self.assertIn("pub project_id: u64,", types_text)
+        self.assertIn("pub active: bool,", types_text)
         self.assertFalse(result["dossier"]["decision"]["build_execution_authorized"])
         self.assertIn("PERMISSION_GRANTS", result["actions_not_performed"])
 
