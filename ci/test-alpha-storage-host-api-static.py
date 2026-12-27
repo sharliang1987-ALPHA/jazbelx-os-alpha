@@ -65,3 +65,13 @@ def test_documentation_discloses_runtime_wiring_and_pointer_limits():
     assert "No existing loader currently constructs" in readme
     assert "Foreign pointers still require a fault-contained ABI boundary" in readme
     assert "has not been compiled or executed" in readme
+
+def test_host_dispatch_tests_cover_grants_and_malformed_requests():
+    source = (STORAGE / "src/host_api.rs").read_text()
+    for token in (
+        "host_dispatch_puts_and_reads_only_from_granted_namespace",
+        "host_dispatch_allows_second_explicit_namespace_but_not_an_ungranted_one",
+        "host_dispatch_rejects_invalid_namespace_and_malformed_put",
+        "host_dispatch_rejects_unknown_opcodes",
+    ):
+        assert token in source
