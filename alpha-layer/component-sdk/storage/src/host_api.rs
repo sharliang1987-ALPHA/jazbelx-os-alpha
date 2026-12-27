@@ -577,7 +577,7 @@ mod tests {
                 &StorageNamespace::new("org.jazbelx.notes").unwrap(),
                 &mut MemoryBackend::default(),
             ).err(),
-            Some(crate::CapabilityError::PermissionDenied),
+            Some(crate::CapabilityError::UnknownComponent),
         );
         host.shutdown().unwrap();
     }
