@@ -430,6 +430,22 @@ mod persistent_tests {
     use super::*;
     use alpha_native_storage::{JournalStorageBackend, Mutation, StorageBackend, StorageNamespace};
     use std::fs;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    struct TestAnchor(Arc<Mutex<u64>>);
+
+    impl MonotonicTrustAnchor for TestAnchor {
+        fn read_sequence(&mut self) -> Result<u64, ()> {
+            self.0.lock().map(|value| *value).map_err(|_| ())
+        }
+        fn compare_and_advance(&mut self, expected: u64, next: u64) -> Result<bool, ()> {
+            let mut value = self.0.lock().map_err(|_| ())?;
+            if *value != expected || next <= expected { return Ok(false); }
+            *value = next;
+            Ok(true)
+        }
+    }
 
     fn temp_root(label: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!(
@@ -443,9 +459,10 @@ mod persistent_tests {
     fn persistent_trust_store_recovers_keys_and_revocations() {
         let root = temp_root("reopen");
         let namespace = StorageNamespace::new("org.jazbelx.publisher-trust").unwrap();
+        let anchor = TestAnchor::default();
         {
             let backend = JournalStorageBackend::open(&root).unwrap();
-            let mut store = PersistentTrustedKeyStore::open(backend, namespace.clone()).unwrap();
+            let mut store = PersistentTrustedKeyStore::open(backend, namespace.clone(), anchor.clone()).unwrap();
             store.register_ed25519("publisher-main", &[0x42; 32]).unwrap();
             assert!(store.is_active("publisher-main").unwrap());
             store.revoke("publisher-main").unwrap();
@@ -453,17 +470,41 @@ mod persistent_tests {
         }
         {
             let backend = JournalStorageBackend::open(&root).unwrap();
-            let store = PersistentTrustedKeyStore::open(backend, namespace).unwrap();
+            let store = PersistentTrustedKeyStore::open(backend, namespace, anchor.clone()).unwrap();
             assert_eq!(store.len().unwrap(), 1);
             assert!(!store.is_active("publisher-main").unwrap());
         }
         let _ = fs::remove_dir_all(root);
     }
 
+    
+    #[test]
+    fn persistent_trust_store_detects_rollback_against_anchor() {
+        let root = temp_root("rollback");
+        let namespace = StorageNamespace::new("org.jazbelx.publisher-trust").unwrap();
+        let anchor = TestAnchor::default();
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            let mut store = PersistentTrustedKeyStore::open(backend, namespace.clone(), anchor.clone()).unwrap();
+            store.register_ed25519("publisher-main", &[0x42; 32]).unwrap();
+        }
+        // Simulate restoring an older/empty ordinary storage snapshot while the
+        // protected monotonic counter remains advanced.
+        let rollback_root = temp_root("rollback-empty");
+        let backend = JournalStorageBackend::open(&rollback_root).unwrap();
+        assert!(matches!(
+            PersistentTrustedKeyStore::open(backend, namespace, anchor),
+            Err(PersistentTrustStoreError::AnchorMismatch { stored: 0, anchored: 1 })
+        ));
+        let _ = fs::remove_dir_all(root);
+        let _ = fs::remove_dir_all(rollback_root);
+    }
+
     #[test]
     fn persistent_trust_store_rejects_unknown_schema() {
         let root = temp_root("schema");
         let namespace = StorageNamespace::new("org.jazbelx.publisher-trust").unwrap();
+        let anchor = TestAnchor::default();
         {
             let mut backend = JournalStorageBackend::open(&root).unwrap();
             backend.commit(&namespace, 0, &[Mutation::Put {
@@ -473,7 +514,7 @@ mod persistent_tests {
         }
         let backend = JournalStorageBackend::open(&root).unwrap();
         assert!(matches!(
-            PersistentTrustedKeyStore::open(backend, namespace),
+            PersistentTrustedKeyStore::open(backend, namespace, anchor),
             Err(PersistentTrustStoreError::CorruptState)
         ));
         let _ = fs::remove_dir_all(root);
