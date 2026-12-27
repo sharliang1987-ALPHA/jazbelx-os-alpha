@@ -2,18 +2,23 @@
 //! unavailable until a reviewed Ed25519 backend is integrated.
 use std::collections::BTreeMap;
 use std::fmt;
+use serde::{Deserialize, Serialize};
+use alpha_native_storage::{StorageBackend, StorageError, StorageNamespace, StorageTransaction, MAX_VALUE_BYTES};
 
 pub const ED25519_PUBLIC_KEY_BYTES: usize = 32;
 pub const ED25519_SIGNATURE_BYTES: usize = 64;
 const MAX_TRUSTED_KEYS: usize = 4096;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub enum SignatureAlgorithm { Ed25519 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub enum KeyStatus { Active, Revoked }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct TrustedPublisherKey {
     key_id: String,
     algorithm: SignatureAlgorithm,
@@ -27,7 +32,8 @@ impl TrustedPublisherKey {
     pub fn status(&self) -> KeyStatus { self.status }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct TrustedKeyStore {
     keys: BTreeMap<String, TrustedPublisherKey>,
 }
@@ -380,4 +386,60 @@ fn validate_trust_store(store: &TrustedKeyStore) -> Result<(), PersistentTrustSt
         }
     }
     Ok(())
+}
+
+
+#[cfg(test)]
+mod persistent_tests {
+    use super::*;
+    use alpha_native_storage::{JournalStorageBackend, Mutation, StorageBackend, StorageNamespace};
+    use std::fs;
+
+    fn temp_root(label: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "alpha-trust-store-{}-{}-{}",
+            label, std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ))
+    }
+
+    #[test]
+    fn persistent_trust_store_recovers_keys_and_revocations() {
+        let root = temp_root("reopen");
+        let namespace = StorageNamespace::new("org.jazbelx.publisher-trust").unwrap();
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            let mut store = PersistentTrustedKeyStore::open(backend, namespace.clone()).unwrap();
+            store.register_ed25519("publisher-main", &[0x42; 32]).unwrap();
+            assert!(store.is_active("publisher-main").unwrap());
+            store.revoke("publisher-main").unwrap();
+            assert!(!store.is_active("publisher-main").unwrap());
+        }
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            let store = PersistentTrustedKeyStore::open(backend, namespace).unwrap();
+            assert_eq!(store.len().unwrap(), 1);
+            assert!(!store.is_active("publisher-main").unwrap());
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn persistent_trust_store_rejects_unknown_schema() {
+        let root = temp_root("schema");
+        let namespace = StorageNamespace::new("org.jazbelx.publisher-trust").unwrap();
+        {
+            let mut backend = JournalStorageBackend::open(&root).unwrap();
+            backend.commit(&namespace, 0, &[Mutation::Put {
+                key: TRUST_STORE_STORAGE_KEY.to_vec(),
+                value: br#"{"schema_version":77,"store":{"keys":{}}}"#.to_vec(),
+            }]).unwrap();
+        }
+        let backend = JournalStorageBackend::open(&root).unwrap();
+        assert!(matches!(
+            PersistentTrustedKeyStore::open(backend, namespace),
+            Err(PersistentTrustStoreError::CorruptState)
+        ));
+        let _ = fs::remove_dir_all(root);
+    }
 }
