@@ -129,6 +129,7 @@ impl StorageBackend for JournalStorageBackend {
         let mut rows = self.rows_at(namespace, actual)?.clone();
         apply_mutations(&mut rows, mutations);
         let versions = self.history.entry(namespace.as_str().to_owned()).or_default();
+        versions.entry(0).or_default();
         versions.insert(next, rows);
         Ok(CommitReceipt { previous_generation: actual, committed_generation: next, mutation_count: mutations.len() })
     }
@@ -220,6 +221,7 @@ fn replay_payload(payload: &[u8], history: &mut BTreeMap<String, NamespaceHistor
     let count = take_u32(payload, &mut cursor)? as usize;
     if count == 0 || count > MAX_MUTATIONS_PER_TRANSACTION { return Err(StorageError::CorruptData); }
     let versions = history.entry(namespace.as_str().to_owned()).or_default();
+    versions.entry(0).or_default();
     let previous = versions.keys().next_back().copied().unwrap_or(0);
     if generation != previous.checked_add(1).ok_or(StorageError::GenerationExhausted)? { return Err(StorageError::CorruptData); }
     let mut rows = versions.get(&previous).cloned().unwrap_or_default();
