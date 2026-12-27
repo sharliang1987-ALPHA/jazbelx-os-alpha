@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: alpha-validation-${{ github.ref }}
@@ -100,18 +100,15 @@ jobs:
           set -euo pipefail
           python3 -m py_compile alpha-layer/alpha-memory/tests/test_schema.py
           python3 alpha-layer/alpha-memory/tests/test_schema.py
-          cargo generate-lockfile --manifest-path alpha-layer/alpha-memory/Cargo.toml
-          cargo fetch --locked --manifest-path alpha-layer/alpha-memory/Cargo.toml
+          if [ -s alpha-layer/alpha-memory/Cargo.lock ]; then
+            cargo fetch --locked --manifest-path alpha-layer/alpha-memory/Cargo.toml
+          else
+            cargo generate-lockfile --manifest-path alpha-layer/alpha-memory/Cargo.toml
+            cargo fetch --locked --manifest-path alpha-layer/alpha-memory/Cargo.toml
+          fi
           bash scripts/build-alpha-memory-offline.sh "$RUNNER_TEMP/alpha-memory-stage"
           bash scripts/install-alpha-memory-overlay.sh "$RUNNER_TEMP/alpha-memory-stage" "$GITHUB_WORKSPACE/jazbelx-os-alpha/build"
           test -x jazbelx-os-alpha/build/config/includes.chroot/usr/bin/alpha-memory
-      - name: Preserve generated ALPHA MEMORY lockfile
-        uses: actions/upload-artifact@v4
-        with:
-          name: alpha-memory-cargo-lock
-          path: alpha-layer/alpha-memory/Cargo.lock
-          if-no-files-found: error
-          retention-days: 7
 
       - name: Test native build and repository acquisition engines
         shell: bash
@@ -159,3 +156,20 @@ jobs:
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent_runtime.py
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_window.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/command_center.py
+
+      - name: Commit generated ALPHA MEMORY lockfile
+        if: github.event_name == 'push' && github.repository == 'sharliang1987-ALPHA/jazbelx-os-alpha'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add alpha-layer/alpha-memory/Cargo.lock
+          if git diff --cached --quiet -- alpha-layer/alpha-memory/Cargo.lock; then
+            echo "Cargo.lock is already committed and unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build(memory): pin Rust dependency graph [skip ci]"
+          git fetch origin "$GITHUB_REF_NAME"
+          git rebase "origin/$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
