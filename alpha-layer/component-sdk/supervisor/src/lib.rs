@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -43,6 +43,7 @@ pub enum SupervisorError {
     ExecutableOutsideApprovedRoot,
     ExecutableNotRegular,
     ExecutableNotRunnable,
+    ExecutableFormatUnsupported,
     DuplicateComponent,
     UnknownComponent,
     ProcessExited,
@@ -108,6 +109,13 @@ impl ProcessSupervisor {
         }
         if metadata.permissions().mode() & 0o111 == 0 {
             return Err(SupervisorError::ExecutableNotRunnable);
+        }
+        // Accept ELF binaries only. Script interpreters can execute arbitrary
+        // paths outside the approved root and would bypass executable policy.
+        let mut magic = [0u8; 4];
+        fs::File::open(&path)?.read_exact(&mut magic)?;
+        if magic != *b"\\x7fELF" {
+            return Err(SupervisorError::ExecutableFormatUnsupported);
         }
 
         let mut children = self.children.lock().map_err(|_| SupervisorError::Poisoned)?;
@@ -313,12 +321,12 @@ mod tests {
         let root = std::env::temp_dir().join(format!("alpha-supervisor-test-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let executable = root.join("worker");
-        fs::write(&executable, "#!/bin/sh\nexec /bin/sleep 30\n").unwrap();
+        fs::copy("/bin/sleep", &executable).unwrap();
         fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
 
         {
             let supervisor = ProcessSupervisor::new(&root).unwrap();
-            let started = supervisor.launch("org.alpha.worker", &executable, &[]).unwrap();
+            let started = supervisor.launch("org.alpha.worker", &executable, &[OsString::from("30")]).unwrap();
             assert_eq!(started.state, ProcessState::Running);
             let peer = PeerCredentials { pid: started.pid, uid: started.uid, gid: started.gid };
             assert_eq!(supervisor.resolve_peer(peer), Some("org.alpha.worker".to_owned()));
