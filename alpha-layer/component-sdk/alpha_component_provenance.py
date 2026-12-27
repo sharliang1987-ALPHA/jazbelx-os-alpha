@@ -82,9 +82,9 @@ def verify_build_provenance(package_path, attestation_path, trust_store_path):
     for key in ("component_id", "version", "source_sha256", "artifact_sha256", "target_triple", "abi_profile_sha256", "toolchain_sha256"):
         if record.get(key) != package_manifest.get(key): raise ProvenanceError("Build record does not match package: " + key)
     for key in ("runtime_sha256", "dependency_lock_sha256"): _sha(record.get(key), key)
-    if record["schema_version"] != 2 or record["build_executed"] is not True or record["isolation_verified"] is not True or record["toolchain_verified"] is not True:
+    if type(record["schema_version"]) is not int or record["schema_version"] != 2 or record["build_executed"] is not True or record["isolation_verified"] is not True or record["toolchain_verified"] is not True:
         raise ProvenanceError("Build record does not prove an isolated successful build.")
-    if record["network_policy"] != "deny" or record["exit_code"] != 0:
+    if record["network_policy"] != "deny" or type(record["exit_code"]) is not int or record["exit_code"] != 0:
         raise ProvenanceError("Build network policy or exit status is unacceptable.")
     if type(record["tests_passed"]) is not int or record["tests_passed"] < 0 or type(record["tests_failed"]) is not int or record["tests_failed"] != 0:
         raise ProvenanceError("Build test results are invalid or include failures.")
@@ -94,7 +94,7 @@ def verify_build_provenance(package_path, attestation_path, trust_store_path):
         raise ProvenanceError("Invalid builder identity.")
     if not isinstance(record["isolation_profile_id"], str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", record["isolation_profile_id"]):
         raise ProvenanceError("Invalid isolation profile ID.")
-    if not isinstance(record["started_at"], int) or not isinstance(record["finished_at"], int) or record["started_at"] <= 0 or record["finished_at"] < record["started_at"]:
+    if type(record["started_at"]) is not int or type(record["finished_at"]) is not int or record["started_at"] <= 0 or record["finished_at"] < record["started_at"]:
         raise ProvenanceError("Invalid build timestamps.")
     attestation = _load_json_bytes(_read_file(attestation_path, MAX_SIGNATURE_BYTES), "attestation")
     expected = {"schema_version", "algorithm", "key_id", "build_record_sha256", "signature_base64"}
@@ -106,7 +106,7 @@ def verify_build_provenance(package_path, attestation_path, trust_store_path):
     if not isinstance(key_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", key_id):
         raise ProvenanceError("Invalid attestation key ID.")
     trust = _load_json_bytes(_read_file(trust_store_path, MAX_TRUST_BYTES), "trust store")
-    if trust.get("schema_version") != 1 or not isinstance(trust.get("keys"), list): raise ProvenanceError("Invalid trust store.")
+    if type(trust.get("schema_version")) is not int or trust.get("schema_version") != 1 or not isinstance(trust.get("keys"), list): raise ProvenanceError("Invalid trust store.")
     trust_path = Path(trust_store_path).expanduser()
     trust_stat = trust_path.stat()
     if trust_stat.st_uid not in {0, os.getuid()} or trust_stat.st_mode & 0o022:
