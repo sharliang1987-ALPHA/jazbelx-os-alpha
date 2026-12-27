@@ -307,6 +307,16 @@ mod tests {
     }
 
     #[test]
+    fn admission_rechecks_current_publisher_revocation_state() {
+        let value = evidence();
+        let mut keys = trusted_keys();
+        keys.revoke("test-publisher").unwrap();
+        assert!(evaluate_admission(&profile(), value, &keys).unwrap_err().contains(
+            &AdmissionDenial::PublisherKeyUnknownOrRevoked
+        ));
+    }
+
+    #[test]
     fn rejects_manifest_identity_and_class_mismatch() {
         let mut value = evidence();
         value.manifest_component_id = "other-component".to_owned();
