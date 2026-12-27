@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 
 pub mod capability;
 pub mod host_api;
+pub mod ipc;
+pub use ipc::{IpcFrame, IpcProtocolError, StorageIpcBroker, IPC_HEADER_BYTES, IPC_MAGIC, IPC_MAX_PAYLOAD_BYTES, IPC_PROTOCOL_VERSION, IPC_REQUEST_KIND, IPC_RESPONSE_KIND};
 pub use host_api::{HostLifecycleError, StorageHost, STORAGE_OPCODE_DELETE, STORAGE_OPCODE_PUT, STORAGE_OPCODE_READ, STORAGE_OPCODE_SCAN};
 pub use capability::{AuthorizedStorageBackend, CapabilityError, StorageGrant, StorageGrantRegistry, StorageOperation};
 pub mod journal;
