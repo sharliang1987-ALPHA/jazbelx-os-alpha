@@ -93,3 +93,25 @@ Registration is idempotent for identical content and rejects a changed source un
 component ID/version. The registry uses an exclusive lock and atomic replacement. It does not
 compile, install, activate, execute, or grant permissions. Six adversarial tests are defined;
 they have not yet been run.
+## Component Factory orchestrator
+
+`alpha-layer/component-sdk/alpha_component_factory.py` connects the scaffold generator, static
+manifest validator and metadata-only registry. It requires an existing, non-symlink components
+root and refuses to overwrite an existing component directory. It derives a safe directory name
+from the component ID, creates the Rust library scaffold, validates it and registers its source
+digest.
+
+Example:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_factory.py create \
+  --components-root alpha-layer/components \
+  --id org.jazbelx.image-tools \
+  --name "Image Tools" \
+  --registry ~/.local/share/alpha/component-registry.json
+```
+
+The result is only `STATICALLY_VALIDATED` and `BUILD_PENDING`. The orchestrator never invokes
+Cargo, executes component code, installs files, activates services or grants permissions. If a
+later validation/registration stage fails, the generated directory is retained for inspection;
+the tool does not automatically delete user work. Five integration tests are defined but have
+not yet been executed.
