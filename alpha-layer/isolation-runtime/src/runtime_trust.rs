@@ -437,6 +437,11 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> RuntimeTrustAuthority<B, A> {
     }
 }
 
+#[cfg(feature = "owner-root-production")]
+mod crypto;
+#[cfg(feature = "owner-root-production")]
+pub(crate) use crypto::EmbeddedInstallationRootVerifier;
+
 #[cfg(test)]
 mod tests {
     use super::*;
