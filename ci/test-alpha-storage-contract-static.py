@@ -40,3 +40,21 @@ def test_runtime_durability_obligations_are_documented():
     assert "durable persistence" in readme
     assert "recover and validate its journal" in readme
     assert "not by opening files" in readme
+
+
+def test_journal_backend_is_runtime_owned_and_durable():
+    contract = (CRATE / "src/lib.rs").read_text()
+    journal = (CRATE / "src/journal.rs").read_text()
+    assert "pub use journal::JournalStorageBackend" in contract
+    assert "create_new(true)" in journal
+    assert "sync_all()" in journal
+    assert "fn replay(" in journal
+    assert "file.set_len(offset as u64)" in journal
+    assert "crc32(payload) != stored_crc" in journal
+
+
+def test_journal_backend_documents_single_writer_and_integrity_limits():
+    readme = (CRATE / "README.md").read_text()
+    assert "single-writer, single-process" in readme
+    assert "not a security boundary" in readme
+    assert "not deleted" in readme
