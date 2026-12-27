@@ -13,16 +13,131 @@ use crate::signature::{
 };
 
 const MAX_OWNER_APPROVAL_BYTES: usize = 4096;
+const OWNER_APPROVAL_MAGIC: &[u8; 8] = b"ALPHAOWN";
+const OWNER_APPROVAL_VERSION: u16 = 1;
+const OWNER_NONCE_BYTES: usize = 32;
+const OWNER_SIGNATURE_BYTES: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum TrustAdminOperation {
-    ProvisionPublisher {
-        key_id: String,
-        public_key_sha256: String,
-    },
-    RevokePublisher {
-        key_id: String,
-    },
+    ProvisionPublisher { key_id: String, public_key_sha256: String },
+    RevokePublisher { key_id: String },
+}
+
+/// Canonically parsed, operation-bound approval. The signed bytes are exactly
+/// the prefix ending after expiry; the final 64 bytes are the Ed25519 signature.
+pub(crate) struct OwnerApprovalEnvelope {
+    operation: TrustAdminOperation,
+    nonce: [u8; OWNER_NONCE_BYTES],
+    expires_at_unix: u64,
+    signed_message: Vec<u8>,
+    signature: [u8; OWNER_SIGNATURE_BYTES],
+}
+
+impl OwnerApprovalEnvelope {
+    fn parse(
+        input: &[u8],
+        expected: &TrustAdminOperation,
+    ) -> Result<Self, OwnerApprovalError> {
+        if input.len() < 8 + 2 + 1 + 1 + 1 + OWNER_NONCE_BYTES + 8 + OWNER_SIGNATURE_BYTES
+            || input.len() > MAX_OWNER_APPROVAL_BYTES
+            || &input[..8] != OWNER_APPROVAL_MAGIC
+        {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let mut cursor = 8usize;
+        let version = take_u16(input, &mut cursor)?;
+        if version != OWNER_APPROVAL_VERSION {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let operation_code = take_u8(input, &mut cursor)?;
+        let key_len = take_u8(input, &mut cursor)? as usize;
+        if key_len == 0 || key_len > 96 {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let key_bytes = take(input, &mut cursor, key_len)?;
+        if !key_bytes[0].is_ascii_lowercase()
+            || !key_bytes.iter().all(|b| b.is_ascii_lowercase()
+                || b.is_ascii_digit() || *b == b'-' || *b == b'_' || *b == b'.')
+        {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let key_id = std::str::from_utf8(key_bytes)
+            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?.to_owned();
+        let operation = match operation_code {
+            1 => {
+                let digest = take(input, &mut cursor, 32)?;
+                TrustAdminOperation::ProvisionPublisher {
+                    key_id,
+                    public_key_sha256: encode_hex(digest),
+                }
+            }
+            2 => TrustAdminOperation::RevokePublisher { key_id },
+            _ => return Err(OwnerApprovalError::InvalidEnvelope),
+        };
+        if &operation != expected {
+            return Err(OwnerApprovalError::WrongOperation);
+        }
+        let nonce_slice = take(input, &mut cursor, OWNER_NONCE_BYTES)?;
+        if nonce_slice.iter().all(|byte| *byte == 0) {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let mut nonce = [0u8; OWNER_NONCE_BYTES];
+        nonce.copy_from_slice(nonce_slice);
+        let expires_at_unix = take_u64(input, &mut cursor)?;
+        if expires_at_unix == 0 {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let signed_end = cursor;
+        let signature_slice = take(input, &mut cursor, OWNER_SIGNATURE_BYTES)?;
+        if cursor != input.len() {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let mut signature = [0u8; OWNER_SIGNATURE_BYTES];
+        signature.copy_from_slice(signature_slice);
+        Ok(Self {
+            operation,
+            nonce,
+            expires_at_unix,
+            signed_message: input[..signed_end].to_vec(),
+            signature,
+        })
+    }
+
+    pub(crate) fn operation(&self) -> &TrustAdminOperation { &self.operation }
+    pub(crate) fn nonce(&self) -> &[u8; OWNER_NONCE_BYTES] { &self.nonce }
+    pub(crate) fn expires_at_unix(&self) -> u64 { self.expires_at_unix }
+    pub(crate) fn signed_message(&self) -> &[u8] { &self.signed_message }
+    pub(crate) fn signature(&self) -> &[u8; OWNER_SIGNATURE_BYTES] { &self.signature }
+}
+
+fn take<'a>(input: &'a [u8], cursor: &mut usize, count: usize)
+    -> Result<&'a [u8], OwnerApprovalError>
+{
+    let end = cursor.checked_add(count).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+    let value = input.get(*cursor..end).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+    *cursor = end;
+    Ok(value)
+}
+fn take_u8(input: &[u8], cursor: &mut usize) -> Result<u8, OwnerApprovalError> {
+    Ok(take(input, cursor, 1)?[0])
+}
+fn take_u16(input: &[u8], cursor: &mut usize) -> Result<u16, OwnerApprovalError> {
+    let bytes = take(input, cursor, 2)?;
+    Ok(u16::from_be_bytes([bytes[0], bytes[1]]))
+}
+fn take_u64(input: &[u8], cursor: &mut usize) -> Result<u64, OwnerApprovalError> {
+    let bytes = take(input, cursor, 8)?;
+    Ok(u64::from_be_bytes(bytes.try_into().map_err(|_| OwnerApprovalError::InvalidEnvelope)?))
+}
+fn encode_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,9 +150,8 @@ pub(crate) enum OwnerApprovalError {
     ProviderUnavailable,
 }
 
-/// A platform-owner verifier must authenticate the envelope against a
-/// platform-owned root key, bind it to the complete operation, enforce expiry,
-/// and durably consume a unique nonce before returning success.
+/// A platform-owner verifier must authenticate the canonical signed message
+/// against a platform-owned root key, enforce expiry, and durably consume nonce.
 ///
 /// # Safety
 /// Implementors assert that the verification key cannot be replaced by ordinary
@@ -47,8 +161,7 @@ pub(crate) enum OwnerApprovalError {
 pub(crate) unsafe trait PlatformOwnerApprovalVerifier: Send {
     fn verify_and_consume(
         &mut self,
-        operation: &TrustAdminOperation,
-        signed_envelope: &[u8],
+        approval: &OwnerApprovalEnvelope,
     ) -> Result<(), OwnerApprovalError>;
 }
 
@@ -62,13 +175,9 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> RuntimeTrustAuthority<B, A> {
         namespace: StorageNamespace,
         anchor: A,
     ) -> Result<Self, PersistentTrustStoreError> {
-        Ok(Self {
-            store: PersistentTrustedKeyStore::open(backend, namespace, anchor)?,
-        })
+        Ok(Self { store: PersistentTrustedKeyStore::open(backend, namespace, anchor)? })
     }
 
-    /// The approval is operation-specific and one-shot. No mutation occurs unless
-    /// the trusted verifier authenticates and durably consumes the signed envelope.
     pub(crate) fn provision_publisher<V: PlatformOwnerApprovalVerifier>(
         &mut self,
         verifier: &mut V,
@@ -76,7 +185,7 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> RuntimeTrustAuthority<B, A> {
         public_key: &[u8],
         signed_envelope: &[u8],
     ) -> Result<(), OwnerApprovalError> {
-        if signed_envelope.is_empty() || signed_envelope.len() > MAX_OWNER_APPROVAL_BYTES {
+        if signed_envelope.len() > MAX_OWNER_APPROVAL_BYTES {
             return Err(OwnerApprovalError::InvalidEnvelope);
         }
         let digest = crate::artifact_verifier::kernel_sha256_bytes(public_key)
@@ -85,25 +194,24 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> RuntimeTrustAuthority<B, A> {
             key_id: key_id.to_owned(),
             public_key_sha256: digest,
         };
-        verifier.verify_and_consume(&operation, signed_envelope)?;
+        let approval = OwnerApprovalEnvelope::parse(signed_envelope, &operation)?;
+        verifier.verify_and_consume(&approval)?;
         self.store.register_ed25519(key_id, public_key)
             .map_err(|_| OwnerApprovalError::ProviderUnavailable)
     }
 
-    /// Revocation is permanent for this key ID; rotation requires a new key ID.
     pub(crate) fn revoke_publisher<V: PlatformOwnerApprovalVerifier>(
         &mut self,
         verifier: &mut V,
         key_id: &str,
         signed_envelope: &[u8],
     ) -> Result<(), OwnerApprovalError> {
-        if signed_envelope.is_empty() || signed_envelope.len() > MAX_OWNER_APPROVAL_BYTES {
+        if signed_envelope.len() > MAX_OWNER_APPROVAL_BYTES {
             return Err(OwnerApprovalError::InvalidEnvelope);
         }
-        let operation = TrustAdminOperation::RevokePublisher {
-            key_id: key_id.to_owned(),
-        };
-        verifier.verify_and_consume(&operation, signed_envelope)?;
+        let operation = TrustAdminOperation::RevokePublisher { key_id: key_id.to_owned() };
+        let approval = OwnerApprovalEnvelope::parse(signed_envelope, &operation)?;
+        verifier.verify_and_consume(&approval)?;
         self.store.revoke(key_id)
             .map_err(|_| OwnerApprovalError::ProviderUnavailable)
     }
@@ -116,17 +224,9 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> RuntimeTrustAuthority<B, A> {
         component_version: &str,
         signature: &[u8],
     ) -> Result<SignatureVerification, SignatureVerificationError> {
-        let keys = self.store.load().map_err(|_| {
-            SignatureVerificationError::TrustStateUnavailable
-        })?;
-        verify_component_signature(
-            &keys,
-            key_id,
-            artifact_sha256,
-            component_id,
-            component_version,
-            signature,
-        )
+        let keys = self.store.load().map_err(|_| SignatureVerificationError::TrustStateUnavailable)?;
+        verify_component_signature(&keys, key_id, artifact_sha256, component_id,
+            component_version, signature)
     }
 }
 
@@ -134,24 +234,63 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> RuntimeTrustAuthority<B, A> {
 mod tests {
     use super::*;
 
-    struct RejectingVerifier;
+    fn revoke_envelope(key_id: &[u8]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(OWNER_APPROVAL_MAGIC);
+        bytes.extend_from_slice(&OWNER_APPROVAL_VERSION.to_be_bytes());
+        bytes.push(2);
+        bytes.push(key_id.len() as u8);
+        bytes.extend_from_slice(key_id);
+        bytes.extend_from_slice(&[1u8; OWNER_NONCE_BYTES]);
+        bytes.extend_from_slice(&1234u64.to_be_bytes());
+        bytes.extend_from_slice(&[9u8; OWNER_SIGNATURE_BYTES]);
+        bytes
+    }
 
+    #[test]
+    fn canonical_revoke_envelope_parses_and_preserves_exact_signed_prefix() {
+        let input = revoke_envelope(b"publisher-a");
+        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
+        let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
+        assert_eq!(parsed.operation(), &expected);
+        assert_eq!(parsed.expires_at_unix(), 1234);
+        assert_eq!(parsed.nonce(), &[1u8; OWNER_NONCE_BYTES]);
+        assert_eq!(parsed.signature(), &[9u8; OWNER_SIGNATURE_BYTES]);
+        assert_eq!(parsed.signed_message(), &input[..input.len() - OWNER_SIGNATURE_BYTES]);
+    }
+
+    #[test]
+    fn parser_rejects_trailing_bytes_wrong_operation_and_zero_nonce() {
+        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
+        let mut trailing = revoke_envelope(b"publisher-a");
+        trailing.push(0);
+        assert_eq!(OwnerApprovalEnvelope::parse(&trailing, &expected).err(),
+            Some(OwnerApprovalError::InvalidEnvelope));
+        assert_eq!(OwnerApprovalEnvelope::parse(&revoke_envelope(b"publisher-b"), &expected).err(),
+            Some(OwnerApprovalError::WrongOperation));
+        let mut zero_nonce = revoke_envelope(b"publisher-a");
+        let nonce_start = 8 + 2 + 1 + 1 + b"publisher-a".len();
+        zero_nonce[nonce_start..nonce_start + OWNER_NONCE_BYTES].fill(0);
+        assert_eq!(OwnerApprovalEnvelope::parse(&zero_nonce, &expected).err(),
+            Some(OwnerApprovalError::InvalidEnvelope));
+    }
+
+    struct RejectingVerifier;
     unsafe impl PlatformOwnerApprovalVerifier for RejectingVerifier {
-        fn verify_and_consume(
-            &mut self,
-            _operation: &TrustAdminOperation,
-            _signed_envelope: &[u8],
-        ) -> Result<(), OwnerApprovalError> {
+        fn verify_and_consume(&mut self, approval: &OwnerApprovalEnvelope)
+            -> Result<(), OwnerApprovalError> {
+            let _ = (approval.operation(), approval.nonce(), approval.expires_at_unix(),
+                approval.signed_message(), approval.signature());
             Err(OwnerApprovalError::InvalidSignature)
         }
     }
 
     #[test]
-    fn owner_approval_envelope_is_bounded() {
-        assert_eq!(MAX_OWNER_APPROVAL_BYTES, 4096);
-        assert_eq!(RejectingVerifier.verify_and_consume(
-            &TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() },
-            &[0; 1],
-        ), Err(OwnerApprovalError::InvalidSignature));
+    fn verifier_receives_structured_signed_approval() {
+        let input = revoke_envelope(b"publisher-a");
+        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
+        let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
+        assert_eq!(RejectingVerifier.verify_and_consume(&parsed),
+            Err(OwnerApprovalError::InvalidSignature));
     }
 }
