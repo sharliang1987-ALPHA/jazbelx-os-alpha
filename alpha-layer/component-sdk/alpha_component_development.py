@@ -119,7 +119,8 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
         interface_contract.write_text("\n".join(toml_lines), encoding="utf-8")
 
         interface = generate_interface(project)
-        operations_result = generate_implementation(project, request["interface"], request["operations"]) if request["operations"] else None
+        operation_interface = {"name": interface_spec["name"], "functions": interface_spec["functions"]}
+        operations_result = generate_implementation(project, operation_interface, request["operations"]) if request["operations"] else None
         types_result = generate_types(project, request["types"]) if request["types"] else None
         validation = validate_component(project)
         record = register_component(project, root, registry_path)
