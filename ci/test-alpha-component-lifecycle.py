@@ -146,7 +146,8 @@ class ComponentLifecycleTests(unittest.TestCase):
             ("INTEGRATED", "integration_record.json"),
             ("ACTIVE", "activation_record.json"),
         ]:
-            (evidence / filename).write_text("{}", encoding="utf-8")
+            if state != "BUILT":
+                (evidence / filename).write_text("{}", encoding="utf-8")
             self.transition(state, evidence_dir=evidence)
         with self.assertRaises(LifecycleError):
             self.transition("TESTED", evidence_dir=evidence)
