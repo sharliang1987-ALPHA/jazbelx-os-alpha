@@ -4,7 +4,7 @@
 //! Its component identity and namespace are fixed before HostApiV1 is exposed;
 //! neither is accepted from component-controlled request bytes.
 use crate::{
-    StorageBackend, StorageGrantRegistry, StorageNamespace, StorageTransaction,
+    StorageBackend, StorageGrantRegistry, StorageNamespace, StorageTransaction, MAX_NAMESPACE_BYTES,
     MAX_KEY_BYTES, MAX_SCAN_ROWS, MAX_VALUE_BYTES,
 };
 use alpha_component_abi::{
@@ -45,7 +45,6 @@ pub struct StorageHost<B: StorageBackend + Send + 'static> {
 
 struct StorageHostContext<B: StorageBackend + Send + 'static> {
     component_id: String,
-    namespace: StorageNamespace,
     grants: StorageGrantRegistry,
     backend: Mutex<B>,
     outstanding_buffers: Mutex<HostBufferRegistry>,
@@ -55,14 +54,12 @@ impl<B: StorageBackend + Send + 'static> StorageHost<B> {
     /// Construct only after Runtime authentication and grant-policy approval.
     pub fn new(
         authenticated_component_id: impl Into<String>,
-        namespace: StorageNamespace,
         grants: StorageGrantRegistry,
         backend: B,
     ) -> Self {
         Self {
             context: Box::new(StorageHostContext {
                 component_id: authenticated_component_id.into(),
-                namespace,
                 grants,
                 backend: Mutex::new(backend),
                 outstanding_buffers: Mutex::new(HostBufferRegistry::default()),
@@ -173,45 +170,57 @@ fn dispatch<B: StorageBackend + Send + 'static>(
     payload: &[u8],
 ) -> Result<Vec<u8>, ComponentStatusV1> {
     let mut backend = context.backend.lock().map_err(|_| ComponentStatusV1::Failed)?;
+    if payload.len() < 2 {
+        return Err(ComponentStatusV1::InvalidArgument);
+    }
+    let namespace_len = u16::from_be_bytes([payload[0], payload[1]]) as usize;
+    if namespace_len == 0 || namespace_len > MAX_NAMESPACE_BYTES || payload.len() < 2 + namespace_len {
+        return Err(ComponentStatusV1::InvalidArgument);
+    }
+    let namespace_text = core::str::from_utf8(&payload[2..2 + namespace_len])
+        .map_err(|_| ComponentStatusV1::InvalidArgument)?;
+    let namespace = StorageNamespace::new(namespace_text.to_owned())
+        .map_err(map_storage_status)?;
+    let operation_payload = &payload[2 + namespace_len..];
     let mut scoped = context.grants
-        .authorize(&context.component_id, &context.namespace, &mut *backend)
+        .authorize(&context.component_id, &namespace, &mut *backend)
         .map_err(|_| ComponentStatusV1::PermissionDenied)?;
-    let mut tx = StorageTransaction::begin(&mut scoped, context.namespace.clone())
+    let mut tx = StorageTransaction::begin(&mut scoped, namespace)
         .map_err(map_storage_status)?;
 
     match opcode {
         STORAGE_OPCODE_READ => {
-            validate_key(payload)?;
-            let value = tx.get(payload).map_err(map_storage_status)?;
+            validate_key(operation_payload)?;
+            let value = tx.get(operation_payload).map_err(map_storage_status)?;
             encode_optional_value(value)
         }
         STORAGE_OPCODE_SCAN => {
-            if payload.len() > MAX_KEY_BYTES {
+            if operation_payload.len() > MAX_KEY_BYTES {
                 return Err(ComponentStatusV1::InvalidArgument);
             }
-            let rows = tx.scan(payload, MAX_SCAN_ROWS).map_err(map_storage_status)?;
+            let rows = tx.scan(operation_payload, MAX_SCAN_ROWS).map_err(map_storage_status)?;
             encode_rows(rows)
         }
         STORAGE_OPCODE_PUT => {
-            if payload.len() < 6 {
+            if operation_payload.len() < 6 {
                 return Err(ComponentStatusV1::InvalidArgument);
             }
-            let key_len = u16::from_be_bytes([payload[0], payload[1]]) as usize;
-            let value_len = u32::from_be_bytes([payload[2], payload[3], payload[4], payload[5]]) as usize;
+            let key_len = u16::from_be_bytes([operation_payload[0], operation_payload[1]]) as usize;
+            let value_len = u32::from_be_bytes([operation_payload[2], operation_payload[3], operation_payload[4], operation_payload[5]]) as usize;
             if key_len == 0 || key_len > MAX_KEY_BYTES || value_len > MAX_VALUE_BYTES
-                || payload.len() != 6usize.saturating_add(key_len).saturating_add(value_len)
+                || operation_payload.len() != 6usize.saturating_add(key_len).saturating_add(value_len)
             {
                 return Err(ComponentStatusV1::InvalidArgument);
             }
-            let key = &payload[6..6 + key_len];
-            let value = &payload[6 + key_len..];
+            let key = &operation_payload[6..6 + key_len];
+            let value = &operation_payload[6 + key_len..];
             tx.put(key.to_vec(), value.to_vec()).map_err(map_storage_status)?;
             tx.commit().map_err(map_storage_status)?;
             Ok(Vec::new())
         }
         STORAGE_OPCODE_DELETE => {
-            validate_key(payload)?;
-            tx.delete(payload.to_vec()).map_err(map_storage_status)?;
+            validate_key(operation_payload)?;
+            tx.delete(operation_payload.to_vec()).map_err(map_storage_status)?;
             tx.commit().map_err(map_storage_status)?;
             Ok(Vec::new())
         }
