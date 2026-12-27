@@ -315,15 +315,15 @@ impl Drop for ProcessSupervisor {
     fn drop(&mut self) {
         if let Ok(children) = self.children.get_mut() {
             for managed in children.values_mut() {
+                if let Some(scope) = managed.cgroup.as_ref() { let _ = scope.kill_all(); }
                 if managed.state == ProcessState::Running {
-                    if let Some(scope) = managed.cgroup.as_ref() { let _ = scope.kill_all(); }
                     let group_result = unsafe { kill_process_group(managed.pid) };
                     if group_result != 0 { let _ = managed.child.kill(); }
                     let _ = managed.child.wait();
                     managed.state = ProcessState::Stopped;
-                    if let Some(scope) = managed.cgroup.as_ref() {
-                        if scope.remove_if_empty().is_ok() { managed.cgroup = None; }
-                    }
+                }
+                if let Some(scope) = managed.cgroup.as_ref() {
+                    if scope.remove_if_empty().is_ok() { managed.cgroup = None; }
                 }
             }
         }
