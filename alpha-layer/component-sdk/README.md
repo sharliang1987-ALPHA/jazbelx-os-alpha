@@ -601,3 +601,27 @@ python3 alpha-layer/component-sdk/alpha_component_orchestrator.py \
 ```
 
 Three integration tests are defined in `ci/test-alpha-component-orchestrator.py`: complete static dossier generation, rejection of a component outside the approved root, and symbolic-link path rejection. They have not yet been executed.
+
+
+## Declarative Component Request Interface
+
+`alpha_component_request.py` validates a bounded JSON specification that can later be supplied by the Agent. It normalizes component identity, purpose, feature requirements, exact dependency declarations, requested permission identifiers, declared effects and acceptance criteria. Unknown fields, unsupported languages/kinds, duplicate entries, excessive input, and permission/effect identifiers outside the SDK allowlists are rejected.
+
+The output includes a SHA-256 request identity and explicit false flags for source generation, build, tests, installation, activation, execution and permission grants. This is a request-validation boundary only; it does not translate free-form natural language, generate Rust source, or call the Component Factory.
+
+Example input:
+```json
+{
+  "schema_version": 1,
+  "component_id": "org.jazbelx.project-store",
+  "name": "Project Store",
+  "purpose": "Provide local project metadata storage.",
+  "features": ["Create project records", "List project records"],
+  "dependencies": [],
+  "requested_permissions": ["storage.project_data"],
+  "declared_effects": ["reads_user_data", "writes_user_data"],
+  "acceptance_criteria": ["Records persist between sessions"]
+}
+```
+
+Six tests are defined in `ci/test-alpha-component-request.py`: valid normalization/hash, unknown field rejection, unknown permission rejection, duplicate feature rejection, unsupported language rejection, and bounded JSON file loading. They have not yet been executed.
