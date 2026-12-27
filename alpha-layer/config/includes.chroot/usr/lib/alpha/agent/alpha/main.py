@@ -20,6 +20,7 @@ from .config import get_settings
 from .memory import MemoryStore
 from .memory_archive import MemoryArchive, MemoryArchiveError, MemoryAuditMiddleware
 from .providers import complete, ProviderError
+from .conversation_policy import CONVERSATION_SYSTEM_PROMPT
 from .security import require_owner, token_fingerprint
 from alpha_memory_identity import principal_from_verified_single_owner
 from alpha_memory_registry import AuthorizationRegistry
@@ -521,11 +522,7 @@ async def chat_endpoint(request: ChatRequest, owner_id: str = Depends(require_ow
     messages = [
         {
             "role": "system",
-            "content": (
-                "You are ALPHA AGENT, a precise and helpful assistant. "
-                "Respond in the user's language. Do not claim to have executed actions "
-                "or accessed tools unless the system explicitly provides that capability."
-            ),
+            "content": CONVERSATION_SYSTEM_PROMPT,
         },
     ]
     if request.use_memory:
