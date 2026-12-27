@@ -565,3 +565,21 @@ python3 alpha-layer/component-sdk/alpha_component_diff.py \
 ```
 
 Three tests are defined in `ci/test-alpha-component-diff.py`: verified revision comparison, digest-tampering rejection, and unknown-version rejection. They have not yet been executed.
+
+
+## Reverse Dependency Impact Analyzer
+
+`alpha_component_impact.py` analyzes the reverse dependency graph for one exact registered component ID/version. It verifies the registered source digest and manifest for every component in the catalog, reads exact-version dependency declarations, rejects unresolved edges and cycles, and reports direct dependents, transitive dependents and a deterministic review order.
+
+The review order places direct consumers before consumers that depend on those consumers. This is a review/build planning order only; it is not a build authorization. The analyzer does not infer undeclared runtime relationships and does not prove ABI compatibility.
+
+Example:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_impact.py \
+  --components-root /var/lib/alpha/components \
+  --registry /var/lib/alpha/component-registry.json \
+  --component-id org.jazbelx.core \
+  --version 0.1.0
+```
+
+Four tests are defined in `ci/test-alpha-component-impact.py`: direct/transitive dependency ordering, no dependents, unresolved dependency rejection, and cycle rejection. They have not yet been executed.
