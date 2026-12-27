@@ -386,3 +386,14 @@ The signed decision has a short validity window (maximum 15 minutes), a unique a
 Successful verification returns `APPROVAL_SIGNATURE_VALID`, but also `nonce_consumed=false`, `permissions_granted=false` and `install_permitted=false`. This verifier is intentionally stateless: a future transaction journal must atomically consume each approval nonce once, reject replay, and bind the consumed approval to the same plan hash before any installation or capability grant. No approval-signing private key or signing endpoint is included in the SDK.
 
 Six tests are defined in `ci/test-alpha-component-approval.py`. They mock the cryptographic primitive and exercise plan binding, expiry, capability subset and trust-key usage; they do not replace end-to-end Ed25519 signing tests. They have not yet been executed.
+
+
+## Durable component transaction journal
+
+`alpha_component_journal.py` adds a SQLite-backed transaction journal. It calls the plan-bound approval verifier itself, recomputes the exact plan digest, and then uses `BEGIN IMMEDIATE` to insert the transaction and consume the approval nonce in one database transaction. Unique constraints protect both nonce and approval ID against replay, including concurrent reservation attempts.
+
+The state machine records `APPROVED_RESERVED`, `STAGING`, `STAGED`, `VERIFYING`, `VERIFIED`, `ACTIVATION_PENDING`, `ROLLBACK_REQUIRED`, `RECOVERY_REQUIRED`, and `ABORTED`. Invalid transitions are rejected. Recovery inspection returns all nonterminal transactions. The journal deliberately has no `ROLLED_BACK` completion state because no rollback engine exists yet; it cannot claim recovery actions that have not actually occurred.
+
+The journal is an authorization/recovery record only. It does not extract packages, write component files, grant permissions, activate services, execute code, or perform rollback. `permissions_granted` and `install_permitted` remain false. A later installer must bind every filesystem operation to this transaction ID and plan digest, and must only record completion after independently verifying the resulting filesystem state.
+
+Six tests are defined in `ci/test-alpha-component-journal.py`: atomic nonce reservation, replay rejection, durable transition validation, rejection of false rollback completion, symlink-path rejection, and changed-plan rejection. Tests have not yet been executed.
