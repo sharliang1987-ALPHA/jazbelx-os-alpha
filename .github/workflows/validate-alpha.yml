@@ -2,7 +2,7 @@ name: Validate ALPHA OS before ISO
 
 on:
   push:
-    branches: [main]
+    branches: [main, "implementation/**"]
     paths:
       - ".github/workflows/**"
       - "alpha-layer/**"
@@ -91,6 +91,12 @@ jobs:
           bash ci/test-runtime-validator.sh
           bash -n jazbelx-os-alpha/scripts/build-iso.sh jazbelx-os-alpha/scripts/sync-desktop.sh
           /bin/sh -n jazbelx-os-alpha/build/auto/config jazbelx-os-alpha/build/auto/build jazbelx-os-alpha/build/auto/clean
+
+      - name: Test ALPHA Static Security Engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=alpha-layer/security-engine python3 -m unittest discover -s alpha-layer/security-engine/tests -v
 
       - name: Test native build and repository acquisition engines
         shell: bash
