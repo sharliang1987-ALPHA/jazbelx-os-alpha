@@ -255,3 +255,24 @@ Five dependency-inspector tests and one API contract test were added. They have 
 been executed. The Rust isolation protocol remains preflight-only; process execution,
 authenticated IPC, deadlines, and an effective sandbox are not implemented. No
 submitted capability source is executed by this stage.
+## Offline dependency lock validation — first implementation
+
+Added `alpha/dependency_lock.py`, a dependency-free JSON lock validator. It enforces
+schema version 1, an explicit Python minor target, bounded package count, unique
+normalized names, exact pinned versions, wheel filenames, SHA-256 artifact hashes,
+declared license identifiers, and the fixed source identifier `pypi.org`.
+Wheel distribution/version identity is checked against the lock entry, and all
+declared artifact hashes are retained in the parsed result.
+
+The authenticated API endpoint `POST /api/v1/capabilities/validate-lockfile` checks
+that the capability is still PROPOSED and that its source digest matches the
+registered manifest. It validates the lockfile and returns a deterministic lock
+digest. It does not contact package indexes, download artifacts, inspect wheel
+contents, install dependencies, or approve the capability.
+
+Ten lockfile tests and one API contract test are now defined. They have not been
+executed. This is strict lockfile validation, not a complete dependency resolver:
+artifact acquisition, wheel RECORD verification, metadata/license verification,
+transitive dependency closure, platform tag compatibility, and offline cache
+verification remain future work. The license field is declared metadata, not yet
+independently verified against the artifact.
