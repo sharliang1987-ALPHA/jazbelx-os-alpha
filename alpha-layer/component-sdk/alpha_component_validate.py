@@ -54,12 +54,15 @@ def _exact_keys(table: dict, expected: set[str], label: str) -> None:
         raise ComponentValidationError(f"{label} keys mismatch; missing={missing}, unsupported={extra}")
 
 def validate_component(root: str | Path) -> ValidationReport:
-    project = Path(root).expanduser().resolve(strict=True)
+    supplied_root = Path(root).expanduser()
+    if supplied_root.is_symlink():
+        raise ComponentValidationError("Component root must not be a symbolic link.")
+    project = supplied_root.resolve(strict=True)
     if not project.is_dir():
         raise ComponentValidationError("Component root must be a directory.")
     manifest = _read_toml(project / "component.toml", MAX_MANIFEST_BYTES)
     _exact_keys(manifest, {"schema_version", "component", "build", "permissions", "effects", "dependencies"}, "manifest")
-    if manifest["schema_version"] != 1:
+    if type(manifest["schema_version"]) is not int or manifest["schema_version"] != 1:
         raise ComponentValidationError("Unsupported component manifest schema_version.")
     component, build, permissions, effects, dependencies = (manifest[k] for k in ("component", "build", "permissions", "effects", "dependencies"))
     for table, label in ((component, "component"), (build, "build"), (permissions, "permissions"), (effects, "effects"), (dependencies, "dependencies")):
@@ -96,12 +99,18 @@ def validate_component(root: str | Path) -> ValidationReport:
         raise ComponentValidationError("Dependencies must use the pinned offline Cargo.lock policy.")
     cargo = _read_toml(project / "Cargo.toml", MAX_CARGO_BYTES)
     package, lib = cargo.get("package"), cargo.get("lib", {})
+    if not isinstance(lib, dict):
+        raise ComponentValidationError("Cargo lib configuration must be a table.")
+    if set(cargo) - {"package", "lib", "dependencies"}:
+        raise ComponentValidationError("Unsupported Cargo top-level configuration.")
+    if cargo.get("dependencies", {}) != {}:
+        raise ComponentValidationError("External Cargo dependencies are disabled until lockfile and provenance verification is implemented.")
     if not isinstance(package, dict) or package.get("version") != version or package.get("edition") != "2021":
         raise ComponentValidationError("Cargo package version/edition must match component.toml.")
     crate_name = package.get("name")
     if not isinstance(crate_name, str) or not NAME_RE.fullmatch(crate_name):
         raise ComponentValidationError("Cargo package name is invalid.")
-    if lib and (not isinstance(lib, dict) or lib.get("crate-type", ["rlib"]) != ["rlib"]):
+    if lib and lib.get("crate-type", ["rlib"]) != ["rlib"]:
         raise ComponentValidationError("Initial SDK only accepts rlib libraries.")
     source_root = project / "src"
     if source_root.is_symlink() or not source_root.is_dir():
@@ -125,6 +134,9 @@ def validate_component(root: str | Path) -> ValidationReport:
         raise ComponentValidationError("Cargo.lock is required and must be a regular file.")
     if lockfile.stat().st_size > MAX_CARGO_BYTES:
         raise ComponentValidationError("Cargo.lock exceeds its size limit.")
+    lock_data = _read_toml(lockfile, MAX_CARGO_BYTES)
+    if lock_data.get("version") != 4 or lock_data.get("package", []) != []:
+        raise ComponentValidationError("Initial SDK accepts only dependency-free Cargo.lock version 4.")
     return ValidationReport(cid, name, version, kind, api, tuple(requested), tuple(declared), count, total, True)
 
 def main() -> int:
