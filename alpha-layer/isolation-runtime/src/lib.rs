@@ -168,6 +168,59 @@ fn cgroup2_mount() -> Option<Cgroup2Mount> {
     let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
     parse_cgroup2_mount(&mountinfo)
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CgroupLimitSnapshot {
+    memory_max: Option<String>,
+    memory_high: Option<String>,
+    memory_current: Option<u64>,
+    cpu_quota: Option<String>,
+    cpu_period: Option<u64>,
+    pids_max: Option<String>,
+    pids_current: Option<u64>,
+    io_max: Option<String>,
+}
+
+fn read_trimmed(path: &str, name: &str) -> Option<String> {
+    fs::read_to_string(format!("{path}/{name}")).ok().map(|value| value.trim().to_owned())
+}
+
+fn parse_limit_value(value: Option<String>) -> Option<String> {
+    let value = value?;
+    if value == "max" || value.bytes().all(|byte| byte.is_ascii_digit()) {
+        Some(value)
+    } else {
+        None
+    }
+}
+
+fn parse_u64_value(value: Option<String>) -> Option<u64> {
+    value?.parse::<u64>().ok()
+}
+
+fn parse_cpu_max(value: Option<String>) -> (Option<String>, Option<u64>) {
+    let value = match value { Some(value) => value, None => return (None, None) };
+    let mut parts = value.split_whitespace();
+    let quota = parts.next()?;
+    let period = parts.next()?.parse::<u64>().ok()?;
+    if parts.next().is_some() || period == 0 { return (None, None); }
+    if quota != "max" && quota.parse::<u64>().is_err() { return (None, None); }
+    (Some(quota.to_owned()), Some(period))
+}
+
+fn cgroup_limit_snapshot(path: &str) -> CgroupLimitSnapshot {
+    let (cpu_quota, cpu_period) = parse_cpu_max(read_trimmed(path, "cpu.max"));
+    CgroupLimitSnapshot {
+        memory_max: parse_limit_value(read_trimmed(path, "memory.max")),
+        memory_high: parse_limit_value(read_trimmed(path, "memory.high")),
+        memory_current: parse_u64_value(read_trimmed(path, "memory.current")),
+        cpu_quota,
+        cpu_period,
+        pids_max: parse_limit_value(read_trimmed(path, "pids.max")),
+        pids_current: parse_u64_value(read_trimmed(path, "pids.current")),
+        io_max: read_trimmed(path, "io.max"),
+    }
+}
+
 fn read_cgroup_limit_evidence(path: &str) -> String {
     let mut fields = Vec::new();
     for name in ["cgroup.type", "cgroup.events", "memory.max", "memory.high", "memory.current", "cpu.max", "cpu.weight", "pids.max", "pids.current", "io.max"] {
@@ -364,6 +417,30 @@ mod tests {
             parse_cgroup2_mount(input),
             Some(Cgroup2Mount { root: "/user.slice".to_owned(), mountpoint: "/sys/fs/cgroup".to_owned() }),
         );
+    }
+
+    #[test]
+    fn cpu_max_parser_rejects_malformed_and_zero_periods() {
+        assert_eq!(parse_cpu_max(Some("20000 100000".to_owned())), (Some("20000".to_owned()), Some(100000)));
+        assert_eq!(parse_cpu_max(Some("max 100000".to_owned())), (Some("max".to_owned()), Some(100000)));
+        assert_eq!(parse_cpu_max(Some("20000 0".to_owned())), (None, None));
+        assert_eq!(parse_cpu_max(Some("20000".to_owned())), (None, None));
+        assert_eq!(parse_cpu_max(Some("20000 100000 extra".to_owned())), (None, None));
+    }
+
+    #[test]
+    fn cgroup_limit_values_accept_only_numeric_or_max() {
+        assert_eq!(parse_limit_value(Some("max".to_owned())), Some("max".to_owned()));
+        assert_eq!(parse_limit_value(Some("4096".to_owned())), Some("4096".to_owned()));
+        assert_eq!(parse_limit_value(Some("-1".to_owned())), None);
+        assert_eq!(parse_limit_value(Some("4096garbage".to_owned())), None);
+    }
+
+    #[test]
+    fn cgroup_counters_reject_overflow_and_non_numeric_values() {
+        assert_eq!(parse_u64_value(Some("42".to_owned())), Some(42));
+        assert_eq!(parse_u64_value(Some("18446744073709551616".to_owned())), None);
+        assert_eq!(parse_u64_value(Some("max".to_owned())), None);
     }
     #[test] fn controller_parser_uses_tokens_not_substrings() {
         assert!(has_token("cpu memory pids io", "cpu"));
