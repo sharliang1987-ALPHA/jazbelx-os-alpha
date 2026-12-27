@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Static contract checks for ALPHA's Linux process supervisor."""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = (ROOT / "alpha-layer/component-sdk/supervisor/src/lib.rs").read_text()
+MANIFEST = (ROOT / "alpha-layer/component-sdk/supervisor/Cargo.toml").read_text()
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+def main() -> None:
+    require('#![cfg(target_os = "linux")]' in SOURCE, "supervisor must be Linux-gated")
+    require("fs::canonicalize(approved_root)" in SOURCE, "approved root must be canonicalized")
+    require("path.starts_with(&self.approved_root)" in SOURCE, "executable must remain inside approved root")
+    require("metadata.is_file()" in SOURCE, "executable must be a regular file")
+    require("metadata.permissions().mode() & 0o111" in SOURCE, "executable bit must be checked")
+    require("command.env_clear()" in SOURCE, "child environment must not be inherited")
+    require('.env("ALPHA_COMPONENT_ID", component_id)' in SOURCE, "child identity must be explicit")
+    require("Stdio::null()" in SOURCE, "child stdio must not inherit Runtime descriptors")
+    require("command.spawn()" in SOURCE, "managed process launch missing")
+    require("child.try_wait()" in SOURCE, "child liveness must be polled")
+    require("managed.child.kill()" in SOURCE and "managed.child.wait()" in SOURCE,
+            "stop must terminate and reap the child")
+    require("managed.pid == peer.pid" in SOURCE, "peer PID must match exact managed process")
+    require("managed.uid == peer.uid" in SOURCE and "managed.gid == peer.gid" in SOURCE,
+            "peer UID/GID must match launch credentials")
+    require("MAX_ARGUMENTS" in SOURCE and "MAX_ARGUMENT_BYTES" in SOURCE,
+            "argument input must be bounded")
+    require("impl Drop for ProcessSupervisor" in SOURCE, "supervisor drop must clean up managed children")
+    require('[dependencies]' in MANIFEST, "crate manifest missing")
+    print("PASS: ALPHA process supervisor static contract (15 assertions)")
+
+
+if __name__ == "__main__":
+    main()
