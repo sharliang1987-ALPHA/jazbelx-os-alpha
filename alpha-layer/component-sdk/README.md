@@ -625,3 +625,24 @@ Example input:
 ```
 
 Six tests are defined in `ci/test-alpha-component-request.py`: valid normalization/hash, unknown field rejection, unknown permission rejection, duplicate feature rejection, unsupported language rejection, and bounded JSON file loading. They have not yet been executed.
+
+
+## Request-Driven Component Development Coordinator
+
+`alpha_component_development.py` connects the declarative request validator to the trusted Rust template, interface declaration generator, static validator, registry and unified orchestrator.
+
+It validates the request first, refuses an existing destination, creates the component from the local template, records the normalized request in `component-request.json`, applies only manifest permissions/effects accepted by the component validator, writes exact dependency declarations, generates the template interface declarations, validates and registers the resulting source snapshot, then runs the static planning dossier.
+
+The feature list, purpose and acceptance criteria are preserved in the request provenance file. They are not yet transformed into Rust business logic or custom interface signatures. The interface generator currently emits the trusted template contract. External Cargo dependencies remain disabled by the existing validator.
+
+If a failure occurs before registry registration, the incomplete destination is removed. If a later planning stage fails after registration, the component is preserved and the error explicitly reports that state; it is not silently deleted.
+
+Example:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_development.py \
+  /path/to/project-store-request.json \
+  --components-root /var/lib/alpha/components \
+  --registry /var/lib/alpha/component-registry.json
+```
+
+Three integration tests are defined in `ci/test-alpha-component-development.py`: create/register/analyze, duplicate destination preservation, and symlinked components-root rejection. They have not yet been executed.
