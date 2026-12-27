@@ -12,6 +12,8 @@
 use std::collections::BTreeMap;
 
 pub mod capability;
+pub mod host_api;
+pub use host_api::{StorageHost, STORAGE_OPCODE_DELETE, STORAGE_OPCODE_PUT, STORAGE_OPCODE_READ, STORAGE_OPCODE_SCAN};
 pub use capability::{AuthorizedStorageBackend, CapabilityError, StorageGrant, StorageGrantRegistry, StorageOperation};
 pub mod journal;
 pub use journal::JournalStorageBackend;
