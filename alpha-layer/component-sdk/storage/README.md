@@ -96,7 +96,7 @@ Revocation prevents issuance of new scoped views. A view already issued is
 a snapshot of the grant and is not asynchronously revoked; Runtime lifecycle
 management must stop or drain that component before treating revocation as
 complete. The registry is currently in-memory and is not yet wired to the
-host ABI or component activation lifecycle. Seven Rust capability tests are
+host ABI or component activation lifecycle. Eight Rust capability tests are
 defined but have not been compiled or executed.
 
 ## ABI HostApi storage bridge
@@ -123,9 +123,11 @@ value. Mutations return an empty response on success. Unsupported opcodes,
 malformed payloads, permission failures and storage failures return explicit
 ABI status codes. Request and response sizes are bounded.
 
-Host-owned output allocations are tracked by pointer and exact capacity before
-the release callback can free them; forged or mismatched release requests are
-ignored. The Runtime must keep each `StorageHost` alive and stationary until
+Host-owned output allocations are tracked by pointer and exact capacity.
+The release callback invalidates a buffer but retains its allocation until
+component teardown, preventing stale/double-release address reuse. Cumulative
+host output allocations are capped at 64 MiB per component instance; forged,
+double, or mismatched release requests are ignored. The Runtime must keep each `StorageHost` alive and stationary until
 the component is destroyed and all in-flight callbacks have completed.
 Foreign pointers still require a fault-contained ABI boundary: Rust cannot
 validate arbitrary foreign memory by inspecting a raw pointer.
