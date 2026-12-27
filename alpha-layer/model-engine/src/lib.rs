@@ -78,6 +78,12 @@ pub struct GgufInventory {
     pub tensor_count: u64,
     pub alignment: u32,
     pub tensor_data_start: u64,
+    /// Raw GGUF bytes for general.architecture, if present.
+    pub architecture: Option<Vec<u8>>,
+    /// Raw GGUF bytes for general.name, if present.
+    pub model_name: Option<Vec<u8>>,
+    /// First architecture-specific *.context_length scalar, if present.
+    pub context_length: Option<u64>,
     pub tensors: Vec<TensorInfo>,
 }
 
@@ -231,18 +237,55 @@ pub fn parse_gguf<R: Read + Seek>(
 
     let mut keys: HashSet<Vec<u8>> = HashSet::new();
     let mut alignment = DEFAULT_ALIGNMENT;
+    let mut architecture: Option<Vec<u8>> = None;
+    let mut model_name: Option<Vec<u8>> = None;
+    let mut context_length: Option<u64> = None;
     for _ in 0..metadata_count {
         let key = r.string(limits.max_string_bytes, "metadata key")?;
         if key.is_empty() || key.len() > 65_535 || !key.is_ascii() || key.contains(&0) { return Err(ParseError::InvalidValue("metadata key")); }
         if !keys.insert(key.clone()) { return Err(ParseError::DuplicateKey); }
         let value_type = r.u32()?;
         r.account_metadata(4)?;
+        let is_architecture = key.as_slice() == b"general.architecture";
+        let is_model_name = key.as_slice() == b"general.name";
+        let is_context_length = key.ends_with(b".context_length");
         let value = if value_type == TYPE_ARRAY {
             skip_array(&mut r)?;
+            None
+        } else if (is_architecture || is_model_name) && value_type == TYPE_STRING {
+            let selected = r.string(r.limits.max_string_bytes, "selected model metadata")?;
+            if is_architecture {
+                if selected.is_empty() { return Err(ParseError::InvalidValue("general.architecture")); }
+                architecture = Some(selected);
+            } else {
+                model_name = Some(selected);
+            }
+            None
+        } else if is_context_length && value_type == TYPE_UINT32 {
+            let parsed = r.u32()?;
+            r.account_metadata(4)?;
+            if parsed == 0 { return Err(ParseError::InvalidValue("context_length")); }
+            if context_length.replace(u64::from(parsed)).is_some() {
+                return Err(ParseError::InvalidValue("multiple context_length fields"));
+            }
+            None
+        } else if is_context_length && value_type == 10 {
+            let parsed = r.u64()?;
+            r.account_metadata(8)?;
+            if parsed == 0 { return Err(ParseError::InvalidValue("context_length")); }
+            if context_length.replace(parsed).is_some() {
+                return Err(ParseError::InvalidValue("multiple context_length fields"));
+            }
             None
         } else {
             skip_scalar(&mut r, value_type)?
         };
+        if (is_architecture || is_model_name) && value_type != TYPE_STRING {
+            return Err(ParseError::InvalidValue("selected model metadata must be STRING"));
+        }
+        if is_context_length && value_type != TYPE_UINT32 && value_type != 10 {
+            return Err(ParseError::InvalidValue("context_length must be UINT32 or UINT64"));
+        }
         if key.as_slice() == b"general.alignment" {
             let a = value.ok_or(ParseError::InvalidValue("general.alignment must be UINT32"))?;
             if a == 0 || !a.is_power_of_two() || a > limits.max_alignment {
@@ -303,7 +346,7 @@ pub fn parse_gguf<R: Read + Seek>(
     }
     Ok(GgufInventory {
         version, metadata_entries: metadata_count, tensor_count, alignment,
-        tensor_data_start, tensors,
+        tensor_data_start, architecture, model_name, context_length, tensors,
     })
 }
 
@@ -636,6 +679,42 @@ mod tests {
         b.extend_from_slice(&TYPE_STRING.to_le_bytes());
         push_string(&mut b, b"value");
         assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("metadata key")));
+    }
+
+    #[test]
+    fn extracts_bounded_model_identity_and_context_metadata() {
+        let mut b = header(0, 3);
+        push_string(&mut b, b"general.architecture");
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, b"llama");
+        push_string(&mut b, b"general.name");
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, b"ALPHA test model");
+        push_string(&mut b, b"llama.context_length");
+        b.extend_from_slice(&TYPE_UINT32.to_le_bytes());
+        b.extend_from_slice(&4096u32.to_le_bytes());
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.architecture.as_deref(), Some(b"llama".as_slice()));
+        assert_eq!(parsed.model_name.as_deref(), Some(b"ALPHA test model".as_slice()));
+        assert_eq!(parsed.context_length, Some(4096));
+    }
+
+    #[test]
+    fn rejects_wrong_type_for_selected_architecture_metadata() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.architecture");
+        b.extend_from_slice(&TYPE_UINT32.to_le_bytes());
+        b.extend_from_slice(&7u32.to_le_bytes());
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("selected model metadata must be STRING")));
+    }
+
+    #[test]
+    fn rejects_zero_context_length() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"llama.context_length");
+        b.extend_from_slice(&TYPE_UINT32.to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes());
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("context_length")));
     }
 
     #[test]
