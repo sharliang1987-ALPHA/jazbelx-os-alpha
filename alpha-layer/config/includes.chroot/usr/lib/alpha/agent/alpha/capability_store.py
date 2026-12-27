@@ -1,6 +1,7 @@
 """Durable, fail-closed SQLite storage for capability manifests and lifecycle events."""
 from __future__ import annotations
 import json
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -19,6 +20,10 @@ def _manifest_json(item: CapabilityManifest) -> str:
     data["inputs"] = [list(pair) for pair in item.inputs]
     data["effects"] = list(item.effects)
     return json.dumps(data, sort_keys=True, separators=(",", ":"))
+
+def _storage_digest(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
 
 def _from_json(raw: str) -> CapabilityManifest:
     data = json.loads(raw)
@@ -93,7 +98,7 @@ class PersistentCapabilityRegistry:
         if row is None:
             return None
         item = _from_json(row["manifest_json"])
-        if canonical_digest(item) != row["manifest_digest"]:
+        if _storage_digest(row["manifest_json"]) != row["manifest_digest"]:
             raise RegistryError("Stored capability manifest integrity check failed.")
         return item
 
@@ -101,7 +106,7 @@ class PersistentCapabilityRegistry:
         revision_row = connection.execute("SELECT revision FROM capabilities WHERE capability_id=?", (new.capability_id,)).fetchone()
         revision = (revision_row["revision"] + 1) if revision_row else 1
         encoded = _manifest_json(new)
-        digest = canonical_digest(new)
+        digest = _storage_digest(encoded)
         connection.execute("""INSERT INTO capabilities(capability_id,manifest_json,manifest_digest,revision)
             VALUES(?,?,?,?) ON CONFLICT(capability_id) DO UPDATE SET
             manifest_json=excluded.manifest_json, manifest_digest=excluded.manifest_digest,
@@ -217,7 +222,7 @@ class PersistentCapabilityRegistry:
             items = []
             for row in rows:
                 item = _from_json(row["manifest_json"])
-                if canonical_digest(item) != row["manifest_digest"]:
+                if _storage_digest(row["manifest_json"]) != row["manifest_digest"]:
                     raise RegistryError("Stored capability manifest integrity check failed.")
                 items.append(item)
             return tuple(items)
