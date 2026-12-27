@@ -408,3 +408,14 @@ The package format currently accepts only uncompressed regular ZIP entries; stag
 Successful output is `STAGED_NOT_INSTALLED`. The stage inventory records every path, size and SHA-256 and is itself hashed. Staging modifies only its dedicated temporary area; it does not write the component installation root, update the registry or lifecycle ledger, consume an approval nonce, grant permissions, activate services or execute code. A future transaction orchestrator must connect this stage to the journal and revalidate the inventory before atomic promotion.
 
 Five tests are defined in `ci/test-alpha-component-stage.py`: successful staging and rehash, package digest mismatch, symlinked staging root, path traversal with cleanup, and invalid authorization state. They have not yet been executed.
+
+
+## Component transaction orchestrator — preparation-only
+
+`alpha_component_transaction.py` connects the approval journal and package staging into one fail-closed preparation flow. It consumes the approval nonce through the journal, advances the transaction through `STAGING`, stages the package, records `STAGED`, advances to `VERIFYING`, independently reopens and rehashes every staged file, and reaches `VERIFIED` only when the inventory, byte totals and component artifact digest match.
+
+If staging fails before a verified stage exists, the orchestrator attempts to mark the transaction `ABORTED`; the approval remains consumed. If verification fails after staging, it attempts `RECOVERY_REQUIRED`. If a journal transition itself fails, it does not claim success. The result is `COMPONENT_PREPARED_NOT_INSTALLED` and explicitly reports no permission grant, installation permission or activation.
+
+This is not an installer or atomic promotion implementation. It does not move files into the active component root, modify the component registry/lifecycle ledger, grant capabilities, activate a service, execute component code, or perform rollback. Recovery inspection currently records the transaction state but does not yet persist a durable staging receipt/path; that is a required next integration before crash recovery can be considered complete.
+
+Five tests are defined in `ci/test-alpha-component-transaction.py`: successful state progression, staging failure/abort, post-staging verification failure/recovery, changed-file detection and symlink detection. They have not yet been executed.
