@@ -76,5 +76,31 @@ class PersistentAgentClientTests(unittest.TestCase):
                 self.assertEqual(run.call_args.args[0],
                     ["/usr/bin/systemctl", "--user", "start", "alpha-agent.service"])
 
+    def test_chat_sends_project_id_and_keeps_conversations_separate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            agent = runtime.AgentRuntime(data_dir=temp)
+            first = "12345678-1234-4234-8234-123456789abc"
+            second = "22345678-1234-4234-8234-123456789abc"
+            with patch.object(agent, "start"):
+                with patch.object(agent, "_request", side_effect=[
+                    {"conversation_id": first, "response": "one"},
+                    {"conversation_id": second, "response": "two"},
+                ]) as request:
+                    self.assertEqual(agent.chat("hello", "model", project_id="alpha-os"), "one")
+                    self.assertEqual(agent.chat("hello", "model", project_id="shar-rabbit"), "two")
+            first_payload = request.call_args_list[0].args[1]
+            second_payload = request.call_args_list[1].args[1]
+            self.assertEqual(first_payload["project_id"], "alpha-os")
+            self.assertEqual(second_payload["project_id"], "shar-rabbit")
+            self.assertNotEqual(agent._conversation_path("alpha-os"), agent._conversation_path("shar-rabbit"))
+            self.assertEqual(agent._load_conversation_id("alpha-os"), first)
+            self.assertEqual(agent._load_conversation_id("shar-rabbit"), second)
+
+    def test_invalid_project_id_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            agent = runtime.AgentRuntime(data_dir=temp)
+            with self.assertRaises(runtime.AgentRuntimeError):
+                agent.chat("hello", "model", project_id="../other")
+
 if __name__ == "__main__":
     unittest.main()
