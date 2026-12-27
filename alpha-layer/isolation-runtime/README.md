@@ -603,3 +603,38 @@ El workflow real `.github/workflows/build-iso.yml` ejecuta ahora `ci/guard-owner
 La puerta permite construir una ISO candidata **sin** raíz propietaria provisionada y deja explícito que no es una imagen confiable para administración de publishers. Esto evita introducir un manifiesto que solo pase validación estructural, o material privado, dentro de la ISO. Las pruebas del guard y de la herramienta de manifiestos también se ejecutan en el workflow.
 
 Este guard no sustituye la futura verificación Ed25519 ni convierte el arranque en verificado. La habilitación de una ISO de producción requerirá reemplazar esta política de bloqueo por un paso de verificación criptográfica real, enlazado al arranque y a una clave de instalación pública fijada de forma independiente.
+
+
+## Feature-gated Ed25519 verification provider (source added; not provisioned)
+
+The isolation runtime now contains a concrete Ed25519 verifier backed by
+`ed25519-dalek 2.1.1`. It uses strict verification for both trust transitions:
+the installation signature over an ALPHAROT manifest is checked against a
+compile-time embedded installation public key, while owner approvals are
+checked against the exact `PlatformOwnerRootKey` authenticated by that bootstrap.
+
+The provider is isolated behind the opt-in Cargo feature
+`owner-root-production`; the default feature set remains empty. Enabling the
+feature requires the release process to provision this exact build input:
+
+`alpha-layer/isolation-runtime/config/owner-root/installation-root.pub`
+
+It must contain exactly 32 raw public-key bytes. The file is deliberately not
+committed and no key has been generated or invented. A production-feature build
+therefore cannot compile until the owner provisions the real public key through
+the offline key ceremony. The private key must remain offline and must never
+enter Git, CI secrets, the ISO build context, or runtime storage.
+
+The provider includes RFC 8032 test-vector coverage for valid signatures and
+negative cases for modified messages/signatures. Those tests are compiled only
+when `owner-root-production` is enabled, which itself requires the provisioned
+public key file. The repository connector has not compiled or executed these
+Rust tests; the source addition is not a claim of cryptographic validation.
+
+This closes the missing algorithm implementation at source level, but it does
+**not** activate owner trust: there is still no boot-time callsite, no real
+installation key provisioned, no signed production manifest, no trusted clock,
+no rollback-resistant nonce ledger, and no complete verified-boot chain. The
+ISO workflow remains candidate-only. Do not enable the feature or ship a
+production image until the key ceremony, boot integration, trusted time,
+anti-rollback provider, and target-device verification are complete.
