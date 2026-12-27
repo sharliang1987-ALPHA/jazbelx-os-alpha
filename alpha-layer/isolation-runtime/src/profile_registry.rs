@@ -1,8 +1,9 @@
-//! In-memory, fail-closed registry for versioned component isolation profiles.
+//! Fail-closed registry for versioned component isolation profiles.
 //!
-//! This registry is a deterministic policy lookup layer only. It does not persist
-//! profiles, verify artifact signatures, grant capabilities, probe the kernel,
-//! install filters, or authorize process execution.
+//! The in-memory registry is the policy model; PersistentProfileRegistry stores
+//! that model through the trusted Runtime storage contract. Neither form verifies
+//! artifact signatures, grants capabilities, probes the kernel, installs filters,
+//! or authorizes process execution.
 use crate::profile::{
     CompiledIsolationProfile, ComponentClass, IsolationProfile, ProfileError,
 };
@@ -36,6 +37,9 @@ pub enum RegistryError {
     BindingNotFound,
     ComponentClassMismatch,
     BindingProfileMismatch,
+    Storage(String),
+    CorruptPersistentState,
+    PersistentStateTooLarge,
 }
 
 impl fmt::Display for RegistryError {
