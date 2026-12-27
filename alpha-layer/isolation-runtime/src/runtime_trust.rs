@@ -655,9 +655,17 @@ mod tests {
             message: &[u8],
             signature: &[u8; 64],
         ) -> Result<(), OwnerApprovalError> {
-            assert!(message.starts_with(OWNER_ROOT_MANIFEST_DOMAIN));
-            if signature == &[0xA5u8; 64] { Ok(()) }
-            else { Err(OwnerApprovalError::InvalidSignature) }
+            let manifest = owner_root_manifest();
+            let signed_end = manifest.len() - 64;
+            let mut expected_message = OWNER_ROOT_MANIFEST_DOMAIN.to_vec();
+            expected_message.extend_from_slice(&manifest[..signed_end]);
+            if message == expected_message.as_slice()
+                && signature == &[0xA5u8; 64]
+            {
+                Ok(())
+            } else {
+                Err(OwnerApprovalError::InvalidSignature)
+            }
         }
     }
 
