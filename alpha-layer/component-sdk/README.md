@@ -704,7 +704,7 @@ The pure operation renderer now independently validates its interface and operat
 
 The first concrete component now exists at `alpha-layer/components/org-jazbelx-project-manager/`. It provides project create/read/list/update/state-transition/delete operations, bounded input sizes, a 10,000-project cap, deterministic ID ordering, and optimistic revision checks. The domain boundary remains the `ProjectRepository` trait. `MemoryProjectRepository` supports isolated domain tests; `JournalProjectRepository` is now available for trusted Runtime use through the local ALPHA Native Storage crate.
 
-The persistent adapter stores project records and the next-ID allocator in the same journal transaction, restores the allocator during manager initialization, validates record encoding/key identity, and preserves revision-guarded update/delete semantics. The Runtime must supply and protect the storage root. The adapter is not wired into OS startup or component ABI, and it does not add migrations, cross-process locking, or journal compaction. Nine domain tests and two adapter tests are defined; none have been compiled or executed. No Cargo build, component registration, installation, activation, or ISO integration has occurred.
+The persistent adapter stores project records and the next-ID allocator in the same journal transaction, restores the allocator during manager initialization, validates record encoding/key identity, and preserves revision-guarded update/delete semantics. The Runtime must supply and protect the storage root. The adapter runs Project Manager schema v1 validation through MigrationEngine when opened. It is not wired into OS startup or component ABI; cross-process locking and journal compaction remain outstanding. Nine domain tests and three adapter/schema tests are defined; none have been compiled or executed. No Cargo build, component registration, installation, activation, or ISO integration has occurred.
 
 ## Native Storage Contract 0.1
 
@@ -730,10 +730,10 @@ Components must request storage through the host ABI; they must not open
 arbitrary files.
 
 The Project Manager namespace is reserved as
-`org.jazbelx.project-manager`. Its persistent repository adapter and atomic
-project-ID allocation are the next integration step. The current Project
-Manager remains in-memory until that adapter is implemented and tested.
+`org.jazbelx.project-manager`. Its persistent repository adapter now uses the
+journal backend and schema migration engine. Runtime startup integration and
+execution of the authored tests remain outstanding.
 
-Fifteen Rust unit tests and six Python static guardrails are defined across
-the storage contract and journal backend. They have not been compiled or
-executed.
+Twenty-one Rust unit tests and eleven Python static guardrails are defined
+across the storage contract, journal backend, and migration engine. They have
+not been compiled or executed.
