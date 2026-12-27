@@ -164,7 +164,7 @@ impl ProcessSupervisor {
             .stderr(Stdio::null());
 
         // SAFETY: pre_exec applies only fixed Linux syscalls with copied limits.
-        unsafe { command.pre_exec(move || apply_child_limits(limits)); }
+        unsafe { command.pre_exec(move || unsafe { apply_child_limits(limits) }); }
 
         let mut child = command.spawn()?;
         let pid = match i32::try_from(child.id()) {
