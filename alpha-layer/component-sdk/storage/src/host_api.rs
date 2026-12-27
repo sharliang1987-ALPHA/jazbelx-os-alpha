@@ -281,3 +281,169 @@ fn map_storage_status(error: crate::StorageError) -> ComponentStatusV1 {
         _ => ComponentStatusV1::Failed,
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CommitReceipt, Mutation, StorageError, StoredValue};
+    use std::collections::BTreeMap;
+
+    #[derive(Default)]
+    struct MemoryBackend {
+        generation: u64,
+        rows: BTreeMap<(String, Vec<u8>), Vec<u8>>,
+    }
+
+    impl StorageBackend for MemoryBackend {
+        fn current_generation(&self, _: &StorageNamespace) -> Result<u64, StorageError> {
+            Ok(self.generation)
+        }
+
+        fn read_at(
+            &self,
+            namespace: &StorageNamespace,
+            _: u64,
+            key: &[u8],
+        ) -> Result<Option<StoredValue>, StorageError> {
+            Ok(self.rows.get(&(namespace.as_str().to_owned(), key.to_vec())).map(|bytes| {
+                StoredValue { bytes: bytes.clone(), generation: self.generation }
+            }))
+        }
+
+        fn scan_at(
+            &self,
+            namespace: &StorageNamespace,
+            _: u64,
+            prefix: &[u8],
+            limit: usize,
+        ) -> Result<Vec<(Vec<u8>, StoredValue)>, StorageError> {
+            Ok(self.rows.iter().filter_map(|((name, key), value)| {
+                (name == namespace.as_str() && key.starts_with(prefix)).then(|| (
+                    key.clone(),
+                    StoredValue { bytes: value.clone(), generation: self.generation },
+                ))
+            }).take(limit).collect())
+        }
+
+        fn commit(
+            &mut self,
+            namespace: &StorageNamespace,
+            expected_generation: u64,
+            mutations: &[Mutation],
+        ) -> Result<CommitReceipt, StorageError> {
+            if expected_generation != self.generation {
+                return Err(StorageError::Conflict {
+                    expected_generation,
+                    actual_generation: self.generation,
+                });
+            }
+            let next = self.generation.checked_add(1).ok_or(StorageError::GenerationExhausted)?;
+            for mutation in mutations {
+                match mutation {
+                    Mutation::Put { key, value } => {
+                        self.rows.insert((namespace.as_str().to_owned(), key.clone()), value.clone());
+                    }
+                    Mutation::Delete { key } => {
+                        self.rows.remove(&(namespace.as_str().to_owned(), key.clone()));
+                    }
+                }
+            }
+            let previous = self.generation;
+            self.generation = next;
+            Ok(CommitReceipt {
+                previous_generation: previous,
+                committed_generation: next,
+                mutation_count: mutations.len(),
+            })
+        }
+    }
+
+    fn context() -> StorageHostContext<MemoryBackend> {
+        let mut grants = StorageGrantRegistry::new();
+        grants.register(crate::StorageGrant::new(
+            "org.jazbelx.notes",
+            StorageNamespace::new("org.jazbelx.notes").unwrap(),
+            true, true, true, true,
+        ).unwrap()).unwrap();
+        grants.register(crate::StorageGrant::new(
+            "org.jazbelx.notes",
+            StorageNamespace::new("org.jazbelx.notes.cache").unwrap(),
+            true, true, true, false,
+        ).unwrap()).unwrap();
+        StorageHostContext {
+            component_id: "org.jazbelx.notes".to_owned(),
+            grants,
+            backend: Mutex::new(MemoryBackend::default()),
+            outstanding_buffers: Mutex::new(HostBufferRegistry::default()),
+        }
+    }
+
+    fn request(namespace: &str, operation: &[u8]) -> Vec<u8> {
+        let name = namespace.as_bytes();
+        let mut payload = Vec::with_capacity(2 + name.len() + operation.len());
+        payload.extend_from_slice(&(name.len() as u16).to_be_bytes());
+        payload.extend_from_slice(name);
+        payload.extend_from_slice(operation);
+        payload
+    }
+
+    fn put_payload(key: &[u8], value: &[u8]) -> Vec<u8> {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&(key.len() as u16).to_be_bytes());
+        payload.extend_from_slice(&(value.len() as u32).to_be_bytes());
+        payload.extend_from_slice(key);
+        payload.extend_from_slice(value);
+        payload
+    }
+
+    #[test]
+    fn host_dispatch_puts_and_reads_only_from_granted_namespace() {
+        let context = context();
+        let put = request("org.jazbelx.notes", &put_payload(b"title", b"ALPHA"));
+        assert!(dispatch(&context, STORAGE_OPCODE_PUT, &put).unwrap().is_empty());
+
+        let read = request("org.jazbelx.notes", b"title");
+        assert_eq!(
+            dispatch(&context, STORAGE_OPCODE_READ, &read).unwrap(),
+            [vec![1], 5u32.to_be_bytes().to_vec(), b"ALPHA".to_vec()].concat()
+        );
+    }
+
+    #[test]
+    fn host_dispatch_allows_second_explicit_namespace_but_not_an_ungranted_one() {
+        let context = context();
+        let granted = request("org.jazbelx.notes.cache", &put_payload(b"cache-key", b"x"));
+        assert!(dispatch(&context, STORAGE_OPCODE_PUT, &granted).is_ok());
+
+        let denied = request("org.jazbelx.notes.private", b"secret");
+        assert_eq!(
+            dispatch(&context, STORAGE_OPCODE_READ, &denied),
+            Err(ComponentStatusV1::PermissionDenied)
+        );
+    }
+
+    #[test]
+    fn host_dispatch_rejects_invalid_namespace_and_malformed_put() {
+        let context = context();
+        assert_eq!(
+            dispatch(&context, STORAGE_OPCODE_READ, &[0, 1, 0xff]),
+            Err(ComponentStatusV1::InvalidArgument)
+        );
+        let malformed = request("org.jazbelx.notes", &[0, 4, 0, 0, 0, 8, b'k']);
+        assert_eq!(
+            dispatch(&context, STORAGE_OPCODE_PUT, &malformed),
+            Err(ComponentStatusV1::InvalidArgument)
+        );
+    }
+
+    #[test]
+    fn host_dispatch_rejects_unknown_opcodes() {
+        let context = context();
+        let payload = request("org.jazbelx.notes", b"");
+        assert_eq!(
+            dispatch(&context, 0xffff, &payload),
+            Err(ComponentStatusV1::Unsupported)
+        );
+    }
+}
