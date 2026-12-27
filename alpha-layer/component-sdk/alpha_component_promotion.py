@@ -79,6 +79,41 @@ def prepare_promotion_plan(*, journal_path: str | Path, transaction_id: str,
     stage_path = Path(receipt["staging_path"])
     if stage_path.is_symlink() or not stage_path.is_dir():
         raise PromotionPlanError("Staging directory is missing or unsafe.")
+    stage_root = stage_path.resolve(strict=True)
+    entries = inventory.get("entries")
+    if not isinstance(entries, list) or not entries or len(entries) > 10_004:
+        raise PromotionPlanError("Staging inventory entry list is invalid.")
+    seen = set()
+    total = 0
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"path", "size", "sha256"}:
+            raise PromotionPlanError("Malformed staging inventory entry.")
+        name, size, expected = entry["path"], entry["size"], entry["sha256"]
+        relative = Path(name)
+        if not isinstance(name, str) or not name or relative.is_absolute() or relative.as_posix() != name or any(part in {"", ".", ".."} for part in relative.parts):
+            raise PromotionPlanError("Unsafe staged inventory path.")
+        if name in seen or type(size) is not int or size < 0 or not isinstance(expected, str) or not HEX64.fullmatch(expected):
+            raise PromotionPlanError("Duplicate or invalid staged inventory entry.")
+        seen.add(name)
+        target = stage_root / relative
+        cursor = stage_root
+        for part in relative.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise PromotionPlanError("Staged path contains a symbolic link.")
+        if not target.is_file():
+            raise PromotionPlanError("Staged inventory file is missing.")
+        digest = hashlib.sha256()
+        actual_size = 0
+        with target.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                actual_size += len(chunk)
+                digest.update(chunk)
+        if actual_size != size or digest.hexdigest() != expected:
+            raise PromotionPlanError("Staged inventory file changed after verification.")
+        total += size
+    if total != inventory.get("total_bytes") or len(seen) != inventory.get("entry_count"):
+        raise PromotionPlanError("Staged inventory totals are inconsistent.")
     root_value = Path(components_root).expanduser()
     if not root_value.is_absolute() or root_value.is_symlink() or not root_value.is_dir():
         raise PromotionPlanError("Components root must be an existing absolute non-symlink directory.")
@@ -100,6 +135,8 @@ def prepare_promotion_plan(*, journal_path: str | Path, transaction_id: str,
         target_path.relative_to(root)
     except ValueError as exc:
         raise PromotionPlanError("Derived component target escapes components root.") from exc
+    if target_path.exists() or target_path.is_symlink():
+        raise PromotionPlanError("Immutable version target already exists; refusing overwrite.")
     body = {
         "schema_version": 1,
         "status": "PROMOTION_PLAN_ONLY",
