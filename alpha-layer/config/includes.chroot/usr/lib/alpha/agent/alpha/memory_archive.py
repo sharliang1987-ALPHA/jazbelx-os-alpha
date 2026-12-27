@@ -119,10 +119,14 @@ class MemoryArchive:
             raise MemoryArchiveError("Could not durably record memory event.") from exc
         return event_id
 
-    def record_chat_message(self,owner_id,conversation_id,role,content):
+    def record_chat_message(self,owner_id,conversation_id,role,content,project_id="personal"):
         if role not in {"user","assistant"} or not isinstance(content,str):
             raise MemoryArchiveError("Invalid conversation event.")
-        return self.record_event(owner_id,"chat.message",{"conversation_id":conversation_id,"role":role,"content":content})
+        return self.record_event(
+            owner_id, "chat.message",
+            {"conversation_id":conversation_id,"role":role,"content":content},
+            project_id=project_id,
+        )
 
     def record_repository_commit(self, owner_id, repository, commit_sha, message,
                                  author, committed_at, files, *, branch=""):
@@ -512,11 +516,11 @@ class MemoryArchive:
         except (OSError,EOFError,UnicodeError,zlib.error) as exc:
             raise MemoryArchiveError("Archive integrity verification failed.") from exc
 
-    def search(self,owner_id,query,limit=6):
+    def search(self,owner_id,query,limit=6,project_id=None):
         with self._archive_lock():
-            return self._search_locked(owner_id,query,limit)
+            return self._search_locked(owner_id,query,limit,project_id)
 
-    def _search_locked(self,owner_id,query,limit=6):
+    def _search_locked(self,owner_id,query,limit=6,project_id=None):
         self._owner(owner_id)
         if not isinstance(query,str) or len(query)>4096:
             raise MemoryArchiveError("Invalid memory query.")
@@ -528,8 +532,9 @@ class MemoryArchive:
                 FROM memory_events WHERE owner_id=? AND payload_json IS NOT NULL""",(owner_id,)).fetchall()
             archived=db.execute("SELECT DISTINCT archive_path,archive_sha256 FROM memory_events WHERE owner_id=? AND archive_path IS NOT NULL",(owner_id,)).fetchall()
         for row in hot:
-            item={"event_id":row["event_id"],"event_type":row["event_type"],"occurred_at":row["occurred_at"],"payload":json.loads(row["payload_json"])}
-            self._score(item,terms,found,seen)
+            item={"event_id":row["event_id"],"project_id":row["project_id"],"event_type":row["event_type"],"occurred_at":row["occurred_at"],"payload":json.loads(row["payload_json"])}
+            if project_id is None or item["project_id"] == project_id:
+                self._score(item,terms,found,seen)
         checked=set()
         for row in archived:
             path=Path(row["archive_path"])
@@ -541,10 +546,13 @@ class MemoryArchive:
             with gzip.open(path,"rt",encoding="utf-8") as stream:
                 for line in stream:
                     item=json.loads(line)
-                    if item.get("owner_id")==owner_id:
+                    if (item.get("owner_id")==owner_id
+                            and (project_id is None or item.get("project_id")==project_id)):
                         self._score(item,terms,found,seen)
         found.sort(key=lambda item:(item["score"],item["occurred_at"]),reverse=True)
-        return [{"event_id":x["event_id"],"event_type":x["event_type"],"occurred_at":x["occurred_at"],"payload":x["payload"]} for x in found[:limit]]
+        return [{"event_id":x["event_id"],"project_id":x.get("project_id","personal"),
+                 "event_type":x["event_type"],"occurred_at":x["occurred_at"],
+                 "payload":x["payload"]} for x in found[:limit]]
 
     @staticmethod
     def _score(item,terms,found,seen):
