@@ -606,7 +606,7 @@ mod protocol_tests {
     #[test]
     fn accepts_protocol_v1_envelope_and_preserves_request_id() {
         let request: Request = serde_json::from_str(
-            r#"{"protocol_version":1,"request_id":"test-123","action":"search","query":"alpha","limit":8}"#
+            r#"{"protocol_version":1,"request_id":"test-123","action":"search","query":"alpha","project_id":"p1","limit":8}"#
         ).unwrap();
         assert_eq!(request.protocol_version, 1);
         assert_eq!(request.request_id, "test-123");
