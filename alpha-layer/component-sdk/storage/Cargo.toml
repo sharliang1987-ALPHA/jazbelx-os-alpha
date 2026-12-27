@@ -8,3 +8,4 @@ license = "UNLICENSED"
 crate-type = ["rlib"]
 
 [dependencies]
+alpha-component-abi = { path = "../abi" }
