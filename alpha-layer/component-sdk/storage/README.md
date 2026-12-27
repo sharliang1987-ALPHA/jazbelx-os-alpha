@@ -176,9 +176,34 @@ as the native HostApi adapter. `open_authenticated_session()` pins the
 verified identity to one connection-scoped session; subsequent frames cannot
 switch identity, and a closed logical session rejects further requests.
 
+## Linux Unix-domain socket transport
+
+The Linux-only `unix` module adds `UnixStorageIpcServer`. It binds a local
+Unix-domain socket, restricts the socket node to mode `0600`, obtains peer
+PID/UID/GID through Linux `SO_PEERCRED`, and delegates the verified credentials
+to a Runtime-owned resolver. Only the resolver may map an OS identity to an
+ALPHA component ID. The resulting ID is pinned to a connection-scoped
+`StorageIpcSession`; request frames cannot override it.
+
+The server reads a fixed header before allocating the bounded payload, applies
+read/write timeouts, rejects malformed frames, and serves one client per
+`serve_one()` call. The Runtime can call it repeatedly from its event loop.
+The socket's parent directory must already exist and be controlled by the
+Runtime; this implementation does not create directories or remove stale
+socket paths automatically. The resolver must enforce the deployment's
+UID/GID/PID policy; mapping every local user to a privileged component would
+defeat peer authentication.
+
+The transport is Linux-specific and uses the kernel `SO_PEERCRED` interface.
+It is local IPC, not an Internet listener. No multi-client worker pool,
+process supervisor, seccomp policy, namespace isolation, or end-to-end Runtime
+lifecycle integration is implemented yet. Three Linux transport tests are
+defined but have not been compiled or executed.
+
 This is a transport-neutral broker core, not a socket server, process launcher,
-or sandbox. No Unix-domain socket, peer-credential verification, process
-supervisor, or OS-level fault containment is implemented yet. Do not expose
+or sandbox. The Unix-domain socket and peer-credential transport exists, but process
+supervision, seccomp policy, namespace isolation, OS-level fault containment,
+and end-to-end Runtime lifecycle integration remain outstanding. Do not expose
 this broker over an unauthenticated network transport. Nine Rust protocol, session, and broker tests
 are defined but have not been compiled or executed.
 
