@@ -271,3 +271,37 @@ lifecycle manager must not be treated as proof that a build actually occurred.
 
 Lifecycle regression tests now cover a valid matching evidence pair, a mismatched source
 digest and an unverified isolation claim. These tests are defined but have not yet been run.
+
+
+
+## Deterministic component package builder
+
+`alpha_component_package.py` creates a non-installing ZIP package from a statically validated
+component, its registered source tree, an already-built native artifact, and matching artifact
+and build evidence. It revalidates the current source digest against the local registry, hashes
+the actual artifact bytes, checks the artifact/build evidence binding, and rejects symlinks,
+source-tree changes, unsupported targets/formats, malformed digests, oversized inputs, duplicate
+package paths, and output overwrite attempts.
+
+The package contains the selected Rust/TOML source files and Cargo.lock, the native artifact,
+the artifact-verifier report, the build record, and a canonical JSON manifest with SHA-256
+identities. ZIP entries use fixed timestamps, stable ordering and no compression to keep package
+creation deterministic and avoid spending CPU on already-compressed or large native payloads.
+The manifest explicitly marks the package `PREPARED_NOT_INSTALLED`; packaging never grants
+permissions, installs, activates or executes code. It is not yet a signed package, SBOM, trusted
+provenance attestation, or installer input accepted by the OS.
+
+Example (only after independently verified build evidence exists):
+```sh
+python3 alpha-layer/component-sdk/alpha_component_package.py alpha-layer/components/example \\
+  --components-root alpha-layer/components \\
+  --registry ~/.local/share/alpha/component-registry.json \\
+  --artifact /approved/build-output/component.rlib \\
+  --artifact-evidence /approved/evidence/artifact.json \\
+  --build-record /approved/evidence/build_record.json \\
+  --output /approved/packages/example.alpha.zip
+```
+
+Four adversarial tests are defined in `ci/test-alpha-component-package.py`. They have not yet
+been executed. The package builder must remain blocked in real operation until BUILD ENGINE
+can produce authenticated build evidence from a verified isolated build.
