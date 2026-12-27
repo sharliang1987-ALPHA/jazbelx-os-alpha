@@ -9,6 +9,7 @@ pub mod resource_policy;
 pub mod cgroup_v2;
 pub mod seccomp;
 pub mod profile;
+pub mod profile_registry;
 pub mod component;
 pub mod probe_protocol;
 pub mod probe_identity;
