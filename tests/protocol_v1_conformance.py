@@ -71,28 +71,55 @@ class ProtocolV1Conformance(unittest.TestCase):
             self.assertIn("message", response["error"])
 
     def test_valid_search_returns_correlated_success(self) -> None:
-        request = {
-            "protocol_version": 1,
-            "request_id": "conformance-search-01",
-            "action": "search",
-            "query": "alpha",
-            "limit": 8,
-        }
-        code, responses, _ = self.run_engine((json.dumps(request) + "\n").encode())
-        self.assertEqual(code, 0)
-        self.assertEqual(len(responses), 1)
-        self.assert_envelope(responses[0], request["request_id"], True)
-        self.assertIsInstance(responses[0]["data"], list)
-
-    def test_multiple_frames_produce_one_response_each(self) -> None:
         requests = [
-            {"protocol_version": 1, "request_id": f"multi-{i}", "action": "search", "query": "alpha"}
-            for i in range(2)
+            {
+                "protocol_version": 1,
+                "request_id": "conformance-init",
+                "action": "init_project",
+                "project_id": "conformance-project",
+                "name": "Conformance",
+            },
+            {
+                "protocol_version": 1,
+                "request_id": "conformance-search-01",
+                "action": "search",
+                "query": "alpha",
+                "project_id": "conformance-project",
+                "limit": 8,
+            },
         ]
         payload = b"".join((json.dumps(item) + "\n").encode() for item in requests)
         code, responses, _ = self.run_engine(payload)
         self.assertEqual(code, 0)
-        self.assertEqual([r["request_id"] for r in responses], ["multi-0", "multi-1"])
+        self.assertEqual(len(responses), 2)
+        self.assert_envelope(responses[0], "conformance-init", True)
+        self.assert_envelope(responses[1], "conformance-search-01", True)
+        self.assertIsInstance(responses[1]["data"], list)
+
+    def test_multiple_frames_produce_one_response_each(self) -> None:
+        requests = [
+            {
+                "protocol_version": 1,
+                "request_id": "multi-init",
+                "action": "init_project",
+                "project_id": "multi-project",
+                "name": "Multi frame",
+            },
+            *[
+                {
+                    "protocol_version": 1,
+                    "request_id": f"multi-{i}",
+                    "action": "search",
+                    "query": "alpha",
+                    "project_id": "multi-project",
+                }
+                for i in range(2)
+            ],
+        ]
+        payload = b"".join((json.dumps(item) + "\n").encode() for item in requests)
+        code, responses, _ = self.run_engine(payload)
+        self.assertEqual(code, 0)
+        self.assertEqual([r["request_id"] for r in responses], ["multi-init", "multi-0", "multi-1"])
         for response in responses:
             self.assert_envelope(response, response["request_id"], True)
 
