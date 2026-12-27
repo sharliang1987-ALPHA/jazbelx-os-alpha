@@ -438,7 +438,9 @@ The persistent adapter does not own or provision the namespace. Its constructor 
 key-registration/revocation methods are crate-private, so only trusted Runtime code in
 this crate can administer publisher trust. External consumers receive no mutation API;
 they cannot register an arbitrary publisher key or reverse a revocation through this
-adapter.
+adapter. The in-memory trust-store constructor/mutators and signature-verification
+entry point are also crate-private, preventing an external component from minting its
+own `SignatureVerification` admission evidence by trusting a self-supplied key.
 
 Persistence is not a root of trust: a privileged attacker able to replace or roll back
 the backing store could restore an older key state. Secure root-key provisioning,
