@@ -19,6 +19,7 @@ sys.path.insert(0, str(SDK))
 from alpha_component_package import PackageError, build_package
 from alpha_component_package_inspector import PackageInspectionError, inspect_package
 from alpha_component_signature import SignatureError, verify_package_signature
+from alpha_component_provenance import ProvenanceError, verify_build_provenance
 from alpha_component_registry import register_component
 
 
@@ -224,6 +225,14 @@ class ComponentPackageTests(unittest.TestCase):
         self.output.write_bytes(self.output.read_bytes() + b"tampered")
         with self.assertRaises(SignatureError):
             verify_package_signature(str(self.output), str(envelope_path), str(trust_path))
+
+    def test_provenance_verifier_rejects_legacy_unsigned_build_record(self):
+        self.build()
+        with self.assertRaises(ProvenanceError):
+            verify_build_provenance(
+                str(self.output),
+                str(self.base / "missing-attestation.json"),
+                str(self.base / "missing-trust-store.json"))
 
     def test_rejects_modified_source_after_registration(self):
         (self.project / "src" / "lib.rs").write_text("tampered\n", encoding="utf-8")
