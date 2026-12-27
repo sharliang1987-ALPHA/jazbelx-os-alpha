@@ -52,6 +52,12 @@ class CapabilityApiContractTests(unittest.TestCase):
         self.assertIn("validate_python_source(",text)
         self.assertIn('"sandbox_executed": False',text)
         self.assertIn('"validation_state_changed": False',text)
+    def test_dependency_inspection_endpoint_is_authenticated_and_non_installing(self):
+        endpoint=self.functions["inspect_capability_dependencies"]
+        text=ast.get_source_segment(self.source,endpoint)
+        self.assertIn("Depends(require_owner)",text)
+        self.assertIn("inspect_python_dependencies(",text)
+        self.assertIn('"dependencies_installed": False',text)
     def test_static_catalog_endpoint_is_preserved(self):
         endpoint=self.functions["list_capabilities"]
         text=ast.get_source_segment(self.source,endpoint)
