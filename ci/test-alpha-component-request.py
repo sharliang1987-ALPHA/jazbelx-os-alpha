@@ -84,6 +84,26 @@ class ComponentRequestTests(unittest.TestCase):
         with self.assertRaises(ComponentRequestError):
             normalize_request(payload)
 
+    def test_validates_native_struct_types(self):
+        payload = valid_payload()
+        payload["types"] = [
+            {"name": "ProjectRecord", "fields": [
+                {"name": "project_id", "type": "u64"},
+                {"name": "active", "type": "bool"},
+            ]}
+        ]
+        spec = normalize_request(payload)
+        self.assertEqual(spec["types"][0]["name"], "ProjectRecord")
+        self.assertEqual(len(spec["types"][0]["fields"]), 2)
+
+    def test_rejects_unsupported_native_struct_type(self):
+        payload = valid_payload()
+        payload["types"] = [
+            {"name": "ProjectRecord", "fields": [{"name": "path", "type": "String"}]}
+        ]
+        with self.assertRaises(ComponentRequestError):
+            normalize_request(payload)
+
     def test_loads_bounded_json_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "request.json"
