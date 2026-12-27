@@ -31,7 +31,7 @@ def main() -> None:
     require("managed.pid == peer.pid" in SOURCE, "peer PID must match exact managed process")
     require("managed.child.try_wait()" in SOURCE and "managed.state = ProcessState::Exited" in SOURCE,
             "exited process must lose peer authorization")
-    require("let mut child = command.spawn()?" in SOURCE,
+    require("let mut child = match command.spawn()" in SOURCE,
             "spawned process handle must remain available for cleanup")
     require("managed.uid == peer.uid" in SOURCE and "managed.gid == peer.gid" in SOURCE,
             "peer UID/GID must match launch credentials")
@@ -40,7 +40,7 @@ def main() -> None:
     require("impl Drop for ProcessSupervisor" in SOURCE, "supervisor drop must clean up managed children")
     require("pub struct ResourceLimits" in SOURCE, "resource limit profile missing")
     require("command.pre_exec" in SOURCE, "limits must be applied before exec")
-    require("move || unsafe { apply_child_limits(limits) }" in SOURCE, "pre-exec syscall boundary must be explicit")
+    require("command.pre_exec(move ||" in SOURCE and "unsafe { apply_child_limits(limits)?; }" in SOURCE, "pre-exec syscall boundary must be explicit")
     require("setrlimit(resource, &limit)" in SOURCE, "kernel rlimits are not applied")
     require("apply(0, limits.cpu_seconds)" in SOURCE, "CPU time limit missing")
     require("apply(1, limits.max_file_bytes)" in SOURCE, "file size limit missing")
@@ -50,7 +50,14 @@ def main() -> None:
     require("kill(-pid, 9)" in SOURCE, "process-group termination missing")
     require("target_pointer_width = \\"64\\"" in SOURCE, "rlimit ABI must be architecture-gated")
     require('[dependencies]' in MANIFEST, "crate manifest missing")
-    print("PASS: ALPHA process supervisor static contract (30 assertions)")
+    require("alpha_isolation_runtime::cgroup_v2" in SOURCE, "supervisor must use shared cgroup runtime")
+    require("pub fn launch_in_cgroup" in SOURCE, "cgroup-backed launch API missing")
+    require("manager.prepare_scope(component_id, policy)" in SOURCE, "scope must be prepared before spawn")
+    require("scope.pre_exec_hook()" in SOURCE, "child must join cgroup before exec")
+    require("scope.kill_all()" in SOURCE, "cgroup descendants must be terminated")
+    require("scope.remove_if_empty()" in SOURCE, "scope cleanup must require emptiness")
+    require('alpha-isolation-runtime = { path = "../../isolation-runtime" }' in MANIFEST, "shared isolation runtime dependency missing")
+    print("PASS: ALPHA process supervisor static contract (37 assertions)")
 
 
 if __name__ == "__main__":
