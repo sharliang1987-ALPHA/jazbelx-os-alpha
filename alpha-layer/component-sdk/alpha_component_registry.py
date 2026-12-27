@@ -131,7 +131,12 @@ def register_component(project_root: str | Path, components_root: str | Path, re
     if supplied.is_symlink():
         raise RegistryError("Component root must not be a symbolic link.")
     project = supplied.resolve(strict=True)
-    root = Path(components_root).expanduser().resolve(strict=True)
+    supplied_root = Path(components_root).expanduser()
+    if supplied_root.is_symlink():
+        raise RegistryError("Components root must not be a symbolic link.")
+    root = supplied_root.resolve(strict=True)
+    if not root.is_dir():
+        raise RegistryError("Components root must be an existing directory.")
     try:
         relative = project.relative_to(root).as_posix()
     except ValueError as exc:
@@ -142,7 +147,11 @@ def register_component(project_root: str | Path, components_root: str | Path, re
     report = validate_component(project)
     source_digest, source_files, source_bytes = _tree_digest(project)
     registry = Path(registry_path).expanduser()
+    if registry.is_symlink():
+        raise RegistryError("Registry file must not be a symbolic link.")
     registry.parent.mkdir(parents=True, exist_ok=True)
+    if registry.parent.is_symlink():
+        raise RegistryError("Registry parent directory must not be a symbolic link.")
     lock_path = registry.with_name(registry.name + ".lock")
     if lock_path.is_symlink():
         raise RegistryError("Registry lock must not be a symbolic link.")
