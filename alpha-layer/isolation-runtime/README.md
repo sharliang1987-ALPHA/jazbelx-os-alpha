@@ -67,3 +67,17 @@ such as `user:[inode]`, `mnt:[inode]`, `pid:[inode]`, `ipc:[inode]`, `uts:[inode
 integer overflow. This is a reusable validation primitive for the upcoming disposable
 multi-namespace probe; it does not itself create namespaces or prove isolation. Three parser
 tests were added and remain unexecuted.
+
+
+
+## Namespace identity validation primitive
+
+`probe_identity` now parses exact Linux namespace symlink targets for user, mount, PID,
+IPC, UTS and network namespaces. It rejects kind mismatches, malformed inode values,
+zero and integer overflow. `namespaces_are_distinct` only accepts two identities of the
+expected namespace kind with different kernel inode numbers.
+
+These helpers are parsing/comparison primitives only. They do not create namespaces or
+claim that namespace separation alone confines a process. The active multi-namespace probe
+is still pending; only the user-namespace probe is currently active. Three parser/comparison
+tests were added and have not yet been executed.
