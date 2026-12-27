@@ -91,7 +91,6 @@ class CapabilityRegistryTests(unittest.TestCase):
             runtime_profile="alpha-isolated-v1",
         )
         self.assertEqual(available.state, MODULE.CapabilityState.AVAILABLE)
-        self.assertIsNone(available.validation_digest) if False else None
         self.assertEqual(available.permission_ref, "broker-grant-ref-001")
         self.assertEqual(available.runtime_profile, "alpha-isolated-v1")
 
