@@ -191,6 +191,37 @@ mod tests {
             MigrationError::UnsupportedDowngrade { current: 1, target: 0 });
     }
 
+    struct FailingMigration;
+    impl SchemaMigration for FailingMigration {
+        fn from_version(&self) -> u32 { 0 }
+        fn to_version(&self) -> u32 { 1 }
+        fn apply(&self, context: &mut dyn MigrationContext) -> Result<(), StorageError> {
+            context.put(b"records/partial".to_vec(), b"must-rollback".to_vec())?;
+            Err(StorageError::BackendUnavailable)
+        }
+    }
+
+    #[test]
+    fn failed_migration_does_not_advance_version_or_commit_partial_changes() {
+        let mut backend = MemoryBackend::default();
+        assert!(MigrationEngine::migrate(&mut backend, namespace(), 1, &[&FailingMigration]).is_err());
+        assert_eq!(MigrationEngine::current_version(&mut backend, namespace()).unwrap(), 0);
+        let tx = StorageTransaction::begin(&mut backend, namespace()).unwrap();
+        assert_eq!(tx.get(b"records/partial").unwrap(), None);
+    }
+
+    #[test]
+    fn malformed_schema_version_fails_closed() {
+        let mut backend = MemoryBackend::default();
+        let ns = namespace();
+        {
+            let mut tx = StorageTransaction::begin(&mut backend, ns.clone()).unwrap();
+            tx.put(SCHEMA_VERSION_KEY.to_vec(), vec![1, 2]).unwrap();
+            tx.commit().unwrap();
+        }
+        assert_eq!(MigrationEngine::current_version(&mut backend, ns).unwrap_err(), MigrationError::InvalidSchemaVersion);
+    }
+
     #[test]
     fn rejects_duplicate_or_non_monotonic_migration_definitions() {
         let mut backend = MemoryBackend::default();
