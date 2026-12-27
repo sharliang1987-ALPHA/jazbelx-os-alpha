@@ -130,3 +130,24 @@ Runtime must independently verify their own grants and execution constraints.
 
 Four additional lifecycle tests were added to
 `ci/test-alpha-capability-registry.py`; none of the registry tests have been run.
+
+
+## Permission Broker bridge — bounded implementation
+
+A narrow adapter now exists at
+`alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/capability_broker.py`.
+It accepts only a canonical `CapabilityManifest` in AVAILABLE state with complete
+lifecycle evidence, and maps only declared `read`, `write`, or `delete` effects
+to the existing workspace Permission Broker. All paths remain confined to that
+broker's workspace. The adapter rejects execution, network, external, device-control,
+and other unsupported effects rather than silently authorizing them.
+
+Approval-ticket digests now optionally bind `capability_id`, so a ticket created
+for one capability cannot be replayed as another capability's ticket. Legacy
+actions without a capability ID retain their previous digest format.
+
+Tests were added in `ci/test-alpha-capability-broker.py` (7 cases). They have not
+been executed. This adapter does not provide universal capability authorization,
+does not verify reviewer identity or external sandbox attestations, and is not yet
+wired into the Agent API or task worker. The Runtime still independently controls
+whether any operation can execute.
