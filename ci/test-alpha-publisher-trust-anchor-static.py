@@ -44,6 +44,18 @@ assert "TrustAdminOperation::ProvisionPublisher" in authority
 assert "public_key_sha256" in authority
 assert "TrustAdminOperation::RevokePublisher" in authority
 assert "MAX_OWNER_APPROVAL_BYTES: usize = 4096" in authority
+assert 'OWNER_APPROVAL_MAGIC: &[u8; 8] = b"ALPHAOWN"' in authority
+assert "OWNER_APPROVAL_VERSION: u16 = 1" in authority
+assert "struct OwnerApprovalEnvelope" in authority
+assert "fn parse(" in authority
+assert "OWNER_NONCE_BYTES: usize = 32" in authority
+assert "OWNER_SIGNATURE_BYTES: usize = 64" in authority
+assert "cursor != input.len()" in authority
+assert "WrongOperation" in authority
+assert "canonical_revoke_envelope_parses_and_preserves_exact_signed_prefix" in authority
+assert "parser_rejects_trailing_bytes_wrong_operation_and_zero_nonce" in authority
+assert "signed prefix" in readme
+assert "No production verifier exists" in readme
 assert "durably consume a unique nonce" in authority
 assert "No implementation is supplied" in authority
 assert "PlatformOwnerApprovalVerifier" in readme
