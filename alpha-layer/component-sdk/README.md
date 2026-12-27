@@ -690,3 +690,7 @@ The pure operation generator now supports four operation forms: `identity`, `is_
 The integration fixture covers a `ProjectStore` implementation: `create_project(u64) -> bool` maps to `is_nonzero`, and `list_projects() -> u32` maps to `return_zero`. The generated implementation imports the trait from `crate::alpha_interface`.
 
 These operations are deliberately illustrative pure functions. In particular, `return_zero` is a placeholder behavior, not a real project listing implementation. The generator does not yet produce persistent project storage, CRUD behavior, database access, or arbitrary business logic. No compilation or tests have been run.
+
+## Request-to-source provenance binding
+
+The component registry digest now includes `component-request.json` alongside Rust source and TOML manifests. This binds the normalized feature/interface/type/operation request to the registered component snapshot. Changing the recorded request under the same component ID/version changes the digest and is rejected as modified registered content. A regression test covers this behavior. The registry does not cryptographically sign requests or prove that generated source semantically satisfies every natural-language requirement; it binds the exact request artifact bytes into the snapshot hash.
