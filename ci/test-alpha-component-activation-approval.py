@@ -146,7 +146,7 @@ class ActivationApprovalBindingTests(unittest.TestCase):
         }
         digest = hashlib.sha256(json.dumps(record, sort_keys=True, separators=(",", ":"),
                                            ensure_ascii=False).encode()).hexdigest()
-        message = approval.DOMAIN + record["key_id"].encode("ascii") + b"\\n" + digest.encode("ascii") + b"\\n"
+        message = approval.DOMAIN + record["key_id"].encode("ascii") + b"\n" + digest.encode("ascii") + b"\n"
         message_path, signature_path = self.root / "message.bin", self.root / "signature.bin"
         message_path.write_bytes(message)
         subprocess.run(["openssl", "pkeyutl", "-sign", "-inkey", str(private),
