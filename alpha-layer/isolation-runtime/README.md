@@ -314,3 +314,31 @@ cryptographically authenticated, or connected to component activation or Process
 It does not grant capabilities or authorize execution; resolved profiles retain
 `execution_permitted=false`. Persistence and atomic update semantics must be designed
 before making this registry authoritative across reboots or multiple services.
+
+
+## Persistent isolation profile registry (source implemented; validation pending)
+
+The registry now has a `PersistentProfileRegistry<B: StorageBackend>` adapter over the
+existing Runtime-owned native storage contract. The isolation crate depends on the local
+`alpha-storage-contract` crate; the public Rust alias used by this module is
+`alpha_native_storage`.
+
+The adapter stores one versioned JSON state record in a dedicated storage namespace.
+Every mutation follows one transaction: read the current snapshot, deserialize and
+validate the complete registry, apply exactly one operation, serialize the new state,
+enforce the storage value-size limit, then commit with the backend's expected-generation
+check. A conflict or backend error prevents a successful update. The journal backend
+provides the durable append-and-sync behavior; the registry itself does not open files.
+
+On open and every load, the adapter rejects unknown schema versions, malformed JSON,
+duplicate profile versions, invalid component IDs, missing profile references, class
+mismatches and capacity violations. Profile definitions remain immutable; bindings pin
+an exact profile version. Two persistence tests cover journal reopen/recovery and
+unknown-schema rejection.
+
+This is persistence, not a security authorization boundary. The storage backend and
+namespace must remain Runtime-owned and inaccessible to components. The adapter does
+not authenticate registry authors, verify artifact hashes/signatures, grant capabilities,
+or set `execution_permitted`; resolved profiles still carry `false`. No Cargo build or
+tests have been executed for this change, and the lockfile was updated from the known
+local dependency graph but still requires Cargo validation.
