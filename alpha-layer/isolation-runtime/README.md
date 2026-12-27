@@ -430,28 +430,29 @@ by external callers. Unit tests use a clearly test-only constructor solely to ex
 the admission gate; it is not compiled into production builds.
 
 The trust store now uses `PersistentTrustedKeyStore<B, A>` over the
-Runtime-owned storage contract and a `MonotonicTrustAnchor`. The versioned state
-record stores the anchor sequence alongside publisher keys. Every load compares that
-sequence with the external anchor and rejects any mismatch. Every mutation advances
-the anchor using an atomic compare-and-advance operation BEFORE committing ordinary
+Runtime-owned storage contract and a `MonotonicTrustAnchor`. The protected anchor
+binds BOTH a monotonic sequence and the SHA-256 digest of the exact serialized trust
+snapshot. The digest is calculated through the Linux kernel AF_ALG SHA-256 backend,
+the same backend used by artifact verification; there is no software fallback. Loads
+reject either sequence rollback or same-sequence state replacement. Mutations compare
+the complete prior anchor state, then advance it atomically before committing ordinary
 storage. A crash or storage conflict after anchor advancement can make the store
-unavailable, but cannot make an older trust snapshot acceptable; recovery must be
-performed by the trusted platform authority, never by silently lowering the counter.
+unavailable, but cannot make an older or altered trust snapshot acceptable.
 
-The anchor trait is only an integration contract. No hardware-backed implementation
-is included, and no software/file/database fallback is provided. A production provider
-must use a rollback-resistant hardware security facility and guarantee atomic,
-durable monotonic updates. Until such a provider is integrated and independently
-validated, persistent trust-store operations cannot be enabled in production. Tests
-use an in-memory fake anchor solely to exercise sequence mismatch behavior; this is
-not security evidence.
+The provider trait is an `unsafe` platform contract: implementors assert that the
+sequence AND digest live in rollback-resistant hardware state and that reads and
+compare-and-advance are authentic, atomic and durable. Provider identity is validated
+at construction but is not itself proof of hardware security. No hardware-backed
+implementation is included, and no software/file/database fallback is provided.
+Tests use an in-memory fake solely to exercise state transitions; this is not security
+evidence. Until a concrete TPM/Secure Element provider is integrated and independently
+validated, persistent trust-store operations cannot be enabled in production.
 
-The persistent adapter does not own or provision its namespace. Its constructor and
-key-registration/revocation methods are crate-private. The in-memory trust-store
-constructor/mutators and signature-verification entry point are also crate-private,
-preventing external components from minting their own publisher evidence. Root-key
-provisioning, authenticated revocation distribution, and operational key-rotation
-policy remain outstanding.
+A crate-private `RuntimeTrustAuthority` facade now centralizes publisher provisioning,
+revocation and verification for trusted Runtime code. It is not exposed to components.
+The persistent adapter does not own or provision its namespace. Root-key provisioning,
+authenticated platform-owner authorization, revocation distribution and operational
+key-rotation policy remain outstanding.
 
 **Critical limitation:** no audited Ed25519 implementation is present in the offline
 dependency set. `verify_component_signature` therefore always fails closed for an
