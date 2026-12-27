@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 //! Declarative classic-BPF seccomp policy compiler.
 //!
 //! This module only compiles and validates a filter program. It never calls
@@ -28,7 +29,7 @@ pub struct BpfInstruction {
     pub k: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct SeccompProfile {
     /// Stable, human-readable profile identifier (for example "worker-minimal-v1").
     pub profile_id: String,
