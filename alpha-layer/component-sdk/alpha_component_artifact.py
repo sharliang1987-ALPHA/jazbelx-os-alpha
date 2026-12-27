@@ -48,7 +48,7 @@ def _inside(root: Path, candidate: Path) -> Path:
     return resolved
 
 def _elf_machine(data: bytes) -> int | None:
-    if len(data) < 20 or data[:4] != ELF_MAGIC:
+    if len(data) < 64 or data[:4] != ELF_MAGIC:
         return None
     if data[4] != 2 or data[5] != 1:
         raise ArtifactError("ELF object must be 64-bit little-endian.")
@@ -73,7 +73,7 @@ def _verify_ar(path: Path, expected_machine: int) -> tuple[str, int]:
             header = stream.read(60)
             if not header:
                 break
-            if len(header) != 60 or header[58:60] != b"`\n":
+            if len(header) != 60 or header[58:60] != b"`\\n":
                 raise ArtifactError("Malformed ar archive member header.")
             try:
                 size = int(header[48:58].decode("ascii").strip())
@@ -82,15 +82,20 @@ def _verify_ar(path: Path, expected_machine: int) -> tuple[str, int]:
             if size < 0 or size > MAX_ARTIFACT_BYTES:
                 raise ArtifactError("Invalid ar member size.")
             name = header[:16].decode("ascii", errors="replace").strip()
-            payload = stream.read(size)
-            if len(payload) != size:
+            prefix = stream.read(min(size, 64))
+            if len(prefix) != min(size, 64):
                 raise ArtifactError("Truncated ar archive member.")
-            if size & 1:
-                if len(stream.read(1)) != 1:
-                    raise ArtifactError("Missing ar archive alignment byte.")
+            remaining = size - len(prefix)
+            while remaining:
+                chunk = stream.read(min(65536, remaining))
+                if not chunk:
+                    raise ArtifactError("Truncated ar archive member.")
+                remaining -= len(chunk)
+            if size & 1 and len(stream.read(1)) != 1:
+                raise ArtifactError("Missing ar archive alignment byte.")
             if name in {"/", "/SYM64/", "//", "__.SYMDEF", "__.SYMDEF SORTED"}:
                 continue
-            machine = _elf_machine(payload[:64])
+            machine = _elf_machine(prefix)
             if machine is None:
                 continue
             if machine != expected_machine:
@@ -99,7 +104,6 @@ def _verify_ar(path: Path, expected_machine: int) -> tuple[str, int]:
     if object_count == 0:
         raise ArtifactError("Archive contains no verifiable ELF object members.")
     return "ar-elf64", object_count
-
 def verify_artifact(*, artifact_path: str | Path, artifact_root: str | Path,
                     component_id: str, version: str, source_sha256: str,
                     target_triple: str, abi_profile_sha256: str) -> dict:
