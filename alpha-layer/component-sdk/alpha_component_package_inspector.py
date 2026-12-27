@@ -53,6 +53,20 @@ def _file_sha256(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""): digest.update(chunk)
     return digest.hexdigest()
 
+def _digest_entry(archive, info, limit):
+    if info.file_size > limit:
+        raise PackageInspectionError("Package entry exceeds its size limit: " + info.filename)
+    digest, total = hashlib.sha256(), 0
+    with archive.open(info, "r") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            total += len(chunk)
+            if total > limit:
+                raise PackageInspectionError("Package entry expanded beyond its size limit.")
+            digest.update(chunk)
+    if total != info.file_size:
+        raise PackageInspectionError("Package entry size does not match its ZIP directory record.")
+    return total, digest.hexdigest()
+
 def inspect_package(package_path):
     package = Path(package_path).expanduser()
     if package.is_symlink() or not package.is_file():
@@ -126,15 +140,15 @@ def inspect_package(package_path):
             for relative, info in sources:
                 data = _read_bounded(archive, info, 4 * 1024 * 1024)
                 source_total += len(data)
-                digest.update(relative.encode("utf-8")); digest.update(b"\\0")
-                digest.update(str(len(data)).encode("ascii")); digest.update(b"\\0")
+                digest.update(relative.encode("utf-8")); digest.update(b"\0")
+                digest.update(str(len(data)).encode("ascii")); digest.update(b"\0")
                 digest.update(hashlib.sha256(data).digest())
             if type(manifest["source_bytes"]) is not int or source_total != manifest["source_bytes"] or source_total > MAX_SOURCE_BYTES:
                 raise PackageInspectionError("Source byte count does not match manifest.")
             if digest.hexdigest() != manifest["source_sha256"]:
                 raise PackageInspectionError("Source tree digest does not match manifest.")
-            artifact = _read_bounded(archive, info_by_name["payload/component.bin"], MAX_ARTIFACT_BYTES)
-            if len(artifact) != manifest["artifact_size"] or hashlib.sha256(artifact).hexdigest() != manifest["artifact_sha256"]:
+            artifact_size, artifact_digest = _digest_entry(archive, info_by_name["payload/component.bin"], MAX_ARTIFACT_BYTES)
+            if artifact_size != manifest["artifact_size"] or artifact_digest != manifest["artifact_sha256"]:
                 raise PackageInspectionError("Artifact size or SHA-256 mismatch.")
             artifact_raw = _read_bounded(archive, info_by_name["evidence/artifact.json"], MAX_EVIDENCE_BYTES)
             build_raw = _read_bounded(archive, info_by_name["evidence/build_record.json"], MAX_EVIDENCE_BYTES)
@@ -153,7 +167,7 @@ def inspect_package(package_path):
                 raise PackageInspectionError("Artifact verifier evidence has invalid claims.")
             if any(build_record.get(key) is not True for key in ("build_executed","isolation_verified","toolchain_verified")):
                 raise PackageInspectionError("Build record lacks required assertions.")
-            return {"status":"STRUCTURALLY_VALID_UNTRUSTED","component_id":manifest["component_id"],"version":manifest["version"],"package_entries":len(infos),"source_files":len(sources),"source_bytes":source_total,"artifact_bytes":len(artifact),"package_sha256":_file_sha256(package_path),"manifest":manifest,"signature_verified":False,"trusted_provenance_verified":False,"install_permitted":False}
+            return {"status":"STRUCTURALLY_VALID_UNTRUSTED","component_id":manifest["component_id"],"version":manifest["version"],"package_entries":len(infos),"source_files":len(sources),"source_bytes":source_total,"artifact_bytes":artifact_size,"package_sha256":_file_sha256(package_path),"manifest":manifest,"signature_verified":False,"trusted_provenance_verified":False,"install_permitted":False}
     except zipfile.BadZipFile as exc:
         raise PackageInspectionError("Package is not a valid ZIP archive.") from exc
 
