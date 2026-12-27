@@ -30,7 +30,9 @@ def main() -> None:
     require("populated" in SOURCE and 'Some("0")' in SOURCE, "cleanup must require empty scope")
     require("fs::remove_dir(&self.path)" in SOURCE, "scope cleanup missing")
     require("fs::create_dir(&path)" in SOURCE, "scope creation must not reuse existing path")
-    print("PASS: ALPHA delegated cgroup v2 static contract (16 assertions)")
+    require("pub fn kill_all" in SOURCE and '"cgroup.kill"' in SOURCE, "kernel descendant kill interface missing")
+    require("impl Drop for PreparedCgroup" in SOURCE, "abandoned empty scopes must be cleaned up")
+    print("PASS: ALPHA delegated cgroup v2 static contract (18 assertions)")
 
 
 if __name__ == "__main__":
