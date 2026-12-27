@@ -49,13 +49,26 @@ impl ProjectRepository for JournalProjectRepository {
     fn initialize_next_id(&mut self, initial_id: u64) -> Result<u64, ProjectError> {
         if initial_id == 0 { return Err(ProjectError::InvalidId); }
         let mut tx = StorageTransaction::begin(&mut self.backend, self.namespace.clone()).map_err(map_storage_error)?;
+        let rows = tx.scan(PROJECT_PREFIX, MAX_PROJECTS).map_err(map_storage_error)?;
+        let mut maximum_id = 0u64;
+        for (key, bytes) in &rows {
+            let project = decode_project(bytes)?;
+            if *key != project_key(project.id) { return Err(ProjectError::CorruptStorage); }
+            maximum_id = maximum_id.max(project.id);
+        }
+        if rows.len() > MAX_PROJECTS { return Err(ProjectError::CorruptStorage); }
         match tx.get(NEXT_ID_KEY).map_err(map_storage_error)? {
-            Some(bytes) => decode_u64(&bytes),
-            None => {
+            Some(bytes) => {
+                let next_id = decode_u64(&bytes)?;
+                if next_id <= maximum_id { return Err(ProjectError::CorruptStorage); }
+                Ok(next_id)
+            }
+            None if maximum_id == 0 => {
                 tx.put(NEXT_ID_KEY.to_vec(), initial_id.to_le_bytes().to_vec()).map_err(map_storage_error)?;
                 tx.commit().map_err(map_storage_error)?;
                 Ok(initial_id)
             }
+            None => Err(ProjectError::CorruptStorage),
         }
     }
 
@@ -207,13 +220,12 @@ mod tests {
     fn project_records_and_id_allocator_survive_reopen() {
         let path = root("persist");
         {
-            let mut repository = JournalProjectRepository::open(&path).unwrap();
+            let repository = JournalProjectRepository::open(&path).unwrap();
             let mut manager = crate::ProjectManager::new(repository, 1).unwrap();
             let first = manager.create("ALPHA", "first record").unwrap();
             let second = manager.create("Runtime", "second record").unwrap();
             assert_eq!((first.id, second.id), (1, 2));
-            repository = manager.into_repository();
-            drop(repository);
+            drop(manager);
         }
         {
             let repository = JournalProjectRepository::open(&path).unwrap();
