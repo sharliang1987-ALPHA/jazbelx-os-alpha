@@ -93,11 +93,12 @@ receives only the scoped backend view, never the registry, journal root, or
 underlying backend. Schema migrations remain a trusted Runtime operation and
 are not included in the component grant surface.
 
-Revocation prevents issuance of new scoped views. A view already issued is
-a snapshot of the grant and is not asynchronously revoked; Runtime lifecycle
-management must stop or drain that component before treating revocation as
+The grant registry is shared across Runtime handles. Revocation therefore
+blocks new HostApi requests immediately after the registry update; an operation
+already in flight may finish with its already-issued scoped view, so Runtime
+lifecycle management must drain active calls before treating revocation as
 complete. The registry is currently in-memory and is not yet wired to the
-host ABI or component activation lifecycle. Eight Rust capability tests are
+host ABI or component activation lifecycle. Nine Rust capability tests are
 defined but have not been compiled or executed.
 
 ## ABI HostApi storage bridge
