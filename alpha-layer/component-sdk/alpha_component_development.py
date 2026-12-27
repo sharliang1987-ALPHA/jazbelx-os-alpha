@@ -88,6 +88,34 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
             encoding="utf-8",
         )
 
+        # Render only the typed interface explicitly requested by the user.
+        # Business logic remains a separate, unimplemented generation stage.
+        interface_spec = request["interface"]
+        toml_lines = [
+            "schema_version = 1",
+            "",
+            "[interface]",
+            "name = " + json.dumps(interface_spec["name"]),
+            'version = "1"',
+            "",
+        ]
+        for function in interface_spec["functions"]:
+            toml_lines.extend([
+                "[[interface.functions]]",
+                "name = " + json.dumps(function["name"]),
+                "params = [" + ", ".join(
+                    "{ name = " + json.dumps(param["name"]) +
+                    ", type = " + json.dumps(param["type"]) + " }"
+                    for param in function["params"]
+                ) + "]",
+                "result = " + json.dumps(function["result"]),
+                "",
+            ])
+        interface_contract = project / "component-interface.toml"
+        if interface_contract.is_symlink() or not interface_contract.is_file():
+            raise DevelopmentError("Trusted interface contract template is missing or unsafe.")
+        interface_contract.write_text("\n".join(toml_lines), encoding="utf-8")
+
         interface = generate_interface(project)
         validation = validate_component(project)
         record = register_component(project, root, registry_path)
