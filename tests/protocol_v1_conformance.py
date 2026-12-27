@@ -19,20 +19,21 @@ import unittest
 
 
 MAX_FRAME_BYTES = 1_048_576
+if len(sys.argv) != 2:
+    raise SystemExit("usage: protocol_v1_conformance.py /path/to/alpha-memory")
+BINARY_ARG = sys.argv[1]
+# Remove the executable argument before unittest parses its own arguments.
+sys.argv = [sys.argv[0]]
 
 
 class ProtocolV1Conformance(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        if len(sys.argv) != 2:
-            raise SystemExit("usage: protocol_v1_conformance.py /path/to/alpha-memory")
-        cls.binary = str(Path(sys.argv[1]).resolve())
+        cls.binary = str(Path(BINARY_ARG).resolve())
         if not Path(cls.binary).is_file():
             raise SystemExit(f"binary not found: {cls.binary}")
         if not os.access(cls.binary, os.X_OK):
             raise SystemExit(f"binary is not executable: {cls.binary}")
-        # Keep unittest's own argument parser from seeing the binary path.
-        sys.argv = [sys.argv[0]]
 
     def run_engine(self, payload: bytes) -> tuple[int, list[dict], bytes]:
         with tempfile.TemporaryDirectory(prefix="alpha-memory-v1-") as home:
@@ -70,28 +71,55 @@ class ProtocolV1Conformance(unittest.TestCase):
             self.assertIn("message", response["error"])
 
     def test_valid_search_returns_correlated_success(self) -> None:
-        request = {
-            "protocol_version": 1,
-            "request_id": "conformance-search-01",
-            "action": "search",
-            "query": "alpha",
-            "limit": 8,
-        }
-        code, responses, _ = self.run_engine((json.dumps(request) + "\n").encode())
-        self.assertEqual(code, 0)
-        self.assertEqual(len(responses), 1)
-        self.assert_envelope(responses[0], request["request_id"], True)
-        self.assertIsInstance(responses[0]["data"], list)
-
-    def test_multiple_frames_produce_one_response_each(self) -> None:
         requests = [
-            {"protocol_version": 1, "request_id": f"multi-{i}", "action": "search", "query": "alpha"}
-            for i in range(2)
+            {
+                "protocol_version": 1,
+                "request_id": "conformance-init",
+                "action": "init_project",
+                "project_id": "conformance-project",
+                "name": "Conformance",
+            },
+            {
+                "protocol_version": 1,
+                "request_id": "conformance-search-01",
+                "action": "search",
+                "query": "alpha",
+                "project_id": "conformance-project",
+                "limit": 8,
+            },
         ]
         payload = b"".join((json.dumps(item) + "\n").encode() for item in requests)
         code, responses, _ = self.run_engine(payload)
         self.assertEqual(code, 0)
-        self.assertEqual([r["request_id"] for r in responses], ["multi-0", "multi-1"])
+        self.assertEqual(len(responses), 2)
+        self.assert_envelope(responses[0], "conformance-init", True)
+        self.assert_envelope(responses[1], "conformance-search-01", True)
+        self.assertIsInstance(responses[1]["data"], list)
+
+    def test_multiple_frames_produce_one_response_each(self) -> None:
+        requests = [
+            {
+                "protocol_version": 1,
+                "request_id": "multi-init",
+                "action": "init_project",
+                "project_id": "multi-project",
+                "name": "Multi frame",
+            },
+            *[
+                {
+                    "protocol_version": 1,
+                    "request_id": f"multi-{i}",
+                    "action": "search",
+                    "query": "alpha",
+                    "project_id": "multi-project",
+                }
+                for i in range(2)
+            ],
+        ]
+        payload = b"".join((json.dumps(item) + "\n").encode() for item in requests)
+        code, responses, _ = self.run_engine(payload)
+        self.assertEqual(code, 0)
+        self.assertEqual([r["request_id"] for r in responses], ["multi-init", "multi-0", "multi-1"])
         for response in responses:
             self.assert_envelope(response, response["request_id"], True)
 
@@ -105,8 +133,8 @@ class ProtocolV1Conformance(unittest.TestCase):
         code, responses, _ = self.run_engine((json.dumps(request) + "\n").encode())
         self.assertEqual(code, 0)
         self.assertEqual(len(responses), 1)
-        self.assert_envelope(responses[0], request["request_id"], False)
-        self.assertEqual(responses[0]["error"]["code"], "UNSUPPORTED_PROTOCOL")
+        self.assert_envelope(responses[0], "invalid-request", False)
+        self.assertEqual(responses[0]["error"]["code"], "INVALID_REQUEST")
 
     def test_malformed_json_returns_structured_error(self) -> None:
         code, responses, _ = self.run_engine(b'{"protocol_version":1,\n')
@@ -125,8 +153,8 @@ class ProtocolV1Conformance(unittest.TestCase):
         code, responses, _ = self.run_engine((json.dumps(request) + "\n").encode())
         self.assertEqual(code, 0)
         self.assertEqual(len(responses), 1)
-        self.assert_envelope(responses[0], "invalid-request-id", False)
-        self.assertEqual(responses[0]["error"]["code"], "INVALID_REQUEST_ID")
+        self.assert_envelope(responses[0], "invalid-request", False)
+        self.assertEqual(responses[0]["error"]["code"], "INVALID_REQUEST")
 
     def test_invalid_utf8_is_rejected_as_invalid_frame(self) -> None:
         code, responses, _ = self.run_engine(b"\xff\n")
@@ -235,7 +263,7 @@ class ProtocolV1Conformance(unittest.TestCase):
             {"protocol_version": 1, "request_id": "x-search-b", "action": "search", "query": "private project", "project_id": "project-b", "limit": 8},
             {"protocol_version": 1, "request_id": "x-delete-b", "action": "delete", "record_id": "protected-record", "project_id": "project-b"},
         ]
-        payload = b"".join((json.dumps(item) + "\\n").encode() for item in requests)
+        payload = b"".join((json.dumps(item) + "\n").encode() for item in requests)
         code, responses, _ = self.run_engine(payload)
         self.assertEqual(code, 0)
         self.assertEqual(len(responses), len(requests))

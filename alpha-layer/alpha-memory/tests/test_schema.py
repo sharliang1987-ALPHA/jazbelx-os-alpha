@@ -3,14 +3,25 @@ import sqlite3
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SCHEMA = ROOT / "migrations" / "0001_alpha_memory.sql"
+MIGRATIONS = [
+    ROOT / "migrations" / f"{version:04d}_{name}.sql"
+    for version, name in (
+        (1, "alpha_memory"),
+        (2, "alpha_memory_identity"),
+        (3, "alpha_memory_project_events"),
+        (4, "alpha_memory_ownership_transfers"),
+        (5, "alpha_memory_local_only_legacy_claims"),
+        (6, "alpha_memory_membership_grants"),
+    )
+]
 
 
 class AlphaMemorySchemaTests(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("PRAGMA foreign_keys = ON")
-        self.db.executescript(SCHEMA.read_text(encoding="utf-8"))
+        for migration in MIGRATIONS:
+            self.db.executescript(migration.read_text(encoding="utf-8"))
 
     def tearDown(self):
         self.db.close()
@@ -109,6 +120,89 @@ class AlphaMemorySchemaTests(unittest.TestCase):
                     record_id,project_id,kind,title,content,recorded_at,updated_at,confidence
                 ) VALUES('r1','p1','unknown','x','y','now','now',1.5)"""
             )
+
+
+    def test_all_six_migrations_apply_in_order(self):
+        versions = [row[0] for row in self.db.execute(
+            "SELECT version FROM schema_migrations ORDER BY version"
+        )]
+        self.assertEqual(versions, [1, 2, 3, 4, 5, 6])
+        tables = {row[0] for row in self.db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )}
+        self.assertTrue({
+            "principals", "project_memberships", "legacy_project_claims",
+            "project_identity_events", "ownership_transfers",
+            "identity_audit_events",
+        }.issubset(tables))
+
+    def test_membership_grant_audit_is_allowed_and_immutable(self):
+        self.db.execute(
+            """INSERT INTO identity_audit_events
+               (event_type,principal_id,project_id,occurred_at,outcome)
+               VALUES('membership_granted','local:1','p1','now','success')"""
+        )
+        event_id = self.db.execute(
+            "SELECT event_id FROM identity_audit_events"
+        ).fetchone()[0]
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "UPDATE identity_audit_events SET outcome='failure' WHERE event_id=?",
+                (event_id,),
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "DELETE FROM identity_audit_events WHERE event_id=?", (event_id,)
+            )
+
+    def test_legacy_claim_requires_active_local_os_principal(self):
+        self.db.execute(
+            "INSERT INTO projects(project_id,name,created_at,updated_at) VALUES('p1','Project','now','now')"
+        )
+        self.db.execute(
+            "INSERT INTO principals(principal_id,principal_type,created_at) VALUES('token:1','api_token_fingerprint','now')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO legacy_project_claims
+                   (project_id,principal_id,claim_method,claimed_at)
+                   VALUES('p1','token:1','explicit_local_user_confirmation','now')"""
+            )
+        self.db.execute(
+            "INSERT INTO principals(principal_id,principal_type,created_at) VALUES('user:1','local_os_user','now')"
+        )
+        self.db.execute(
+            """INSERT INTO legacy_project_claims
+               (project_id,principal_id,claim_method,claimed_at)
+               VALUES('p1','user:1','explicit_local_user_confirmation','now')"""
+        )
+        self.assertEqual(
+            self.db.execute("SELECT principal_id FROM legacy_project_claims").fetchone()[0],
+            "user:1",
+        )
+
+    def test_migration_six_preserves_preexisting_identity_audit_rows(self):
+        db = sqlite3.connect(":memory:")
+        try:
+            db.execute("PRAGMA foreign_keys = ON")
+            for migration in MIGRATIONS[:5]:
+                db.executescript(migration.read_text(encoding="utf-8"))
+            db.execute(
+                """INSERT INTO identity_audit_events
+                   (event_type,principal_id,project_id,occurred_at,outcome,details_redacted)
+                   VALUES('legacy_project_claimed','user:1','p1','before-v6','success','preserve')"""
+            )
+            db.executescript(MIGRATIONS[5].read_text(encoding="utf-8"))
+            row = db.execute(
+                """SELECT event_type,principal_id,project_id,occurred_at,outcome,details_redacted
+                   FROM identity_audit_events"""
+            ).fetchone()
+            self.assertEqual(
+                row,
+                ("legacy_project_claimed", "user:1", "p1", "before-v6", "success", "preserve"),
+            )
+        finally:
+            db.close()
 
 
 if __name__ == "__main__":

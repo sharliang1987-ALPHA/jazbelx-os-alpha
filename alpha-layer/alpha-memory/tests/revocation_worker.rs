@@ -5,9 +5,8 @@ use std::sync::{Arc, Barrier};
 use std::thread;
 
 fn temp_dir() -> PathBuf {
-    let path = std::env::temp_dir().join(format!(
-        "alpha-memory-worker-revoke-{}", std::process::id()
-    ));
+    let path =
+        std::env::temp_dir().join(format!("alpha-memory-worker-revoke-{}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     path
@@ -19,7 +18,9 @@ fn revocation_cancels_a_detached_worker_before_scan() {
     fs::write(root.join("main.rs"), "fn main() {}").unwrap();
 
     let mut store = MemoryStore::in_memory().unwrap();
-    store.register_project("p1", "Project", "now").unwrap();
+    store
+        .create_project_for_principal("p1", "Project", "owner1", "now")
+        .unwrap();
     store.grant_root("p1", "root1", &root, "now").unwrap();
 
     let indexer = SafeIndexer::default();
@@ -30,7 +31,9 @@ fn revocation_cancels_a_detached_worker_before_scan() {
 
     let worker = thread::spawn(move || {
         worker_gate.wait();
-        SafeIndexer::default().scan(&policy, worker_cancelled).unwrap()
+        SafeIndexer::default()
+            .scan(&policy, worker_cancelled)
+            .unwrap()
     });
 
     // The worker owns only the detached policy and cancellation signal.

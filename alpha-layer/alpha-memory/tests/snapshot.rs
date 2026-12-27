@@ -10,10 +10,8 @@ struct TempDir(PathBuf);
 impl TempDir {
     fn new() -> Self {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "alpha-memory-snapshot-{}-{id}",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("alpha-memory-snapshot-{}-{id}", std::process::id()));
         fs::create_dir_all(&path).unwrap();
         Self(path)
     }
@@ -68,6 +66,9 @@ fn snapshot_enforces_the_configured_read_limit() {
 
     assert!(matches!(
         policy.read_authorized_file_snapshot(&file),
-        Err(PolicyError::FileTooLarge { actual: 9, limit: 4 })
+        Err(PolicyError::FileTooLarge {
+            actual: 9,
+            limit: 4
+        })
     ));
 }

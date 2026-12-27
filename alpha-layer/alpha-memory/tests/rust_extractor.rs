@@ -28,7 +28,10 @@ fn extracts_only_structural_rust_symbol_metadata() {
     "#;
 
     let symbols = extract_rust_symbols(source, provenance()).unwrap();
-    let names: Vec<_> = symbols.iter().map(|item| item.qualified_name.as_str()).collect();
+    let names: Vec<_> = symbols
+        .iter()
+        .map(|item| item.qualified_name.as_str())
+        .collect();
 
     assert!(names.contains(&"MemoryStore"));
     assert!(names.contains(&"State"));
@@ -48,10 +51,7 @@ fn rejects_invalid_syntax_without_returning_source() {
 
 #[test]
 fn rejects_secret_markers_before_parsing() {
-    let result = extract_rust_symbols(
-        b"// API_KEY=private\npub fn safe() {}",
-        provenance(),
-    );
+    let result = extract_rust_symbols(b"// API_KEY=private\npub fn safe() {}", provenance());
     assert!(matches!(result, Err(RustExtractError::Parse(_))));
 }
 
@@ -67,7 +67,10 @@ fn rejects_unsafe_provenance() {
     let mut source = provenance();
     source.relative_path = "../outside.rs".into();
     let result = extract_rust_symbols(b"pub fn safe() {}", source);
-    assert!(matches!(result, Err(RustExtractError::InvalidProvenance(_))));
+    assert!(matches!(
+        result,
+        Err(RustExtractError::InvalidProvenance(_))
+    ));
 }
 
 #[test]
@@ -89,7 +92,9 @@ fn normalizes_generic_impl_owners_to_named_type_paths() {
     "#;
 
     let symbols = extract_rust_symbols(source, provenance()).unwrap();
-    assert!(symbols.iter().any(|item| item.qualified_name == "Container::unwrap"));
+    assert!(symbols
+        .iter()
+        .any(|item| item.qualified_name == "Container::unwrap"));
 }
 
 #[test]
@@ -100,5 +105,7 @@ fn skips_impl_blocks_with_non_path_self_types() {
     "#;
 
     let symbols = extract_rust_symbols(source, provenance()).unwrap();
-    assert!(!symbols.iter().any(|item| item.qualified_name.contains("::")));
+    assert!(!symbols
+        .iter()
+        .any(|item| item.qualified_name.contains("::")));
 }

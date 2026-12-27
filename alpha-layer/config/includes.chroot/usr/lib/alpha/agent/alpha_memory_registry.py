@@ -1,6 +1,8 @@
-"""SQLite-backed project ACL registry for the Alpha Memory Gateway lab.
+"""SQLite-backed project ACL registry consumed by AlphaMemoryGateway.
 
-Local prototype only. Authentication and Gateway integration are intentionally absent.
+This local prototype enforces project-scoped search authorization and lease
+revalidation. It is separate from the Rust MemoryStore identity tables; do not
+assume membership in one database grants access in the other.
 """
 from contextlib import contextmanager
 import os

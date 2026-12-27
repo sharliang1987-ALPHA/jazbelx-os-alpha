@@ -46,12 +46,23 @@ pub fn open_beneath(root: &Path, candidate: &Path) -> io::Result<File> {
     use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::ffi::OsStrExt;
 
-    let root_relative = root.strip_prefix("/")
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "approved root must be absolute"))?;
-    let candidate_relative = candidate.strip_prefix(root)
-        .map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "path escapes approved root"))?;
+    let root_relative = root.strip_prefix("/").map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "approved root must be absolute",
+        )
+    })?;
+    let candidate_relative = candidate.strip_prefix(root).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "path escapes approved root",
+        )
+    })?;
     if root_relative.as_os_str().is_empty() || candidate_relative.as_os_str().is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "root and candidate must be distinct"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "root and candidate must be distinct",
+        ));
     }
 
     let root_c = CString::new(root_relative.as_os_str().as_bytes())
@@ -81,7 +92,10 @@ pub fn open_beneath(root: &Path, candidate: &Path) -> io::Result<File> {
     {
         use std::os::unix::fs::MetadataExt;
         if root_before.dev() != root_opened.dev() || root_before.ino() != root_opened.ino() {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "approved root changed"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "approved root changed",
+            ));
         }
     }
 
@@ -130,8 +144,8 @@ mod tests {
     #[test]
     fn open_descriptor_keeps_original_file_after_path_replacement() {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let root: PathBuf = std::env::temp_dir()
-            .join(format!("alpha-openat2-replace-{}-{id}", std::process::id()));
+        let root: PathBuf =
+            std::env::temp_dir().join(format!("alpha-openat2-replace-{}-{id}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let candidate = root.join("module.rs");
         let displaced = root.join("module.original.rs");
@@ -153,8 +167,8 @@ mod tests {
     #[test]
     fn opens_regular_file_beneath_root() {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let root: PathBuf = std::env::temp_dir()
-            .join(format!("alpha-openat2-safe-{}-{id}", std::process::id()));
+        let root: PathBuf =
+            std::env::temp_dir().join(format!("alpha-openat2-safe-{}-{id}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let candidate = root.join("safe.rs");
         fs::write(&candidate, "safe").unwrap();
