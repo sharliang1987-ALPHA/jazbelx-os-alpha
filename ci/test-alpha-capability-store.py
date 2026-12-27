@@ -2,6 +2,7 @@
 """Persistence and audit-history tests for the SQLite capability registry."""
 from pathlib import Path
 import sys
+import sqlite3
 import tempfile
 import unittest
 ROOT=Path(__file__).resolve().parents[1]
@@ -58,6 +59,16 @@ class PersistentCapabilityStoreTests(unittest.TestCase):
         reopened=PersistentCapabilityRegistry(self.db)
         self.assertEqual(reopened.get("workspace.reader").state,CapabilityState.DISABLED)
 
+    def test_tampered_lifecycle_state_fails_integrity_check(self):
+        self.store.propose(manifest(),raw_size=300)
+        connection=sqlite3.connect(self.db)
+        try:
+            connection.execute("UPDATE capabilities SET manifest_json=replace(manifest_json, \"proposed\", \"available\")")
+            connection.commit()
+        finally:
+            connection.close()
+        with self.assertRaises(RegistryError):
+            self.store.get("workspace.reader")
     def test_event_limit_is_bounded(self):
         with self.assertRaises(RegistryError):
             self.store.events("workspace.reader",limit=501)
