@@ -13,9 +13,10 @@ import stat
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
-from typing import Callable
+from typing import Callable, TYPE_CHECKING
 
-from .config import Settings
+if TYPE_CHECKING:
+    from .config import Settings
 from .permissions import PermissionBroker
 from .sandbox import SandboxRunner, SandboxUnavailable
 from .task_queue import TaskQueue
@@ -129,6 +130,7 @@ def run_forever(
 
 def main() -> int:
     """CLI: one-shot by default; persistent mode must be explicitly requested."""
+    from .config import Settings
     import argparse
     import json
     import signal
