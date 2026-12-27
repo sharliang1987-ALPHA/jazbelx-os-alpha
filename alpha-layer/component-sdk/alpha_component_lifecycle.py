@@ -37,7 +37,7 @@ TRANSITIONS = {
     "ROLLED_BACK": {"BUILD_PENDING"},
 }
 EVIDENCE_REQUIRED = {
-    "BUILT": {"artifact"},
+    "BUILT": {"artifact", "build_record"},
     "TESTED": {"test_report"},
     "APPROVED": {"approval_record"},
     "INTEGRATED": {"integration_record"},
@@ -126,6 +126,50 @@ def _current(events: list[dict], component_id: str, version: str, digest: str) -
     return matches[-1]["state"] if matches else None
 
 
+def _validate_built_evidence(base: Path, component_id: str, version: str, source_sha256: str) -> None:
+    def load(name: str) -> dict:
+        path = base / (name + ".json")
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise LifecycleError(name + ".json must be valid UTF-8 JSON.") from exc
+        if not isinstance(value, dict):
+            raise LifecycleError(name + ".json must contain a JSON object.")
+        return value
+
+    artifact = load("artifact")
+    for key, expected in {"schema_version": 1, "component_id": component_id, "version": version, "source_sha256": source_sha256}.items():
+        if artifact.get(key) != expected:
+            raise LifecycleError("Artifact evidence does not match registered " + key + ".")
+    digest = artifact.get("artifact_sha256")
+    if not isinstance(digest, str) or not HEX64.fullmatch(digest):
+        raise LifecycleError("Artifact evidence has an invalid artifact SHA-256.")
+    target = artifact.get("target_triple")
+    if target not in {"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"}:
+        raise LifecycleError("Artifact evidence has an unsupported target triple.")
+    if artifact.get("artifact_format") not in {"elf64", "ar-elf64"}:
+        raise LifecycleError("Artifact evidence has an unsupported artifact format.")
+    if type(artifact.get("artifact_size")) is not int or artifact["artifact_size"] <= 0:
+        raise LifecycleError("Artifact evidence has an invalid artifact size.")
+    if artifact.get("artifact_executed") is not False or artifact.get("installed") is not False:
+        raise LifecycleError("Artifact verifier evidence must attest no execution or installation.")
+    abi_digest = artifact.get("abi_profile_sha256")
+    if not isinstance(abi_digest, str) or not HEX64.fullmatch(abi_digest):
+        raise LifecycleError("Artifact evidence has an invalid ABI profile digest.")
+    build = load("build_record")
+    expected_build = {"schema_version": 1, "component_id": component_id, "version": version,
+        "source_sha256": source_sha256, "artifact_sha256": digest, "target_triple": target,
+        "abi_profile_sha256": abi_digest}
+    for key, expected in expected_build.items():
+        if build.get(key) != expected:
+            raise LifecycleError("Build record does not match artifact evidence: " + key + ".")
+    for key in ("build_executed", "isolation_verified", "toolchain_verified"):
+        if build.get(key) is not True:
+            raise LifecycleError("Build record must attest " + key + "=true.")
+    toolchain_digest = build.get("toolchain_sha256")
+    if not isinstance(toolchain_digest, str) or not HEX64.fullmatch(toolchain_digest):
+        raise LifecycleError("Build record has an invalid toolchain SHA-256.")
+
 def record_transition(
     *,
     component_id: str,
@@ -168,6 +212,8 @@ def record_transition(
             if candidate.stat().st_size > 1024 * 1024:
                 raise LifecycleError("Evidence file exceeds 1 MiB.")
             evidence[name] = {"file": candidate.name, "sha256": _digest_file(candidate)}
+        if target_state == "BUILT":
+            _validate_built_evidence(base, component_id, version, source_sha256)
 
     ledger = Path(ledger_path).expanduser()
     ledger.parent.mkdir(parents=True, exist_ok=True)
