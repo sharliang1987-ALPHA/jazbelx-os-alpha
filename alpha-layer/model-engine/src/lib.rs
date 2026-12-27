@@ -790,6 +790,19 @@ mod tests {
     }
 
     #[test]
+    fn extracts_uint64_context_length() {
+        let mut b = header(0, 2);
+        push_string(&mut b, b"general.architecture");
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, b"llama");
+        push_string(&mut b, b"llama.context_length");
+        b.extend_from_slice(&10u32.to_le_bytes()); // UINT64
+        b.extend_from_slice(&131_072u64.to_le_bytes());
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.context_length, Some(131_072));
+    }
+
+    #[test]
     fn diagnostic_api_reports_failure_offset_and_cause() {
         let mut data = fixture();
         data[0] = b'X';
