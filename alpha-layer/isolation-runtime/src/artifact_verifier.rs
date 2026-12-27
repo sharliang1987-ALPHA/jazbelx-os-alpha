@@ -77,7 +77,13 @@ fn verify_linux(
 ) -> Result<ArtifactVerification, ArtifactVerificationError> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
-    // Resolve the path first, then refuse a symlink at the final opened component.
+    // Reject a symlink supplied as the artifact itself before canonical resolution.
+    let supplied_metadata = fs::symlink_metadata(path)
+        .map_err(|_| ArtifactVerificationError::PathResolutionFailed)?;
+    if supplied_metadata.file_type().is_symlink() {
+        return Err(ArtifactVerificationError::SymlinkOrUnsupportedFile);
+    }
+    // Resolve parent components, then refuse a symlink at the final opened component.
     let canonical = fs::canonicalize(path)
         .map_err(|_| ArtifactVerificationError::PathResolutionFailed)?;
     let mut options = OpenOptions::new();
@@ -187,7 +193,7 @@ struct SockAddrAlg {
 }
 
 #[cfg(target_os = "linux")]
-unsafe extern "C" {
+extern "C" {
     fn socket(domain: i32, socket_type: i32, protocol: i32) -> i32;
     fn bind(fd: i32, address: *const SockAddrAlg, address_len: u32) -> i32;
     fn accept(fd: i32, address: *mut std::ffi::c_void, address_len: *mut u32) -> i32;
@@ -245,7 +251,7 @@ impl KernelSha256 {
             return Err(ArtifactVerificationError::KernelHashUnavailable);
         }
         let operation = OwnedFd(operation_fd);
-        Ok((socket, Self { operation, _socket: OwnedFd(-1) }))
+        Ok((socket, Self { operation }))
     }
 
     fn send(&self, bytes: &[u8], more: bool) -> Result<(), ArtifactVerificationError> {
