@@ -305,3 +305,14 @@ python3 alpha-layer/component-sdk/alpha_component_package.py alpha-layer/compone
 Four adversarial tests are defined in `ci/test-alpha-component-package.py`. They have not yet
 been executed. The package builder must remain blocked in real operation until BUILD ENGINE
 can produce authenticated build evidence from a verified isolated build.
+
+
+## Read-only component package inspector
+
+`alpha_component_package_inspector.py` inspects a component ZIP without extracting files or executing payloads. It rejects non-canonical paths, traversal, duplicate names, encrypted entries, directories, symbolic links, non-regular entries, compressed entries, unsupported or excessive sizes, unexpected files, malformed JSON and duplicate JSON keys.
+
+It recomputes the registered source-tree digest from packaged source bytes, verifies source count/size, recomputes the artifact SHA-256, and cross-checks artifact and build evidence against the package manifest. It reads entries through bounded streams and does not write package contents to disk.
+
+A successful inspection returns `STRUCTURALLY_VALID_UNTRUSTED`. It explicitly reports `signature_verified=false`, `trusted_provenance_verified=false` and `install_permitted=false`. This is intentional: the current package format has no cryptographic signature or authenticated BUILD ENGINE provenance. Structural consistency alone must never authorize installation.
+
+Eight package tests are defined in `ci/test-alpha-component-package.py`, including inspection success, path traversal rejection and payload tampering. They have not yet been executed. The package inspector is not an installer and must not be used to activate or load native code.
