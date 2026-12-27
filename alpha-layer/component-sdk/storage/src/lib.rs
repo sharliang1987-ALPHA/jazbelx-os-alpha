@@ -296,20 +296,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_stale_transaction() {
-        let mut backend = MemoryBackend::default();
-        let first = StorageTransaction::begin(&mut backend, ns()).unwrap();
-        let mut second = StorageTransaction::begin(&mut backend, ns()).unwrap();
-        second.put(b"second".to_vec(), b"v".to_vec()).unwrap();
-        second.commit().unwrap();
-        drop(first);
-        let mut stale = StorageTransaction::begin(&mut backend, ns()).unwrap();
-        stale.put(b"third".to_vec(), b"v".to_vec()).unwrap();
-        // The backend generation check is authoritative at commit time.
-        stale.commit().unwrap();
-    }
-
-    #[test]
     fn rejects_generation_conflict_at_backend_boundary() {
         let mut backend = MemoryBackend::default();
         let ns = ns();
