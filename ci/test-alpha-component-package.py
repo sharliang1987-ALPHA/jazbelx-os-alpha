@@ -3,6 +3,10 @@
 import hashlib
 import json
 import struct
+import base64
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -14,6 +18,7 @@ SDK = ROOT / "alpha-layer" / "component-sdk"
 sys.path.insert(0, str(SDK))
 from alpha_component_package import PackageError, build_package
 from alpha_component_package_inspector import PackageInspectionError, inspect_package
+from alpha_component_signature import SignatureError, verify_package_signature
 from alpha_component_registry import register_component
 
 
@@ -142,6 +147,84 @@ class ComponentPackageTests(unittest.TestCase):
                 target.writestr(item, data)
         with self.assertRaises(PackageInspectionError):
             inspect_package(str(rewritten))
+    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required for Ed25519 tests")
+    def test_ed25519_signature_verifies_only_for_trusted_key_and_exact_package(self):
+        self.build()
+        keys = self.base / "trusted-keys"
+        keys.mkdir()
+        private_key = keys / "test-private.pem"
+        public_key = keys / "test-public.pem"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(private_key)], check=True)
+        subprocess.run(["openssl", "pkey", "-in", str(private_key), "-pubout", "-out", str(public_key)], check=True)
+        os.chmod(private_key, 0o600)
+        der = subprocess.run(["openssl", "pkey", "-pubin", "-in", str(public_key), "-outform", "DER"], check=True, stdout=subprocess.PIPE).stdout
+        fingerprint = hashlib.sha256(der).hexdigest()
+        package_digest = hashlib.sha256(self.output.read_bytes()).hexdigest()
+        with zipfile.ZipFile(self.output, "r") as archive:
+            manifest_digest = hashlib.sha256(archive.read("META/manifest.json")).hexdigest()
+        key_id = "jazbelx-test-2026"
+        payload = (b"ALPHA-COMPONENT-PACKAGE-SIGNATURE-V1\n" + key_id.encode("ascii") + b"\n" +
+                   package_digest.encode("ascii") + b"\n" + manifest_digest.encode("ascii") + b"\n")
+        payload_path = self.base / "payload.bin"
+        signature_path = self.base / "signature.bin"
+        payload_path.write_bytes(payload)
+        subprocess.run(["openssl", "pkeyutl", "-sign", "-inkey", str(private_key), "-rawin",
+                        "-in", str(payload_path), "-out", str(signature_path)], check=True)
+        envelope_path = self.base / "package.sig.json"
+        envelope_path.write_text(json.dumps({
+            "schema_version": 1, "algorithm": "Ed25519", "key_id": key_id,
+            "package_sha256": package_digest, "manifest_sha256": manifest_digest,
+            "signature_base64": base64.b64encode(signature_path.read_bytes()).decode("ascii")
+        }), encoding="utf-8")
+        trust_path = self.base / "trust.json"
+        trust_path.write_text(json.dumps({
+            "schema_version": 1, "key_directory": str(keys),
+            "keys": [{"key_id": key_id, "status": "trusted",
+                      "public_key_path": str(public_key), "sha256_der": fingerprint}]
+        }), encoding="utf-8")
+        result = verify_package_signature(str(self.output), str(envelope_path), str(trust_path))
+        self.assertEqual(result["status"], "SIGNATURE_VALID")
+        self.assertTrue(result["signature_verified"])
+        self.assertFalse(result["install_permitted"])
+
+    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required for Ed25519 tests")
+    def test_ed25519_signature_rejects_package_byte_tampering(self):
+        self.build()
+        keys = self.base / "trusted-keys"
+        keys.mkdir()
+        private_key = keys / "private.pem"
+        public_key = keys / "public.pem"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(private_key)], check=True)
+        subprocess.run(["openssl", "pkey", "-in", str(private_key), "-pubout", "-out", str(public_key)], check=True)
+        der = subprocess.run(["openssl", "pkey", "-pubin", "-in", str(public_key), "-outform", "DER"], check=True, stdout=subprocess.PIPE).stdout
+        fingerprint = hashlib.sha256(der).hexdigest()
+        package_digest = hashlib.sha256(self.output.read_bytes()).hexdigest()
+        with zipfile.ZipFile(self.output, "r") as archive:
+            manifest_digest = hashlib.sha256(archive.read("META/manifest.json")).hexdigest()
+        key_id = "jazbelx-test-tamper"
+        payload = (b"ALPHA-COMPONENT-PACKAGE-SIGNATURE-V1\n" + key_id.encode("ascii") + b"\n" +
+                   package_digest.encode("ascii") + b"\n" + manifest_digest.encode("ascii") + b"\n")
+        payload_path = self.base / "payload.bin"
+        signature_path = self.base / "signature.bin"
+        payload_path.write_bytes(payload)
+        subprocess.run(["openssl", "pkeyutl", "-sign", "-inkey", str(private_key), "-rawin",
+                        "-in", str(payload_path), "-out", str(signature_path)], check=True)
+        envelope_path = self.base / "package.sig.json"
+        envelope_path.write_text(json.dumps({
+            "schema_version": 1, "algorithm": "Ed25519", "key_id": key_id,
+            "package_sha256": package_digest, "manifest_sha256": manifest_digest,
+            "signature_base64": base64.b64encode(signature_path.read_bytes()).decode("ascii")
+        }), encoding="utf-8")
+        trust_path = self.base / "trust.json"
+        trust_path.write_text(json.dumps({
+            "schema_version": 1, "key_directory": str(keys),
+            "keys": [{"key_id": key_id, "status": "trusted",
+                      "public_key_path": str(public_key), "sha256_der": fingerprint}]
+        }), encoding="utf-8")
+        self.output.write_bytes(self.output.read_bytes() + b"tampered")
+        with self.assertRaises(SignatureError):
+            verify_package_signature(str(self.output), str(envelope_path), str(trust_path))
+
     def test_rejects_modified_source_after_registration(self):
         (self.project / "src" / "lib.rs").write_text("tampered\n", encoding="utf-8")
         with self.assertRaises(PackageError):
