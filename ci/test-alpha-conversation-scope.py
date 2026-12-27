@@ -37,6 +37,31 @@ class ConversationScopeTests(unittest.TestCase):
         self.assertIn("separate capability, permission", prompt)
         self.assertIn("do not bypass", prompt)
 
+    def test_multimodal_creation_and_project_adaptation_are_in_scope(self):
+        prompt = MODULE.CONVERSATION_SYSTEM_PROMPT.lower()
+        for phrase in ("images, video, animation", "source code plus tests",
+                       "active project's confirmed brief", "preserve continuity"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prompt)
+
+    def test_project_continuity_distinguishes_decisions_from_proposals(self):
+        prompt = MODULE.CONVERSATION_SYSTEM_PROMPT.lower()
+        self.assertIn("confirmed decisions", prompt)
+        self.assertIn("suggestions, experiments, assumptions", prompt)
+        self.assertIn("stable project identity", prompt)
+
+    def test_cross_chat_memory_requires_authorized_retrieval_and_provenance(self):
+        prompt = MODULE.CONVERSATION_SYSTEM_PROMPT.lower()
+        self.assertIn("earlier chats belonging to the same user", prompt)
+        self.assertIn("authorized durable memory", prompt)
+        self.assertIn("never invent memories", prompt)
+        self.assertIn("explicit user decisions", prompt)
+
+    def test_no_claim_of_unavailable_media_or_memory_capabilities(self):
+        prompt = MODULE.CONVERSATION_SYSTEM_PROMPT.lower()
+        self.assertIn("unless the relevant capability ran", prompt)
+        self.assertIn("if cross-chat retrieval is unavailable or incomplete", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()
