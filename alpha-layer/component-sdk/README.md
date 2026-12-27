@@ -457,3 +457,12 @@ The result is `STORED_INACTIVE`. It does not change the active pointer, alter th
 The verifier is read-only. It does not repair files, change transaction state, update an active pointer, grant capabilities, activate a service or execute stored code. Its success result is `STORED_INACTIVE_VERIFIED`, not `ACTIVE`.
 
 Four tests are defined in `ci/test-alpha-component-store-verify.py`: successful store-and-verify, stored-artifact tampering, non-VERIFIED transaction rejection and missing-store rejection. These tests have not yet been executed.
+
+
+## Active component manager — read-only activation planning
+
+`alpha_component_activation.py` adds the active-component management boundary without performing activation. It first calls the independent immutable-store verifier and requires the journal transaction to remain exactly `VERIFIED`. It validates the current active pointer, captures both its generation and SHA-256, and prepares the next pointer generation for the exact verified artifact.
+
+The planner rejects a pointer belonging to another component, malformed pointer metadata, unsafe parent directories and generation overflow. Its intent is bound to the transaction, install-plan digest, stored artifact digest, expected current pointer generation/hash and canonical target pointer digest. The companion `inspect_active_component` reports pointer metadata only; it does not claim runtime health or execute the target.
+
+The result is `ACTIVATION_REVIEW_REQUIRED`. A separate activation authorization is mandatory. This module does not consume an activation nonce, write the active pointer, change the transaction journal, grant capabilities, start a service or execute code. The existing install approval is not reused as activation approval. Five tests are defined in `ci/test-alpha-component-activation.py`; they have not yet been executed.
