@@ -111,7 +111,13 @@ fn decode_mount_field(field: &str) -> Option<String> {
     Some(decoded)
 }
 
-fn parse_cgroup2_mountpoint(mountinfo: &str) -> Option<String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Cgroup2Mount {
+    root: String,
+    mountpoint: String,
+}
+
+fn parse_cgroup2_mount(mountinfo: &str) -> Option<Cgroup2Mount> {
     for line in mountinfo.lines() {
         let (left, right) = match line.split_once(" - ") {
             Some(parts) => parts,
@@ -120,13 +126,47 @@ fn parse_cgroup2_mountpoint(mountinfo: &str) -> Option<String> {
         if right.split_whitespace().next() != Some("cgroup2") { continue; }
         let fields: Vec<&str> = left.split_whitespace().collect();
         if fields.len() <= 4 { continue; }
-        if let Some(path) = decode_mount_field(fields[4]) { return Some(path); }
+        let root = decode_mount_field(fields[3])?;
+        let mountpoint = decode_mount_field(fields[4])?;
+        if !root.starts_with('/') || !mountpoint.starts_with('/') { continue; }
+        return Some(Cgroup2Mount { root, mountpoint });
     }
     None
 }
-fn cgroup2_mountpoint() -> Option<String> {
+
+fn parse_unified_cgroup_path(contents: &str) -> Option<String> {
+    let mut found: Option<String> = None;
+    for line in contents.lines() {
+        let (hierarchy, controllers, path) = line.split_once(':')?;
+        let (controllers, path) = controllers.split_once(':')?;
+        if hierarchy != "0" || !controllers.is_empty() { continue; }
+        if found.is_some() || !path.starts_with('/') { return None; }
+        if path.split('/').any(|part| part == "." || part == "..") { return None; }
+        found = Some(path.to_owned());
+    }
+    found
+}
+
+fn resolve_cgroup2_process_path(mount: &Cgroup2Mount, membership: &str) -> Option<String> {
+    let relative = if mount.root == "/" {
+        membership.strip_prefix('/')?
+    } else if membership == mount.root {
+        ""
+    } else {
+        membership.strip_prefix(&mount.root)?.strip_prefix('/')?
+    };
+    if relative.split('/').any(|part| part == "." || part == "..") { return None; }
+    let mut resolved = mount.mountpoint.trim_end_matches('/').to_owned();
+    if !relative.is_empty() {
+        resolved.push('/');
+        resolved.push_str(relative);
+    }
+    Some(if resolved.is_empty() { "/".to_owned() } else { resolved })
+}
+
+fn cgroup2_mount() -> Option<Cgroup2Mount> {
     let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
-    parse_cgroup2_mountpoint(&mountinfo)
+    parse_cgroup2_mount(&mountinfo)
 }
 fn current_uid() -> Option<u32> {
     let status = fs::read_to_string("/proc/self/status").ok()?;
@@ -196,8 +236,9 @@ pub fn collect_preflight() -> Report {
             }
         }
     }
-    match cgroup2_mountpoint() {
-        Some(mount) => {
+    match cgroup2_mount() {
+        Some(mount_info) => {
+            let mount = mount_info.mountpoint.clone();
             let controllers_path = format!("{mount}/cgroup.controllers");
             match read_trimmed(&controllers_path) {
                 Some(controllers) => {
@@ -234,7 +275,23 @@ pub fn collect_preflight() -> Report {
     checks.push(check("mount_pid_ipc_uts_network_namespaces", State::Unknown, "namespace creation and isolation have not been tested in a disposable child"));
     checks.push(check("seccomp_policy", State::Unknown, "no versioned workload profile is installed or tested"));
     checks.push(check("capability_drop", State::Unknown, "effective, permitted, inheritable and ambient capability sets have not been verified in the target execution context"));
-    checks.push(check("cgroup_delegation", State::Unknown, "controller advertisement does not prove delegated writable subtree; preflight will not create test cgroups"));
+    let delegation_evidence = match (
+        cgroup2_mount(),
+        fs::read_to_string("/proc/self/cgroup").ok().and_then(|value| parse_unified_cgroup_path(&value)),
+    ) {
+        (Some(mount), Some(membership)) => match resolve_cgroup2_process_path(&mount, &membership) {
+            Some(path) => {
+                let controllers = fs::read_to_string(format!("{path}/cgroup.controllers"))
+                    .map(|value| value.split_whitespace().collect::<Vec<_>>().join(" "));
+                let subtree = fs::read_to_string(format!("{path}/cgroup.subtree_control"))
+                    .map(|value| value.split_whitespace().collect::<Vec<_>>().join(" "));
+                format!("process cgroup resolved to {path}; controllers={controllers:?}; subtree_control={subtree:?}; writability and effective limits remain untested")
+            }
+            None => "cannot safely map process cgroup membership to the cgroup2 mount".to_owned(),
+        },
+        _ => "unified cgroup membership or cgroup2 mount information unavailable".to_owned(),
+    };
+    checks.push(check("cgroup_delegation", State::Unknown, delegation_evidence));
     checks.push(check("storage_quota", State::Unknown, "dedicated disposable workspace and effective quota are not configured"));
     checks.push(check("helper_integrity", State::Unknown, "installed helper ownership, mode, file capabilities and digest are not yet verified by the service manager"));
     Report { checks }
@@ -261,6 +318,37 @@ mod tests {
         let report = Report { checks: vec![check("sample", State::Error, "bad \"value\"\nnext")] };
         let json = report.to_json();
         assert!(json.contains("bad \\\"value\\\"\\nnext"));
+    }
+
+    #[test]
+    fn parses_unified_cgroup_membership_without_accepting_traversal() {
+        assert_eq!(
+            parse_unified_cgroup_path("0::/user.slice/user-1000.slice/session-2.scope\n"),
+            Some("/user.slice/user-1000.slice/session-2.scope".to_owned()),
+        );
+        assert_eq!(parse_unified_cgroup_path("0::/../../host"), None);
+        assert_eq!(parse_unified_cgroup_path("2:cpu:/legacy"), None);
+        assert_eq!(parse_unified_cgroup_path("0::relative"), None);
+    }
+    #[test]
+    fn resolves_process_cgroup_inside_mount_root() {
+        let mount = Cgroup2Mount {
+            root: "/user.slice".to_owned(),
+            mountpoint: "/sys/fs/cgroup".to_owned(),
+        };
+        assert_eq!(
+            resolve_cgroup2_process_path(&mount, "/user.slice/user-1000.slice/session.scope"),
+            Some("/sys/fs/cgroup/user-1000.slice/session.scope".to_owned()),
+        );
+        assert_eq!(resolve_cgroup2_process_path(&mount, "/system.slice"), None);
+    }
+    #[test]
+    fn cgroup_mount_parser_retains_mount_root_and_mountpoint() {
+        let input = "36 25 0:32 /user.slice /sys/fs/cgroup rw,nosuid - cgroup2 cgroup rw\n";
+        assert_eq!(
+            parse_cgroup2_mount(input),
+            Some(Cgroup2Mount { root: "/user.slice".to_owned(), mountpoint: "/sys/fs/cgroup".to_owned() }),
+        );
     }
     #[test] fn controller_parser_uses_tokens_not_substrings() {
         assert!(has_token("cpu memory pids io", "cpu"));
