@@ -15,20 +15,49 @@ pub const DEFAULT_MAX_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
 pub const DEFAULT_MAX_DEPTH: usize = 12;
 
 const EXCLUDED_DIRS: &[&str] = &[
-    ".git", ".hg", ".svn", ".idea", ".vscode", ".next", ".nuxt",
-    ".turbo", ".cache", ".venv", "venv", "node_modules", "vendor",
-    "target", "dist", "build", "coverage", "out", "Pods",
-    "__pycache__", ".pytest_cache", ".mypy_cache", ".gradle",
-    "DerivedData", "tmp", "temp", "logs", "secrets", "secret",
-    "credentials", "credential", ".ssh", ".aws", ".azure", ".kube",
-    ".docker", ".gnupg",
+    ".git",
+    ".hg",
+    ".svn",
+    ".idea",
+    ".vscode",
+    ".next",
+    ".nuxt",
+    ".turbo",
+    ".cache",
+    ".venv",
+    "venv",
+    "node_modules",
+    "vendor",
+    "target",
+    "dist",
+    "build",
+    "coverage",
+    "out",
+    "Pods",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".gradle",
+    "DerivedData",
+    "tmp",
+    "temp",
+    "logs",
+    "secrets",
+    "secret",
+    "credentials",
+    "credential",
+    ".ssh",
+    ".aws",
+    ".azure",
+    ".kube",
+    ".docker",
+    ".gnupg",
 ];
 
 const ALLOWED_EXTENSIONS: &[&str] = &[
-    "rs", "toml", "md", "mdx", "txt", "json", "yaml", "yml",
-    "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "java",
-    "kt", "kts", "cs", "cpp", "c", "h", "hpp", "dart", "gd",
-    "sql", "html", "css", "scss", "sh", "ps1", "bat", "xml",
+    "rs", "toml", "md", "mdx", "txt", "json", "yaml", "yml", "ts", "tsx", "js", "jsx", "mjs",
+    "cjs", "py", "go", "java", "kt", "kts", "cs", "cpp", "c", "h", "hpp", "dart", "gd", "sql",
+    "html", "css", "scss", "sh", "ps1", "bat", "xml",
 ];
 
 #[derive(Debug, Clone)]
@@ -118,23 +147,23 @@ impl SafeIndexer {
         let cancelled = Arc::new(AtomicBool::new(false));
         // Register before policy rehydration. A revoke before registration is
         // observed by active_policy(); a revoke after it signals this worker.
-        let root_ids = store.active_root_ids()
+        let root_ids = store
+            .active_root_ids()
             .map_err(|error| IndexError::Store(error.to_string()))?;
         for root_id in root_ids {
-            store.register_cancellation(&root_id, &cancelled)
+            store
+                .register_cancellation(&root_id, &cancelled)
                 .map_err(|error| IndexError::Store(error.to_string()))?;
         }
-        let policy = store.active_policy()
+        let policy = store
+            .active_policy()
             .map_err(|error| IndexError::Store(error.to_string()))?;
         Ok((policy, cancelled))
     }
 
     /// Convenience path for synchronous scans. Concurrent callers should use
     /// prepare_store_scan(), then move the detached session into their worker.
-    pub fn scan_store(
-        &self,
-        store: &crate::store::MemoryStore,
-    ) -> Result<IndexReport, IndexError> {
+    pub fn scan_store(&self, store: &crate::store::MemoryStore) -> Result<IndexReport, IndexError> {
         let (policy, cancelled) = self.prepare_store_scan(store)?;
         self.scan(&policy, cancelled)
     }
@@ -225,7 +254,9 @@ impl SafeIndexer {
                             report.cancelled = true;
                             break;
                         }
-                        let remaining = self.limits.max_total_bytes
+                        let remaining = self
+                            .limits
+                            .max_total_bytes
                             .saturating_sub(report.bytes_examined);
                         if snapshot.size_bytes > remaining {
                             report.limit_reached = true;
@@ -240,8 +271,8 @@ impl SafeIndexer {
                             size_bytes: snapshot.size_bytes,
                             modified_unix_seconds: snapshot.modified_unix_seconds,
                         };
-                        report.bytes_examined = report.bytes_examined
-                            .saturating_add(metadata.size_bytes);
+                        report.bytes_examined =
+                            report.bytes_examined.saturating_add(metadata.size_bytes);
 
                         // Close the revocation window immediately before the
                         // report mutation; no accepted entry after cancellation.
@@ -283,7 +314,8 @@ mod tests {
 
     fn temp_dir(label: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
-            "alpha-memory-indexer-{}-{label}", std::process::id()
+            "alpha-memory-indexer-{}-{label}",
+            std::process::id()
         ));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
@@ -300,12 +332,16 @@ mod tests {
 
         let policy = ConsentPolicy::new();
         let indexer = SafeIndexer::default();
-        let denied = indexer.scan(&policy, Arc::new(AtomicBool::new(false))).unwrap();
+        let denied = indexer
+            .scan(&policy, Arc::new(AtomicBool::new(false)))
+            .unwrap();
         assert!(denied.files_accepted.is_empty());
 
         let mut approved = ConsentPolicy::new();
         approved.grant_root(&root).unwrap();
-        let report = indexer.scan(&approved, Arc::new(AtomicBool::new(false))).unwrap();
+        let report = indexer
+            .scan(&approved, Arc::new(AtomicBool::new(false)))
+            .unwrap();
         assert_eq!(report.files_accepted.len(), 1);
         assert_eq!(report.files_accepted[0].size_bytes, 12);
         fs::remove_dir_all(root).unwrap();
@@ -328,9 +364,17 @@ mod tests {
 
         let mut policy = ConsentPolicy::new();
         policy.grant_root(&root).unwrap();
-        let report = SafeIndexer::default().scan(&policy, Arc::new(AtomicBool::new(false))).unwrap();
-        let names: Vec<_> = report.files_accepted.iter()
-            .filter_map(|file| file.canonical_path.file_name().and_then(|name| name.to_str()))
+        let report = SafeIndexer::default()
+            .scan(&policy, Arc::new(AtomicBool::new(false)))
+            .unwrap();
+        let names: Vec<_> = report
+            .files_accepted
+            .iter()
+            .filter_map(|file| {
+                file.canonical_path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+            })
             .collect();
 
         assert!(names.contains(&"kept.rs"));
@@ -346,7 +390,9 @@ mod tests {
         let root = temp_dir("revocation-session");
         fs::write(root.join("main.rs"), "fn main() {}").unwrap();
         let mut store = crate::store::MemoryStore::in_memory().unwrap();
-        store.register_project("p1", "Project", "now").unwrap();
+        store
+            .create_project_for_principal("p1", "Project", "owner", "now")
+            .unwrap();
         store.grant_root("p1", "root1", &root, "now").unwrap();
 
         let indexer = SafeIndexer::default();
@@ -382,8 +428,11 @@ mod tests {
             max_files: 2,
             max_total_bytes: 1024,
             max_depth: 2,
-        }).unwrap();
-        let report = indexer.scan(&policy, Arc::new(AtomicBool::new(false))).unwrap();
+        })
+        .unwrap();
+        let report = indexer
+            .scan(&policy, Arc::new(AtomicBool::new(false)))
+            .unwrap();
         assert_eq!(report.files_accepted.len(), 2);
         assert!(report.limit_reached);
         fs::remove_dir_all(root).unwrap();
@@ -396,9 +445,14 @@ mod tests {
         fs::write(root.join(".env"), "TOKEN=private").unwrap();
         let mut policy = ConsentPolicy::new();
         policy.grant_root(&root).unwrap();
-        let report = SafeIndexer::default().scan(&policy, Arc::new(AtomicBool::new(false))).unwrap();
+        let report = SafeIndexer::default()
+            .scan(&policy, Arc::new(AtomicBool::new(false)))
+            .unwrap();
         assert_eq!(report.files_accepted.len(), 1);
-        assert!(!report.files_accepted.iter().any(|file| file.canonical_path.file_name().is_some_and(|name| name == ".env")));
+        assert!(!report.files_accepted.iter().any(|file| file
+            .canonical_path
+            .file_name()
+            .is_some_and(|name| name == ".env")));
         fs::remove_dir_all(root).unwrap();
     }
 }
