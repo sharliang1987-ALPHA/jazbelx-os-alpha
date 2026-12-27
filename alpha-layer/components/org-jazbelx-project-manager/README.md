@@ -1,6 +1,6 @@
 # ALPHA Project Manager 0.1.0
 
-First native ALPHA domain component. This is a dependency-free Rust library implementing project metadata operations over an injected repository abstraction.
+First native ALPHA domain component. This Rust library implements project metadata operations over an injected repository abstraction and includes a trusted Runtime adapter for ALPHA Native Storage.
 
 ## Implemented
 
@@ -9,17 +9,20 @@ First native ALPHA domain component. This is a dependency-free Rust library impl
 - Stable ID-ordered listing.
 - Optimistic revision checks for update, state transition and deletion.
 - Repository trait separates domain behavior from storage technology.
-- In-memory BTreeMap repository for the first implementation.
-- Nine Rust unit tests are defined in src/lib.rs.
+- In-memory BTreeMap repository for isolated domain tests.
+- Journal-backed repository using ALPHA Native Storage, with atomic project record + next-ID updates.
+- Persistent ID allocation is recovered during ProjectManager initialization.
+- Two adapter tests are defined in src/storage.rs; nine domain tests remain in src/lib.rs.
 
 ## Explicit limitations
 
-- The current repository is memory-only. Data is lost when the process exits.
-- No SQLite, filesystem, network, process, service, or host access is implemented.
+- MemoryProjectRepository remains volatile; persistence requires explicitly constructing JournalProjectRepository in trusted Runtime code.
+- The journal backend is single-process/single-writer and still lacks compaction, snapshot pruning, authenticated integrity and cross-process locking.
+- No SQLite, network, process, service, component ABI entry points or dynamic loading are implemented.
 - No concurrent/shared repository implementation is included.
 - No component ABI entry points or dynamic loading are implemented.
 - No build, test, registration, installation or activation has been performed.
 
 ## Next integration boundary
 
-A persistent repository must implement ProjectRepository behind a separately reviewed storage adapter. It must use an approved ALPHA-owned storage capability, bounded transactions, atomic durability, migration/version policy, corruption handling and recovery tests. The domain component must not choose arbitrary host paths or open files itself.
+The JournalProjectRepository implements ProjectRepository through the trusted ALPHA Native Storage backend. The Runtime supplies and protects the storage root; the domain component does not choose arbitrary host paths or open files. Schema migration/version policy and a verified cross-process concurrency model remain future work. The adapter tests are authored but have not been compiled or executed.
