@@ -51,6 +51,7 @@ class ComponentTransactionTests(unittest.TestCase):
     def run_transaction(self):
         with patch.object(transaction, "reserve_approved_transaction", return_value=self.reservation), \
              patch.object(transaction, "stage_verified_package", return_value=self.inventory), \
+             patch.object(transaction, "record_stage_receipt"), \
              patch.object(transaction, "transition_transaction") as transition:
             result = transaction.prepare_component_transaction(
                 package_path="unused", plan={}, approval_path="unused",
@@ -72,6 +73,7 @@ class ComponentTransactionTests(unittest.TestCase):
     def test_stage_failure_aborts_reserved_transaction(self):
         with patch.object(transaction, "reserve_approved_transaction", return_value=self.reservation), \
              patch.object(transaction, "stage_verified_package", side_effect=transaction.StageError("bad package")), \
+             patch.object(transaction, "record_stage_receipt"), \
              patch.object(transaction, "transition_transaction") as transition:
             with self.assertRaises(transaction.TransactionError):
                 transaction.prepare_component_transaction(
@@ -84,6 +86,7 @@ class ComponentTransactionTests(unittest.TestCase):
     def test_post_stage_verification_failure_requires_recovery(self):
         with patch.object(transaction, "reserve_approved_transaction", return_value=self.reservation), \
              patch.object(transaction, "stage_verified_package", return_value=self.inventory), \
+             patch.object(transaction, "record_stage_receipt"), \
              patch.object(transaction, "_verify_stage_inventory", side_effect=transaction.TransactionError("tampered")), \
              patch.object(transaction, "transition_transaction") as transition:
             with self.assertRaises(transaction.TransactionError):
