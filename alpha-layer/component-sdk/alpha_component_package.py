@@ -12,6 +12,7 @@ from pathlib import Path
 
 from alpha_component_registry import list_components, _tree_digest
 from alpha_component_validate import validate_component
+from alpha_component_artifact import verify_artifact, ArtifactError
 
 MAX_FILES = 10_000
 MAX_SOURCE_BYTES = 64 * 1024 * 1024
@@ -111,6 +112,20 @@ def build_package(*, component_dir: str | Path, components_root: str | Path,
             raise PackageError("Artifact evidence has an invalid " + key)
     if artifact_evidence.get("build_executed") is not False:
         raise PackageError("Artifact verifier must attest that it did not build the artifact.")
+    try:
+        verified_artifact = verify_artifact(
+            artifact_path=artifact, artifact_root=artifact_root,
+            component_id=report.component_id, version=report.version,
+            source_sha256=source_digest,
+            target_triple=artifact_evidence["target_triple"],
+            abi_profile_sha256=artifact_evidence["abi_profile_sha256"],
+        )
+    except (ArtifactError, OSError, ValueError) as exc:
+        raise PackageError("Native artifact verification failed: " + str(exc)) from exc
+    if verified_artifact["artifact_sha256"] != artifact_digest:
+        raise PackageError("Artifact digest changed during independent verification.")
+    if verified_artifact["artifact_format"] != artifact_evidence.get("artifact_format"):
+        raise PackageError("Artifact format does not match independently verified bytes.")
 
     expected = {
         "schema_version": 1, "component_id": report.component_id,
