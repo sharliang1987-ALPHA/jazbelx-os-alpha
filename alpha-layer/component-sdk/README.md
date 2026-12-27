@@ -1,0 +1,44 @@
+# ALPHA Native Component SDK
+
+Estado: contrato inicial y plantilla Rust; no es todavía un compilador ni un instalador operativo.
+
+El SDK permite definir componentes nativos de ALPHA como proyectos versionados y reproducibles. Un componente puede ser una biblioteca Rust, un servicio supervisado, una herramienta CLI o, en fases posteriores, un módulo del sistema. No se permite que un componente se declare a sí mismo instalado, aprobado o privilegiado.
+
+## Tipos iniciales
+- `rust-library`: biblioteca Rust enlazada por consumidores explícitos.
+- `user-service`: servicio de usuario supervisado por ALPHA Runtime.
+- `cli-tool`: ejecutable invocable mediante un contrato de capacidades.
+- `system-service`: servicio de sistema; requiere revisión y autorización administrativa explícita.
+
+## Estructura mínima
+```text
+my-component/
+  component.toml
+  Cargo.toml
+  src/lib.rs
+  tests/
+```
+
+`component.toml` declara identidad, versión, tipo, API, efectos, permisos solicitados, dependencias y objetivo de compilación. La declaración no concede permisos.
+
+## Ciclo de vida obligatorio
+1. Crear desde una plantilla versionada.
+2. Validar manifiesto, fuentes, dependencias y licencias.
+3. Resolver toolchain offline fijada por hash.
+4. Compilar en BUILD ENGINE únicamente cuando exista aislamiento nativo verificado.
+5. Ejecutar pruebas en perfil aislado y producir reporte firmado/hash.
+6. Generar SBOM, provenance y hashes del artefacto.
+7. Registrar como `PROPOSED`, luego `VALIDATED`.
+8. Revisión humana para componentes con efectos sensibles o integración de sistema.
+9. Autorizar capacidades por separado en Permission Broker.
+10. Instalar de forma transaccional en staging, activar mediante Runtime/OS integration y conservar rollback.
+
+## Límites actuales
+- La plantilla no se compila en el host.
+- BUILD ENGINE bloquea la ejecución hasta que exista un backend Linux aislado, probado y verificado.
+- No hay instalador nativo ni ABI estable de plugins todavía.
+- No se cargan bibliotecas dinámicas arbitrarias dentro del proceso del Agent.
+- El contrato de componentes no reemplaza Runtime, Permission Broker ni BUILD ENGINE.
+
+## Primer objetivo
+Estabilizar un ABI de componentes Rust basado inicialmente en bibliotecas versionadas y llamadas explícitas desde consumidores autorizados. Mantener procesos separados para componentes que necesiten servicios, red o efectos sobre el sistema.
