@@ -114,7 +114,7 @@ impl ProcessSupervisor {
         // paths outside the approved root and would bypass executable policy.
         let mut magic = [0u8; 4];
         fs::File::open(&path)?.read_exact(&mut magic)?;
-        if magic != *b"\\x7fELF" {
+        if magic != *b"\x7fELF" {
             return Err(SupervisorError::ExecutableFormatUnsupported);
         }
 
