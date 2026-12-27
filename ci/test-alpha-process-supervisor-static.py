@@ -27,13 +27,17 @@ def main() -> None:
     require("managed.child.kill()" in SOURCE and "managed.child.wait()" in SOURCE,
             "stop must terminate and reap the child")
     require("managed.pid == peer.pid" in SOURCE, "peer PID must match exact managed process")
+    require("managed.child.try_wait()" in SOURCE and "managed.state = ProcessState::Exited" in SOURCE,
+            "exited process must lose peer authorization")
+    require("let mut child = command.spawn()?" in SOURCE,
+            "spawned process handle must remain available for cleanup")
     require("managed.uid == peer.uid" in SOURCE and "managed.gid == peer.gid" in SOURCE,
             "peer UID/GID must match launch credentials")
     require("MAX_ARGUMENTS" in SOURCE and "MAX_ARGUMENT_BYTES" in SOURCE,
             "argument input must be bounded")
     require("impl Drop for ProcessSupervisor" in SOURCE, "supervisor drop must clean up managed children")
     require('[dependencies]' in MANIFEST, "crate manifest missing")
-    print("PASS: ALPHA process supervisor static contract (15 assertions)")
+    print("PASS: ALPHA process supervisor static contract (17 assertions)")
 
 
 if __name__ == "__main__":
