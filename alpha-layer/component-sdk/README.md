@@ -397,3 +397,14 @@ The state machine records `APPROVED_RESERVED`, `STAGING`, `STAGED`, `VERIFYING`,
 The journal is an authorization/recovery record only. It does not extract packages, write component files, grant permissions, activate services, execute code, or perform rollback. `permissions_granted` and `install_permitted` remain false. A later installer must bind every filesystem operation to this transaction ID and plan digest, and must only record completion after independently verifying the resulting filesystem state.
 
 Six tests are defined in `ci/test-alpha-component-journal.py`: atomic nonce reservation, replay rejection, durable transition validation, rejection of false rollback completion, symlink-path rejection, and changed-plan rejection. Tests have not yet been executed.
+
+
+## Verified component package staging
+
+`alpha_component_stage.py` re-runs the structural package inspector, checks the package SHA-256 and component/source/artifact identities against the canonical reviewed plan digest, then extracts into a newly created private staging directory under an existing trusted staging root. It uses directory file descriptors, `O_NOFOLLOW`, exclusive file creation, bounded streaming reads, regular-file-only ZIP checks, per-entry SHA-256 verification, `fsync`, read-only staged files, and a final artifact digest check.
+
+The package format currently accepts only uncompressed regular ZIP entries; staging independently rechecks entry types and rejects traversal paths, duplicates, unexpected entries, encrypted entries, directories, symlinks, special files, oversized entries and total-size overflow. On an extraction or verification error, the newly created staging directory is removed.
+
+Successful output is `STAGED_NOT_INSTALLED`. The stage inventory records every path, size and SHA-256 and is itself hashed. Staging modifies only its dedicated temporary area; it does not write the component installation root, update the registry or lifecycle ledger, consume an approval nonce, grant permissions, activate services or execute code. A future transaction orchestrator must connect this stage to the journal and revalidate the inventory before atomic promotion.
+
+Five tests are defined in `ci/test-alpha-component-stage.py`: successful staging and rehash, package digest mismatch, symlinked staging root, path traversal with cleanup, and invalid authorization state. They have not yet been executed.
