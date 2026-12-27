@@ -18,7 +18,7 @@ from alpha_component_package_inspector import inspect_package, PackageInspection
 
 MAX_TRUST_STORE = 256 * 1024
 MAX_SIGNATURE_FILE = 16 * 1024
-DOMAIN = b"ALPHA-COMPONENT-PACKAGE-SIGNATURE-V1\\n"
+DOMAIN = b"ALPHA-COMPONENT-PACKAGE-SIGNATURE-V1\n"
 
 class SignatureError(ValueError):
     pass
@@ -116,7 +116,7 @@ def verify_package_signature(package_path, signature_path, trust_store_path):
     try: signature = base64.b64decode(envelope["signature_base64"], validate=True)
     except (ValueError, TypeError) as exc: raise SignatureError("Signature is not valid base64.") from exc
     if len(signature) != 64: raise SignatureError("Ed25519 signature must be exactly 64 bytes.")
-    payload = DOMAIN + key_id.encode("ascii") + b"\\n" + package_digest.encode("ascii") + b"\\n" + manifest_digest.encode("ascii") + b"\\n"
+    payload = DOMAIN + key_id.encode("ascii") + b"\n" + package_digest.encode("ascii") + b"\n" + manifest_digest.encode("ascii") + b"\n"
     with tempfile.TemporaryDirectory(prefix="alpha-signature-") as directory:
         root = Path(directory)
         payload_path = root / "payload.bin"; signature_bin = root / "signature.bin"
