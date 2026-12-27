@@ -11,7 +11,12 @@ import json
 import os
 import re
 import stat
+import sys
 from pathlib import Path
+
+_BUILD_ENGINE_ROOT = Path(__file__).resolve().parents[1] / "build-engine"
+if str(_BUILD_ENGINE_ROOT) not in sys.path:
+    sys.path.insert(0, str(_BUILD_ENGINE_ROOT))
 
 from alpha_component_validate import validate_component, ComponentValidationError
 from alpha_build_engine.core import load_registry, verify_toolchain, RegistryError
