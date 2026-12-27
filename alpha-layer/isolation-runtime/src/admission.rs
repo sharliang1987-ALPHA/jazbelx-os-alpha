@@ -1,0 +1,264 @@
+//! Fail-closed admission decision for native component execution.
+//!
+//! This module does not perform verification itself. Only trusted Runtime code
+//! inside this crate may construct AdmissionEvidence after obtaining evidence
+//! from the artifact verifier, manifest parser, capability manager and active
+//! kernel probes. An admission result is not yet wired to ProcessSupervisor.
+use crate::profile::{CompiledIsolationProfile, ComponentClass};
+use crate::{Report, State};
+use std::collections::BTreeSet;
+
+const REQUIRED_KERNEL_CHECKS: &[&str] = &[
+    "kernel_os",
+    "architecture",
+    "user_namespace_active_probe",
+    "user_namespace_probe_child_reaped",
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AdmissionDenial {
+    InvalidArtifactDigest,
+    ArtifactIntegrityNotVerified,
+    ArtifactSignatureNotVerified,
+    ComponentIdentityMismatch,
+    ComponentClassMismatch,
+    ProfileExecutionNotPrepared,
+    MissingCapabilityGrant(String),
+    KernelEvidenceMissing(String),
+    KernelEvidenceNotAvailable(String),
+    CgroupNotVerified,
+    SeccompNotVerified,
+    NamespaceIsolationNotVerified,
+    FilesystemIsolationNotVerified,
+    PrivilegeDropNotVerified,
+    ProcessTreeControlNotVerified,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdmissionPermit {
+    component_id: String,
+    artifact_sha256: String,
+    profile_id: String,
+    profile_version: u16,
+    component_class: ComponentClass,
+}
+
+impl AdmissionPermit {
+    pub fn component_id(&self) -> &str { &self.component_id }
+    pub fn artifact_sha256(&self) -> &str { &self.artifact_sha256 }
+    pub fn profile_id(&self) -> &str { &self.profile_id }
+    pub fn profile_version(&self) -> u16 { self.profile_version }
+    pub fn component_class(&self) -> ComponentClass { self.component_class }
+}
+
+/// Evidence is intentionally unconstructible outside this crate. A future
+/// Runtime integration must create it only from independently verified sources.
+pub struct AdmissionEvidence {
+    component_id: String,
+    manifest_component_id: String,
+    manifest_class: ComponentClass,
+    artifact_sha256: String,
+    artifact_integrity_verified: bool,
+    artifact_signature_verified: bool,
+    requested_capabilities: BTreeSet<String>,
+    granted_capabilities: BTreeSet<String>,
+    kernel_report: Report,
+    cgroup_scope_verified: bool,
+    seccomp_installed_and_verified: bool,
+    namespace_isolation_verified: bool,
+    filesystem_isolation_verified: bool,
+    privilege_drop_verified: bool,
+    process_tree_control_verified: bool,
+}
+
+impl AdmissionEvidence {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn from_runtime(
+        component_id: String,
+        manifest_component_id: String,
+        manifest_class: ComponentClass,
+        artifact_sha256: String,
+        artifact_integrity_verified: bool,
+        artifact_signature_verified: bool,
+        requested_capabilities: BTreeSet<String>,
+        granted_capabilities: BTreeSet<String>,
+        kernel_report: Report,
+        cgroup_scope_verified: bool,
+        seccomp_installed_and_verified: bool,
+        namespace_isolation_verified: bool,
+        filesystem_isolation_verified: bool,
+        privilege_drop_verified: bool,
+        process_tree_control_verified: bool,
+    ) -> Self {
+        Self {
+            component_id, manifest_component_id, manifest_class, artifact_sha256,
+            artifact_integrity_verified, artifact_signature_verified,
+            requested_capabilities, granted_capabilities, kernel_report,
+            cgroup_scope_verified, seccomp_installed_and_verified,
+            namespace_isolation_verified, filesystem_isolation_verified,
+            privilege_drop_verified, process_tree_control_verified,
+        }
+    }
+}
+
+pub fn evaluate_admission(
+    profile: &CompiledIsolationProfile,
+    evidence: AdmissionEvidence,
+) -> Result<AdmissionPermit, Vec<AdmissionDenial>> {
+    let mut denials = Vec::new();
+    if !is_sha256_hex(&evidence.artifact_sha256) {
+        denials.push(AdmissionDenial::InvalidArtifactDigest);
+    }
+    if !evidence.artifact_integrity_verified {
+        denials.push(AdmissionDenial::ArtifactIntegrityNotVerified);
+    }
+    if !evidence.artifact_signature_verified {
+        denials.push(AdmissionDenial::ArtifactSignatureNotVerified);
+    }
+    if evidence.component_id != evidence.manifest_component_id
+        || profile_component_id_is_invalid(&evidence.component_id)
+    {
+        denials.push(AdmissionDenial::ComponentIdentityMismatch);
+    }
+    if profile.component_class != evidence.manifest_class {
+        denials.push(AdmissionDenial::ComponentClassMismatch);
+    }
+    if profile.execution_permitted {
+        denials.push(AdmissionDenial::ProfileExecutionNotPrepared);
+    }
+    for requested in evidence.requested_capabilities.difference(&evidence.granted_capabilities) {
+        denials.push(AdmissionDenial::MissingCapabilityGrant(requested.clone()));
+    }
+    for required in REQUIRED_KERNEL_CHECKS {
+        match evidence.kernel_report.checks.iter().find(|check| check.name == *required) {
+            None => denials.push(AdmissionDenial::KernelEvidenceMissing((*required).to_owned())),
+            Some(check) if check.state != State::Available => denials.push(
+                AdmissionDenial::KernelEvidenceNotAvailable((*required).to_owned())
+            ),
+            Some(_) => {}
+        }
+    }
+    if !evidence.cgroup_scope_verified { denials.push(AdmissionDenial::CgroupNotVerified); }
+    if !evidence.seccomp_installed_and_verified { denials.push(AdmissionDenial::SeccompNotVerified); }
+    if !evidence.namespace_isolation_verified { denials.push(AdmissionDenial::NamespaceIsolationNotVerified); }
+    if !evidence.filesystem_isolation_verified { denials.push(AdmissionDenial::FilesystemIsolationNotVerified); }
+    if !evidence.privilege_drop_verified { denials.push(AdmissionDenial::PrivilegeDropNotVerified); }
+    if !evidence.process_tree_control_verified { denials.push(AdmissionDenial::ProcessTreeControlNotVerified); }
+
+    if !denials.is_empty() {
+        return Err(denials);
+    }
+    Ok(AdmissionPermit {
+        component_id: evidence.component_id,
+        artifact_sha256: evidence.artifact_sha256,
+        profile_id: profile.profile_id.clone(),
+        profile_version: profile.version,
+        component_class: profile.component_class,
+    })
+}
+
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn profile_component_id_is_invalid(value: &str) -> bool {
+    value.is_empty() || value.len() > 64
+        || !value.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        || !value.as_bytes().first().map_or(false, |byte| byte.is_ascii_lowercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Check, Report, State};
+    use crate::profile::{CompiledIsolationProfile, NamespacePolicy};
+    use crate::resource_policy::ResourcePolicy;
+    use crate::seccomp::{CompiledSeccompPolicy, BpfInstruction, AUDIT_ARCH_X86_64, SECCOMP_RET_ERRNO, EPERM};
+
+    fn profile() -> CompiledIsolationProfile {
+        CompiledIsolationProfile {
+            profile_id: "worker-v1".to_owned(),
+            version: 1,
+            component_class: ComponentClass::Worker,
+            namespaces: NamespacePolicy { user: true, mount: true, pid: true, ipc: true, uts: true, network: false },
+            cgroup: ResourcePolicy {
+                memory_max_bytes: 256 * 1024 * 1024, memory_high_bytes: 192 * 1024 * 1024,
+                cpu_quota_us: 50_000, cpu_period_us: 100_000, pids_max: 32,
+            }.cgroup_v2_plan().unwrap(),
+            seccomp: CompiledSeccompPolicy {
+                profile_id: "worker-v1".to_owned(), architecture: AUDIT_ARCH_X86_64,
+                requires_no_new_privs: true, default_action: SECCOMP_RET_ERRNO | EPERM,
+                instructions: vec![BpfInstruction { code: 0, jt: 0, jf: 0, k: 0 }],
+            },
+            execution_permitted: false,
+        }
+    }
+
+    fn evidence() -> AdmissionEvidence {
+        AdmissionEvidence::from_runtime(
+            "alpha-worker-1".to_owned(), "alpha-worker-1".to_owned(),
+            ComponentClass::Worker, "a".repeat(64), true, true,
+            ["storage.read".to_owned()].into_iter().collect(),
+            ["storage.read".to_owned(), "logging.write".to_owned()].into_iter().collect(),
+            Report { checks: REQUIRED_KERNEL_CHECKS.iter().map(|name| Check {
+                name, state: State::Available, evidence: "verified".to_owned(),
+            }).collect() },
+            true, true, true, true, true, true,
+        )
+    }
+
+    #[test]
+    fn admits_only_when_every_independent_gate_is_verified() {
+        let permit = evaluate_admission(&profile(), evidence()).unwrap();
+        assert_eq!(permit.component_id(), "alpha-worker-1");
+        assert_eq!(permit.profile_id(), "worker-v1");
+        assert_eq!(permit.profile_version(), 1);
+    }
+
+    #[test]
+    fn rejects_missing_capability_grant() {
+        let mut value = evidence();
+        value.granted_capabilities.clear();
+        assert!(evaluate_admission(&profile(), value).unwrap_err().contains(
+            &AdmissionDenial::MissingCapabilityGrant("storage.read".to_owned())
+        ));
+    }
+
+    #[test]
+    fn rejects_unavailable_or_missing_kernel_evidence() {
+        let mut value = evidence();
+        value.kernel_report.checks.retain(|check| check.name != "architecture");
+        assert!(evaluate_admission(&profile(), value).unwrap_err().contains(
+            &AdmissionDenial::KernelEvidenceMissing("architecture".to_owned())
+        ));
+        let mut value = evidence();
+        value.kernel_report.checks[0].state = State::Unknown;
+        assert!(evaluate_admission(&profile(), value).unwrap_err().contains(
+            &AdmissionDenial::KernelEvidenceNotAvailable("kernel_os".to_owned())
+        ));
+    }
+
+    #[test]
+    fn rejects_unverified_artifact_identity_and_isolation() {
+        let mut value = evidence();
+        value.artifact_sha256 = "not-a-digest".to_owned();
+        value.artifact_signature_verified = false;
+        value.cgroup_scope_verified = false;
+        value.seccomp_installed_and_verified = false;
+        let denials = evaluate_admission(&profile(), value).unwrap_err();
+        assert!(denials.contains(&AdmissionDenial::InvalidArtifactDigest));
+        assert!(denials.contains(&AdmissionDenial::ArtifactSignatureNotVerified));
+        assert!(denials.contains(&AdmissionDenial::CgroupNotVerified));
+        assert!(denials.contains(&AdmissionDenial::SeccompNotVerified));
+    }
+
+    #[test]
+    fn rejects_manifest_identity_and_class_mismatch() {
+        let mut value = evidence();
+        value.manifest_component_id = "other-component".to_owned();
+        value.manifest_class = ComponentClass::Network;
+        let denials = evaluate_admission(&profile(), value).unwrap_err();
+        assert!(denials.contains(&AdmissionDenial::ComponentIdentityMismatch));
+        assert!(denials.contains(&AdmissionDenial::ComponentClassMismatch));
+    }
+}
