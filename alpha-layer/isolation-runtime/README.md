@@ -190,3 +190,23 @@ parser now handles missing tokens explicitly rather than using the Rust `?` oper
 tuple-returning function. Empty limit strings are rejected. Regression tests cover these
 cases. This was a source review correction; it is not a substitute for `cargo test` and has
 not yet been compiler-validated.
+
+
+## Declarative resource policy planner
+
+The native `resource_policy` module validates bounded memory, CPU and PID budgets and
+produces the exact values intended for cgroup v2 files (`memory.max`, `memory.high`,
+`cpu.max` and `pids.max`). The planner is pure: it performs no filesystem access, creates
+no cgroup, moves no process and grants no execution permission. Invalid or out-of-range
+policies fail before a plan is returned.
+
+Initial policy bounds are deliberately conservative and are implementation defaults, not
+claims about host capacity: memory 16 MiB–64 GiB, CPU period 1,000–1,000,000 microseconds,
+nonzero CPU quota, and 1–4,096 processes. The caller must still select budgets based on
+available host resources and project requirements. I/O policy and effective ancestor-limit
+calculation remain future work.
+
+Six unit tests cover plan generation, memory bounds, memory.high relationships, CPU quota
+and period, PID bounds, and rejection of invalid plans. They are source-only until `cargo
+test` is executed on a compatible Rust toolchain.
+
