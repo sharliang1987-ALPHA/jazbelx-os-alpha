@@ -41,3 +41,18 @@ Estas pruebas unitarias cubren lógica de estados y serialización; no prueban a
 ## Protocolo compartido
 
 El codec de tramas v1 está implementado en `src/frame.rs`: longitud de 4 bytes big-endian, payload opaco de 1 a 65.536 bytes y rechazo de longitudes inválidas, truncamiento y datos sobrantes. No interpreta JSON, no autoriza operaciones, no abre sockets y no ejecuta procesos. El contrato está en `PROTOCOL-V1.md`. La interfaz de solicitudes/respuestas y el transporte siguen pendientes.
+
+
+
+## Active user-namespace preflight mode
+
+The helper now supports `preflight-active-userns`. This explicit diagnostic mode runs the
+existing disposable-child user namespace probe and appends its result and exact-child reap
+status to the ordinary preflight report. The ordinary default preflight remains read-only.
+
+A successful result proves only that this helper process could create one disposable user
+namespace and verify its one-ID UID/GID maps. It does not prove mount/PID/IPC/UTS/network
+namespace isolation, cgroup delegation or limits, filesystem confinement, seccomp, capability
+drop, helper installation integrity, or cleanup/recovery for workloads. Therefore this mode
+always reports `execution_permitted: false`; BUILD ENGINE remains locked. The new integration
+test checks this invariant. Tests are source-only until executed on a real Linux kernel.
