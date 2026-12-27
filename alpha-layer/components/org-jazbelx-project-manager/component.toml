@@ -1,0 +1,24 @@
+schema_version = 1
+
+[component]
+id = "org.jazbelx.project-manager"
+name = "ALPHA Project Manager"
+version = "0.1.0"
+kind = "rust-library"
+api_version = "1"
+
+[build]
+language = "rust"
+edition = "2021"
+target = "host"
+network = false
+
+[permissions]
+requested = []
+
+[effects]
+declared = ["read", "write"]
+
+[dependencies]
+policy = "locked-offline"
+lockfile = "Cargo.lock"
