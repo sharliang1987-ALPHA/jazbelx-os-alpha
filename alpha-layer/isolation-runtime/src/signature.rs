@@ -275,11 +275,27 @@ impl fmt::Display for PersistentTrustStoreError {
 }
 impl std::error::Error for PersistentTrustStoreError {}
 
-/// Hardware-backed monotonic counter. Implementations must make compare_and_advance
-/// atomic and resistant to rollback. A file or ordinary database is NOT secure.
-pub trait MonotonicTrustAnchor {
-    fn read_sequence(&mut self) -> Result<u64, ()>;
-    fn compare_and_advance(&mut self, expected: u64, next: u64) -> Result<bool, ()>;
+/// Failure reported by a platform trust-anchor provider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrustAnchorError {
+    Unavailable,
+    Corrupt,
+    HardwareFailure,
+}
+
+/// Platform implementation backed by rollback-resistant hardware state.
+///
+/// # Safety
+/// Implementors assert that the sequence is stored outside ordinary rollbackable
+/// storage, reads are authentic, and compare_and_advance is atomic, durable and
+/// strictly monotonic across crashes and power loss. A file, database, or software
+/// counter MUST NOT implement this contract.
+pub unsafe trait MonotonicTrustAnchor: Send {
+    fn provider_id(&self) -> &'static str;
+    fn read_sequence(&mut self) -> Result<u64, TrustAnchorError>;
+    fn compare_and_advance(
+        &mut self, expected: u64, next: u64,
+    ) -> Result<bool, TrustAnchorError>;
 }
 
 /// Runtime-owned trust store. No software fallback exists for the monotonic anchor.
@@ -435,13 +451,14 @@ mod persistent_tests {
     #[derive(Clone, Default)]
     struct TestAnchor(Arc<Mutex<u64>>);
 
-    impl MonotonicTrustAnchor for TestAnchor {
-        fn read_sequence(&mut self) -> Result<u64, ()> {
-            self.0.lock().map(|value| *value).map_err(|_| ())
+    unsafe impl MonotonicTrustAnchor for TestAnchor {
+        fn provider_id(&self) -> &'static str { "test-only-memory-anchor" }
+        fn read_sequence(&mut self) -> Result<u64, TrustAnchorError> {
+            self.0.lock().map(|value| *value).map_err(|_| TrustAnchorError::HardwareFailure)
         }
-        fn compare_and_advance(&mut self, expected: u64, next: u64) -> Result<bool, ()> {
-            let mut value = self.0.lock().map_err(|_| ())?;
-            if *value != expected || next <= expected { return Ok(false); }
+        fn compare_and_advance(&mut self, expected: u64, next: u64) -> Result<bool, TrustAnchorError> {
+            let mut value = self.0.lock().map_err(|_| TrustAnchorError::HardwareFailure)?;
+            if *value != expected || next != expected.saturating_add(1) { return Ok(false); }
             *value = next;
             Ok(true)
         }
