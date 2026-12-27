@@ -116,7 +116,7 @@ def prepare_activation_plan(*, journal_path: str | Path, transaction_id: str,
         "artifact_sha256": verified["artifact_sha256"],
         "generation": generation + 1,
     }
-    canonical = json.dumps(target, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    canonical = json.dumps(target, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     intent = {
         "schema_version": 1,
         "status": "ACTIVATION_REVIEW_REQUIRED",
