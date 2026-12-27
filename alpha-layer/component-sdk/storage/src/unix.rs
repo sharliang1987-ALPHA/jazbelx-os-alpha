@@ -226,7 +226,6 @@ mod tests {
         let (server, _client) = UnixStream::pair().unwrap();
         let credentials = peer_credentials(&server).unwrap();
         assert!(credentials.pid > 0);
-        assert!(credentials.uid <= u32::MAX);
     }
 
     #[test]
