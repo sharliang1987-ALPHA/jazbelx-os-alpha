@@ -172,12 +172,14 @@ adapter must authenticate a local process/session and pass its verified
 component ID as the separate `authenticated_component_id` argument. The
 identity is never accepted from frame bytes. The broker serializes access to
 its backend and applies the same exact namespace grants and operation checks
-as the native HostApi adapter.
+as the native HostApi adapter. `open_authenticated_session()` pins the
+verified identity to one connection-scoped session; subsequent frames cannot
+switch identity, and a closed logical session rejects further requests.
 
 This is a transport-neutral broker core, not a socket server, process launcher,
 or sandbox. No Unix-domain socket, peer-credential verification, process
 supervisor, or OS-level fault containment is implemented yet. Do not expose
-this broker over an unauthenticated network transport. Eight Rust protocol and broker tests
+this broker over an unauthenticated network transport. Nine Rust protocol, session, and broker tests
 are defined but have not been compiled or executed.
 
 This is the ABI adapter implementation, not yet a complete component loader
