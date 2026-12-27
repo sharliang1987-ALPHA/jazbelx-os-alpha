@@ -36,6 +36,8 @@ from .sandbox import SandboxUnavailable
 from .recovery import classify_workflow_failure, recovery_context
 from .github_repository import (normalize_github_repository_url, GitHubRepositoryImporter, RepositoryImportError)
 from .repository_analyzer import RepositoryAnalyzer, RepositoryAnalysisError
+from .capability_store import PersistentCapabilityRegistry
+from .capability_registry import RegistryError
 
 settings = get_settings()
 memory: MemoryStore | None = None
@@ -43,6 +45,7 @@ memory_archive: MemoryArchive | None = None
 task_queue: TaskQueue | None = None
 permission_broker: PermissionBroker | None = None
 workflow_store: WorkflowStore | None = None
+capability_registry: PersistentCapabilityRegistry | None = None
 alpha_memory_gateway: AlphaMemoryGateway | None = None
 memory_gateway_error: str | None = None
 
@@ -64,7 +67,7 @@ def _remember_agent_event(owner_id: str, event_type: str, payload: dict) -> bool
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global memory, memory_archive, task_queue, permission_broker, workflow_store, alpha_memory_gateway, memory_gateway_error
+    global memory, memory_archive, task_queue, permission_broker, workflow_store, capability_registry, alpha_memory_gateway, memory_gateway_error
     settings.validate_runtime()
     memory = MemoryStore(settings.database_path)
     memory_archive = MemoryArchive(settings.database_path, Path(settings.database_path).parent / "memory-archive")
@@ -78,6 +81,7 @@ async def lifespan(app: FastAPI):
     workspace = Path(settings.workspace_path)
     workspace.mkdir(parents=True, exist_ok=True)
     permission_broker = PermissionBroker(workspace, settings.approval_database_path)
+    capability_registry = PersistentCapabilityRegistry(settings.capability_database_path)
     alpha_memory_gateway = None
     memory_gateway_error = None
     if settings.memory_enabled:
@@ -108,6 +112,7 @@ async def lifespan(app: FastAPI):
     task_queue = None
     permission_broker = None
     workflow_store = None
+    capability_registry = None
     alpha_memory_gateway = None
 
 
@@ -338,6 +343,58 @@ async def record_repository_commit(
 async def list_capabilities(owner_id: str = Depends(require_owner)):
     """Return the server-owned capability catalog; this endpoint never executes work."""
     return capability_catalog()
+
+class CapabilityProposalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    manifest: dict[str, object]
+
+
+@app.get("/api/v1/capabilities/registered")
+async def list_registered_capabilities(owner_id: str = Depends(require_owner)):
+    """List persistent capability proposals and states; never grants permissions."""
+    store = capability_registry
+    if store is None:
+        raise HTTPException(status_code=503, detail="Capability registry is not ready.")
+    return {
+        "capabilities": [
+            {
+                "id": item.capability_id,
+                "name": item.name,
+                "category": item.category,
+                "version": item.version,
+                "effects": list(item.effects),
+                "state": item.state.value,
+                "source_digest": item.source_digest,
+                "validation_digest": item.validation_digest,
+                "reviewer_id": item.reviewer_id,
+                "review_ref": item.review_ref,
+            }
+            for item in store.snapshot()
+        ]
+    }
+
+
+@app.post("/api/v1/capabilities/propose", status_code=201)
+async def propose_capability(request: CapabilityProposalRequest, owner_id: str = Depends(require_owner)):
+    """Persist a metadata-only proposal. Registration never approves or executes it."""
+    store = capability_registry
+    if store is None:
+        raise HTTPException(status_code=503, detail="Capability registry is not ready.")
+    try:
+        encoded = json.dumps(request.manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        result = store.propose(request.manifest, raw_size=len(encoded))
+    except RegistryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Capability proposal could not be persisted.")
+    _remember_agent_event(owner_id, "agent.capability.proposed", {
+        "capability_id": result["id"],
+        "state": result["state"],
+        "manifest_digest": result["manifest_digest"],
+        "permissions_granted": False,
+        "executable": False,
+    })
+    return result
 
 
 @app.post("/api/v1/workspace/write-preview")
