@@ -555,3 +555,40 @@ Las pruebas agregadas usan un verificador ficticio para comprobar el dominio, el
 
 
 La batería de contrato también rechaza manifiestos truncados, con magic o versión incorrectos, firma que no corresponde al contenido, y tamaños superiores al límite de 256 bytes. Estas pruebas emplean un verificador de fixture y no sustituyen pruebas criptográficas con claves reales.
+
+
+## Herramienta offline para el manifiesto raíz ALPHAROT
+
+Se añadió `tools/owner_root_manifest.py` para preparar y empaquetar el formato binario ALPHAROT v1 que consume `PlatformOwnerRootBootstrap`. La herramienta usa únicamente la biblioteca estándar de Python y ofrece tres operaciones:
+
+- `prepare`: construye el prefijo canónico (magic, versión, ID y clave pública Ed25519) y el mensaje exacto `DOMAIN || prefijo` que debe firmar la autoridad de instalación.
+- `assemble`: adjunta una firma Ed25519 raw de exactamente 64 bytes y valida límites, identidad y ausencia de bytes sobrantes.
+- `inspect`: muestra metadatos estructurales y SHA-256 de la clave pública.
+
+Ejemplo de preparación en una estación offline:
+
+```sh
+python3 tools/owner_root_manifest.py prepare \
+  --key-id jazbelx-installation-root \
+  --public-key-hex '<64-hex-chars>' \
+  --prefix-out owner-root.prefix \
+  --signing-message-out owner-root.signing-message
+```
+
+La estación de firma debe firmar **los bytes exactos** de `owner-root.signing-message` con la clave privada de instalación y exportar la firma Ed25519 raw de 64 bytes. Después:
+
+```sh
+python3 tools/owner_root_manifest.py assemble \
+  --prefix owner-root.prefix \
+  --signature owner-root.signature \
+  --output owner-root.manifest
+python3 tools/owner_root_manifest.py inspect --manifest owner-root.manifest
+```
+
+La herramienta no lee, almacena ni genera claves privadas, no verifica firmas y no convierte un manifiesto estructuralmente válido en una raíz confiable. La firma debe verificarse durante el arranque mediante un proveedor criptográfico auditado, contra una clave de instalación independiente fijada en la imagen verificada. No colocar claves privadas en el repositorio, variables de CI ni artefactos de compilación. No hay todavía un hook de imagen/ISO conectado ni una clave raíz real provisionada; por tanto, este flujo prepara artefactos, pero **no habilita confianza de producción ni administración de publishers**.
+
+Las pruebas de formato están en `ci/test-owner-root-manifest-tool.py` y pueden ejecutarse con:
+
+```sh
+python3 ci/test-owner-root-manifest-tool.py
+```
