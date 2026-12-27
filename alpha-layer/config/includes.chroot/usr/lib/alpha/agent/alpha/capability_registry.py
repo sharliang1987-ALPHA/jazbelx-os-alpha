@@ -71,7 +71,7 @@ def validate_manifest(raw: object) -> CapabilityManifest:
     if category not in _CATEGORIES:
         raise RegistryError("Unsupported capability category.")
     version = _text(raw.get("version"), "version", 32)
-    if not re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise RegistryError("Version must use numeric semantic versioning.")
     description = _text(raw.get("description"), "description", 512)
 
