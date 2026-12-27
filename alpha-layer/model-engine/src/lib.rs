@@ -491,6 +491,77 @@ mod tests {
         assert_eq!(parse_gguf(&mut cursor, 11, &limits), Err(ParseError::LimitExceeded("file bytes")));
     }
 
+
+    #[test]
+    fn parses_minimal_f16_tensor() {
+        let mut b = one_tensor(b"half", 4, 0);
+        let type_offset = 4 + 4 + 8 + 8 + 8 + 4 + 4 + 8;
+        b[type_offset..type_offset + 4].copy_from_slice(&TENSOR_F16.to_le_bytes());
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.tensors[0].ggml_type, TENSOR_F16);
+        assert_eq!(parsed.tensors[0].byte_len, 8);
+    }
+
+    #[test]
+    fn rejects_duplicate_tensor_names() {
+        let mut b = header(2, 0);
+        for _ in 0..2 {
+            push_string(&mut b, b"same");
+            b.extend_from_slice(&1u32.to_le_bytes());
+            b.extend_from_slice(&2i64.to_le_bytes());
+            b.extend_from_slice(&TENSOR_F32.to_le_bytes());
+            b.extend_from_slice(&0u64.to_le_bytes());
+        }
+        assert_eq!(parse_bytes(&b), Err(ParseError::DuplicateTensor));
+    }
+
+    #[test]
+    fn rejects_invalid_boolean_array_element() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.flags");
+        b.extend_from_slice(&TYPE_ARRAY.to_le_bytes());
+        b.extend_from_slice(&7u32.to_le_bytes());
+        b.extend_from_slice(&2u64.to_le_bytes());
+        b.extend_from_slice(&[0, 2]);
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("boolean array")));
+    }
+
+    #[test]
+    fn parses_valid_boolean_array() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.flags");
+        b.extend_from_slice(&TYPE_ARRAY.to_le_bytes());
+        b.extend_from_slice(&7u32.to_le_bytes());
+        b.extend_from_slice(&3u64.to_le_bytes());
+        b.extend_from_slice(&[0, 1, 0]);
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.metadata_entries, 1);
+    }
+
+    #[test]
+    fn accepts_non_utf8_metadata_string_value() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.name");
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, &[0xFF, 0xFE]);
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.metadata_entries, 1);
+    }
+
+    #[test]
+    fn rejects_negative_header_counts() {
+        let b = header(-1, 0);
+        assert_eq!(parse_bytes(&b), Err(ParseError::InvalidHeader));
+    }
+
+    #[test]
+    fn rejects_header_counts_above_policy_limit() {
+        let mut b = header(0, 65_537);
+        assert_eq!(parse_bytes(&b), Err(ParseError::LimitExceeded("metadata entries")));
+        b = header(65_537, 0);
+        assert_eq!(parse_bytes(&b), Err(ParseError::LimitExceeded("tensor entries")));
+    }
+
     #[test]
     fn rejects_non_ascii_metadata_key() {
         let mut b = header(0, 1);
