@@ -340,13 +340,60 @@ mod tests {
     }
 
     struct RejectingVerifier;
-    unsafe impl PlatformOwnerApprovalVerifier for RejectingVerifier {
+    impl PlatformOwnerApprovalVerifier for RejectingVerifier {
         fn verify_and_consume(&mut self, approval: &OwnerApprovalEnvelope)
             -> Result<(), OwnerApprovalError> {
             let _ = (approval.operation(), approval.nonce(), approval.expires_at_unix(),
                 approval.signed_message(), approval.signature());
             Err(OwnerApprovalError::InvalidSignature)
         }
+    }
+
+
+    struct AcceptingSignature;
+    unsafe impl OwnerApprovalSignatureVerifier for AcceptingSignature {
+        fn verify(&mut self, message: &[u8], signature: &[u8; OWNER_SIGNATURE_BYTES])
+            -> Result<(), OwnerApprovalError> {
+            assert!(message.starts_with(OWNER_APPROVAL_DOMAIN));
+            if signature == &[9u8; OWNER_SIGNATURE_BYTES] { Ok(()) }
+            else { Err(OwnerApprovalError::InvalidSignature) }
+        }
+    }
+    struct FixedClock(u64);
+    impl OwnerApprovalClock for FixedClock {
+        fn unix_time_seconds(&mut self) -> Result<u64, OwnerApprovalError> { Ok(self.0) }
+    }
+    struct MemoryNonceLedger;
+    unsafe impl OwnerApprovalNonceLedger for MemoryNonceLedger {
+        fn consume_once(&mut self, _owner_key_id: &str, _nonce: &[u8; OWNER_NONCE_BYTES])
+            -> Result<(), OwnerApprovalError> { Ok(()) }
+    }
+
+    #[test]
+    fn composite_verifier_checks_domain_and_accepts_unexpired_approval() {
+        let input = revoke_envelope(b"publisher-a");
+        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
+        let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
+        let mut verifier = VerifiedOwnerApprovalVerifier::new(
+            "platform-root-1".into(), AcceptingSignature, FixedClock(1000), MemoryNonceLedger,
+        );
+        assert_eq!(verifier.verify_and_consume(&parsed), Ok(()));
+    }
+
+    #[test]
+    fn composite_verifier_rejects_expired_approval_before_nonce_consumption() {
+        struct NeverConsume;
+        unsafe impl OwnerApprovalNonceLedger for NeverConsume {
+            fn consume_once(&mut self, _owner_key_id: &str, _nonce: &[u8; OWNER_NONCE_BYTES])
+                -> Result<(), OwnerApprovalError> { panic!("expired approval consumed nonce") }
+        }
+        let input = revoke_envelope(b"publisher-a");
+        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
+        let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
+        let mut verifier = VerifiedOwnerApprovalVerifier::new(
+            "platform-root-1".into(), AcceptingSignature, FixedClock(1234), NeverConsume,
+        );
+        assert_eq!(verifier.verify_and_consume(&parsed), Err(OwnerApprovalError::Expired));
     }
 
     #[test]
