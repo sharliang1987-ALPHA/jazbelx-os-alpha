@@ -1,5 +1,7 @@
 """Bounded, non-extracting structural inspection for Python wheel archives."""
 from __future__ import annotations
+import base64
+import csv
 import hashlib
 import io
 import re
@@ -37,6 +39,9 @@ class WheelInspection:
 
 def _safe_member(name: str) -> bool:
     if not isinstance(name, str) or not name or "\\" in name or name.startswith("/") or "\x00" in name:
+        return False
+    raw_parts = name.split("/")
+    if any(part in {"", ".", ".."} for part in raw_parts):
         return False
     path = PurePosixPath(name)
     return all(part not in {"", ".", ".."} for part in path.parts)
@@ -123,6 +128,39 @@ def inspect_wheel(raw: bytes, *, expected_sha256: str, expected_name: str, expec
             if len(value) != info.file_size or len(value) > MAX_METADATA_BYTES:
                 raise WheelInspectionError("Wheel metadata file is truncated or oversized.")
             return value
+        record_raw = read_bounded(record_paths[0])
+        try:
+            record_rows = list(csv.reader(io.StringIO(record_raw.decode("utf-8", errors="strict"), newline="")))
+        except (UnicodeDecodeError, csv.Error) as exc:
+            raise WheelInspectionError("Wheel RECORD is not valid UTF-8 CSV.") from exc
+        record_entries: dict[str, tuple[str, str]] = {}
+        for row in record_rows:
+            if len(row) != 3 or not row[0] or row[0] in record_entries:
+                raise WheelInspectionError("Wheel RECORD contains an invalid or duplicate row.")
+            if row[0] not in seen:
+                raise WheelInspectionError("Wheel RECORD references a missing archive member.")
+            record_entries[row[0]] = (row[1], row[2])
+        if set(record_entries) != seen:
+            raise WheelInspectionError("Wheel RECORD does not enumerate every archive member.")
+        for member, (encoded_hash, encoded_size) in record_entries.items():
+            if member == record_paths[0]:
+                if encoded_hash or encoded_size:
+                    raise WheelInspectionError("Wheel RECORD must leave its own hash and size empty.")
+                continue
+            if not encoded_hash.startswith("sha256=") or not encoded_size.isdigit():
+                raise WheelInspectionError("Wheel RECORD entry must contain a SHA-256 and exact size.")
+            with archive.open(member, "r") as handle:
+                member_digest = hashlib.sha256()
+                member_size = 0
+                while True:
+                    chunk = handle.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    member_digest.update(chunk)
+                    member_size += len(chunk)
+            expected_b64 = base64.urlsafe_b64encode(member_digest.digest()).rstrip(b"=").decode("ascii")
+            if encoded_hash != "sha256=" + expected_b64 or int(encoded_size) != member_size:
+                raise WheelInspectionError(f"Wheel RECORD integrity mismatch: {member}")
         metadata = _parse_metadata(read_bounded(metadata_paths[0]))
         if metadata.get("name", "").lower().replace("_", "-") != expected_name.lower().replace("_", "-"):
             raise WheelInspectionError("Wheel METADATA name does not match the dependency lock.")
