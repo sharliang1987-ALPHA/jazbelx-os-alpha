@@ -45,8 +45,10 @@ impl JournalStorageBackend {
         let lock_path = root.join(LOCK_NAME);
         let mut lock = OpenOptions::new().write(true).create_new(true).open(&lock_path)
             .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { StorageError::BackendUnavailable } else { StorageError::BackendUnavailable })?;
-        writeln!(lock, "pid={}", std::process::id()).map_err(|_| StorageError::BackendUnavailable)?;
-        lock.sync_all().map_err(|_| StorageError::BackendUnavailable)?;
+        if lock.write_all(format!("pid={}\\n", std::process::id()).as_bytes()).is_err() || lock.sync_all().is_err() {
+            let _ = fs::remove_file(&lock_path);
+            return Err(StorageError::BackendUnavailable);
+        }
 
         let journal_path = root.join(JOURNAL_NAME);
         if journal_path.exists() && fs::symlink_metadata(&journal_path).map_err(|_| StorageError::BackendUnavailable)?.file_type().is_symlink() {
@@ -61,7 +63,10 @@ impl JournalStorageBackend {
             Ok(value) => value,
             Err(error) => { let _ = fs::remove_file(&lock_path); return Err(error); }
         };
-        journal.seek(SeekFrom::End(0)).map_err(|_| StorageError::BackendUnavailable)?;
+        if journal.seek(SeekFrom::End(0)).is_err() {
+            let _ = fs::remove_file(&lock_path);
+            return Err(StorageError::BackendUnavailable);
+        }
         Ok(Self { root, journal, _lock: lock, lock_path, history, poisoned: false })
     }
 
