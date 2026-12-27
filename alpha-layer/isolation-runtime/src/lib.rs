@@ -438,6 +438,7 @@ mod tests {
         assert_eq!(parse_limit_value(Some("4096".to_owned())), Some("4096".to_owned()));
         assert_eq!(parse_limit_value(Some("-1".to_owned())), None);
         assert_eq!(parse_limit_value(Some("4096garbage".to_owned())), None);
+        assert_eq!(parse_limit_value(Some("".to_owned())), None);
     }
 
     #[test]
