@@ -54,6 +54,12 @@ def _file_sha256(path):
     return digest.hexdigest()
 
 def inspect_package(package_path):
+    package = Path(package_path).expanduser()
+    if package.is_symlink() or not package.is_file():
+        raise PackageInspectionError("Package must be an existing regular non-symlink file.")
+    if package.stat().st_size > MAX_PACKAGE_BYTES:
+        raise PackageInspectionError("Package exceeds the maximum file size.")
+    package_path = str(package)
     try:
         with zipfile.ZipFile(package_path, "r") as archive:
             infos = archive.infolist()
