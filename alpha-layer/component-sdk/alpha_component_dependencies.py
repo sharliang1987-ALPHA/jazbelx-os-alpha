@@ -86,7 +86,7 @@ def _verified_record_path(record: dict, components_root: Path) -> Path:
     for item in resolved.rglob("*"):
         if item.is_symlink():
             raise DependencyResolutionError("Component source tree contains a symbolic link.")
-        if item.is_file() and (item.suffix in {".rs", ".toml"} or item.name == "Cargo.lock"):
+        if item.is_file() and (item.suffix in {".rs", ".toml"} or item.name in {"Cargo.lock", "component-request.json"}):
             files.append(item)
     for item in sorted(files, key=lambda p: p.relative_to(resolved).as_posix()):
         raw = item.read_bytes()
