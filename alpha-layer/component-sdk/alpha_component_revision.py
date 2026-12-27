@@ -136,7 +136,11 @@ def create_revision(*, source_dir: str | Path, components_root: str | Path,
             os.fsync(root_fd)
         finally:
             os.close(root_fd)
-        try:\n            record = register_component(destination, root, registry_path)\n        except (OSError, RegistryError, ValueError):\n            shutil.rmtree(destination, ignore_errors=True)\n            raise
+        try:
+            record = register_component(destination, root, registry_path)
+        except (OSError, RegistryError, ValueError):
+            shutil.rmtree(destination, ignore_errors=True)
+            raise
         return {
             "status": "REVISION_CREATED_AND_REGISTERED",
             "component_id": record["component_id"],
