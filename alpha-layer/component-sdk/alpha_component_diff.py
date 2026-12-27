@@ -15,10 +15,8 @@ from alpha_component_registry import list_components, _tree_digest, RegistryErro
 from alpha_component_validate import validate_component, ComponentValidationError
 
 PUBLIC_RE = re.compile(
-    r"^\\s*pub(?:\\([^)]*\\))?\\s+(?:(?:async|unsafe|const)\\s+)*"
-    r"(fn|struct|enum|trait|type|const|static)\\s+([A-Za-z_][A-Za-z0-9_]*)",
-    re.MULTILINE,
-)
+    r"^\s*pub(?:\([^)]*\))?\s+(?:(?:async|unsafe|const)\s+)*"
+    r"(fn|struct|enum|trait|type|const|static)\s+([A-Za-z_][A-Za-z0-9_]*)",
     re.MULTILINE,
 )
 
