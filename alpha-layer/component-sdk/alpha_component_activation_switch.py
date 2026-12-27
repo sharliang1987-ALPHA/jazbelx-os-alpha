@@ -68,7 +68,8 @@ def _read_pointer(path: Path) -> tuple[bytes | None, str | None]:
         os.close(fd)
 
 
-def _verify_stored_artifact(root: Path, component_id: str, version: str, digest: str,\n                            transaction_id: str, plan_sha256: str) -> Path:
+def _verify_stored_artifact(root: Path, component_id: str, version: str, digest: str,
+                            transaction_id: str, plan_sha256: str) -> Path:
     if root.is_symlink() or not root.is_dir() or not root.is_absolute():
         raise ActivationSwitchError("Component store root must be an existing absolute non-symlink directory.")
     root = root.resolve(strict=True)
@@ -98,7 +99,8 @@ def _verify_stored_artifact(root: Path, component_id: str, version: str, digest:
             raise ActivationSwitchError("Stored artifact digest no longer matches the activation record.")
     finally:
         os.close(fd)
-    artifact_size = info.st_size\n    receipt = cursor / "store-receipt.json"
+    artifact_size = info.st_size
+    receipt = cursor / "store-receipt.json"
     if receipt.is_symlink():
         raise ActivationSwitchError("Store receipt may not be a symbolic link.")
     receipt_fd = os.open(receipt, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
@@ -125,7 +127,9 @@ def _verify_stored_artifact(root: Path, component_id: str, version: str, digest:
         raise ActivationSwitchError("Store receipt digest mismatch.")
     if (value["schema_version"] != 1 or value["status"] != "STORED_INACTIVE" or
             value["component_id"] != component_id or value["version"] != version or
-            value["artifact_sha256"] != digest or value["transaction_id"] != transaction_id or\n            value["plan_sha256"] != plan_sha256 or value["artifact_size"] != artifact_size or\n            value["permissions_granted"] is not False or
+            value["artifact_sha256"] != digest or value["transaction_id"] != transaction_id or
+            value["plan_sha256"] != plan_sha256 or value["artifact_size"] != artifact_size or
+            value["permissions_granted"] is not False or
             value["activation_performed"] is not False):
         raise ActivationSwitchError("Store receipt does not authorize this artifact identity.")
     return artifact
@@ -155,7 +159,12 @@ def switch_active_component(*, operation_id: str, journal_path: str | Path,
         (transaction_id, component_id, version, artifact_digest, pointer_text,
          expected_generation, expected_pointer_digest, target_json, target_digest,
          expires_at, state) = row
-        tx_row = db.execute("SELECT plan_sha256,state FROM transactions WHERE transaction_id=?",\n                            (transaction_id,)).fetchone()\n        if tx_row is None or tx_row[1] not in {"ACTIVATION_PENDING", "RECOVERY_REQUIRED"}:\n            raise ActivationSwitchError("Install transaction is not pending activation.")\n        plan_digest = tx_row[0]\n        if state not in {"PREPARED", "POINTER_SWITCHED"}:
+        tx_row = db.execute("SELECT plan_sha256,state FROM transactions WHERE transaction_id=?",
+                            (transaction_id,)).fetchone()
+        if tx_row is None or tx_row[1] not in {"ACTIVATION_PENDING", "RECOVERY_REQUIRED"}:
+            raise ActivationSwitchError("Install transaction is not pending activation.")
+        plan_digest = tx_row[0]
+        if state not in {"PREPARED", "POINTER_SWITCHED"}:
             raise ActivationSwitchError("Activation operation is not switchable.")
         if timestamp >= expires_at and state == "PREPARED":
             raise ActivationSwitchError("Activation approval expired before pointer switch.")
