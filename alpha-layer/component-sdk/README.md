@@ -776,6 +776,6 @@ or persist crash-recovery state. It launches under the Runtime's current UID
 and GID. Do not execute untrusted component binaries with this primitive until
 the missing isolation controls are implemented and independently tested.
 
-Three Rust unit tests and fifteen static contract assertions are defined;
+Four Rust unit tests and seventeen static contract assertions are defined;
 they have not been compiled or executed. The crate is Linux-gated and is not
 yet wired into OS startup, the component registry, or the Storage IPC server.
