@@ -11,6 +11,7 @@ use alpha_component_abi::{
     AbiVersion, ByteBuffer, ByteSlice, ComponentStatusV1, HostApiV1,
     ABI_MAJOR, ABI_MINOR, MAX_MESSAGE_BYTES,
 };
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
@@ -34,6 +35,7 @@ struct StorageHostContext<B: StorageBackend + Send + 'static> {
     namespace: StorageNamespace,
     grants: StorageGrantRegistry,
     backend: Mutex<B>,
+    outstanding_buffers: Mutex<HashMap<usize, usize>>,
 }
 
 impl<B: StorageBackend + Send + 'static> StorageHost<B> {
@@ -50,6 +52,7 @@ impl<B: StorageBackend + Send + 'static> StorageHost<B> {
                 namespace,
                 grants,
                 backend: Mutex::new(backend),
+                outstanding_buffers: Mutex::new(HashMap::new()),
             }),
             _not_sync: PhantomData,
         }
@@ -64,7 +67,7 @@ impl<B: StorageBackend + Send + 'static> StorageHost<B> {
             host_context: (&mut *self.context as *mut StorageHostContext<B>).cast(),
             log: None,
             request: Some(storage_request::<B>),
-            release_buffer: Some(release_host_buffer),
+            release_buffer: Some(release_host_buffer::<B>),
         }
     }
 }
@@ -79,6 +82,7 @@ unsafe extern "C" fn storage_request<B: StorageBackend + Send + 'static>(
         if host_context.is_null() || output.is_null() {
             return ComponentStatusV1::InvalidArgument;
         }
+        unsafe { output.write(ByteBuffer { ptr: ptr::null_mut(), len: 0, capacity: 0 }); }
         if request.len > MAX_MESSAGE_BYTES || (request.len > 0 && request.ptr.is_null()) {
             return ComponentStatusV1::InvalidArgument;
         }
@@ -98,6 +102,14 @@ unsafe extern "C" fn storage_request<B: StorageBackend + Send + 'static>(
                     len: owned.len(),
                     capacity: owned.len(),
                 };
+                if buffer.capacity > 0 {
+                    let context = unsafe { &*(host_context as *const StorageHostContext<B>) };
+                    let mut outstanding = match context.outstanding_buffers.lock() {
+                        Ok(value) => value,
+                        Err(_) => return ComponentStatusV1::Failed,
+                    };
+                    outstanding.insert(buffer.ptr as usize, buffer.capacity);
+                }
                 core::mem::forget(owned);
                 unsafe { output.write(buffer); }
                 ComponentStatusV1::Ok
@@ -111,14 +123,24 @@ unsafe extern "C" fn storage_request<B: StorageBackend + Send + 'static>(
     }
 }
 
-unsafe extern "C" fn release_host_buffer(
-    _host_context: *mut core::ffi::c_void,
+unsafe extern "C" fn release_host_buffer<B: StorageBackend + Send + 'static>(
+    host_context: *mut core::ffi::c_void,
     buffer: ByteBuffer,
 ) {
-    if buffer.ptr.is_null() || buffer.capacity == 0 || buffer.len > buffer.capacity {
+    if host_context.is_null() || buffer.ptr.is_null() || buffer.capacity == 0 || buffer.len > buffer.capacity {
         return;
     }
-    // SAFETY: only buffers allocated by storage_request are passed here.
+    let context = unsafe { &*(host_context as *const StorageHostContext<B>) };
+    let mut outstanding = match context.outstanding_buffers.lock() {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    if outstanding.get(&(buffer.ptr as usize)).copied() != Some(buffer.capacity) {
+        return;
+    }
+    outstanding.remove(&(buffer.ptr as usize));
+    drop(outstanding);
+    // SAFETY: pointer and exact allocation capacity were recorded by this host.
     let slice = ptr::slice_from_raw_parts_mut(buffer.ptr, buffer.capacity);
     unsafe { drop(Box::from_raw(slice)); }
 }
