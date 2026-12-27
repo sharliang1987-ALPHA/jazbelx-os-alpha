@@ -32,6 +32,7 @@ class ComponentDevelopmentTests(unittest.TestCase):
             "declared_effects": ["read", "write"],
             "acceptance_criteria": ["Records persist between sessions"],
             "types": [{"name": "ProjectRecord", "fields": [{"name": "project_id", "type": "u64"}, {"name": "active", "type": "bool"}]}],
+            "operations": [{"function": "create_project", "kind": "is_nonzero", "params": ["project_id"]}],
             "interface": {
                 "name": "ProjectStore",
                 "functions": [
@@ -63,6 +64,13 @@ class ComponentDevelopmentTests(unittest.TestCase):
         self.assertIn("fn list_projects(&self) -> u32;", generated_text)
         self.assertEqual(result["component"]["interface_functions"], 2)
         self.assertEqual(result["component"]["generated_types"], 1)
+        self.assertEqual(result["component"]["generated_operations"], 1)
+        implementation_file = Path(result["component"]["directory"]) / "src" / "alpha_implementation.rs"
+        self.assertTrue(implementation_file.is_file())
+        implementation_text = implementation_file.read_text(encoding="utf-8")
+        self.assertIn("impl ProjectStore for GeneratedComponent", implementation_text)
+        self.assertIn("project_id != 0", implementation_text)
+        self.assertIn("side effects", implementation_text.lower())
         types_file = Path(result["component"]["directory"]) / "src" / "alpha_types.rs"
         self.assertTrue(types_file.is_file())
         types_text = types_file.read_text(encoding="utf-8")
