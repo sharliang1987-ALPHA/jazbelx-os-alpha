@@ -63,5 +63,5 @@ or extra package configuration until dependency provenance and isolated build co
 are implemented. `VALIDATED_STATICALLY` means only that these structural checks pass;
 it does not mean the source is safe, compiled, tested, signed, installed or authorized.
 
-Eight tests are defined for the valid template and adversarial cases. They have not
+Nine tests are defined for the valid template and adversarial cases. They have not
 been executed. Validation does not grant permissions and does not invoke Cargo.
