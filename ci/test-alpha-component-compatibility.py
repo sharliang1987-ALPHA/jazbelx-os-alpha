@@ -27,7 +27,7 @@ class CompatibilityAnalyzerTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def make_component(self, component_id, *, permissions=None, effects=None):
+    def make_component(self, component_id, *, permissions=None, effects=None, missing_dependency=False):
         folder = self.components / component_id.replace(".", "-")
         shutil.copytree(TEMPLATE, folder)
         manifest = folder / "component.toml"
@@ -38,6 +38,11 @@ class CompatibilityAnalyzerTests(unittest.TestCase):
         if effects is not None:
             raw = raw.replace('declared = ["read"]', "declared = [" + ", ".join(f'"{x}"' for x in effects) + "]")
         manifest.write_text(raw, encoding="utf-8")
+        if missing_dependency:
+            (folder / "component-dependencies.toml").write_text(
+                'schema_version = 1\\n\\n[[dependency]]\\nid = "org.jazbelx.missing"\\nversion = "0.1.0"\\napi_version = "1"\\n',
+                encoding="utf-8",
+            )
         register_component(folder, self.components, self.registry)
         return folder
 
