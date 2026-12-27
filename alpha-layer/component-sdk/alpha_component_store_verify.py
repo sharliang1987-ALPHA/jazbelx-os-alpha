@@ -72,11 +72,11 @@ def verify_stored_component(*, journal_path: str | Path, transaction_id: str,
     component_dir = root.joinpath(*component_id.split("."), version)
     if component_dir.is_symlink() or not component_dir.is_dir():
         raise StoreVerificationError("Stored component version directory is missing or unsafe.")
-    for parent in [root, *component_dir.parents]:
-        if parent != root and root not in parent.parents:
-            raise StoreVerificationError("Stored component path escapes the configured root.")
-        if parent.is_symlink():
-            raise StoreVerificationError("Stored component path contains a symbolic link.")
+    cursor = root
+    for part in component_id.split(".") + [version]:
+        cursor = cursor / part
+        if cursor.is_symlink() or not cursor.is_dir():
+            raise StoreVerificationError("Stored component path contains a missing or symbolic-link directory.")
     candidates = [p for p in component_dir.iterdir() if p.is_dir() and not p.is_symlink()]
     matches = []
     for directory in candidates:
