@@ -30,6 +30,9 @@ for marker in required_source:
     assert marker in source, f"missing monotonic trust invariant: {marker}"
 
 assert "pub(crate) fn kernel_sha256_bytes" in hashing
+assert "bytes.chunks(READ_CHUNK_BYTES)" in hashing
+assert "value.bytes.len() > MAX_VALUE_BYTES" in source
+assert "bytes.len() > MAX_VALUE_BYTES" in source
 assert "AF_ALG" in hashing and "sha256" in hashing
 assert "pub(crate) struct RuntimeTrustAuthority" in authority
 assert "pub(crate) fn provision_publisher" in authority
