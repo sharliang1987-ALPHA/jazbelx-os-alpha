@@ -136,8 +136,11 @@ def stage_verified_package(*, package_path: str | Path, plan: dict,
             if len(infos) > MAX_STAGE_ENTRIES:
                 raise StageError("Package entry count exceeds staging limit.")
             for info in infos:
+                mode = (info.external_attr >> 16) & 0xFFFF
                 if info.is_dir() or info.flag_bits & 0x1 or info.compress_type != zipfile.ZIP_STORED:
                     raise StageError("Unsupported ZIP entry encountered during staging.")
+                if stat.S_ISLNK(mode) or (mode and not stat.S_ISREG(mode)):
+                    raise StageError("Non-regular ZIP entry encountered during staging.")
                 name = info.filename
                 if name == "META/manifest.json":
                     limit = MAX_MANIFEST_BYTES
