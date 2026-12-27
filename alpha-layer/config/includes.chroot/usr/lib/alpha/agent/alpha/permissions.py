@@ -28,6 +28,7 @@ class Action:
     content_sha256: str | None = None
     expected_original_sha256: str | None = None
     source_path: str | None = None
+    capability_id: str | None = None
 
 
 class BackupPublicationUncertain(OSError):
@@ -189,6 +190,8 @@ class PermissionBroker:
             payload["expected_original_sha256"] = action.expected_original_sha256
         if action.source_path is not None:
             payload["source_path"] = action.source_path
+        if action.capability_id is not None:
+            payload["capability_id"] = action.capability_id
         return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
     def authorize(self, action: Action, approval_ttl_seconds: int = 300) -> Authorization:
