@@ -557,7 +557,7 @@ mod tests {
 
     #[test]
     fn storage_host_shutdown_revokes_grants_and_closes_session() {
-        let grants = StorageGrantRegistry::new();
+        let mut grants = StorageGrantRegistry::new();
         grants.register(crate::StorageGrant::new(
             "org.jazbelx.notes",
             StorageNamespace::new("org.jazbelx.notes").unwrap(),
