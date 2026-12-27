@@ -63,8 +63,8 @@ class PersistentCapabilityRegistry:
                         manifest_json TEXT NOT NULL,
                         manifest_digest TEXT NOT NULL,
                         revision INTEGER NOT NULL CHECK(revision > 0),
-                        created_at TEXT NOT NULL DEFAULT (strftime("%Y-%m-%dT%H:%M:%fZ","now")),
-                        updated_at TEXT NOT NULL DEFAULT (strftime("%Y-%m-%dT%H:%M:%fZ","now"))
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                     );
                     CREATE TABLE IF NOT EXISTS capability_events (
                         event_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,7 +74,7 @@ class PersistentCapabilityRegistry:
                         new_state TEXT NOT NULL,
                         manifest_digest TEXT NOT NULL,
                         event_json TEXT NOT NULL,
-                        created_at TEXT NOT NULL DEFAULT (strftime("%Y-%m-%dT%H:%M:%fZ","now")),
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         FOREIGN KEY(capability_id) REFERENCES capabilities(capability_id)
                     );
                     CREATE INDEX IF NOT EXISTS capability_events_lookup
