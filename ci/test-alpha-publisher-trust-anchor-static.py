@@ -24,6 +24,7 @@ required_source = (
     "PersistentTrustStoreError::AnchorUnavailable",
     "self.anchor.compare_and_advance(&anchored, next_anchor)",
     "persistent_trust_store_detects_rollback_against_anchor",
+    "persistent_trust_store_detects_same_sequence_state_tampering",
 )
 for marker in required_source:
     assert marker in source, f"missing monotonic trust invariant: {marker}"
