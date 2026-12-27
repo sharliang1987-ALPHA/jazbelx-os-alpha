@@ -44,7 +44,9 @@ assert "pub(crate) trait OwnerApprovalClock" in authority
 assert "pub(crate) unsafe trait OwnerApprovalNonceLedger" in authority
 assert "pub(crate) struct VerifiedOwnerApprovalVerifier" in authority
 assert "OWNER_APPROVAL_DOMAIN" in authority
-assert "self.signature.verify(&message, approval.signature())?" in authority
+assert "self.signature.verify(&self.owner_key_id, &message, approval.signature())?" in authority
+assert "assert_eq!(owner_key_id, \"platform-root-1\")" in authority
+assert "composite_verifier_rejects_bad_signature_before_clock_or_nonce_access" in authority
 assert "self.clock.unix_time_seconds()?" in authority
 assert "self.nonce_ledger.consume_once(&self.owner_key_id, approval.nonce())" in authority
 assert "composite_verifier_rejects_expired_approval_before_nonce_consumption" in authority
