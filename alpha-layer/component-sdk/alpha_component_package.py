@@ -91,6 +91,8 @@ def build_package(*, component_dir: str | Path, components_root: str | Path,
     artifact_evidence_path = Path(artifact_evidence_path).expanduser()
     build_record_path = Path(build_record_path).expanduser()
     artifact_path = Path(artifact_path).expanduser()
+    if artifact_path.is_symlink() or artifact_path.parent.is_symlink():
+        raise PackageError("Artifact and its immediate parent must not be symbolic links.")
     artifact_evidence = _load_json(artifact_evidence_path, MAX_EVIDENCE_BYTES)
     build_record = _load_json(build_record_path, MAX_EVIDENCE_BYTES)
     artifact_root = artifact_path.parent.resolve(strict=True)
@@ -99,6 +101,16 @@ def build_package(*, component_dir: str | Path, components_root: str | Path,
     if artifact_size <= 0 or artifact_size > MAX_ARTIFACT_BYTES:
         raise PackageError("Artifact size is invalid or exceeds 2 GiB.")
     artifact_digest = _hash(artifact)
+    if artifact_evidence.get("target_triple") not in {"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"}:
+        raise PackageError("Artifact evidence declares an unsupported target triple.")
+    if artifact_evidence.get("artifact_format") not in {"elf64", "ar-elf64"}:
+        raise PackageError("Artifact evidence declares an unsupported format.")
+    for key in ("source_sha256", "artifact_sha256", "abi_profile_sha256"):
+        value = artifact_evidence.get(key)
+        if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+            raise PackageError("Artifact evidence has an invalid " + key)
+    if artifact_evidence.get("build_executed") is not False:
+        raise PackageError("Artifact verifier must attest that it did not build the artifact.")
 
     expected = {
         "schema_version": 1, "component_id": report.component_id,
@@ -114,6 +126,8 @@ def build_package(*, component_dir: str | Path, components_root: str | Path,
     }.items():
         if build_record.get(key) != value:
             raise PackageError("Build record mismatch: " + key)
+    if build_record.get("schema_version") != 1:
+        raise PackageError("Unsupported build record schema.")
     for key in ("build_executed", "isolation_verified", "toolchain_verified"):
         if build_record.get(key) is not True:
             raise PackageError("Build record does not attest " + key)
@@ -165,8 +179,10 @@ def build_package(*, component_dir: str | Path, components_root: str | Path,
     output = Path(output_path).expanduser()
     if output.exists() or output.is_symlink():
         raise PackageError("Output already exists; refusing to overwrite.")
+    if output.parent.is_symlink():
+        raise PackageError("Output parent must not be a symbolic link.")
     output_parent = output.parent.resolve(strict=True)
-    if output_parent.is_symlink() or not output_parent.is_dir():
+    if not output_parent.is_dir():
         raise PackageError("Output parent must be an existing non-symlink directory.")
     if output.resolve(strict=False).is_relative_to(project):
         raise PackageError("Package output must be outside the component source tree.")
