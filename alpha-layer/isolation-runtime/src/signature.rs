@@ -409,12 +409,12 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A>
         if bytes.len() > MAX_VALUE_BYTES {
             return Err(PersistentTrustStoreError::StateTooLarge);
         }
+        let next_digest = crate::artifact_verifier::kernel_sha256_bytes(&bytes)
+            .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
         transaction.put(TRUST_STORE_STORAGE_KEY.to_vec(), bytes)
             .map_err(persistent_storage_error)?;
         // Advance the protected counter before ordinary storage. A crash between
         // these steps causes a detectable mismatch (fail-closed), never rollback acceptance.
-        let next_digest = crate::artifact_verifier::kernel_sha256_bytes(&bytes)
-            .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
         let next_anchor = TrustAnchorState {
             sequence: next_sequence,
             state_sha256: next_digest,
