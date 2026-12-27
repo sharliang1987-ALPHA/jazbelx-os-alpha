@@ -85,6 +85,15 @@ def reserve_activation_operation(*, intent: dict, approval_path: str | Path,
             )
         """)
         db.execute("""
+            CREATE TABLE IF NOT EXISTS consumed_activation_approvals (
+                nonce TEXT PRIMARY KEY,
+                approval_id TEXT NOT NULL UNIQUE,
+                intent_sha256 TEXT NOT NULL UNIQUE,
+                transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id),
+                consumed_at INTEGER NOT NULL
+            )
+        """)
+        db.execute("""
             INSERT INTO activation_operations
             (operation_id,transaction_id,nonce,intent_sha256,component_id,version,
              artifact_sha256,pointer_path,expected_generation,expected_pointer_sha256,
@@ -98,8 +107,8 @@ def reserve_activation_operation(*, intent: dict, approval_path: str | Path,
             verified["expires_at"], timestamp, timestamp,
         ))
         db.execute(
-            "INSERT INTO consumed_approvals(nonce,approval_id,plan_sha256,transaction_id,consumed_at) VALUES(?,?,?,?,?)",
-            (verified["nonce"], operation_id, intent["plan_sha256"], intent["transaction_id"], timestamp),
+            "INSERT INTO consumed_activation_approvals(nonce,approval_id,intent_sha256,transaction_id,consumed_at) VALUES(?,?,?,?,?)",
+            (verified["nonce"], operation_id, intent_digest, intent["transaction_id"], timestamp),
         )
         db.execute(
             "UPDATE transactions SET state='ACTIVATION_PENDING',updated_at=? WHERE transaction_id=? AND state='VERIFIED'",
