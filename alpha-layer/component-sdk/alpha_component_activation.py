@@ -96,8 +96,13 @@ def prepare_activation_plan(*, journal_path: str | Path, transaction_id: str,
     if verified["component_id"] != component_id or verified["version"] != version:
         raise ActivationPlanError("Verified stored artifact identity differs from the journal.")
     pointer = Path(active_pointer_path).expanduser()
-    if not pointer.is_absolute() or pointer.parent.is_symlink() or not pointer.parent.is_dir():
-        raise ActivationPlanError("Active pointer parent must be an existing absolute non-symlink directory.")
+    if not pointer.is_absolute() or not pointer.parent.is_dir():
+        raise ActivationPlanError("Active pointer parent must be an existing absolute directory.")
+    cursor = Path(pointer.anchor)
+    for part in pointer.parent.parts[1:]:
+        cursor = cursor / part
+        if cursor.is_symlink() or not cursor.is_dir():
+            raise ActivationPlanError("Active pointer parent chain contains a missing or symbolic-link directory.")
     current, pointer_digest = _read_pointer(pointer)
     if current is not None and current["component_id"] != component_id:
         raise ActivationPlanError("Active pointer belongs to a different component.")
