@@ -1,4 +1,4 @@
-use alpha_isolation_runtime::collect_preflight;
+use alpha_isolation_runtime::{collect_preflight, collect_preflight_with_userns_probe};
 use std::io::{self, Write};
 
 fn main() {
@@ -12,7 +12,11 @@ fn main() {
         std::process::exit(if probe.verified() { 0 } else { 2 });
     }
 
-    let report = collect_preflight();
+    let report = if args.len() == 1 && args[0] == "preflight-active-userns" {
+        collect_preflight_with_userns_probe()
+    } else {
+        collect_preflight()
+    };
     let output = report.to_json();
     let mut stdout = io::stdout().lock();
     let _ = writeln!(stdout, "{output}");
