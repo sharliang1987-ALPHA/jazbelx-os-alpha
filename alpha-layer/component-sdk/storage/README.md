@@ -200,15 +200,18 @@ process supervisor, seccomp policy, namespace isolation, or end-to-end Runtime
 lifecycle integration is implemented yet. Three Linux transport tests are
 defined but have not been compiled or executed.
 
-This is a transport-neutral broker core, not a socket server, process launcher,
-or sandbox. The Unix-domain socket and peer-credential transport exists, but process
-supervision, seccomp policy, namespace isolation, OS-level fault containment,
-and end-to-end Runtime lifecycle integration remain outstanding. Do not expose
-this broker over an unauthenticated network transport. Nine Rust protocol, session, and broker tests
-are defined but have not been compiled or executed.
+The Linux socket transport completes the local transport layer, but it is
+not a process supervisor or sandbox. The Runtime must provide a strict
+credential-to-component resolver and own the socket directory. Multi-client
+worker pooling, process supervision, seccomp policy, namespace isolation,
+OS-level fault containment, and end-to-end Runtime lifecycle integration
+remain outstanding. Do not expose this broker over an unauthenticated network
+transport.
 
-This is the ABI adapter implementation, not yet a complete component loader
-or process supervisor. No existing loader currently constructs `StorageHost`
-or passes it to a running component. Runtime lifecycle wiring, authenticated
-instance creation, OS-level fault containment, Unix-domain socket transport,
-peer-credential verification, and end-to-end integration tests remain outstanding. Five Rust host-dispatch tests cover granted namespaces, denial of ungranted namespaces, live grant revocation, malformed requests and unsupported opcodes; three additional lifecycle tests cover callback draining, rejection after closure, and host shutdown revocation/idempotence. The bridge source and tests have not been compiled or executed.
+Nine Rust protocol, session, and broker tests and three Linux transport tests
+are defined but have not been compiled or executed. Five Rust host-dispatch
+tests cover granted namespaces, denial of ungranted namespaces, live grant
+revocation, malformed requests and unsupported opcodes; three additional
+lifecycle tests cover callback draining, rejection after closure, and host
+shutdown revocation/idempotence. No complete Cargo build or test suite has
+been run in this authoring session.
