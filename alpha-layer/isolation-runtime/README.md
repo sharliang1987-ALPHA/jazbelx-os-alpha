@@ -294,3 +294,23 @@ create cgroups, or start processes. Before any profile becomes runnable, ALPHA m
 maintain a reviewed syscall inventory for the exact binary/runtime and test it in a
 disposable process against the target kernel. The six profile unit tests have not been
 compiled or executed.
+
+
+## In-memory isolation profile registry (source implemented; not activated)
+
+The `profile_registry` module stores immutable profile versions and explicit component
+bindings. A binding pins a component ID to one exact profile ID, version and component
+class. Resolution requires the caller to provide the expected class and returns only the
+compiled policy for the pinned version. Duplicate profile versions cannot overwrite prior
+definitions; publishing a revision requires a new version. Existing bindings remain pinned
+until explicitly unbound and rebound.
+
+The registry has bounded capacities (1,024 profiles and 4,096 component bindings), rejects
+invalid component IDs, missing profiles, class mismatches and duplicate component bindings,
+and does not silently migrate a component to a newer profile. Eight unit tests were added.
+
+This first registry is process-local and in-memory: it is not persistent, concurrent,
+cryptographically authenticated, or connected to component activation or ProcessSupervisor.
+It does not grant capabilities or authorize execution; resolved profiles retain
+`execution_permitted=false`. Persistence and atomic update semantics must be designed
+before making this registry authoritative across reboots or multiple services.
