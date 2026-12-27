@@ -42,6 +42,18 @@ def authorize_registered_capability(
     capability_id = manifest.capability_id
     if manifest.state is not CapabilityState.AVAILABLE:
         raise CapabilityAuthorizationError("Capability is not registered as available.")
+    required_evidence = (
+        manifest.source_digest, manifest.validation_digest,
+        manifest.sandbox_profile, manifest.reviewer_id, manifest.review_ref,
+        manifest.permission_ref, manifest.runtime_profile,
+    )
+    if any(not isinstance(value, str) or not value for value in required_evidence):
+        raise CapabilityAuthorizationError("Capability lifecycle evidence is incomplete.")
+    if any(
+        len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value)
+        for value in (manifest.source_digest, manifest.validation_digest)
+    ):
+        raise CapabilityAuthorizationError("Capability lifecycle digest evidence is invalid.")
     effects = manifest.effects
     if operation not in {"read", "write", "delete"}:
         raise CapabilityAuthorizationError("This broker adapter supports file read/write/delete only.")
