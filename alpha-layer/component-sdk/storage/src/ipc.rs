@@ -27,6 +27,7 @@ pub enum IpcProtocolError {
     PayloadTooLarge,
     LengthMismatch,
     BrokerUnavailable,
+    SessionClosed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +98,19 @@ impl<B: StorageBackend + Send> StorageIpcBroker<B> {
         Self { grants, backend: Mutex::new(backend) }
     }
 
+    /// Bind a connection to the identity authenticated by the trusted
+    /// transport adapter. Never pass a component-controlled identity here.
+    pub fn open_authenticated_session(
+        &self,
+        authenticated_component_id: impl Into<String>,
+    ) -> StorageIpcSession<'_, B> {
+        StorageIpcSession {
+            broker: self,
+            component_id: authenticated_component_id.into(),
+            closed: false,
+        }
+    }
+
     /// Decode one complete request frame and return one complete response.
     /// Protocol errors are returned to the trusted transport adapter; storage
     /// and permission errors are encoded as ABI status values in the response.
@@ -130,6 +144,33 @@ impl<B: StorageBackend + Send> StorageIpcBroker<B> {
             status,
             payload,
         }.encode()
+    }
+}
+
+/// A connection-scoped session with identity pinned at authentication time.
+/// It cannot switch component identity between requests.
+pub struct StorageIpcSession<'a, B: StorageBackend + Send> {
+    broker: &'a StorageIpcBroker<B>,
+    component_id: String,
+    closed: bool,
+}
+
+impl<B: StorageBackend + Send> StorageIpcSession<'_, B> {
+    pub fn handle_frame(&mut self, request_bytes: &[u8]) -> Result<Vec<u8>, IpcProtocolError> {
+        if self.closed {
+            return Err(IpcProtocolError::SessionClosed);
+        }
+        self.broker.handle_frame(&self.component_id, request_bytes)
+    }
+
+    /// Close this logical session. The transport must also close its socket
+    /// and stop dispatching bytes for this session.
+    pub fn close(&mut self) {
+        self.closed = true;
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.closed
     }
 }
 
@@ -234,6 +275,24 @@ mod tests {
         let mut bytes = sample(IPC_REQUEST_KIND).encode().unwrap();
         bytes.push(0);
         assert_eq!(IpcFrame::decode(&bytes), Err(IpcProtocolError::LengthMismatch));
+    }
+
+    #[test]
+    fn authenticated_session_pins_identity_and_rejects_after_close() {
+        let broker = broker_with_full_grant();
+        let request = IpcFrame {
+            kind: IPC_REQUEST_KIND,
+            opcode: crate::STORAGE_OPCODE_READ,
+            request_id: 90,
+            status: 0,
+            payload: namespace_payload("org.alpha.notes", b"key"),
+        }.encode().unwrap();
+        let mut session = broker.open_authenticated_session("org.alpha.other");
+        let response = IpcFrame::decode(&session.handle_frame(&request).unwrap()).unwrap();
+        assert_eq!(response.status, ComponentStatusV1::PermissionDenied as i32);
+        session.close();
+        assert!(session.is_closed());
+        assert_eq!(session.handle_frame(&request), Err(IpcProtocolError::SessionClosed));
     }
 
     #[test]
