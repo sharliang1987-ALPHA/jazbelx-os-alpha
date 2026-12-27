@@ -133,6 +133,34 @@ fn current_uid() -> Option<u32> {
     probe_identity::parse_process_identity(&status).ok().map(|identity| identity.effective_uid)
 }
 
+
+/// Collect ordinary read-only preflight evidence plus a disposable active user-namespace
+/// probe. A successful userns probe is one capability only and never authorizes workloads.
+pub fn collect_preflight_with_userns_probe() -> Report {
+    let mut report = collect_preflight();
+    let probe = userns_probe::probe_user_namespace();
+    let state = match probe.state {
+        probe_result::ProbeState::Available if probe.verified() => State::Available,
+        probe_result::ProbeState::Unavailable => State::Unavailable,
+        probe_result::ProbeState::Error
+        | probe_result::ProbeState::TimedOut
+        | probe_result::ProbeState::SupervisorFailure => State::Error,
+        probe_result::ProbeState::Available => State::Error,
+    };
+    report.checks.push(check(
+        "user_namespace_active_probe",
+        state,
+        format!("{}: {}", probe.reason_code, probe.evidence),
+    ));
+    report.checks.push(check(
+        "user_namespace_probe_child_reaped",
+        if probe.child_reaped { State::Available } else { State::Error },
+        format!("child_reaped={}", probe.child_reaped),
+    ));
+    // Namespace creation and mapping are not sufficient to authorize any workload.
+    report
+}
+
 pub fn collect_preflight() -> Report {
     let mut checks = Vec::new();
     if cfg!(target_os = "linux") {
