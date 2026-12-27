@@ -422,13 +422,16 @@ mod tests {
     }
 
     #[test]
-    fn permits_new_version_but_existing_binding_stays_pinned() {
+    fn rejects_unsupported_profile_version_and_keeps_existing_binding_pinned() {
         let mut registry = registry_with_worker();
         registry.bind_component("alpha-worker-1", "worker", 1, ComponentClass::Worker).unwrap();
-        registry.register_profile(profile("worker", 2, ComponentClass::Worker)).unwrap();
+        assert_eq!(
+            registry.register_profile(profile("worker", 2, ComponentClass::Worker)),
+            Err(RegistryError::InvalidProfile(ProfileError::UnsupportedVersion))
+        );
         let resolved = registry.resolve("alpha-worker-1", ComponentClass::Worker).unwrap();
         assert_eq!(resolved.version, 1);
-        assert_eq!(registry.profile_count(), 2);
+        assert_eq!(registry.profile_count(), 1);
     }
 
     #[test]
