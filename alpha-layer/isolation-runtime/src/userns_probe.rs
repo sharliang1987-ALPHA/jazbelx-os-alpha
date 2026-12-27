@@ -663,6 +663,7 @@ fn run_child(expected_parent_pid: i32, expected_uid: u32, expected_gid: u32) -> 
     if !released || nested_status != 0 {
         return 85;
     }
+    0
 }
 
 #[cfg(not(target_os = "linux"))]
