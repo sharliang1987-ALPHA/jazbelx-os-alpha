@@ -131,6 +131,8 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20000)
     conversation_id: str | None = None
     use_memory: bool = False
+    project_id: str = Field(default="personal", min_length=1, max_length=100,
+                            pattern=r"^[A-Za-z0-9][A-Za-z0-9:._/-]{0,99}$")
     model_id: str | None = Field(default=None, min_length=1, max_length=200)
 
 
@@ -515,7 +517,7 @@ async def chat_endpoint(request: ChatRequest, owner_id: str = Depends(require_ow
         except (MemoryArchiveError, OSError):
             # Compaction failure never deletes source rows; search remains available.
             pass
-        recalled = memory_archive.search(owner_id, request.message, limit=6)
+        recalled = memory_archive.search(owner_id, request.message, limit=6, project_id=request.project_id)
     except (MemoryArchiveError, OSError, ValueError):
         raise HTTPException(status_code=503, detail="ALPHA persistent memory could not be verified.")
     history = memory.history(owner_id, conversation_id, settings.history_limit)
@@ -568,7 +570,7 @@ async def chat_endpoint(request: ChatRequest, owner_id: str = Depends(require_ow
     messages.extend(history)
     messages.append({"role": "user", "content": request.message})
     try:
-        memory_archive.record_chat_message(owner_id, conversation_id, "user", request.message)
+        memory_archive.record_chat_message(owner_id, conversation_id, "user", request.message, project_id=request.project_id)
     except MemoryArchiveError:
         raise HTTPException(status_code=503, detail="ALPHA could not persist the user message safely.")
     memory.append(owner_id, conversation_id, "user", request.message)
@@ -577,7 +579,7 @@ async def chat_endpoint(request: ChatRequest, owner_id: str = Depends(require_ow
     except ProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     try:
-        memory_archive.record_chat_message(owner_id, conversation_id, "assistant", answer)
+        memory_archive.record_chat_message(owner_id, conversation_id, "assistant", answer, project_id=request.project_id)
     except MemoryArchiveError:
         raise HTTPException(status_code=503, detail="ALPHA could not persist the assistant response safely.")
     memory.append(owner_id, conversation_id, "assistant", answer)
