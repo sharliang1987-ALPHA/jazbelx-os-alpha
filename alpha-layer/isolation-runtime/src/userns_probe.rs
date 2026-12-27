@@ -400,7 +400,7 @@ pub fn probe_user_namespace() -> ProbeResult {
                 result(
                     ProbeState::Available,
                     "user_namespace_and_maps_verified",
-                    "disposable child verified distinct user, mount, IPC, UTS and network namespace identities; UID/GID maps and setgroups were read back; child exited and was reaped",
+                    "disposable child verified distinct user, mount, IPC, UTS, network and PID namespace identities; nested PID 1 was verified; UID/GID maps and setgroups were read back; both disposable children exited and were reaped",
                     uid_ok,
                     gid_ok,
                     true,
