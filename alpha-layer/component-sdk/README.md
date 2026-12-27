@@ -777,11 +777,8 @@ placed in its own process group; stop/drop sends SIGKILL to that group and reaps
 the direct child. The rlimit ABI is explicitly restricted to 64-bit Linux.
 These controls are useful resource ceilings, not a complete sandbox: a process
 may create a new session/process group, and rlimits do not restrict network,
-filesystem visibility, syscalls, or privilege. The supervisor still launches
-under the Runtime's current UID/GID. Cgroups, namespaces, seccomp, mount
-isolation, privilege dropping, and crash recovery remain outstanding. Do not
-execute untrusted components until these boundaries are independently tested.
+filesystem visibility, syscalls, or privilege. The supervisor now exposes `launch_in_cgroup`, which asks the shared Isolation Runtime to provision a delegated cgroup v2 scope, configure and read back memory/CPU/PID limits, and attach the child from `pre_exec` before the component binary executes. Stop/drop attempts `cgroup.kill` to terminate descendants, then removes a scope only after `cgroup.events` reports it empty. This requires an administrator-provisioned delegated subtree with cpu, memory and pids controllers already enabled; the Runtime never changes host delegation.
 
-Five Rust unit tests and thirty static contract assertions are defined;
-they have not been compiled or executed. The crate is Linux-gated and is not
-yet wired into OS startup, the component registry, or the Storage IPC server.
+This is still not a complete sandbox. The supervisor launches under the Runtime's current UID/GID. User/mount/PID/network namespace setup, seccomp, mount isolation, privilege dropping, capability bounding, and crash recovery remain outstanding. The cgroup integration has not been exercised against a real delegated cgroup v2 hierarchy; do not execute untrusted components until those boundaries are independently tested.
+
+Five Rust unit tests and thirty-seven static contract assertions are defined in the supervisor; the cgroup manager adds three Rust tests and sixteen static assertions. None have been compiled or executed. The supervisor is not yet wired into OS startup, component registry activation, or the Storage IPC server.
