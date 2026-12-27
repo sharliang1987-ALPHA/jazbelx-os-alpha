@@ -11,6 +11,8 @@
 
 use std::collections::BTreeMap;
 
+pub mod capability;
+pub use capability::{AuthorizedStorageBackend, CapabilityError, StorageGrant, StorageGrantRegistry, StorageOperation};
 pub mod journal;
 pub use journal::JournalStorageBackend;
 pub mod migration;
