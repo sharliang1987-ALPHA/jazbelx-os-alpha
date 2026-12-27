@@ -37,8 +37,11 @@ impl JournalStorageBackend {
     /// The caller must ensure the parent path is trusted and not attacker-writable.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, StorageError> {
         let root = root.as_ref();
-        if root.exists() && fs::symlink_metadata(root).map_err(|_| StorageError::BackendUnavailable)?.file_type().is_symlink() {
-            return Err(StorageError::PermissionDenied);
+        match fs::symlink_metadata(root) {
+            Ok(metadata) if metadata.file_type().is_symlink() => return Err(StorageError::PermissionDenied),
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(StorageError::BackendUnavailable),
         }
         fs::create_dir_all(root).map_err(|_| StorageError::BackendUnavailable)?;
         let root = fs::canonicalize(root).map_err(|_| StorageError::BackendUnavailable)?;
@@ -51,9 +54,21 @@ impl JournalStorageBackend {
         }
 
         let journal_path = root.join(JOURNAL_NAME);
-        if journal_path.exists() && fs::symlink_metadata(&journal_path).map_err(|_| StorageError::BackendUnavailable)?.file_type().is_symlink() {
-            let _ = fs::remove_file(&lock_path);
-            return Err(StorageError::PermissionDenied);
+        match fs::symlink_metadata(&journal_path) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                let _ = fs::remove_file(&lock_path);
+                return Err(StorageError::PermissionDenied);
+            }
+            Ok(metadata) if !metadata.file_type().is_file() => {
+                let _ = fs::remove_file(&lock_path);
+                return Err(StorageError::PermissionDenied);
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => {
+                let _ = fs::remove_file(&lock_path);
+                return Err(StorageError::BackendUnavailable);
+            }
         }
         let mut journal = match OpenOptions::new().read(true).write(true).create(true).open(&journal_path) {
             Ok(file) => file,
