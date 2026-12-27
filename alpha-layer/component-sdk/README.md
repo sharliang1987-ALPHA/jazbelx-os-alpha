@@ -178,3 +178,22 @@ runtime compatibility still require a future ABI fingerprint and integration tes
 not grant permissions, build, install, or activate components.
 
 Five tests are defined in `ci/test-alpha-component-compatibility.py`; they have not yet been run.
+
+
+## Declared ABI Profile Analyzer
+
+`alpha_component_abi_profile.py` compares a component's `component-abi.toml` with a trusted
+host profile supplied using `--host-profile`. It checks ABI major/minor, target triple,
+pointer width, endianness, Rust edition, panic strategy, component API and required host symbols.
+It rejects mismatches and emits a deterministic JSON report with SHA-256.
+
+The Rust library template now includes a declared ABI profile for
+`x86_64-unknown-linux-gnu`, 64-bit little-endian, Rust 2021, panic abort, ABI 1.0.
+This is a template declaration, not proof that the actual build uses those settings.
+The host profile must be generated from the actual build environment by a trusted future
+tool; do not copy the template profile and treat it as independent verification.
+
+Six tests are defined in `ci/test-alpha-component-abi-profile.py`; they have not been run.
+This analyzer does not inspect compiled ELF symbols, actual Rust struct layout, calling
+conventions, or binary artifacts. Its status `DECLARATION_MATCH` means only that the
+declared profiles match, not that binary ABI compatibility is proven.
