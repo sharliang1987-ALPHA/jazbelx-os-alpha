@@ -241,9 +241,9 @@ For a validated `ResourcePolicy`, it creates a uniquely named leaf scope,
 writes `memory.max`, `memory.high`, `cpu.max`, and `pids.max` without
 truncating pseudo-files, and reads every value back before returning the scope.
 The scope exposes a pre-exec hook that attaches the calling child to
-`cgroup.procs` using only open/write/close syscalls. The intended supervisor
-integration must install this hook before exec; attaching a running workload
-after exec is not an accepted isolation sequence.
+`cgroup.procs` using only open/write/close syscalls. `ProcessSupervisor::launch_in_cgroup`
+now installs this hook before exec; attaching a running workload after exec is
+not an accepted isolation sequence.
 
 Scope cleanup is explicit and is refused until `cgroup.events` reports
 `populated 0`. A failed or non-empty scope is retained for operator/runtime
