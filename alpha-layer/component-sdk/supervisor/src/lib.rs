@@ -194,7 +194,7 @@ impl ProcessSupervisor {
             .stderr(Stdio::null());
 
         let mut attach_hook = cgroup.as_ref().map(|scope| {
-            Box::new(scope.pre_exec_hook()) as Box<dyn FnMut() -> io::Result<()> + Send>
+            Box::new(scope.pre_exec_hook()) as Box<dyn FnMut() -> io::Result<()> + Send + Sync>
         });
         // SAFETY: the hook uses fixed syscalls before exec; no Rust allocation
         // occurs in the child-side cgroup attachment path.
