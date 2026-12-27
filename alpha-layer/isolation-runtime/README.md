@@ -592,3 +592,14 @@ Las pruebas de formato están en `ci/test-owner-root-manifest-tool.py` y pueden 
 ```sh
 python3 ci/test-owner-root-manifest-tool.py
 ```
+
+
+## Protección efectiva del pipeline ISO
+
+El workflow real `.github/workflows/build-iso.yml` ejecuta ahora `ci/guard-owner-root-image.py` después de aplicar el overlay y antes de instalar live-build. El guard inspecciona tanto el overlay como el árbol `includes.chroot` preparado y rechaza:
+- manifiestos `owner-root.manifest` o `platform-owner-root.manifest` aún no verificables durante el arranque;
+- archivos de clave privada de instalación con nombres reservados para el root de ALPHA.
+
+La puerta permite construir una ISO candidata **sin** raíz propietaria provisionada y deja explícito que no es una imagen confiable para administración de publishers. Esto evita introducir un manifiesto que solo pase validación estructural, o material privado, dentro de la ISO. Las pruebas del guard y de la herramienta de manifiestos también se ejecutan en el workflow.
+
+Este guard no sustituye la futura verificación Ed25519 ni convierte el arranque en verificado. La habilitación de una ISO de producción requerirá reemplazar esta política de bloqueo por un paso de verificación criptográfica real, enlazado al arranque y a una clave de instalación pública fijada de forma independiente.
