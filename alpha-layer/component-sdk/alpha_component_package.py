@@ -246,7 +246,7 @@ def build_package(*, component_dir: str | Path, components_root: str | Path,
         "status": "PACKAGE_PREPARED", "path": str(output), "sha256": package_digest,
         "component_id": report.component_id, "version": report.version,
         "source_sha256": source_digest, "artifact_sha256": artifact_digest,
-        "package_bytes": output.stat().st_size, "source_files": source_count + 1,
+        "package_bytes": output.stat().st_size, "package_entries": source_count + 4,
         "permissions_granted": False, "installed": False, "activated": False,
     }
 
