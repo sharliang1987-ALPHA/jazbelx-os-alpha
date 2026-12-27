@@ -63,6 +63,27 @@ class ComponentRequestTests(unittest.TestCase):
         with self.assertRaises(ComponentRequestError):
             normalize_request(payload)
 
+    def test_validates_custom_typed_interface(self):
+        payload = valid_payload()
+        payload["interface"] = {
+            "name": "ProjectStore",
+            "functions": [
+                {"name": "create_project", "params": [{"name": "project_id", "type": "u64"}], "result": "bool"}
+            ],
+        }
+        spec = normalize_request(payload)
+        self.assertEqual(spec["interface"]["name"], "ProjectStore")
+        self.assertEqual(spec["interface"]["functions"][0]["name"], "create_project")
+
+    def test_rejects_unsupported_interface_type(self):
+        payload = valid_payload()
+        payload["interface"] = {
+            "name": "ProjectStore",
+            "functions": [{"name": "open_file", "params": [{"name": "path", "type": "string"}], "result": "bool"}],
+        }
+        with self.assertRaises(ComponentRequestError):
+            normalize_request(payload)
+
     def test_loads_bounded_json_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "request.json"
