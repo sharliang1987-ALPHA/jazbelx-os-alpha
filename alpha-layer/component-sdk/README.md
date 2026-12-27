@@ -751,3 +751,31 @@ component's explicit storage grant.
 This adapter does not itself load components, authenticate processes, or
 provide OS-level fault containment. Runtime lifecycle wiring and end-to-end
 tests are still pending; do not treat this as production activation.
+
+## Linux Process Supervisor — first managed execution primitive
+
+A dependency-free Rust crate now exists at `supervisor/` as
+`alpha-process-supervisor`. It canonicalizes a Runtime-approved executable
+root, rejects executables outside that root, checks regular-file and executable
+permissions, launches without a shell, clears inherited environment variables,
+sets only `ALPHA_COMPONENT_ID`, and disconnects inherited standard streams.
+It tracks the exact child PID/UID/GID, exposes snapshots, polls liveness before
+resolving peer credentials, and can terminate and reap the managed child.
+Dropping the supervisor performs best-effort child cleanup.
+
+The supervisor's `resolve_peer` method can be adapted directly to the
+Unix Storage IPC credential resolver: map the socket's kernel-provided
+PID/UID/GID to a component ID only when they match a currently running
+managed process. This prevents a stale exited process record from authorizing
+a later process that reuses its PID.
+
+This is the first lifecycle primitive, not a complete security sandbox.
+It does not yet drop privileges, set resource limits, create process groups,
+terminate descendants, configure cgroups/namespaces/seccomp, isolate mounts,
+or persist crash-recovery state. It launches under the Runtime's current UID
+and GID. Do not execute untrusted component binaries with this primitive until
+the missing isolation controls are implemented and independently tested.
+
+Three Rust unit tests and fifteen static contract assertions are defined;
+they have not been compiled or executed. The crate is Linux-gated and is not
+yet wired into OS startup, the component registry, or the Storage IPC server.
