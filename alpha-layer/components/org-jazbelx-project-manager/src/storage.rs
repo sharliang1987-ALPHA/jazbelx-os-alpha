@@ -31,7 +31,11 @@ impl JournalProjectRepository {
     fn read_project_at(&self, generation: u64, id: u64) -> Result<Option<Project>, ProjectError> {
         let key = project_key(id);
         let value = self.backend.read_at(&self.namespace, generation, &key).map_err(map_storage_error)?;
-        value.map(|stored| decode_project(&stored.bytes)).transpose()
+        value.map(|stored| {
+            let project = decode_project(&stored.bytes)?;
+            if project.id != id { return Err(ProjectError::CorruptStorage); }
+            Ok(project)
+        }).transpose()
     }
 
     fn read_next_id(transaction: &StorageTransaction<'_, JournalStorageBackend>) -> Result<u64, ProjectError> {
@@ -82,7 +86,11 @@ impl ProjectRepository for JournalProjectRepository {
         let generation = self.backend.current_generation(&self.namespace).map_err(map_storage_error)?;
         let rows = self.backend.scan_at(&self.namespace, generation, PROJECT_PREFIX, MAX_PROJECTS)
             .map_err(map_storage_error)?;
-        rows.into_iter().map(|(_, value)| decode_project(&value.bytes)).collect()
+        rows.into_iter().map(|(key, value)| {
+            let project = decode_project(&value.bytes)?;
+            if key != project_key(project.id) { return Err(ProjectError::CorruptStorage); }
+            Ok(project)
+        }).collect()
     }
 
     fn replace(&mut self, project: Project, expected_revision: u64) -> Result<(), ProjectError> {
@@ -117,6 +125,10 @@ fn project_key(id: u64) -> Vec<u8> {
 }
 
 fn encode_project(project: &Project) -> Result<Vec<u8>, ProjectError> {
+    if project.id == 0 || project.revision == 0 { return Err(ProjectError::InvalidId); }
+    if project.name.trim().is_empty() || project.name.trim() != project.name || project.name.contains('\0')
+        || project.name.len() > crate::MAX_PROJECT_NAME_BYTES { return Err(ProjectError::InvalidName); }
+    if project.description.len() > crate::MAX_PROJECT_DESCRIPTION_BYTES { return Err(ProjectError::DescriptionTooLong); }
     let name = project.name.as_bytes();
     let description = project.description.as_bytes();
     let name_len = u16::try_from(name.len()).map_err(|_| ProjectError::InvalidName)?;
