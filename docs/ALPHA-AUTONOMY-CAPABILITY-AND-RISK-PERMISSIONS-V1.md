@@ -77,3 +77,22 @@ The Agent must not execute arbitrary shell commands as an implicit fallback when
 ## Status boundaries
 
 This contract defines intended architecture. It does not claim ALPHA currently has universal desktop/mobile control, arbitrary tool generation, or full voice interaction. Each capability must be implemented, tested on its target platform, and separately authorized before being called operational.
+
+
+## Executable policy evaluator — implementation status
+
+A first standalone evaluator now exists at
+`alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/action_policy.py`.
+It classifies routine, sensitive, high-impact, and denied requests. Routine work is
+allowed only when a non-revoked, unexpired grant matches the principal, capability,
+operation, and resource scope. Sensitive operations request a separate permission.
+High-impact operations require exact confirmation and still require a separate
+permission/execution check. Security-boundary changes and prohibited generic shell
+operations fail closed.
+
+The evaluator does not execute actions, issue grants, authenticate a voice, or replace
+the existing Permission Broker. It is not yet wired into the API, Runtime, desktop UI,
+or mobile adapters.
+
+Unit tests were added in `ci/test-alpha-action-policy.py`; they have not been run.
+This is source implementation, not an operational autonomy claim.
