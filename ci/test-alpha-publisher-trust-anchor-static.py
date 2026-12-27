@@ -102,3 +102,24 @@ assert "AnchorDigestMismatch" in source
 assert "not security evidence" in readme
 assert "No hardware-backed" in readme
 print("publisher trust anchor static checks passed")
+
+
+TOOL = ROOT / "tools/owner_root_manifest.py"
+TOOL_TESTS = ROOT / "ci/test-owner-root-manifest-tool.py"
+tool = TOOL.read_text(encoding="utf-8")
+tool_tests = TOOL_TESTS.read_text(encoding="utf-8")
+for marker in (
+    'MAGIC = b"ALPHAROT"',
+    'DOMAIN = b"JAZBELX-ALPHA-OWNER-ROOT-MANIFEST-V1\\0"',
+    "def build_prefix(",
+    "def parse_manifest(",
+    "def command_prepare(",
+    "def command_assemble(",
+    "signature must be exactly 64 raw bytes",
+    "signature=present (not cryptographically verified by this tool)",
+):
+    assert marker in tool, f"missing offline manifest-tool invariant: {marker}"
+assert "test_round_trip_canonical_manifest" in tool_tests
+assert "test_rejects_invalid_key_identity" in tool_tests
+assert "test_rejects_wrong_magic_version_truncation_and_trailing_data" in tool_tests
+assert "test_rejects_wrong_signature_length_during_assembly" in tool_tests
