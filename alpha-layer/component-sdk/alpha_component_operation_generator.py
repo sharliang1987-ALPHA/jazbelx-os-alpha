@@ -53,6 +53,9 @@ def render_implementation(interface: dict, operations: list[dict]) -> str:
         elif kind == "equals":
             valid = len(types) == 2 and types[0] == types[1] and result == "bool"
             body = f"{names[0]} == {names[1]}"
+        elif kind == "return_zero":
+            valid = len(types) == 0 and result in NUMERIC
+            body = "0"
         else:
             raise OperationGenerationError("Unsupported pure operation kind.")
         if not valid:
@@ -65,6 +68,8 @@ def render_implementation(interface: dict, operations: list[dict]) -> str:
             "",
         ])
         seen.add(name)
+    if seen != set(functions):
+        raise OperationGenerationError("Every interface function needs exactly one supported implementation.")
     lines.extend(["}", ""])
     return "\n".join(lines)
 
