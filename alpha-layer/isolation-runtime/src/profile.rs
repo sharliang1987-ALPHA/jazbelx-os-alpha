@@ -1,9 +1,9 @@
-use serde::{Deserialize, Serialize};
 //! Versioned isolation profile contract for native ALPHA components.
 //!
 //! Profiles are explicit declarations, not ready-made syscall allowlists.
 //! This module never selects syscalls, installs seccomp, creates namespaces,
 //! applies cgroups, grants capabilities, or authorizes execution.
+use serde::{Deserialize, Serialize};
 use crate::resource_policy::{CgroupV2Plan, PolicyError, ResourcePolicy};
 use crate::seccomp::{CompiledSeccompPolicy, SeccompError, SeccompProfile};
 use std::fmt;
