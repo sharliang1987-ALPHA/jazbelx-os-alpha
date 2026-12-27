@@ -66,6 +66,10 @@ extern "C" {
     fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
     fn _exit(status: i32) -> !;
     fn nanosleep(request: *const Timespec, remaining: *mut Timespec) -> i32;
+    fn pipe(fds: *mut i32) -> i32;
+    fn read(fd: i32, buffer: *mut std::ffi::c_void, count: usize) -> isize;
+    fn write(fd: i32, buffer: *const std::ffi::c_void, count: usize) -> isize;
+    fn close(fd: i32) -> i32;
     fn poll(fds: *mut PollFd, nfds: usize, timeout: i32) -> i32;
 }
 
@@ -582,17 +586,23 @@ fn run_child(expected_parent_pid: i32, expected_uid: u32, expected_gid: u32) -> 
             return failure_code;
         }
     }
-    // PID namespaces affect only subsequently created children. The nested
-    // process must become PID 1; this probe child supervises and reaps it.
+    // PID namespaces affect only subsequently created children. Keep the nested
+    // PID 1 alive on a private pipe until the supervisor has inspected its /proc entry.
     if unsafe { unshare(CLONE_NEWPID) } != 0 {
+        return 84;
+    }
+    let mut gate = [-1_i32; 2];
+    if unsafe { pipe(gate.as_mut_ptr()) } != 0 {
         return 84;
     }
     let nested_pid = unsafe { fork() };
     if nested_pid < 0 {
+        unsafe { close(gate[0]); close(gate[1]); }
         return 84;
     }
     if nested_pid == 0 {
-        // The nested PID 1 must not outlive its disposable supervisor.
+        unsafe { close(gate[1]); }
+        // Parent-death protection is armed before waiting for the supervisor.
         let parent = unsafe { getppid() };
         let armed = unsafe {
             prctl(
@@ -603,7 +613,12 @@ fn run_child(expected_parent_pid: i32, expected_uid: u32, expected_gid: u32) -> 
                 0 as std::os::raw::c_ulong,
             )
         } == 0 && unsafe { getppid() } == parent;
-        let valid = armed && unsafe { getpid() } == 1
+        let mut release = 0_u8;
+        let released = unsafe {
+            read(gate[0], (&mut release as *mut u8).cast(), 1)
+        } == 1 && release == 1;
+        unsafe { close(gate[0]); }
+        let valid = armed && released && unsafe { getpid() } == 1
             && fs::read_link("/proc/self/ns/pid")
                 .ok()
                 .and_then(|value| parse_namespace_identity(&value.to_string_lossy(), NamespaceKind::Pid).ok())
@@ -611,54 +626,43 @@ fn run_child(expected_parent_pid: i32, expected_uid: u32, expected_gid: u32) -> 
         unsafe { _exit(if valid { 0 } else { 85 }) };
     }
 
-    // Give PID 1 a bounded opportunity to inspect its own namespace before exit.
-    let delay = Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
-    unsafe { nanosleep(&delay, std::ptr::null_mut()) };
-    let parent_ns = match fs::read_link("/proc/self/ns/pid") {
-        Ok(value) => value.to_string_lossy().into_owned(),
-        Err(_) => {
-            let mut status = 0;
-            unsafe { waitpid(nested_pid, &mut status, 0) };
-            return 86;
+    unsafe { close(gate[0]); }
+    let nested_ns = fs::read_link(format!("/proc/{nested_pid}/ns/pid"))
+        .ok()
+        .map(|value| value.to_string_lossy().into_owned());
+    let parent_ns = fs::read_link("/proc/self/ns/pid")
+        .ok()
+        .map(|value| value.to_string_lossy().into_owned());
+    let identities_valid = match (parent_ns, nested_ns) {
+        (Some(parent), Some(nested)) => {
+            match (
+                parse_namespace_identity(&parent, NamespaceKind::Pid),
+                parse_namespace_identity(&nested, NamespaceKind::Pid),
+            ) {
+                (Ok(parent_id), Ok(nested_id)) =>
+                    namespaces_are_distinct(parent_id, nested_id, NamespaceKind::Pid),
+                _ => false,
+            }
         }
+        _ => false,
     };
-    let nested_ns = match fs::read_link(format!("/proc/{nested_pid}/ns/pid")) {
-        Ok(value) => value.to_string_lossy().into_owned(),
-        Err(_) => {
-            let mut status = 0;
-            unsafe { waitpid(nested_pid, &mut status, 0) };
-            return 86;
-        }
-    };
-    let parent_id = match parse_namespace_identity(&parent_ns, NamespaceKind::Pid) {
-        Ok(value) => value,
-        Err(_) => {
-            let mut status = 0;
-            unsafe { waitpid(nested_pid, &mut status, 0) };
-            return 86;
-        }
-    };
-    let nested_id = match parse_namespace_identity(&nested_ns, NamespaceKind::Pid) {
-        Ok(value) => value,
-        Err(_) => {
-            let mut status = 0;
-            unsafe { waitpid(nested_pid, &mut status, 0) };
-            return 86;
-        }
-    };
-    if !namespaces_are_distinct(parent_id, nested_id, NamespaceKind::Pid) {
-        let mut status = 0;
-        unsafe { waitpid(nested_pid, &mut status, 0) };
-        return 86;
-    }
+
+    // Release PID 1 in every parent-controlled path, then reap that exact PID.
+    let release = [1_u8];
+    let released = unsafe {
+        write(gate[1], release.as_ptr().cast(), release.len())
+    } == 1;
+    unsafe { close(gate[1]); }
     let mut nested_status = 0;
     if unsafe { waitpid(nested_pid, &mut nested_status, 0) } != nested_pid {
         return 87;
     }
-    if nested_status != 0 {
+    if !identities_valid {
+        return 86;
+    }
+    if !released || nested_status != 0 {
         return 85;
     }
-    0
 }
 
 #[cfg(not(target_os = "linux"))]
