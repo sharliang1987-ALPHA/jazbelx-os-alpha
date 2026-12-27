@@ -56,3 +56,14 @@ namespace isolation, cgroup delegation or limits, filesystem confinement, seccom
 drop, helper installation integrity, or cleanup/recovery for workloads. Therefore this mode
 always reports `execution_permitted: false`; BUILD ENGINE remains locked. The new integration
 test checks this invariant. Tests are source-only until executed on a real Linux kernel.
+
+
+
+## Namespace identity parser
+
+`probe_protocol::parse_namespace_identity` now strictly parses Linux namespace symlink targets
+such as `user:[inode]`, `mnt:[inode]`, `pid:[inode]`, `ipc:[inode]`, `uts:[inode]`, and
+`net:[inode]`. It rejects wrong namespace kinds, malformed values, zero inode numbers and
+integer overflow. This is a reusable validation primitive for the upcoming disposable
+multi-namespace probe; it does not itself create namespaces or prove isolation. Three parser
+tests were added and remain unexecuted.
