@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
 import os
 import sqlite3
 import time
@@ -89,6 +90,13 @@ def _initialize(db: sqlite3.Connection) -> None:
             plan_sha256 TEXT NOT NULL,
             transaction_id TEXT NOT NULL UNIQUE REFERENCES transactions(transaction_id),
             consumed_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS transaction_receipts (
+            transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id),
+            staging_path TEXT NOT NULL,
+            inventory_json TEXT NOT NULL,
+            inventory_sha256 TEXT NOT NULL,
+            recorded_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS transactions_state_idx ON transactions(state);
     """)
@@ -189,6 +197,67 @@ def transition_transaction(*, journal_path: str | Path, transaction_id: str,
         "permissions_granted": False,
         "activation_performed": False,
     }
+
+
+
+def record_stage_receipt(*, journal_path: str | Path, transaction_id: str,
+                         plan_sha256: str, inventory: dict,
+                         now: int | None = None) -> dict:
+    if not isinstance(inventory, dict) or inventory.get("status") != "STAGED_NOT_INSTALLED":
+        raise JournalError("Only a non-installed staging inventory can be recorded.")
+    if inventory.get("plan_sha256") != plan_sha256:
+        raise JournalError("Staging receipt is bound to a different plan.")
+    if (inventory.get("permissions_granted") is not False or
+            inventory.get("activation_performed") is not False or
+            inventory.get("install_permitted") is not False):
+        raise JournalError("Staging receipt contains an invalid authorization state.")
+    staging_path = inventory.get("staging_path")
+    if not isinstance(staging_path, str) or not Path(staging_path).is_absolute():
+        raise JournalError("Staging receipt path must be absolute.")
+    canonical = json.dumps(inventory, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    if inventory.get("inventory_sha256") != digest:
+        raise JournalError("Staging inventory digest is invalid.")
+    timestamp = int(time.time()) if now is None else now
+    db, _ = _database(journal_path)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT state,plan_sha256 FROM transactions WHERE transaction_id=?",
+                         (transaction_id,)).fetchone()
+        if row is None or row[0] not in {"STAGING", "STAGED"}:
+            raise JournalError("Transaction is not in a staging state.")
+        if row[1] != plan_sha256:
+            raise JournalError("Transaction plan digest mismatch.")
+        db.execute("INSERT INTO transaction_receipts(transaction_id,staging_path,inventory_json,inventory_sha256,recorded_at) VALUES(?,?,?,?,?)",
+                   (transaction_id, staging_path, canonical, digest, timestamp))
+        db.execute("COMMIT")
+    except sqlite3.IntegrityError as exc:
+        if db.in_transaction: db.execute("ROLLBACK")
+        raise JournalError("A staging receipt already exists for this transaction.") from exc
+    except Exception:
+        if db.in_transaction: db.execute("ROLLBACK")
+        raise
+    finally:
+        db.close()
+    return {"transaction_id": transaction_id, "staging_path": staging_path,
+            "inventory_sha256": digest, "receipt_persisted": True}
+
+def load_stage_receipt(*, journal_path: str | Path, transaction_id: str) -> dict | None:
+    db, _ = _database(journal_path)
+    try:
+        row = db.execute("SELECT staging_path,inventory_json,inventory_sha256,recorded_at FROM transaction_receipts WHERE transaction_id=?",
+                         (transaction_id,)).fetchone()
+    finally:
+        db.close()
+    if row is None: return None
+    staging_path, raw, expected, recorded_at = row
+    if hashlib.sha256(raw.encode("utf-8")).hexdigest() != expected:
+        raise JournalError("Persisted staging receipt digest mismatch.")
+    inventory = json.loads(raw)
+    if inventory.get("staging_path") != staging_path:
+        raise JournalError("Persisted staging receipt path mismatch.")
+    return {"transaction_id": transaction_id, "staging_path": staging_path,
+            "inventory": inventory, "inventory_sha256": expected, "recorded_at": recorded_at}
 
 
 def inspect_recovery(*, journal_path: str | Path) -> list[dict]:
