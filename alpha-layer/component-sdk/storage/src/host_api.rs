@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 
 pub const STORAGE_OPCODE_READ: u32 = 0x1001;
 pub const STORAGE_OPCODE_SCAN: u32 = 0x1002;
@@ -36,6 +36,64 @@ struct HostBufferRegistry {
     total_bytes: usize,
 }
 
+/// Lifecycle failures are fail-closed; a poisoned gate never admits new callbacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostLifecycleError {
+    Closing,
+    Poisoned,
+}
+
+#[derive(Default)]
+struct HostCallState {
+    closing: bool,
+    in_flight: usize,
+}
+
+#[derive(Default)]
+struct HostCallGate {
+    state: Mutex<HostCallState>,
+    drained: Condvar,
+}
+
+impl HostCallGate {
+    fn enter(&self) -> Result<HostCallGuard<'_>, HostLifecycleError> {
+        let mut state = self.state.lock().map_err(|_| HostLifecycleError::Poisoned)?;
+        if state.closing {
+            return Err(HostLifecycleError::Closing);
+        }
+        state.in_flight = state.in_flight.checked_add(1).ok_or(HostLifecycleError::Poisoned)?;
+        Ok(HostCallGuard { gate: self })
+    }
+
+    fn close_and_drain(&self) -> Result<(), HostLifecycleError> {
+        let mut state = self.state.lock().map_err(|_| HostLifecycleError::Poisoned)?;
+        state.closing = true;
+        while state.in_flight != 0 {
+            state = self.drained.wait(state).map_err(|_| HostLifecycleError::Poisoned)?;
+        }
+        Ok(())
+    }
+
+    fn is_closing(&self) -> Result<bool, HostLifecycleError> {
+        self.state.lock().map(|state| state.closing).map_err(|_| HostLifecycleError::Poisoned)
+    }
+}
+
+struct HostCallGuard<'a> {
+    gate: &'a HostCallGate,
+}
+
+impl Drop for HostCallGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.gate.state.lock() {
+            state.in_flight = state.in_flight.saturating_sub(1);
+            if state.in_flight == 0 {
+                self.gate.drained.notify_all();
+            }
+        }
+    }
+}
+
 /// Own this object for the complete component lifetime. Do not move it after
 /// obtaining HostApiV1 (the internal context is boxed and remains stable).
 pub struct StorageHost<B: StorageBackend + Send + 'static> {
@@ -48,6 +106,7 @@ struct StorageHostContext<B: StorageBackend + Send + 'static> {
     grants: StorageGrantRegistry,
     backend: Mutex<B>,
     outstanding_buffers: Mutex<HostBufferRegistry>,
+    lifecycle: HostCallGate,
 }
 
 impl<B: StorageBackend + Send + 'static> StorageHost<B> {
@@ -63,6 +122,7 @@ impl<B: StorageBackend + Send + 'static> StorageHost<B> {
                 grants,
                 backend: Mutex::new(backend),
                 outstanding_buffers: Mutex::new(HostBufferRegistry::default()),
+                lifecycle: HostCallGate::default(),
             }),
             _not_sync: PhantomData,
         }
@@ -80,6 +140,30 @@ impl<B: StorageBackend + Send + 'static> StorageHost<B> {
             release_buffer: Some(release_host_buffer::<B>),
         }
     }
+
+    /// Revoke this component's grants, reject new callbacks, and wait for all
+    /// callbacks already admitted by the host gate to finish.
+    ///
+    /// The Runtime must first stop/destroy the component so it cannot issue
+    /// callbacks after this method returns. The context must remain alive until
+    /// that external quiescence guarantee is established.
+    pub fn shutdown(&mut self) -> Result<(), HostLifecycleError> {
+        self.context.grants.revoke(&self.context.component_id)
+            .map_err(|_| HostLifecycleError::Poisoned)?;
+        self.context.lifecycle.close_and_drain()
+    }
+
+    pub fn is_closing(&self) -> Result<bool, HostLifecycleError> {
+        self.context.lifecycle.is_closing()
+    }
+}
+
+impl<B: StorageBackend + Send + 'static> Drop for StorageHost<B> {
+    fn drop(&mut self) {
+        // Best effort only. Runtime still owns the obligation to stop the
+        // component before dropping its host context.
+        let _ = self.shutdown();
+    }
 }
 
 unsafe extern "C" fn storage_request<B: StorageBackend + Send + 'static>(
@@ -92,6 +176,11 @@ unsafe extern "C" fn storage_request<B: StorageBackend + Send + 'static>(
         if host_context.is_null() || output.is_null() {
             return ComponentStatusV1::InvalidArgument;
         }
+        let context = unsafe { &*(host_context as *const StorageHostContext<B>) };
+        let _call = match context.lifecycle.enter() {
+            Ok(guard) => guard,
+            Err(_) => return ComponentStatusV1::Failed,
+        };
         unsafe { output.write(ByteBuffer { ptr: ptr::null_mut(), len: 0, capacity: 0 }); }
         if request.len > MAX_MESSAGE_BYTES || (request.len > 0 && request.ptr.is_null()) {
             return ComponentStatusV1::InvalidArgument;
@@ -103,7 +192,6 @@ unsafe extern "C" fn storage_request<B: StorageBackend + Send + 'static>(
         } else {
             unsafe { core::slice::from_raw_parts(request.ptr, request.len) }
         };
-        let context = unsafe { &*(host_context as *const StorageHostContext<B>) };
         match dispatch(context, opcode, payload) {
             Ok(bytes) => {
                 let mut owned = bytes.into_boxed_slice();
@@ -148,6 +236,10 @@ unsafe extern "C" fn release_host_buffer<B: StorageBackend + Send + 'static>(
         return;
     }
     let context = unsafe { &*(host_context as *const StorageHostContext<B>) };
+    let _call = match context.lifecycle.enter() {
+        Ok(guard) => guard,
+        Err(_) => return,
+    };
     let mut registry = match context.outstanding_buffers.lock() {
         Ok(value) => value,
         Err(_) => return,
@@ -376,6 +468,7 @@ mod tests {
             grants,
             backend: Mutex::new(MemoryBackend::default()),
             outstanding_buffers: Mutex::new(HostBufferRegistry::default()),
+            lifecycle: HostCallGate::default(),
         }
     }
 
@@ -395,6 +488,30 @@ mod tests {
         payload.extend_from_slice(key);
         payload.extend_from_slice(value);
         payload
+    }
+
+    #[test]
+    fn lifecycle_gate_rejects_calls_after_close_and_drains_admitted_calls() {
+        use std::sync::Arc;
+        use std::thread;
+        use std::time::Duration;
+
+        let gate = Arc::new(HostCallGate::default());
+        let active = gate.enter().unwrap();
+        let worker_gate = Arc::clone(&gate);
+        let worker = thread::spawn(move || worker_gate.close_and_drain().unwrap());
+        thread::sleep(Duration::from_millis(10));
+        assert_eq!(gate.enter().err(), Some(HostLifecycleError::Closing));
+        drop(active);
+        worker.join().unwrap();
+        assert!(gate.is_closing().unwrap());
+    }
+
+    #[test]
+    fn lifecycle_gate_never_admits_a_call_after_shutdown() {
+        let gate = HostCallGate::default();
+        gate.close_and_drain().unwrap();
+        assert_eq!(gate.enter().err(), Some(HostLifecycleError::Closing));
     }
 
     #[test]
