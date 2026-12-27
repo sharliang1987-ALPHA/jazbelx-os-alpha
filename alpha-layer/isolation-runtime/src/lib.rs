@@ -229,8 +229,9 @@ fn read_cgroup_limit_evidence(path: &str) -> String {
             .unwrap_or_else(|_| "unreadable_or_unavailable".to_owned());
         fields.push(format!("{name}={value}"));
     }
+    let parsed = cgroup_limit_snapshot(path);
     format!(
-        "current process cgroup limits (ancestor constraints may also apply): {}",
+        "current process cgroup limits (ancestor constraints may also apply): {}; parsed_snapshot={parsed:?}",
         fields.join(", ")
     )
 }
