@@ -1,0 +1,356 @@
+//! Bounded, read-only GGUF v3 structural inspection.
+//!
+//! This crate does not load tensor payloads, decode tokenizers, or execute models.
+//! The parser accepts little-endian GGUF v3 and only F32/F16 tensor payload types.
+
+use std::collections::HashSet;
+use std::io::{Read, Seek, SeekFrom};
+
+const MAGIC: &[u8; 4] = b"GGUF";
+const VERSION: u32 = 3;
+const TYPE_UINT32: u32 = 4;
+const TYPE_STRING: u32 = 8;
+const TYPE_ARRAY: u32 = 9;
+const DEFAULT_ALIGNMENT: u32 = 32;
+const TENSOR_F32: u32 = 0;
+const TENSOR_F16: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParseError {
+    Io,
+    BadMagic,
+    UnsupportedVersion(u32),
+    InvalidHeader,
+    LimitExceeded(&'static str),
+    InvalidValue(&'static str),
+    DuplicateKey,
+    DuplicateTensor,
+    UnsupportedMetadataType(u32),
+    UnsupportedTensorType(u32),
+    ArithmeticOverflow,
+    Truncated,
+    Misaligned,
+    TensorOutOfBounds,
+    TensorOverlap,
+}
+
+#[derive(Debug, Clone)]
+pub struct Limits {
+    pub max_file_bytes: u64,
+    pub max_metadata_entries: u64,
+    pub max_tensor_entries: u64,
+    pub max_string_bytes: u64,
+    pub max_array_elements: u64,
+    pub max_total_metadata_bytes: u64,
+    pub max_tensor_rank: u32,
+    pub max_tensor_name_bytes: u64,
+    pub max_alignment: u32,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_file_bytes: 16 * 1024 * 1024 * 1024,
+            max_metadata_entries: 65_536,
+            max_tensor_entries: 65_536,
+            max_string_bytes: 1024 * 1024,
+            max_array_elements: 1_000_000,
+            max_total_metadata_bytes: 64 * 1024 * 1024,
+            max_tensor_rank: 4,
+            max_tensor_name_bytes: 64,
+            max_alignment: 4096,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TensorInfo {
+    pub name: Vec<u8>,
+    pub dimensions: Vec<u64>,
+    pub ggml_type: u32,
+    pub relative_offset: u64,
+    pub absolute_offset: u64,
+    pub byte_len: u64,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GgufInventory {
+    pub version: u32,
+    pub metadata_entries: u64,
+    pub tensor_count: u64,
+    pub alignment: u32,
+    pub tensor_data_start: u64,
+    pub tensors: Vec<TensorInfo>,
+}
+
+struct Reader<'a, R> {
+    inner: &'a mut R,
+    pos: u64,
+    end: u64,
+    metadata_bytes: u64,
+    limits: &'a Limits,
+}
+impl<'a, R: Read + Seek> Reader<'a, R> {
+    fn new(inner: &'a mut R, file_len: u64, limits: &'a Limits) -> Self {
+        Self { inner, pos: 0, end: file_len, metadata_bytes: 0, limits }
+    }
+    fn read_exact(&mut self, out: &mut [u8]) -> Result<(), ParseError> {
+        let n = u64::try_from(out.len()).map_err(|_| ParseError::ArithmeticOverflow)?;
+        let next = self.pos.checked_add(n).ok_or(ParseError::ArithmeticOverflow)?;
+        if next > self.end { return Err(ParseError::Truncated); }
+        self.inner.read_exact(out).map_err(|_| ParseError::Io)?;
+        self.pos = next;
+        Ok(())
+    }
+    fn u32(&mut self) -> Result<u32, ParseError> {
+        let mut b = [0; 4]; self.read_exact(&mut b)?; Ok(u32::from_le_bytes(b))
+    }
+    fn i32(&mut self) -> Result<i32, ParseError> {
+        let mut b = [0; 4]; self.read_exact(&mut b)?; Ok(i32::from_le_bytes(b))
+    }
+    fn u64(&mut self) -> Result<u64, ParseError> {
+        let mut b = [0; 8]; self.read_exact(&mut b)?; Ok(u64::from_le_bytes(b))
+    }
+    fn i64(&mut self) -> Result<i64, ParseError> {
+        let mut b = [0; 8]; self.read_exact(&mut b)?; Ok(i64::from_le_bytes(b))
+    }
+    fn account_metadata(&mut self, amount: u64) -> Result<(), ParseError> {
+        self.metadata_bytes = self.metadata_bytes.checked_add(amount).ok_or(ParseError::ArithmeticOverflow)?;
+        if self.metadata_bytes > self.limits.max_total_metadata_bytes {
+            return Err(ParseError::LimitExceeded("total metadata bytes"));
+        }
+        Ok(())
+    }
+    fn bytes(&mut self, len: u64, limit: u64, what: &'static str) -> Result<Vec<u8>, ParseError> {
+        if len > limit { return Err(ParseError::LimitExceeded(what)); }
+        let size = usize::try_from(len).map_err(|_| ParseError::ArithmeticOverflow)?;
+        self.account_metadata(len)?;
+        let mut out = vec![0; size];
+        self.read_exact(&mut out)?;
+        Ok(out)
+    }
+    fn string(&mut self, limit: u64, what: &'static str) -> Result<Vec<u8>, ParseError> {
+        let len = self.u64()?;
+        self.account_metadata(8)?;
+        self.bytes(len, limit, what)
+    }
+    fn skip(&mut self, len: u64) -> Result<(), ParseError> {
+        let next = self.pos.checked_add(len).ok_or(ParseError::ArithmeticOverflow)?;
+        if next > self.end { return Err(ParseError::Truncated); }
+        self.inner.seek(SeekFrom::Start(next)).map_err(|_| ParseError::Io)?;
+        self.pos = next;
+        Ok(())
+    }
+}
+
+fn scalar_width(t: u32) -> Option<u64> {
+    match t { 0 | 1 | 7 => Some(1), 2 | 3 => Some(2), 4 | 5 | 6 => Some(4), 10 | 11 | 12 => Some(8), _ => None }
+}
+fn skip_scalar<R: Read + Seek>(r: &mut Reader<'_, R>, t: u32) -> Result<Option<u32>, ParseError> {
+    match t {
+        TYPE_STRING => { let _ = r.string(r.limits.max_string_bytes, "metadata string")?; Ok(None) }
+        _ => {
+            let width = scalar_width(t).ok_or(ParseError::UnsupportedMetadataType(t))?;
+            let start = r.pos;
+            if t == TYPE_UINT32 {
+                let value = r.u32()?;
+                r.account_metadata(4)?;
+                Ok(Some(value))
+            } else {
+                r.skip(width)?;
+                r.account_metadata(width)?;
+                let _ = start;
+                Ok(None)
+            }
+        }
+    }
+}
+fn skip_array<R: Read + Seek>(r: &mut Reader<'_, R>) -> Result<(), ParseError> {
+    let element_type = r.u32()?;
+    let count = r.u64()?;
+    r.account_metadata(12)?;
+    if count > r.limits.max_array_elements {
+        return Err(ParseError::LimitExceeded("metadata array elements"));
+    }
+    if element_type == TYPE_ARRAY { return Err(ParseError::UnsupportedMetadataType(TYPE_ARRAY)); }
+    if element_type == TYPE_STRING {
+        for _ in 0..count {
+            let _ = r.string(r.limits.max_string_bytes, "array string")?;
+        }
+        return Ok(());
+    }
+    let width = scalar_width(element_type).ok_or(ParseError::UnsupportedMetadataType(element_type))?;
+    let bytes = width.checked_mul(count).ok_or(ParseError::ArithmeticOverflow)?;
+    r.account_metadata(bytes)?;
+    r.skip(bytes)
+}
+fn align_up(value: u64, alignment: u32) -> Result<u64, ParseError> {
+    let a = u64::from(alignment);
+    let add = a.checked_sub(1).ok_or(ParseError::InvalidValue("alignment"))?;
+    value.checked_add(add).map(|v| (v / a) * a).ok_or(ParseError::ArithmeticOverflow)
+}
+
+/// Parse a GGUF file using its known length. Reads only headers and metadata;
+/// tensor payload bytes are never read or allocated.
+pub fn parse_gguf<R: Read + Seek>(
+    input: &mut R,
+    file_len: u64,
+    limits: &Limits,
+) -> Result<GgufInventory, ParseError> {
+    if file_len > limits.max_file_bytes { return Err(ParseError::LimitExceeded("file bytes")); }
+    if file_len < 24 { return Err(ParseError::Truncated); }
+    input.seek(SeekFrom::Start(0)).map_err(|_| ParseError::Io)?;
+    let mut r = Reader::new(input, file_len, limits);
+    let mut magic = [0; 4]; r.read_exact(&mut magic)?;
+    if &magic != MAGIC { return Err(ParseError::BadMagic); }
+    let version = r.u32()?;
+    if version != VERSION { return Err(ParseError::UnsupportedVersion(version)); }
+    let tensor_count_i = r.i64()?;
+    let metadata_count_i = r.i64()?;
+    if tensor_count_i < 0 || metadata_count_i < 0 { return Err(ParseError::InvalidHeader); }
+    let tensor_count = tensor_count_i as u64;
+    let metadata_count = metadata_count_i as u64;
+    if tensor_count > limits.max_tensor_entries { return Err(ParseError::LimitExceeded("tensor entries")); }
+    if metadata_count > limits.max_metadata_entries { return Err(ParseError::LimitExceeded("metadata entries")); }
+
+    let mut keys: HashSet<Vec<u8>> = HashSet::new();
+    let mut alignment = DEFAULT_ALIGNMENT;
+    for _ in 0..metadata_count {
+        let key = r.string(limits.max_string_bytes, "metadata key")?;
+        if key.is_empty() || key.contains(&0) { return Err(ParseError::InvalidValue("metadata key")); }
+        if !keys.insert(key.clone()) { return Err(ParseError::DuplicateKey); }
+        let value_type = r.u32()?;
+        r.account_metadata(4)?;
+        let value = if value_type == TYPE_ARRAY {
+            skip_array(&mut r)?;
+            None
+        } else {
+            skip_scalar(&mut r, value_type)?
+        };
+        if key.as_slice() == b"general.alignment" {
+            let a = value.ok_or(ParseError::InvalidValue("general.alignment must be UINT32"))?;
+            if a == 0 || !a.is_power_of_two() || a > limits.max_alignment {
+                return Err(ParseError::InvalidValue("general.alignment"));
+            }
+            alignment = a;
+        }
+    }
+
+    let mut tensors = Vec::with_capacity(usize::try_from(tensor_count).map_err(|_| ParseError::ArithmeticOverflow)?);
+    let mut names: HashSet<Vec<u8>> = HashSet::new();
+    for _ in 0..tensor_count {
+        let name = r.string(limits.max_tensor_name_bytes, "tensor name")?;
+        if name.is_empty() || name.contains(&0) { return Err(ParseError::InvalidValue("tensor name")); }
+        if !names.insert(name.clone()) { return Err(ParseError::DuplicateTensor); }
+        let rank = r.u32()?;
+        r.account_metadata(4)?;
+        if rank == 0 || rank > limits.max_tensor_rank { return Err(ParseError::LimitExceeded("tensor rank")); }
+        let mut dimensions = Vec::with_capacity(rank as usize);
+        let mut elements = 1u64;
+        for _ in 0..rank {
+            let d = r.i64()?;
+            r.account_metadata(8)?;
+            if d <= 0 { return Err(ParseError::InvalidValue("tensor dimension")); }
+            let d = d as u64;
+            elements = elements.checked_mul(d).ok_or(ParseError::ArithmeticOverflow)?;
+            dimensions.push(d);
+        }
+        let ggml_type = r.u32()?;
+        let relative_offset = r.u64()?;
+        r.account_metadata(12)?;
+        let element_bytes = match ggml_type {
+            TENSOR_F32 => 4u64,
+            TENSOR_F16 => 2u64,
+            other => return Err(ParseError::UnsupportedTensorType(other)),
+        };
+        let byte_len = elements.checked_mul(element_bytes).ok_or(ParseError::ArithmeticOverflow)?;
+        tensors.push(TensorInfo {
+            name, dimensions, ggml_type, relative_offset,
+            absolute_offset: 0, byte_len,
+        });
+    }
+
+    let tensor_data_start = if tensor_count == 0 { r.pos } else { align_up(r.pos, alignment)? };
+    if tensor_data_start > file_len { return Err(ParseError::Truncated); }
+    let mut ranges: Vec<(u64, u64)> = Vec::with_capacity(tensors.len());
+    for tensor in &mut tensors {
+        if tensor.relative_offset % u64::from(alignment) != 0 { return Err(ParseError::Misaligned); }
+        let start = tensor_data_start.checked_add(tensor.relative_offset).ok_or(ParseError::ArithmeticOverflow)?;
+        let end = start.checked_add(tensor.byte_len).ok_or(ParseError::ArithmeticOverflow)?;
+        if end > file_len { return Err(ParseError::TensorOutOfBounds); }
+        tensor.absolute_offset = start;
+        ranges.push((start, end));
+    }
+    ranges.sort_unstable_by_key(|x| x.0);
+    for pair in ranges.windows(2) {
+        if pair[1].0 < pair[0].1 { return Err(ParseError::TensorOverlap); }
+    }
+    Ok(GgufInventory {
+        version, metadata_entries: metadata_count, tensor_count, alignment,
+        tensor_data_start, tensors,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> Vec<u8> {
+        let mut b = Vec::new();
+        b.extend_from_slice(b"GGUF");
+        b.extend_from_slice(&3u32.to_le_bytes());
+        b.extend_from_slice(&1i64.to_le_bytes()); // tensor count
+        b.extend_from_slice(&0i64.to_le_bytes()); // metadata count
+        b.extend_from_slice(&1u64.to_le_bytes()); // name length
+        b.extend_from_slice(b"x");
+        b.extend_from_slice(&1u32.to_le_bytes()); // rank
+        b.extend_from_slice(&2i64.to_le_bytes()); // dimension
+        b.extend_from_slice(&0u32.to_le_bytes()); // F32
+        b.extend_from_slice(&0u64.to_le_bytes()); // relative offset
+        while b.len() % 32 != 0 { b.push(0); }
+        b.extend_from_slice(&[0u8; 8]); // two F32 elements
+        b
+    }
+
+    #[test]
+    fn parses_minimal_f32_tensor_without_loading_payload() {
+        let data = fixture();
+        let mut cursor = std::io::Cursor::new(data.clone());
+        let parsed = parse_gguf(&mut cursor, data.len() as u64, &Limits::default()).unwrap();
+        assert_eq!(parsed.tensor_count, 1);
+        assert_eq!(parsed.alignment, 32);
+        assert_eq!(parsed.tensors[0].byte_len, 8);
+        assert_eq!(parsed.tensors[0].absolute_offset, 64);
+    }
+
+    #[test]
+    fn rejects_bad_magic() {
+        let mut data = fixture();
+        data[0] = b'X';
+        let mut cursor = std::io::Cursor::new(data.clone());
+        assert_eq!(parse_gguf(&mut cursor, data.len() as u64, &Limits::default()), Err(ParseError::BadMagic));
+    }
+
+    #[test]
+    fn rejects_truncated_payload() {
+        let mut data = fixture();
+        data.truncate(67);
+        let mut cursor = std::io::Cursor::new(data.clone());
+        assert_eq!(parse_gguf(&mut cursor, data.len() as u64, &Limits::default()), Err(ParseError::TensorOutOfBounds));
+    }
+
+    #[test]
+    fn rejects_unsupported_quantized_type() {
+        let mut data = fixture();
+        let type_offset = 4 + 4 + 8 + 8 + 8 + 1 + 4 + 8;
+        data[type_offset..type_offset + 4].copy_from_slice(&2u32.to_le_bytes());
+        let mut cursor = std::io::Cursor::new(data.clone());
+        assert_eq!(parse_gguf(&mut cursor, data.len() as u64, &Limits::default()), Err(ParseError::UnsupportedTensorType(2)));
+    }
+
+    #[test]
+    fn rejects_excessive_file_size_before_reading() {
+        let mut cursor = std::io::Cursor::new(Vec::<u8>::new());
+        let mut limits = Limits::default();
+        limits.max_file_bytes = 10;
+        assert_eq!(parse_gguf(&mut cursor, 11, &limits), Err(ParseError::LimitExceeded("file bytes")));
+    }
+}
