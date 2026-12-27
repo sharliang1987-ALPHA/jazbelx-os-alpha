@@ -273,7 +273,7 @@ mod tests {
     fn rejects_unavailable_or_missing_kernel_evidence() {
         let mut value = evidence();
         value.kernel_report.checks.retain(|check| check.name != "architecture");
-        assert!(evaluate_admission(&profile(), value).unwrap_err().contains(
+        assert!(evaluate_admission(&profile(), value, &trusted_keys()).unwrap_err().contains(
             &AdmissionDenial::KernelEvidenceMissing("architecture".to_owned())
         ));
         let mut value = evidence();
