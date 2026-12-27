@@ -547,3 +547,21 @@ python3 alpha-layer/component-sdk/alpha_component_revision.py \
 ```
 
 Four tests are defined in `ci/test-alpha-component-revision.py`: patch revision creation with original preservation, overwrite refusal, invalid version rejection, and source symlink rejection. They have not yet been executed. Revision creation does not compile, test, install, activate, execute code, or grant permissions.
+
+
+## Static Revision Analyzer
+
+`alpha_component_diff.py` compares two exact registered revisions of the same component. It validates both manifests, recomputes each source-tree digest and refuses to report a comparison if either snapshot no longer matches its registry record. It reports added, removed and modified source files; requested permission/effect deltas; and a textual scan of Rust public declarations. The report itself is SHA-256 identified.
+
+The public API scan is deliberately labeled as a heuristic. It does not parse Rust syntax trees, compare type layouts or prove source/binary ABI compatibility. Runtime compatibility, actual test results and binary ABI remain `NOT_CHECKED`. The analyzer never compiles or executes component code.
+
+Example:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_diff.py \
+  --components-root /var/lib/alpha/components \
+  --registry /var/lib/alpha/component-registry.json \
+  --component-id org.jazbelx.example \
+  --from-version 0.1.0 --to-version 0.1.1
+```
+
+Three tests are defined in `ci/test-alpha-component-diff.py`: verified revision comparison, digest-tampering rejection, and unknown-version rejection. They have not yet been executed.
