@@ -536,3 +536,10 @@ Se añadieron pruebas de contrato para tres fallos que deben permanecer cerrados
 - Un nonce ya utilizado propaga el error Replay sin reintentar ni alterar el resultado.
 
 Estas pruebas verifican el orden y la propagación de errores del orquestador, no la seguridad de proveedores reales. Los proveedores de firma, reloj y ledger continúan siendo contratos sin implementación de producción. El administrador de confianza sigue deshabilitado.
+
+
+### Vinculación de la aprobación a una clave raíz fijada en la imagen
+
+Se añadió `PlatformOwnerRootKey`, un objeto con campos privados que conserva el identificador, los 32 bytes de clave pública y su huella SHA-256. Su constructor valida el identificador y compara la huella calculada mediante AF_ALG con el digest esperado por el manifiesto de la imagen de plataforma. El proveedor de firma recibe el objeto pin completo y verifica contra esos bytes exactos; el identificador del mismo pin delimita el espacio de nonces.
+
+Esto elimina la resolución ambigua de una clave a partir de un simple ID dentro del proveedor criptográfico. Sin embargo, todavía no existe un manifiesto de imagen firmado ni un punto de bootstrap que invoque el constructor con valores auténticamente fijados. El constructor es `pub(crate)`, por lo que su uso sigue siendo responsabilidad exclusiva del código de plataforma confiable. Las pruebas usan una clave ficticia y solo validan huella/identidad; no prueban Ed25519. No se ha habilitado la administración de confianza.
