@@ -316,3 +316,38 @@ It recomputes the registered source-tree digest from packaged source bytes, veri
 A successful inspection returns `STRUCTURALLY_VALID_UNTRUSTED`. It explicitly reports `signature_verified=false`, `trusted_provenance_verified=false` and `install_permitted=false`. This is intentional: the current package format has no cryptographic signature or authenticated BUILD ENGINE provenance. Structural consistency alone must never authorize installation.
 
 Eight package tests are defined in `ci/test-alpha-component-package.py`, including inspection success, path traversal rejection and payload tampering. They have not yet been executed. The package inspector is not an installer and must not be used to activate or load native code.
+
+
+## Detached Ed25519 package signature verification
+
+`alpha_component_signature.py` verifies a detached Ed25519 signature for an already structurally inspected `.alpha.zip` package. The signature binds the exact package SHA-256, the exact `META/manifest.json` SHA-256, a domain-separation label and a key ID. Verification uses OpenSSL through fixed argument arrays (never a shell), bounded files, a temporary private directory and a trusted-key allowlist.
+
+The trust store is an administrator-controlled JSON file with schema version 1, a trusted key directory, and unique key entries containing `key_id`, `status`, `public_key_path` and `sha256_der`. The DER fingerprint is recomputed from the public key at verification time. Trust-store ownership must be root or the current user, and group/world write permission is forbidden. Key paths must resolve inside the configured trust directory. A key status other than `trusted` is rejected.
+
+Detached envelope schema: `schema_version`, `algorithm=Ed25519`, `key_id`, `package_sha256`, `manifest_sha256`, and base64-encoded 64-byte `signature_base64`. The verifier rejects extra/missing fields and stale signatures. The private signing key is not stored in the repository or package; key generation, custody, rotation and revocation are separate administrative operations.
+
+Example trust store (paths are installation-specific):
+```json
+{
+  "schema_version": 1,
+  "key_directory": "/etc/alpha/trusted-component-keys",
+  "keys": [{
+    "key_id": "jazbelx-release-2026",
+    "status": "trusted",
+    "public_key_path": "/etc/alpha/trusted-component-keys/jazbelx-release-2026.pem",
+    "sha256_der": "<64-character-public-key-fingerprint>"
+  }]
+}
+```
+
+Verify a package:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_signature.py \\
+  /path/to/component.alpha.zip \\
+  --signature /path/to/component.alpha.sig.json \\
+  --trust-store /etc/alpha/component-trust.json
+```
+
+A successful result is `SIGNATURE_VALID`; it does not mean the package is safe, the build provenance is independently authenticated, permissions are granted, or installation is permitted. The verifier explicitly returns `install_permitted=false`. It currently authenticates package bytes under a trusted key only. A future BUILD ENGINE attestor and signed provenance schema must independently establish reproducible isolated build facts before installation can be considered.
+
+Two Ed25519 integration tests are defined in `ci/test-alpha-component-package.py` (valid trusted signature and package-byte tampering). They have not yet been executed. Tests require OpenSSL and generate ephemeral test keys only inside temporary test directories.
