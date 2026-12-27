@@ -345,7 +345,7 @@ fn validate_resource_limits(limits: ResourceLimits) -> Result<(), SupervisorErro
 struct LinuxRLimit { current: u64, maximum: u64 }
 
 unsafe fn apply_child_limits(limits: ResourceLimits) -> io::Result<()> {
-    unsafe extern "C" { fn setpgid(pid: i32, pgid: i32) -> i32; fn setrlimit(resource: i32, limit: *const LinuxRLimit) -> i32; }
+    extern "C" { fn setpgid(pid: i32, pgid: i32) -> i32; fn setrlimit(resource: i32, limit: *const LinuxRLimit) -> i32; }
     fn apply(resource: i32, value: u64) -> io::Result<()> {
         let limit = LinuxRLimit { current: value, maximum: value };
         if unsafe { setrlimit(resource, &limit) } != 0 { return Err(io::Error::last_os_error()); }
@@ -361,7 +361,7 @@ unsafe fn apply_child_limits(limits: ResourceLimits) -> io::Result<()> {
 }
 
 unsafe fn kill_process_group(pid: i32) -> i32 {
-    unsafe extern "C" { fn kill(pid: i32, signal: i32) -> i32; }
+    extern "C" { fn kill(pid: i32, signal: i32) -> i32; }
     unsafe { kill(-pid, 9) }
 }
 
@@ -400,14 +400,14 @@ fn validate_arguments(arguments: &[OsString]) -> Result<(), SupervisorError> {
 
 #[cfg(target_os = "linux")]
 fn current_uid() -> u32 {
-    unsafe extern "C" { fn getuid() -> u32; }
+    extern "C" { fn getuid() -> u32; }
     // SAFETY: getuid has no arguments and no memory side effects.
     unsafe { getuid() }
 }
 
 #[cfg(target_os = "linux")]
 fn current_gid() -> u32 {
-    unsafe extern "C" { fn getgid() -> u32; }
+    extern "C" { fn getgid() -> u32; }
     // SAFETY: getgid has no arguments and no memory side effects.
     unsafe { getgid() }
 }
