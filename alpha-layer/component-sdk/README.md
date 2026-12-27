@@ -714,11 +714,19 @@ prefix scans, staged writes, atomic generation-checked batch commits, and
 optimistic concurrency conflicts. Dropping a transaction without committing
 discards its staged mutations.
 
-The contract deliberately has no filesystem or database implementation.
-A trusted Runtime adapter must enforce namespace grants on every request,
-provide consistent snapshot reads, atomically compare-and-commit, durably flush
-before success, and complete journal recovery/validation before becoming ready.
-Native components must request storage through the host ABI; they must not open
+The crate now also exports `JournalStorageBackend`, a trusted Runtime
+implementation using an append-only, length-prefixed journal, CRC-32 frame
+checks, durable flush before successful commit, and in-memory MVCC snapshots
+rebuilt during replay. Recovery truncates only a clearly incomplete final
+frame; malformed or checksum-invalid complete frames fail closed. The backend
+uses an exclusive single-writer lock and deliberately does not auto-delete a
+lock left by a crash.
+
+This is an initial single-process backend, not a complete production storage
+subsystem. Cross-process advisory locking, compaction, snapshot pruning,
+encryption, authenticated integrity, and hardened no-follow path traversal
+remain outstanding. The Runtime must own and protect the storage root.
+Components must request storage through the host ABI; they must not open
 arbitrary files.
 
 The Project Manager namespace is reserved as
@@ -726,5 +734,6 @@ The Project Manager namespace is reserved as
 project-ID allocation are the next integration step. The current Project
 Manager remains in-memory until that adapter is implemented and tested.
 
-Ten Rust unit tests and four Python static guardrails are defined for this
-contract. They have not been compiled or executed.
+Fifteen Rust unit tests and six Python static guardrails are defined across
+the storage contract and journal backend. They have not been compiled or
+executed.
