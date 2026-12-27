@@ -108,3 +108,21 @@ The adapter does not create workspaces, fetch toolchains, run Cargo, write artif
 registry lifecycle state, install components or grant permissions. Four tests are defined for
 the empty toolchain registry, source tampering, workspace validation and project containment;
 they have not yet been executed.
+## Evidence-gated Component Lifecycle Manager
+
+`alpha_component_lifecycle.py` stores append-only lifecycle events in a separate ledger; it does
+not mutate the component registry. Events are bound to the exact component ID, version and
+registered source SHA-256. The allowed path is REGISTERED -> BUILD_PENDING -> BUILT -> TESTED ->
+APPROVED -> INTEGRATED -> ACTIVE. ACTIVE may move to DISABLED or ROLLED_BACK; DISABLED may move
+to ACTIVE or ROLLED_BACK; ROLLED_BACK may return to BUILD_PENDING for a new attempt.
+
+BUILT, TESTED, APPROVED, INTEGRATED, ACTIVE, DISABLED and ROLLED_BACK require named JSON evidence
+files. The ledger stores each evidence file's SHA-256 and a sequence number using locked atomic
+writes. It does not interpret evidence contents, verify signatures, perform an approval, compile,
+test, install, activate, disable, rollback, execute code or grant permissions. In particular,
+recording an APPROVED event is only an audit assertion until a trusted approval-signature
+verifier and Permission Broker integration exist.
+
+Eight tests are defined in `ci/test-alpha-component-lifecycle.py`; they have not yet been run.
+The ledger is local metadata, not a tamper-proof audit log against an administrator who can rewrite
+the file and its lock.
