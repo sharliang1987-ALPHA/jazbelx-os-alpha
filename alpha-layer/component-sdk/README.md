@@ -757,7 +757,8 @@ tests are still pending; do not treat this as production activation.
 A dependency-free Rust crate now exists at `supervisor/` as
 `alpha-process-supervisor`. It canonicalizes a Runtime-approved executable
 root, rejects executables outside that root, checks regular-file and executable
-permissions, launches without a shell, clears inherited environment variables,
+permissions, accepts ELF executables only (rejecting scripts whose interpreters could
+escape the approved root), launches without a shell, clears inherited environment variables,
 sets only `ALPHA_COMPONENT_ID`, and disconnects inherited standard streams.
 It tracks the exact child PID/UID/GID, exposes snapshots, polls liveness before
 resolving peer credentials, and can terminate and reap the managed child.
@@ -776,6 +777,6 @@ or persist crash-recovery state. It launches under the Runtime's current UID
 and GID. Do not execute untrusted component binaries with this primitive until
 the missing isolation controls are implemented and independently tested.
 
-Four Rust unit tests and seventeen static contract assertions are defined;
+Four Rust unit tests and eighteen static contract assertions are defined;
 they have not been compiled or executed. The crate is Linux-gated and is not
 yet wired into OS startup, the component registry, or the Storage IPC server.
