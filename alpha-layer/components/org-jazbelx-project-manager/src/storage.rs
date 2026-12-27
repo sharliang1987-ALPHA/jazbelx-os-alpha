@@ -6,7 +6,7 @@ use crate::{
     MAX_PROJECTS,
 };
 use alpha_storage_contract::{
-    JournalStorageBackend, Mutation, StorageBackend, StorageError,
+    JournalStorageBackend, StorageBackend, StorageError,
     StorageNamespace, StorageTransaction, MigrationContext, MigrationEngine, MigrationError, SchemaMigration,
 };
 use std::path::Path;
