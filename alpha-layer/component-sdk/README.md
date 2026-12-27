@@ -419,3 +419,14 @@ If staging fails before a verified stage exists, the orchestrator attempts to ma
 This is not an installer or atomic promotion implementation. It does not move files into the active component root, modify the component registry/lifecycle ledger, grant capabilities, activate a service, execute component code, or perform rollback. Recovery inspection currently records the transaction state but does not yet persist a durable staging receipt/path; that is a required next integration before crash recovery can be considered complete.
 
 Five tests are defined in `ci/test-alpha-component-transaction.py`: successful state progression, staging failure/abort, post-staging verification failure/recovery, changed-file detection and symlink detection. They have not yet been executed.
+
+
+## Durable staging receipts and crash-recovery discovery
+
+The transaction journal now stores a canonical JSON staging receipt in `transaction_receipts`, keyed by transaction ID and protected by a SHA-256 digest. The receipt is accepted only while the transaction is staging, must match the transaction plan digest, and must explicitly deny permissions, installation and activation. Duplicate receipts are rejected. Recovery inspection returns the receipt, verifies its digest and reports whether the next action is to verify persisted staging, locate a transaction staging directory, or review the transaction state.
+
+Staging directories are now named `.alpha-stage-<transaction UUID>` when called by the orchestrator. This makes the expected path deterministic after interruption. The directory is created exclusively; an existing directory is not reused. The orchestrator passes the transaction ID to staging, persists the receipt before advancing to `STAGED`, and only then performs independent verification.
+
+This improves recovery discovery but is not yet a complete crash-recovery engine: a power loss between directory creation/extraction and receipt persistence leaves a deterministic directory that must be checked against the transaction plan and package before any cleanup. The recovery inspector does not delete, repair, promote or activate anything. No atomic installation or rollback is implemented.
+
+Four tests are defined in `ci/test-alpha-component-receipt.py`: receipt round-trip, digest tampering rejection, recovery inspection and duplicate receipt rejection. Tests remain unexecuted.
