@@ -47,7 +47,7 @@ class ComponentLifecycleTests(unittest.TestCase):
             "version": identity["version"], "source_sha256": identity["source_sha256"],
             "target_triple": "x86_64-unknown-linux-gnu", "artifact_format": "ar-elf64",
             "artifact_size": 4096, "artifact_sha256": "c" * 64,
-            "abi_profile_sha256": "b" * 64, "artifact_executed": False, "installed": False,
+            "abi_profile_sha256": "b" * 64, "build_executed": False, "artifact_executed": False, "installed": False,
         }
         build = {
             "schema_version": 1, "component_id": identity["component_id"],
