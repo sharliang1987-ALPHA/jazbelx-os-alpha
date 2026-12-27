@@ -132,6 +132,21 @@ class ComponentRequestTests(unittest.TestCase):
         with self.assertRaises(ComponentRequestError):
             normalize_request(payload)
 
+    def test_rejects_partial_interface_implementation(self):
+        payload = valid_payload()
+        payload["interface"] = {
+            "name": "ProjectStore",
+            "functions": [
+                {"name": "is_valid", "params": [{"name": "project_id", "type": "u64"}], "result": "bool"},
+                {"name": "count", "params": [], "result": "u32"},
+            ],
+        }
+        payload["operations"] = [
+            {"function": "is_valid", "kind": "is_nonzero", "params": ["project_id"]}
+        ]
+        with self.assertRaises(ComponentRequestError):
+            normalize_request(payload)
+
     def test_loads_bounded_json_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "request.json"
