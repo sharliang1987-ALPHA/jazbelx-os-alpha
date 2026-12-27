@@ -574,6 +574,40 @@ mod persistent_tests {
     }
 
     #[test]
+    fn persistent_trust_store_detects_same_sequence_state_tampering() {
+        let root = temp_root("same-sequence-tamper");
+        let namespace = StorageNamespace::new("org.jazbelx.publisher-trust").unwrap();
+        let anchor = TestAnchor::default();
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            let mut store = PersistentTrustedKeyStore::open(
+                backend, namespace.clone(), anchor.clone(),
+            ).unwrap();
+            store.register_ed25519("publisher-main", &[0x42; 32]).unwrap();
+        }
+        {
+            let mut backend = JournalStorageBackend::open(&root).unwrap();
+            let generation = backend.current_generation(&namespace).unwrap();
+            let stored = backend.read_at(&namespace, generation, TRUST_STORE_STORAGE_KEY)
+                .unwrap().unwrap();
+            let mut persisted: PersistedTrustStore =
+                serde_json::from_slice(&stored.bytes).unwrap();
+            persisted.store.keys.get_mut("publisher-main").unwrap().public_key[0] ^= 0xff;
+            let tampered = serde_json::to_vec(&persisted).unwrap();
+            backend.commit(&namespace, generation, &[Mutation::Put {
+                key: TRUST_STORE_STORAGE_KEY.to_vec(),
+                value: tampered,
+            }]).unwrap();
+        }
+        let backend = JournalStorageBackend::open(&root).unwrap();
+        assert!(matches!(
+            PersistentTrustedKeyStore::open(backend, namespace, anchor),
+            Err(PersistentTrustStoreError::AnchorDigestMismatch)
+        ));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn persistent_trust_store_rejects_unknown_schema() {
         let root = temp_root("schema");
         let namespace = StorageNamespace::new("org.jazbelx.publisher-trust").unwrap();
