@@ -167,7 +167,7 @@ struct OwnerRootManifest {
 
 impl OwnerRootManifest {
     fn parse(input: &[u8]) -> Result<Self, OwnerApprovalError> {
-        const FIXED: usize = 8 + 2 + 1 + 32 + 64;
+        const FIXED: usize = 8 + 2 + 1 + 1 + 32 + 64;
         if input.len() < FIXED || input.len() > 256 || &input[..8] != OWNER_ROOT_MANIFEST_MAGIC {
             return Err(OwnerApprovalError::InvalidEnvelope);
         }
@@ -634,6 +634,64 @@ mod tests {
             test_root_pin(), AcceptingSignature, FixedClock(1000), ReplayLedger,
         );
         assert_eq!(verifier.verify_and_consume(&parsed), Err(OwnerApprovalError::Replay));
+    }
+
+    fn owner_root_manifest() -> Vec<u8> {
+        let key_id = b"platform-root-1";
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(OWNER_ROOT_MANIFEST_MAGIC);
+        bytes.extend_from_slice(&OWNER_ROOT_MANIFEST_VERSION.to_be_bytes());
+        bytes.push(key_id.len() as u8);
+        bytes.extend_from_slice(key_id);
+        bytes.extend_from_slice(&[7u8; 32]);
+        bytes.extend_from_slice(&[0xA5u8; 64]);
+        bytes
+    }
+
+    struct AcceptInstallationManifest;
+    unsafe impl InstallationManifestVerifier for AcceptInstallationManifest {
+        fn verify_installation_signature(
+            &mut self,
+            message: &[u8],
+            signature: &[u8; 64],
+        ) -> Result<(), OwnerApprovalError> {
+            assert!(message.starts_with(OWNER_ROOT_MANIFEST_DOMAIN));
+            if signature == &[0xA5u8; 64] { Ok(()) }
+            else { Err(OwnerApprovalError::InvalidSignature) }
+        }
+    }
+
+    #[test]
+    fn bootstrap_authenticates_manifest_before_constructing_owner_pin() {
+        let mut bootstrap = PlatformOwnerRootBootstrap::new(AcceptInstallationManifest);
+        let pin = bootstrap.authenticate_manifest(&owner_root_manifest()).unwrap();
+        assert_eq!(pin.key_id(), "platform-root-1");
+        assert_eq!(pin.public_key(), &[7u8; 32]);
+        assert_eq!(pin.sha256().len(), 32);
+    }
+
+    #[test]
+    fn bootstrap_rejects_tampered_manifest_signature_and_trailing_data() {
+        let mut bootstrap = PlatformOwnerRootBootstrap::new(AcceptInstallationManifest);
+        let mut tampered = owner_root_manifest();
+        let key_offset = 8 + 2 + 1 + b"platform-root-1".len();
+        tampered[key_offset] ^= 1;
+        assert_eq!(
+            bootstrap.authenticate_manifest(&tampered).err(),
+            Some(OwnerApprovalError::InvalidSignature),
+        );
+        let mut trailing = owner_root_manifest();
+        trailing.push(0);
+        assert_eq!(
+            bootstrap.authenticate_manifest(&trailing).err(),
+            Some(OwnerApprovalError::InvalidEnvelope),
+        );
+        let mut malformed_id = owner_root_manifest();
+        malformed_id[11] = b'P';
+        assert_eq!(
+            bootstrap.authenticate_manifest(&malformed_id).err(),
+            Some(OwnerApprovalError::InvalidEnvelope),
+        );
     }
 
     #[test]
