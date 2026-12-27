@@ -25,8 +25,14 @@ fn extracts_named_and_grouped_imports_with_module_provenance() {
     "#;
 
     let relations = extract_rust_imports(source, provenance()).unwrap();
-    let pairs: Vec<_> = relations.iter()
-        .map(|relation| (relation.source_qualified_name.as_str(), relation.target_qualified_name.as_str()))
+    let pairs: Vec<_> = relations
+        .iter()
+        .map(|relation| {
+            (
+                relation.source_qualified_name.as_str(),
+                relation.target_qualified_name.as_str(),
+            )
+        })
         .collect();
 
     assert!(pairs.contains(&("crate", "std::collections::HashMap")));
@@ -34,7 +40,9 @@ fn extracts_named_and_grouped_imports_with_module_provenance() {
     assert!(pairs.contains(&("crate", "crate::store::StoreError")));
     assert!(pairs.contains(&("worker", "crate::queue::Job")));
     assert!(!pairs.iter().any(|(_, target)| target.ends_with("::*")));
-    assert!(relations.iter().all(|relation| relation.kind == RelationKind::Imports));
+    assert!(relations
+        .iter()
+        .all(|relation| relation.kind == RelationKind::Imports));
     assert!(relations.iter().all(|relation| relation.validate().is_ok()));
 }
 
@@ -64,5 +72,8 @@ fn rejects_import_output_overflow_instead_of_silently_truncating() {
         source.push_str(&format!("use crate::module_{index}::Item;\n"));
     }
     let result = extract_rust_imports(source.as_bytes(), provenance());
-    assert!(matches!(result, Err(alpha_memory_policy::rust_extractor::RustExtractError::TooManySymbols)));
+    assert!(matches!(
+        result,
+        Err(alpha_memory_policy::rust_extractor::RustExtractError::TooManySymbols)
+    ));
 }
