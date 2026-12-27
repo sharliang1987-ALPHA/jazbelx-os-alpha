@@ -918,7 +918,7 @@ mod tests {
         b.extend_from_slice(&[0u8; 64]);
         let parsed = parse_bytes(&b).unwrap();
         assert_eq!(parsed.tensors[0].byte_len, 32);
-        assert_eq!(parsed.tensors[1].absolute_offset, parsed.tensors[0].absolute_offset + 8);
+        assert_eq!(parsed.tensors[1].absolute_offset, parsed.tensors[0].absolute_offset + parsed.tensors[0].byte_len);
     }
 
     #[test]
