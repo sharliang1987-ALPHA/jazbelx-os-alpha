@@ -12,6 +12,9 @@ pub const MAX_PROJECT_NAME_BYTES: usize = 160;
 pub const MAX_PROJECT_DESCRIPTION_BYTES: usize = 4096;
 pub const MAX_PROJECTS: usize = 10_000;
 
+pub mod storage;
+pub use storage::JournalProjectRepository;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProjectState {
     Draft,
@@ -38,9 +41,14 @@ pub enum ProjectError {
     NotFound,
     RevisionConflict { expected: u64, actual: u64 },
     RevisionExhausted,
+    StorageUnavailable,
+    StorageConflict,
+    CorruptStorage,
 }
 
 pub trait ProjectRepository {
+    /// Initialize or recover the durable ID allocator. In-memory repositories use the supplied seed.
+    fn initialize_next_id(&mut self, initial_id: u64) -> Result<u64, ProjectError> { Ok(initial_id) }
     fn insert(&mut self, project: Project) -> Result<(), ProjectError>;
     fn get(&self, id: u64) -> Result<Option<Project>, ProjectError>;
     fn list(&self) -> Result<Vec<Project>, ProjectError>;
@@ -104,11 +112,13 @@ pub struct ProjectManager<R: ProjectRepository> {
 }
 
 impl<R: ProjectRepository> ProjectManager<R> {
-    pub fn new(repository: R, first_id: u64) -> Result<Self, ProjectError> {
+    pub fn new(mut repository: R, first_id: u64) -> Result<Self, ProjectError> {
         if first_id == 0 {
             return Err(ProjectError::InvalidId);
         }
-        Ok(Self { repository, next_id: first_id })
+        let next_id = repository.initialize_next_id(first_id)?;
+        if next_id == 0 { return Err(ProjectError::InvalidId); }
+        Ok(Self { repository, next_id })
     }
 
     pub fn create(&mut self, name: &str, description: &str) -> Result<Project, ProjectError> {
