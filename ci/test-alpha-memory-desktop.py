@@ -17,7 +17,7 @@ checks = {
     "memory UI scopes operations to personal project": 'PROJECT_ID = "personal"' in window and 'project_id=PROJECT_ID' in window,
     "delete operation is project-scoped": 'request("delete", project_id=PROJECT_ID, record_id=record_id)' in window,
     "assistant exposes memory window": "from memory_window import MemoryWindow" in assistant and "def open_memory(self)" in assistant,
-    "Rust delete operation requires project scope": "Delete { project_id: String, record_id: String }" in engine,
+    "Rust delete operation requires project scope": "Delete {" in engine and "project_id: String" in engine.split("Delete {", 1)[1].split("}", 1)[0] and "record_id: String" in engine.split("Delete {", 1)[1].split("}", 1)[0],
 }
 for label, ok in checks.items():
     print(f"[{'PASS' if ok else 'FAIL'}] {label}")
