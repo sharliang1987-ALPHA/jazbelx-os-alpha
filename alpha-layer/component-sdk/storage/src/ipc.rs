@@ -147,6 +147,63 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct MemoryBackend {
+        generation: u64,
+        rows: std::collections::BTreeMap<(String, Vec<u8>), Vec<u8>>,
+    }
+
+    impl StorageBackend for MemoryBackend {
+        fn current_generation(&self, _: &crate::StorageNamespace) -> Result<u64, crate::StorageError> {
+            Ok(self.generation)
+        }
+        fn read_at(&self, ns: &crate::StorageNamespace, _: u64, key: &[u8]) -> Result<Option<crate::StoredValue>, crate::StorageError> {
+            Ok(self.rows.get(&(ns.as_str().to_owned(), key.to_vec())).map(|bytes| crate::StoredValue {
+                bytes: bytes.clone(), generation: self.generation,
+            }))
+        }
+        fn scan_at(&self, ns: &crate::StorageNamespace, _: u64, prefix: &[u8], limit: usize) -> Result<Vec<(Vec<u8>, crate::StoredValue)>, crate::StorageError> {
+            Ok(self.rows.iter().filter_map(|((name, key), value)| {
+                (name == ns.as_str() && key.starts_with(prefix)).then(|| (
+                    key.clone(), crate::StoredValue { bytes: value.clone(), generation: self.generation }
+                ))
+            }).take(limit).collect())
+        }
+        fn commit(&mut self, ns: &crate::StorageNamespace, expected: u64, mutations: &[crate::Mutation]) -> Result<crate::CommitReceipt, crate::StorageError> {
+            if expected != self.generation {
+                return Err(crate::StorageError::Conflict { expected_generation: expected, actual_generation: self.generation });
+            }
+            let next = self.generation.checked_add(1).ok_or(crate::StorageError::GenerationExhausted)?;
+            for mutation in mutations {
+                match mutation {
+                    crate::Mutation::Put { key, value } => { self.rows.insert((ns.as_str().to_owned(), key.clone()), value.clone()); }
+                    crate::Mutation::Delete { key } => { self.rows.remove(&(ns.as_str().to_owned(), key.clone())); }
+                }
+            }
+            let previous = self.generation;
+            self.generation = next;
+            Ok(crate::CommitReceipt { previous_generation: previous, committed_generation: next, mutation_count: mutations.len() })
+        }
+    }
+
+    fn namespace_payload(namespace: &str, operation: &[u8]) -> Vec<u8> {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&(namespace.len() as u16).to_be_bytes());
+        payload.extend_from_slice(namespace.as_bytes());
+        payload.extend_from_slice(operation);
+        payload
+    }
+
+    fn broker_with_full_grant() -> StorageIpcBroker<MemoryBackend> {
+        let mut grants = StorageGrantRegistry::new();
+        grants.register(crate::StorageGrant::new(
+            "org.alpha.notes",
+            crate::StorageNamespace::new("org.alpha.notes").unwrap(),
+            true, true, true, true,
+        ).unwrap()).unwrap();
+        StorageIpcBroker::new(grants, MemoryBackend::default())
+    }
+
     #[test]
     fn frame_round_trip_preserves_header_and_payload() {
         let frame = sample(IPC_REQUEST_KIND);
@@ -177,6 +234,56 @@ mod tests {
         let mut bytes = sample(IPC_REQUEST_KIND).encode().unwrap();
         bytes.push(0);
         assert_eq!(IpcFrame::decode(&bytes), Err(IpcProtocolError::LengthMismatch));
+    }
+
+    #[test]
+    fn broker_returns_permission_denied_for_ungranted_authenticated_component() {
+        let broker = broker_with_full_grant();
+        let request = IpcFrame {
+            kind: IPC_REQUEST_KIND,
+            opcode: crate::STORAGE_OPCODE_READ,
+            request_id: 42,
+            status: 0,
+            payload: namespace_payload("org.alpha.notes", b"missing"),
+        }.encode().unwrap();
+        let response = IpcFrame::decode(&broker.handle_frame("org.alpha.other", &request).unwrap()).unwrap();
+        assert_eq!(response.kind, IPC_RESPONSE_KIND);
+        assert_eq!(response.request_id, 42);
+        assert_eq!(response.status, ComponentStatusV1::PermissionDenied as i32);
+    }
+
+    #[test]
+    fn broker_executes_put_and_read_using_session_identity() {
+        let broker = broker_with_full_grant();
+        let key = b"memo/1";
+        let value = b"persisted";
+        let mut put = Vec::new();
+        put.extend_from_slice(&(key.len() as u16).to_be_bytes());
+        put.extend_from_slice(&(value.len() as u32).to_be_bytes());
+        put.extend_from_slice(key);
+        put.extend_from_slice(value);
+        let put_request = IpcFrame {
+            kind: IPC_REQUEST_KIND,
+            opcode: crate::STORAGE_OPCODE_PUT,
+            request_id: 7,
+            status: 0,
+            payload: namespace_payload("org.alpha.notes", &put),
+        }.encode().unwrap();
+        let put_response = IpcFrame::decode(&broker.handle_frame("org.alpha.notes", &put_request).unwrap()).unwrap();
+        assert_eq!(put_response.status, ComponentStatusV1::Ok as i32);
+
+        let read_request = IpcFrame {
+            kind: IPC_REQUEST_KIND,
+            opcode: crate::STORAGE_OPCODE_READ,
+            request_id: 8,
+            status: 0,
+            payload: namespace_payload("org.alpha.notes", key),
+        }.encode().unwrap();
+        let read_response = IpcFrame::decode(&broker.handle_frame("org.alpha.notes", &read_request).unwrap()).unwrap();
+        assert_eq!(read_response.status, ComponentStatusV1::Ok as i32);
+        assert_eq!(&read_response.payload[0..1], &[1]);
+        let len = u32::from_be_bytes(read_response.payload[1..5].try_into().unwrap()) as usize;
+        assert_eq!(&read_response.payload[5..5 + len], value);
     }
 
     #[test]
