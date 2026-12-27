@@ -422,9 +422,14 @@ component version using a domain-separated canonical message format.
 
 Admission no longer accepts a publisher-signature boolean. It requires a private
 `SignatureVerification` token and checks that its digest, component ID and version
-match the independently verified artifact and manifest. The token cannot be constructed
+match the independently verified artifact and manifest. It also rechecks that the
+signing key remains active at admission time, so revocation after signature verification
+invalidates the candidate. The token cannot be constructed
 by external callers. Unit tests use a clearly test-only constructor solely to exercise
 the admission gate; it is not compiled into production builds.
+
+The trust store is currently in-memory only; durable root-key provisioning, signed
+revocation distribution, rotation policy and rollback protection remain unimplemented.
 
 **Critical limitation:** no audited Ed25519 implementation is present in the offline
 dependency set. `verify_component_signature` therefore always fails closed for an
