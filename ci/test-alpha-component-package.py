@@ -104,6 +104,18 @@ class ComponentPackageTests(unittest.TestCase):
             self.assertEqual(manifest["artifact_sha256"], self.digest)
             self.assertEqual(manifest["package_state"], "PREPARED_NOT_INSTALLED")
 
+    def test_package_bytes_are_reproducible_for_identical_inputs(self):
+        first = self.build()
+        second_path = self.base / "packages" / "second.alpha.zip"
+        second = build_package(
+            component_dir=self.project, components_root=self.components,
+            registry_path=self.registry, artifact_path=self.artifact,
+            artifact_evidence_path=self.evidence / "artifact.json",
+            build_record_path=self.evidence / "build_record.json",
+            output_path=second_path)
+        self.assertEqual(first["sha256"], second["sha256"])
+        self.assertEqual(self.output.read_bytes(), second_path.read_bytes())
+
     def test_rejects_modified_source_after_registration(self):
         (self.project / "src" / "lib.rs").write_text("tampered\\n", encoding="utf-8")
         with self.assertRaises(PackageError):
