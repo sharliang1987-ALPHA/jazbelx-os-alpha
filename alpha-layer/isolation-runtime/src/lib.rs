@@ -470,7 +470,7 @@ mod tests {
             "malformed line\n",
             "36 25 0:32 / /sys/fs/cgroup\\040unified rw,nosuid - cgroup2 cgroup rw\n"
         );
-        assert_eq!(parse_cgroup2_mount(input).map(|mount| mount.mountpoint.as_str()), Some("/sys/fs/cgroup unified"));
+        assert_eq!(parse_cgroup2_mount(input).map(|mount| mount.mountpoint), Some("/sys/fs/cgroup unified".to_owned()));
     }
     #[test] fn mountinfo_ignores_non_cgroup2_filesystems() {
         let input = "36 25 0:32 / /sys/fs/cgroup rw - tmpfs tmpfs rw\n";
