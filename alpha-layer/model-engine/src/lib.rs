@@ -326,6 +326,14 @@ pub fn parse_gguf<R: Read + Seek>(
         (None, _) => {}
     }
 
+    // Metadata may have consumed most of the file after the header preflight.
+    // Re-check at the allocation site so the tensor vector is bounded by the
+    // bytes that remain for actual tensor descriptors.
+    let descriptor_bytes_remaining = file_len.checked_sub(r.pos).ok_or(ParseError::ArithmeticOverflow)?;
+    if tensor_count > descriptor_bytes_remaining / 32 {
+        return Err(ParseError::Truncated);
+    }
+
     let mut tensors = Vec::with_capacity(usize::try_from(tensor_count).map_err(|_| ParseError::ArithmeticOverflow)?);
     let mut names: HashSet<Vec<u8>> = HashSet::new();
     for _ in 0..tensor_count {
@@ -587,6 +595,21 @@ mod tests {
     fn rejects_metadata_count_impossible_for_file_before_loop() {
         let b = header(0, 2);
         assert_eq!(parse_bytes(&b), Err(ParseError::Truncated));
+    }
+
+    #[test]
+    fn rechecks_tensor_count_after_metadata_consumes_file() {
+        let mut b = header(1, 1);
+        push_string(&mut b, b"general.name");
+        b.extend_from_slice(&TYPE_STRING.to_le_bytes());
+        push_string(&mut b, b"metadata payload that leaves no tensor descriptor");
+        let mut limits = Limits::default();
+        limits.max_tensor_entries = 1;
+        let mut cursor = std::io::Cursor::new(b.clone());
+        assert_eq!(
+            parse_gguf(&mut cursor, b.len() as u64, &limits),
+            Err(ParseError::Truncated)
+        );
     }
 
     #[test]
