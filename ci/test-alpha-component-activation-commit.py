@@ -100,7 +100,8 @@ class ActivationCommitTests(unittest.TestCase):
             self.assertEqual(db.execute(
                 "SELECT state FROM transactions WHERE transaction_id='tx-0001'").fetchone()[0],
                 "VERIFIED")
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM activation_operations").fetchone()[0], 0)
+            self.assertIsNone(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='activation_operations'").fetchone())
+            self.assertIsNone(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='consumed_activation_approvals'").fetchone())
         finally:
             db.close()
 
