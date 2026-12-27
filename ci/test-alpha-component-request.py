@@ -117,6 +117,7 @@ class ComponentRequestTests(unittest.TestCase):
         ]
         spec = normalize_request(payload)
         self.assertEqual(spec["operations"][0]["kind"], "is_nonzero")
+        self.assertEqual(spec["component"]["kind"], "rust-library")
 
     def test_rejects_operation_signature_mismatch(self):
         payload = valid_payload()
