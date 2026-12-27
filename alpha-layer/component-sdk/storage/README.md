@@ -177,7 +177,7 @@ as the native HostApi adapter.
 This is a transport-neutral broker core, not a socket server, process launcher,
 or sandbox. No Unix-domain socket, peer-credential verification, process
 supervisor, or OS-level fault containment is implemented yet. Do not expose
-this broker over an unauthenticated network transport. Six Rust frame tests
+this broker over an unauthenticated network transport. Eight Rust protocol and broker tests
 are defined but have not been compiled or executed.
 
 This is the ABI adapter implementation, not yet a complete component loader
