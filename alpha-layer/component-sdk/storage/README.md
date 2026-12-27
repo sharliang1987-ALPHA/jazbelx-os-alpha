@@ -42,3 +42,23 @@ cargo test --locked --offline --manifest-path alpha-layer/component-sdk/storage/
 ```
 
 Compilation and execution have not been performed as part of repository authoring.
+
+## Journal backend (trusted Runtime only)
+
+The crate now exports `JournalStorageBackend`. It uses an append-only,
+length-prefixed journal with per-frame CRC-32, one complete frame per namespace
+commit, durable `sync_all` before success, and in-memory MVCC snapshots rebuilt
+during replay. A clearly incomplete final frame is truncated during recovery;
+bad magic, invalid records, or a checksum mismatch fail closed.
+
+The backend uses an exclusive `.alpha-storage.lock` created with
+`create_new`. A lock left by a crash is intentionally not deleted
+automatically: an operator must establish that no Runtime owns it before
+removing it. This is a single-writer, single-process implementation; it does
+not yet provide cross-process advisory locking, compaction, snapshot pruning,
+encryption, authenticated integrity, or a hardened openat/no-follow path walk.
+The Runtime must own and protect the storage root. CRC-32 detects accidental
+corruption and is not a security boundary.
+
+The journal backend has source-level tests for frame replay and CRC. They have
+not been compiled or executed in this authoring session.
