@@ -63,7 +63,6 @@ class DependencyResolverTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.register_again(root)
-        self.register_again(root)
         with self.assertRaises(DependencyResolutionError):
             resolve_dependencies(root, components_root=self.components, registry_path=self.registry)
 
