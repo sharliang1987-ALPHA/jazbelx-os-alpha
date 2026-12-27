@@ -19,6 +19,8 @@ def main() -> None:
     require("path.starts_with(&self.approved_root)" in SOURCE, "executable must remain inside approved root")
     require("metadata.is_file()" in SOURCE, "executable must be a regular file")
     require("metadata.permissions().mode() & 0o111" in SOURCE, "executable bit must be checked")
+    require("ExecutableFormatUnsupported" in SOURCE and 'b"\\x7fELF"' in SOURCE,
+            "only approved-root ELF binaries may be launched")
     require(".env_clear()" in SOURCE, "child environment must not be inherited")
     require('.env("ALPHA_COMPONENT_ID", component_id)' in SOURCE, "child identity must be explicit")
     require("Stdio::null()" in SOURCE, "child stdio must not inherit Runtime descriptors")
@@ -37,7 +39,7 @@ def main() -> None:
             "argument input must be bounded")
     require("impl Drop for ProcessSupervisor" in SOURCE, "supervisor drop must clean up managed children")
     require('[dependencies]' in MANIFEST, "crate manifest missing")
-    print("PASS: ALPHA process supervisor static contract (17 assertions)")
+    print("PASS: ALPHA process supervisor static contract (18 assertions)")
 
 
 if __name__ == "__main__":
