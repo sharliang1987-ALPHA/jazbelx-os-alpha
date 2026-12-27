@@ -307,6 +307,32 @@ pub fn parse_gguf<R: Read + Seek>(
     })
 }
 
+/// Diagnostic wrapper that preserves the legacy parser error while exposing
+/// the byte position reached when parsing failed. The offset is the cursor
+/// position at failure (or the supplied file length if the stream position
+/// itself cannot be queried); field is deliberately broad in M1.4.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseFailure {
+    pub offset: u64,
+    pub field: &'static str,
+    pub cause: ParseError,
+}
+
+/// Additive diagnostic API; existing parse_gguf callers remain compatible.
+pub fn parse_gguf_diagnostic<R: Read + Seek>(
+    input: &mut R,
+    file_len: u64,
+    limits: &Limits,
+) -> Result<GgufInventory, ParseFailure> {
+    match parse_gguf(input, file_len, limits) {
+        Ok(inventory) => Ok(inventory),
+        Err(cause) => {
+            let offset = input.seek(SeekFrom::Current(0)).unwrap_or(file_len);
+            Err(ParseFailure { offset, field: "GGUF structure", cause })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -610,6 +636,34 @@ mod tests {
         b.extend_from_slice(&TYPE_STRING.to_le_bytes());
         push_string(&mut b, b"value");
         assert_eq!(parse_bytes(&b), Err(ParseError::InvalidValue("metadata key")));
+    }
+
+    #[test]
+    fn diagnostic_api_reports_failure_offset_and_cause() {
+        let mut data = fixture();
+        data[0] = b'X';
+        let mut cursor = std::io::Cursor::new(data.clone());
+        let failure = parse_gguf_diagnostic(&mut cursor, data.len() as u64, &Limits::default()).unwrap_err();
+        assert_eq!(failure.cause, ParseError::BadMagic);
+        assert_eq!(failure.offset, 4);
+        assert_eq!(failure.field, "GGUF structure");
+    }
+
+    #[test]
+    fn rejects_relative_tensor_offset_addition_overflow() {
+        let mut b = one_tensor(b"x", 2, u64::MAX);
+        let offset = 4 + 4 + 8 + 8 + 8 + 1 + 4 + 8 + 4;
+        b[offset..offset + 8].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert_eq!(parse_bytes(&b), Err(ParseError::ArithmeticOverflow));
+    }
+
+    #[test]
+    fn accepts_empty_gguf_v3_inventory() {
+        let b = header(0, 0);
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.tensor_count, 0);
+        assert!(parsed.tensors.is_empty());
+        assert_eq!(parsed.alignment, DEFAULT_ALIGNMENT);
     }
 
 }
