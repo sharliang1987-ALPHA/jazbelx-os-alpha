@@ -180,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_response_kind_as_a_request_at_broker_boundary() {
+    fn decoder_preserves_response_kind_for_transport_layer() {
         let frame = sample(IPC_RESPONSE_KIND).encode().unwrap();
         let decoded = IpcFrame::decode(&frame).unwrap();
         assert_eq!(decoded.kind, IPC_RESPONSE_KIND);
