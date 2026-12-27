@@ -73,4 +73,6 @@ def test_registry_supports_multiple_exact_namespaces_per_component():
     source = (STORAGE / "src/capability.rs").read_text()
     assert "BTreeMap<(String, StorageNamespace), StorageGrant>" in source
     assert "component_ids_support_reverse_domain_notation_and_multiple_namespaces" in source
-    assert "self.grants.retain(|(id, _), _| id != component_id)" in source
+    assert "grants.retain(|(id, _), _| id != component_id)" in source
+    assert "Arc<RwLock<BTreeMap" in source
+    assert "revocation_is_shared_with_cloned_runtime_registry_handles" in source
