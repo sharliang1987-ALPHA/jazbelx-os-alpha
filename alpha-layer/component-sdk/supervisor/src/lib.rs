@@ -289,10 +289,11 @@ impl ProcessSupervisor {
         } else {
             None
         };
-        if let Some(scope) = managed.cgroup.as_ref() { let _ = scope.kill_all(); }
-        if observed_status.is_none() && managed.state == ProcessState::Running {
+        let cgroup_killed = managed.cgroup.as_ref()
+            .map(|scope| scope.kill_all().is_ok()).unwrap_or(false);
+        if observed_status.is_none() && managed.state == ProcessState::Running && !cgroup_killed {
             let group_result = unsafe { kill_process_group(managed.pid) };
-            if group_result != 0 { managed.child.kill()?; }
+            if group_result != 0 && managed.child.try_wait()?.is_none() { managed.child.kill()?; }
         }
         let status = match observed_status {
             Some(status) => status,
@@ -315,10 +316,15 @@ impl Drop for ProcessSupervisor {
     fn drop(&mut self) {
         if let Ok(children) = self.children.get_mut() {
             for managed in children.values_mut() {
-                if let Some(scope) = managed.cgroup.as_ref() { let _ = scope.kill_all(); }
+                let cgroup_killed = managed.cgroup.as_ref()
+                    .map(|scope| scope.kill_all().is_ok()).unwrap_or(false);
                 if managed.state == ProcessState::Running {
-                    let group_result = unsafe { kill_process_group(managed.pid) };
-                    if group_result != 0 { let _ = managed.child.kill(); }
+                    if !cgroup_killed {
+                        let group_result = unsafe { kill_process_group(managed.pid) };
+                        if group_result != 0 && managed.child.try_wait().ok().flatten().is_none() {
+                            let _ = managed.child.kill();
+                        }
+                    }
                     let _ = managed.child.wait();
                     managed.state = ProcessState::Stopped;
                 }
