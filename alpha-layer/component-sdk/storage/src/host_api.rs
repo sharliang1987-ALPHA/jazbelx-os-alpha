@@ -264,7 +264,7 @@ unsafe extern "C" fn release_host_buffer<B: StorageBackend + Send + 'static>(
 /// Dispatch one request received through a trusted, already-authenticated
 /// IPC session. The component identity is supplied by the Runtime session,
 /// never parsed from the wire payload.
-pub(crate) fn dispatch_authenticated<B: StorageBackend + Send + 'static>(
+pub(crate) fn dispatch_authenticated<B: StorageBackend + Send>(
     authenticated_component_id: &str,
     grants: &StorageGrantRegistry,
     backend: &mut B,
@@ -274,11 +274,28 @@ pub(crate) fn dispatch_authenticated<B: StorageBackend + Send + 'static>(
     let context = StorageHostContext {
         component_id: authenticated_component_id.to_owned(),
         grants: grants.clone(),
-        backend: Mutex::new(backend),
+        backend: Mutex::new(BorrowedBackend(backend)),
         outstanding_buffers: Mutex::new(HostBufferRegistry::default()),
         lifecycle: HostCallGate::default(),
     };
     dispatch(&context, opcode, payload)
+}
+
+struct BorrowedBackend<'a, B: StorageBackend>(&'a mut B);
+
+impl<B: StorageBackend> StorageBackend for BorrowedBackend<'_, B> {
+    fn current_generation(&self, namespace: &StorageNamespace) -> Result<u64, crate::StorageError> {
+        self.0.current_generation(namespace)
+    }
+    fn read_at(&self, namespace: &StorageNamespace, generation: u64, key: &[u8]) -> Result<Option<crate::StoredValue>, crate::StorageError> {
+        self.0.read_at(namespace, generation, key)
+    }
+    fn scan_at(&self, namespace: &StorageNamespace, generation: u64, prefix: &[u8], limit: usize) -> Result<Vec<(Vec<u8>, crate::StoredValue)>, crate::StorageError> {
+        self.0.scan_at(namespace, generation, prefix, limit)
+    }
+    fn commit(&mut self, namespace: &StorageNamespace, expected: u64, mutations: &[crate::Mutation]) -> Result<crate::CommitReceipt, crate::StorageError> {
+        self.0.commit(namespace, expected, mutations)
+    }
 }
 
 fn dispatch<B: StorageBackend + Send + 'static>(
