@@ -111,11 +111,18 @@ def _intent_digest(intent: dict) -> str:
     for field in ("plan_sha256", "artifact_sha256", "target_pointer_sha256"):
         if not isinstance(intent.get(field), str) or not SHA_RE.fullmatch(intent[field]):
             raise ActivationApprovalError("Activation intent has an invalid " + field + ".")
+    pointer_digest = intent.get("expected_active_pointer_sha256")
+    if pointer_digest is not None and (not isinstance(pointer_digest, str) or not SHA_RE.fullmatch(pointer_digest)):
+        raise ActivationApprovalError("Activation intent has an invalid expected active-pointer digest.")
     if type(intent.get("expected_active_generation")) is not int or intent["expected_active_generation"] < 0:
         raise ActivationApprovalError("Activation intent generation is invalid.")
     target = intent.get("target_pointer")
-    if not isinstance(target, dict) or target.get("generation") != intent["expected_active_generation"] + 1:
-        raise ActivationApprovalError("Activation target generation is invalid.")
+    if (not isinstance(target, dict) or type(target.get("generation")) is not int or
+            target.get("generation") != intent["expected_active_generation"] + 1 or
+            target.get("component_id") != intent["component_id"] or
+            target.get("version") != intent["version"] or
+            target.get("artifact_sha256") != intent["artifact_sha256"]):
+        raise ActivationApprovalError("Activation target generation or identity is invalid.")
     return actual
 
 
