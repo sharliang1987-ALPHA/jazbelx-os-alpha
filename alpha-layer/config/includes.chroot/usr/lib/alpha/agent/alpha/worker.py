@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .permissions import Action, Decision, Operation, PermissionBroker
+from .capability_broker import authorize_registered_capability, CapabilityAuthorizationError
 from .sandbox import SandboxRunner, SandboxUnavailable
 from .task_queue import Task, TaskQueue
 
@@ -33,6 +34,7 @@ class SandboxWorker:
         sandbox: SandboxRunner,
         *,
         worker_id: str,
+        capability_resolver=None,
     ):
         if not worker_id or len(worker_id) > 128:
             raise ValueError("A valid worker_id is required")
@@ -42,6 +44,7 @@ class SandboxWorker:
         self.permissions = permissions
         self.sandbox = sandbox
         self.worker_id = worker_id
+        self.capability_resolver = capability_resolver
 
     def run_once(self) -> WorkerOutcome:
         task = self.queue.claim(self.worker_id)
@@ -63,13 +66,26 @@ class SandboxWorker:
             return WorkerOutcome(failed.task_id, failed.status, "Task failed; internal details withheld.")
 
     def _read_workspace_file(self, task: Task) -> dict[str, Any]:
-        if set(task.payload) != {"path"}:
-            raise ValueError("workspace_read_file accepts only the path field.")
+        allowed_fields = {"path", "capability_id"}
+        if set(task.payload) - allowed_fields or "path" not in task.payload:
+            raise ValueError("workspace_read_file accepts only path and optional capability_id.")
         requested = task.payload["path"]
         if not isinstance(requested, str):
             raise ValueError("path must be a relative workspace file path.")
-        action = Action(owner_id=task.owner_id, operation=Operation.READ, path=requested)
-        authorization = self.permissions.authorize(action)
+        capability_id = task.payload.get("capability_id")
+        if capability_id is not None:
+            if not isinstance(capability_id, str) or self.capability_resolver is None:
+                raise CapabilityAuthorizationError("Capability resolver is unavailable.")
+            manifest = self.capability_resolver(capability_id)
+            result = authorize_registered_capability(
+                self.permissions, manifest, owner_id=task.owner_id,
+                operation="read", path=requested,
+            )
+            action = result.action
+            authorization = result.authorization
+        else:
+            action = Action(owner_id=task.owner_id, operation=Operation.READ, path=requested)
+            authorization = self.permissions.authorize(action)
         if authorization.decision is not Decision.ALLOW:
             raise PermissionError(authorization.reason)
 
