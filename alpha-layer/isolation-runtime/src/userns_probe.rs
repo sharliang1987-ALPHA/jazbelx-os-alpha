@@ -33,11 +33,17 @@ const CLONE_NEWUTS: i32 = 0x0400_0000;
 #[cfg(target_os = "linux")]
 const CLONE_NEWNET: i32 = 0x4000_0000;
 #[cfg(target_os = "linux")]
+const CLONE_NEWPID: i32 = 0x2000_0000;
+#[cfg(target_os = "linux")]
 const POLLIN: i16 = 0x001;
 #[cfg(target_os = "linux")]
 const POLLERR: i16 = 0x008;
 #[cfg(target_os = "linux")]
 const POLLHUP: i16 = 0x010;
+
+#[cfg(target_os = "linux")]
+#[repr(C)]
+struct Timespec { tv_sec: i64, tv_nsec: i64 }
 
 #[cfg(target_os = "linux")]
 #[repr(C)]
@@ -56,6 +62,10 @@ extern "C" {
     fn geteuid() -> u32;
     fn getgid() -> u32;
     fn unshare(flags: i32) -> i32;
+    fn fork() -> i32;
+    fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
+    fn _exit(status: i32) -> !;
+    fn nanosleep(request: *const Timespec, remaining: *mut Timespec) -> i32;
     fn poll(fds: *mut PollFd, nfds: usize, timeout: i32) -> i32;
 }
 
@@ -184,6 +194,10 @@ fn classify_child_exit(status: &ExitStatus) -> (ProbeState, &'static str) {
         Some(81) => (ProbeState::Unavailable, "ipc_namespace_denied"),
         Some(82) => (ProbeState::Unavailable, "uts_namespace_denied"),
         Some(83) => (ProbeState::Unavailable, "network_namespace_denied"),
+        Some(84) => (ProbeState::Unavailable, "pid_namespace_denied"),
+        Some(85) => (ProbeState::Error, "pid_namespace_init_verification_failed"),
+        Some(86) => (ProbeState::Error, "pid_namespace_identity_failed"),
+        Some(87) => (ProbeState::SupervisorFailure, "pid_namespace_child_reap_failed"),
         Some(74) => (ProbeState::Unavailable, "kernel_policy_denied"),
         Some(75) => (ProbeState::Unavailable, "user_namespace_operation_unsupported"),
         Some(72) => (ProbeState::SupervisorFailure, "parent_death_race_detected"),
@@ -567,6 +581,71 @@ fn run_child(expected_parent_pid: i32, expected_uid: u32, expected_gid: u32) -> 
         if !namespaces_are_distinct(parent_id, own_id, kind) {
             return failure_code;
         }
+    }
+    // PID namespaces affect only subsequently created children. The nested
+    // process must become PID 1; this probe child supervises and reaps it.
+    if unsafe { unshare(CLONE_NEWPID) } != 0 {
+        return 84;
+    }
+    let nested_pid = unsafe { fork() };
+    if nested_pid < 0 {
+        return 84;
+    }
+    if nested_pid == 0 {
+        let valid = unsafe { getpid() } == 1
+            && fs::read_link("/proc/self/ns/pid")
+                .ok()
+                .and_then(|value| parse_namespace_identity(&value.to_string_lossy(), NamespaceKind::Pid).ok())
+                .is_some();
+        unsafe { _exit(if valid { 0 } else { 85 }) };
+    }
+
+    // Give PID 1 a bounded opportunity to inspect its own namespace before exit.
+    let delay = Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
+    unsafe { nanosleep(&delay, std::ptr::null_mut()) };
+    let parent_ns = match fs::read_link("/proc/self/ns/pid") {
+        Ok(value) => value.to_string_lossy().into_owned(),
+        Err(_) => {
+            let mut status = 0;
+            unsafe { waitpid(nested_pid, &mut status, 0) };
+            return 86;
+        }
+    };
+    let nested_ns = match fs::read_link(format!("/proc/{nested_pid}/ns/pid")) {
+        Ok(value) => value.to_string_lossy().into_owned(),
+        Err(_) => {
+            let mut status = 0;
+            unsafe { waitpid(nested_pid, &mut status, 0) };
+            return 86;
+        }
+    };
+    let parent_id = match parse_namespace_identity(&parent_ns, NamespaceKind::Pid) {
+        Ok(value) => value,
+        Err(_) => {
+            let mut status = 0;
+            unsafe { waitpid(nested_pid, &mut status, 0) };
+            return 86;
+        }
+    };
+    let nested_id = match parse_namespace_identity(&nested_ns, NamespaceKind::Pid) {
+        Ok(value) => value,
+        Err(_) => {
+            let mut status = 0;
+            unsafe { waitpid(nested_pid, &mut status, 0) };
+            return 86;
+        }
+    };
+    if !namespaces_are_distinct(parent_id, nested_id, NamespaceKind::Pid) {
+        let mut status = 0;
+        unsafe { waitpid(nested_pid, &mut status, 0) };
+        return 86;
+    }
+    let mut nested_status = 0;
+    if unsafe { waitpid(nested_pid, &mut nested_status, 0) } != nested_pid {
+        return 87;
+    }
+    if nested_status != 0 {
+        return 85;
     }
     0
 }
