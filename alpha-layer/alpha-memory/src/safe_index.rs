@@ -346,7 +346,7 @@ mod tests {
         let root = temp_dir("revocation-session");
         fs::write(root.join("main.rs"), "fn main() {}").unwrap();
         let mut store = crate::store::MemoryStore::in_memory().unwrap();
-        store.register_project("p1", "Project", "now").unwrap();
+        store.create_project_for_principal("p1", "Project", "owner", "now").unwrap();
         store.grant_root("p1", "root1", &root, "now").unwrap();
 
         let indexer = SafeIndexer::default();
