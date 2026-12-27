@@ -278,7 +278,7 @@ mod tests {
         ));
         let mut value = evidence();
         value.kernel_report.checks[0].state = State::Unknown;
-        assert!(evaluate_admission(&profile(), value).unwrap_err().contains(
+        assert!(evaluate_admission(&profile(), value, &trusted_keys()).unwrap_err().contains(
             &AdmissionDenial::KernelEvidenceNotAvailable("kernel_os".to_owned())
         ));
     }
@@ -289,7 +289,7 @@ mod tests {
         value.kernel_report.checks.push(Check {
             name: "kernel_os", state: State::Available, evidence: "duplicate".to_owned(),
         });
-        assert!(evaluate_admission(&profile(), value).unwrap_err().contains(
+        assert!(evaluate_admission(&profile(), value, &trusted_keys()).unwrap_err().contains(
             &AdmissionDenial::DuplicateKernelEvidence("kernel_os".to_owned())
         ));
     }
@@ -300,7 +300,7 @@ mod tests {
         value.signature = None;
         value.cgroup_scope_verified = false;
         value.seccomp_installed_and_verified = false;
-        let denials = evaluate_admission(&profile(), value).unwrap_err();
+        let denials = evaluate_admission(&profile(), value, &trusted_keys()).unwrap_err();
         assert!(denials.contains(&AdmissionDenial::ArtifactSignatureNotVerified));
         assert!(denials.contains(&AdmissionDenial::CgroupNotVerified));
         assert!(denials.contains(&AdmissionDenial::SeccompNotVerified));
@@ -321,7 +321,7 @@ mod tests {
         let mut value = evidence();
         value.manifest_component_id = "other-component".to_owned();
         value.manifest_class = ComponentClass::Network;
-        let denials = evaluate_admission(&profile(), value).unwrap_err();
+        let denials = evaluate_admission(&profile(), value, &trusted_keys()).unwrap_err();
         assert!(denials.contains(&AdmissionDenial::ComponentIdentityMismatch));
         assert!(denials.contains(&AdmissionDenial::ComponentClassMismatch));
     }
