@@ -65,3 +65,10 @@ it does not mean the source is safe, compiled, tested, signed, installed or auth
 
 Nine tests are defined for the valid template and adversarial cases. They have not
 been executed. Validation does not grant permissions and does not invoke Cargo.
+## ABI v1.0
+
+The versioned ABI contract and dependency-free Rust crate are in `alpha-layer/component-sdk/abi/`.
+They define C-layout descriptors, host callbacks, explicit status codes and create/handle/destroy lifecycle.
+The ABI is not a permission grant, dynamic loader, sandbox or stable cross-compiler shared-library ABI.
+Untrusted components must execute out-of-process under ALPHA Runtime; in-process native code can corrupt its host.
+The ABI crate includes two unit tests, but they have not been compiled or executed.
