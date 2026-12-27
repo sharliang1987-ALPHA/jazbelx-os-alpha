@@ -19,7 +19,7 @@ fn revocation_cancels_a_detached_worker_before_scan() {
     fs::write(root.join("main.rs"), "fn main() {}").unwrap();
 
     let mut store = MemoryStore::in_memory().unwrap();
-    store.register_project("p1", "Project", "now").unwrap();
+    store.create_project_for_principal("p1", "Project", "owner1", "now").unwrap();
     store.grant_root("p1", "root1", &root, "now").unwrap();
 
     let indexer = SafeIndexer::default();
