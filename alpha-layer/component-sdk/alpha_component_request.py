@@ -238,7 +238,7 @@ def normalize_request(payload: dict[str, Any]) -> dict:
         kind = operation["kind"]
         if not isinstance(function_name, str) or function_name not in interface_by_name or function_name in seen_operations:
             raise ComponentRequestError("Operation must target one unique declared interface function.")
-        if kind not in {"identity", "is_nonzero", "equals"}:
+        if not isinstance(kind, str) or kind not in {"identity", "is_nonzero", "equals", "return_zero"}:
             raise ComponentRequestError("Unsupported pure operation kind.")
         params_map = operation["params"]
         if not isinstance(params_map, list) or any(not isinstance(x, str) for x in params_map):
@@ -252,8 +252,10 @@ def normalize_request(payload: dict[str, Any]) -> dict:
             valid = len(fn_params) == 1 and param_types[0] == result_type and params_map == param_names
         elif kind == "is_nonzero":
             valid = len(fn_params) == 1 and param_types[0] in {"u32", "u64", "i32", "i64"} and result_type == "bool" and params_map == param_names
-        else:
+        elif kind == "equals":
             valid = len(fn_params) == 2 and param_types[0] == param_types[1] and result_type == "bool" and params_map == param_names
+        else:
+            valid = len(fn_params) == 0 and result_type in {"u32", "u64", "i32", "i64"} and params_map == []
         if not valid:
             raise ComponentRequestError("Operation kind does not match its function signature.")
         seen_operations.add(function_name)
