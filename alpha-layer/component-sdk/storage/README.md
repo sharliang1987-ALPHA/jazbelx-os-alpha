@@ -26,11 +26,12 @@ The contract itself does not implement filesystem access. The trusted Runtime jo
 
 ## Project Manager integration
 
-The Project Manager will use a dedicated namespace:
+The Project Manager uses the dedicated namespace:
 `org.jazbelx.project-manager`.
-Its record schema and ID allocator must be persisted in the same transaction
-as CRUD mutations. This crate is the host-side contract; native components
-must reach it through ALPHA's ABI request channel, not by opening files.
+Its repository adapter runs schema v1 validation on open and persists its
+record schema and ID allocator. CRUD record updates and ID allocation share
+one transaction. Native components must reach storage through ALPHA's ABI
+request channel, not by opening files.
 
 ## Build
 
@@ -74,4 +75,4 @@ Migration implementations are trusted code. They must be deterministic,
 bounded by storage transaction limits, and must not perform external side
 effects. The engine does not automatically invent or transform application
 schemas; each component supplies and reviews its own migration steps.
-Four Rust migration tests are defined but have not been compiled or executed.
+Six Rust migration tests are defined but have not been compiled or executed.
