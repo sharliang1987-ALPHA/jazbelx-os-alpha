@@ -1,11 +1,13 @@
 """Offline tests for ALPHA's open conversation-scope contract."""
 import importlib.util
+import sys
 from pathlib import Path
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/conversation_policy.py"
 SPEC = importlib.util.spec_from_file_location("alpha_conversation_policy", SOURCE)
 MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
 assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
 
