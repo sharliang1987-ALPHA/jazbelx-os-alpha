@@ -137,8 +137,8 @@ fn parse_cgroup2_mount(mountinfo: &str) -> Option<Cgroup2Mount> {
 fn parse_unified_cgroup_path(contents: &str) -> Option<String> {
     let mut found: Option<String> = None;
     for line in contents.lines() {
-        let (hierarchy, controllers, path) = line.split_once(':')?;
-        let (controllers, path) = controllers.split_once(':')?;
+        let (hierarchy, remainder) = line.split_once(':')?;
+        let (controllers, path) = remainder.split_once(':')?;
         if hierarchy != "0" || !controllers.is_empty() { continue; }
         if found.is_some() || !path.starts_with('/') { return None; }
         if path.split('/').any(|part| part == "." || part == "..") { return None; }
@@ -363,10 +363,10 @@ mod tests {
             "malformed line\n",
             "36 25 0:32 / /sys/fs/cgroup\\040unified rw,nosuid - cgroup2 cgroup rw\n"
         );
-        assert_eq!(parse_cgroup2_mountpoint(input).as_deref(), Some("/sys/fs/cgroup unified"));
+        assert_eq!(parse_cgroup2_mount(input).map(|mount| mount.mountpoint), Some("/sys/fs/cgroup unified"));
     }
     #[test] fn mountinfo_ignores_non_cgroup2_filesystems() {
         let input = "36 25 0:32 / /sys/fs/cgroup rw - tmpfs tmpfs rw\n";
-        assert_eq!(parse_cgroup2_mountpoint(input), None);
+        assert_eq!(parse_cgroup2_mount(input), None);
     }
 }
