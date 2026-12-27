@@ -6,7 +6,10 @@
 //! dropping, cgroups, namespaces, seccomp, and descendant-process control are
 //! separate Runtime responsibilities.
 
-#![cfg(target_os = "linux")]
+#![cfg(all(target_os = "linux", target_pointer_width = "64"))]
+
+#[cfg(all(target_os = "linux", not(target_pointer_width = "64")))]
+compile_error!("ALPHA process supervisor resource-limit ABI currently requires 64-bit Linux");
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -49,7 +52,6 @@ pub enum SupervisorError {
     UnknownComponent,
     ProcessExited,
     Poisoned,
-    SandboxSetupFailed(i32),
 }
 
 impl From<io::Error> for SupervisorError {
@@ -361,6 +363,13 @@ mod tests {
         assert!(validate_component_id("org.alpha.worker").is_ok());
         assert!(validate_component_id("bad id").is_err());
         assert!(validate_component_id("../escape").is_err());
+    }
+
+    #[test]
+    fn validates_resource_limit_bounds() {
+        assert!(validate_resource_limits(ResourceLimits::default()).is_ok());
+        assert!(validate_resource_limits(ResourceLimits { cpu_seconds: 0, ..ResourceLimits::default() }).is_err());
+        assert!(validate_resource_limits(ResourceLimits { max_open_files: 0, ..ResourceLimits::default() }).is_err());
     }
 
     #[test]
