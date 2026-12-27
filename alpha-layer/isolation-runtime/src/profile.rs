@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 //! Versioned isolation profile contract for native ALPHA components.
 //!
 //! Profiles are explicit declarations, not ready-made syscall allowlists.
@@ -10,7 +11,8 @@ use std::fmt;
 pub const ISOLATION_PROFILE_VERSION: u16 = 1;
 pub const MAX_PROFILE_ID_BYTES: usize = 64;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum ComponentClass {
     Worker,
     Storage,
@@ -18,7 +20,7 @@ pub enum ComponentClass {
     Build,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct NamespacePolicy {
     pub user: bool,
     pub mount: bool,
@@ -37,7 +39,7 @@ impl NamespacePolicy {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct IsolationProfile {
     pub profile_id: String,
     pub version: u16,
