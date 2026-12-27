@@ -666,3 +666,18 @@ The development coordinator invokes this generator only when the request contain
 This stage creates data declarations only. It does not create constructors, persistence, serialization, database access, business logic, or executable behavior. No compiler or test process is started.
 
 The request validator and integration tests were updated for the current permission vocabulary and custom interface/type fields. The dependency semantic-version expression was corrected. Tests are defined but have not been executed.
+
+
+## Pure Native Operation Generator
+
+`alpha_component_operation_generator.py` adds the first deliberately narrow implementation-generation stage. A request may declare up to 64 pure operations, each bound to one unique function in the declared interface. Version 1 supports only:
+
+- `identity`: one argument and an identical primitive result type;
+- `is_nonzero`: one integer argument and a boolean result;
+- `equals`: two arguments of the same primitive type and a boolean result.
+
+The request validator checks exact operation shape, unique target, parameter mapping and signature compatibility before code generation. The generator emits `src/alpha_implementation.rs`, imports the declared trait from `crate::alpha_interface`, and implements the supported pure operations for `GeneratedComponent`. It refuses to overwrite an existing generated file or module declaration.
+
+This is real but intentionally limited Rust implementation generation. It does not generate filesystem/database persistence, networking, process execution, permissions, unsafe code, or arbitrary source snippets. Functions without an operation remain declarations in the trait and therefore still require an implementation before a complete concrete implementation can compile. No compiler, tests, or generated code have been executed.
+
+The coordinator now reports generated operation count and output path. Request and integration tests cover a nonzero predicate and reject a signature mismatch. Tests remain unexecuted.
