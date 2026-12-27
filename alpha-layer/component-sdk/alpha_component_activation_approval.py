@@ -193,14 +193,29 @@ def verify_activation_approval(intent: dict, approval_path: str | Path,
     key_path, key_root = Path(key_value).expanduser(), Path(trust["key_directory"]).expanduser()
     if key_path.is_symlink() or key_root.is_symlink():
         raise ActivationApprovalError("Activation key paths may not be symbolic links.")
+    key_cursor = Path(key_path.anchor)
+    for part in key_path.parts[1:]:
+        key_cursor = key_cursor / part
+        if key_cursor.is_symlink():
+            raise ActivationApprovalError("Activation public-key path contains a symbolic link.")
+    root_cursor = Path(key_root.anchor)
+    for part in key_root.parts[1:]:
+        root_cursor = root_cursor / part
+        if root_cursor.is_symlink() or not root_cursor.is_dir():
+            raise ActivationApprovalError("Trusted key directory contains an unsafe path component.")
     key_path, key_root = key_path.resolve(strict=True), key_root.resolve(strict=True)
     try:
         key_path.relative_to(key_root)
     except ValueError as exc:
         raise ActivationApprovalError("Activation key escapes the trusted key directory.") from exc
+    root_info = key_root.stat()
     key_info = key_path.stat()
-    if not stat.S_ISREG(key_info.st_mode) or key_info.st_size > MAX_KEY_BYTES:
-        raise ActivationApprovalError("Activation public key is not a bounded regular file.")
+    if (not stat.S_ISDIR(root_info.st_mode) or root_info.st_mode & 0o022 or
+            root_info.st_uid not in {0, os.getuid()}):
+        raise ActivationApprovalError("Trusted key directory ownership or permissions are unsafe.")
+    if (not stat.S_ISREG(key_info.st_mode) or key_info.st_size > MAX_KEY_BYTES or
+            key_info.st_mode & 0o022 or key_info.st_uid not in {0, os.getuid()}):
+        raise ActivationApprovalError("Activation public key ownership or permissions are unsafe.")
     der = _openssl(["pkey", "-pubin", "-in", str(key_path), "-outform", "DER"])
     fingerprint = hashlib.sha256(der).hexdigest()
     if entry.get("sha256_der") != fingerprint:
