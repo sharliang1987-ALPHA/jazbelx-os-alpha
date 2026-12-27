@@ -165,16 +165,21 @@ fn serve_session<B: StorageBackend + Send>(
 ) -> Result<(), UnixIpcError> {
     loop {
         let mut header = [0u8; IPC_HEADER_BYTES];
-        match stream.read_exact(&mut header) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
+        match stream.read(&mut header[..1]) {
+            Ok(0) => {
                 session.close();
                 return Ok(());
             }
+            Ok(1) => {}
+            Ok(_) => unreachable!("one-byte read cannot return more than one byte"),
             Err(error) => {
                 session.close();
                 return Err(UnixIpcError::Io(error));
             }
+        }
+        if let Err(error) = stream.read_exact(&mut header[1..]) {
+            session.close();
+            return Err(UnixIpcError::Io(error));
         }
         let payload_len = u32::from_be_bytes(header[24..28].try_into().unwrap()) as usize;
         if payload_len > IPC_MAX_PAYLOAD_BYTES {
@@ -189,9 +194,21 @@ fn serve_session<B: StorageBackend + Send>(
             return Err(UnixIpcError::Io(error));
         }
         // Decode before broker dispatch to reject invalid frame headers.
-        IpcFrame::decode(&frame)?;
-        let response = session.handle_frame(&frame)?;
-        stream.write_all(&response)?;
+        if let Err(error) = IpcFrame::decode(&frame) {
+            session.close();
+            return Err(UnixIpcError::Protocol(error));
+        }
+        let response = match session.handle_frame(&frame) {
+            Ok(response) => response,
+            Err(error) => {
+                session.close();
+                return Err(UnixIpcError::Protocol(error));
+            }
+        };
+        if let Err(error) = stream.write_all(&response) {
+            session.close();
+            return Err(UnixIpcError::Io(error));
+        }
     }
 }
 
