@@ -49,7 +49,8 @@ class CompatibilityAnalyzerTests(unittest.TestCase):
     def test_default_component_is_compatible(self):
         root = self.make_component("org.jazbelx.editor")
         report = analyze_compatibility(root, components_root=self.components, registry_path=self.registry)
-        self.assertEqual(report["status"], "COMPATIBLE")
+        self.assertEqual(report["status"], "COMPATIBLE_WITH_WARNINGS")
+        self.assertIn("EFFECT_WITHOUT_PERMISSION", [x["code"] for x in report["diagnostics"]])
         self.assertFalse(report["build_executed"])
         self.assertFalse(report["permissions_granted"])
         self.assertEqual(report["component_count"], 1)
