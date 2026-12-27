@@ -105,13 +105,15 @@ def validate_component(root: str | Path) -> ValidationReport:
         raise ComponentValidationError("Unsupported Cargo top-level configuration.")
     if cargo.get("dependencies", {}) != {}:
         raise ComponentValidationError("External Cargo dependencies are disabled until lockfile and provenance verification is implemented.")
-    if not isinstance(package, dict) or package.get("version") != version or package.get("edition") != "2021":
-        raise ComponentValidationError("Cargo package version/edition must match component.toml.")
+    if not isinstance(package, dict) or set(package) != {"name", "version", "edition", "license"}:
+        raise ComponentValidationError("Cargo package keys must match the minimal approved template; build scripts and extra settings are not accepted.")
+    if package.get("version") != version or package.get("edition") != "2021" or package.get("license") != "UNLICENSED":
+        raise ComponentValidationError("Cargo package version/edition/license must match the approved component profile.")
     crate_name = package.get("name")
     if not isinstance(crate_name, str) or not NAME_RE.fullmatch(crate_name):
         raise ComponentValidationError("Cargo package name is invalid.")
-    if lib and lib.get("crate-type", ["rlib"]) != ["rlib"]:
-        raise ComponentValidationError("Initial SDK only accepts rlib libraries.")
+    if set(lib) != {"crate-type"} or lib.get("crate-type") != ["rlib"]:
+        raise ComponentValidationError("Initial SDK only accepts an rlib with no extra Cargo lib settings.")
     source_root = project / "src"
     if source_root.is_symlink() or not source_root.is_dir():
         raise ComponentValidationError("Component src/ directory is required and must not be a symlink.")
