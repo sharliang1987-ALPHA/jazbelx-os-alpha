@@ -111,3 +111,22 @@ Tests are in `ci/test-alpha-capability-registry.py`; they have not been run.
 This registry is not yet connected to the existing static capability catalog, Permission
 Broker, worker, or isolation Runtime. In particular, the existing Runtime protocol remains
 preflight-only. No dynamic capability is operational as a result of this change.
+
+
+## Capability lifecycle transitions — implementation status
+
+The metadata registry now models explicit transitions:
+`proposed -> validated -> approved -> available`, with a separate
+`disabled` state. Validation requires a source digest matching the manifest,
+a SHA-256 test-report digest, a named sandbox profile, and a passing sandbox
+result. Review records a reviewer identity and review reference. Availability
+records separate Permission Broker and Runtime profile references.
+
+These fields are lifecycle evidence references only. This in-memory registry does
+not authenticate reviewers, verify the test report, validate the sandbox attestation,
+mint or verify broker grants, or authorize Runtime execution. A caller cannot turn
+these metadata transitions into execution permission. The Permission Broker and
+Runtime must independently verify their own grants and execution constraints.
+
+Four additional lifecycle tests were added to
+`ci/test-alpha-capability-registry.py`; none of the registry tests have been run.
