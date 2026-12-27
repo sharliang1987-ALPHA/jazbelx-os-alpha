@@ -133,7 +133,11 @@ impl StorageBackend for JournalStorageBackend {
             self.poisoned = true;
             return Err(StorageError::BackendUnavailable);
         }
-        let mut rows = self.rows_at(namespace, actual)?.clone();
+        let mut rows = match self.history.get(namespace.as_str()).and_then(|versions| versions.get(&actual)) {
+            Some(snapshot) => snapshot.clone(),
+            None if actual == 0 => BTreeMap::new(),
+            None => return Err(StorageError::CorruptData),
+        };
         apply_mutations(&mut rows, mutations);
         let versions = self.history.entry(namespace.as_str().to_owned()).or_default();
         versions.entry(0).or_default();
