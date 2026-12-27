@@ -58,6 +58,13 @@ class CapabilityApiContractTests(unittest.TestCase):
         self.assertIn("Depends(require_owner)",text)
         self.assertIn("inspect_python_dependencies(",text)
         self.assertIn('"dependencies_installed": False',text)
+    def test_lockfile_validation_is_authenticated_and_non_installing(self):
+        endpoint=self.functions["validate_capability_lockfile"]
+        text=ast.get_source_segment(self.source,endpoint)
+        self.assertIn("Depends(require_owner)",text)
+        self.assertIn("validate_dependency_lock(",text)
+        self.assertIn('"dependencies_installed": False',text)
+        self.assertIn("artifact_acquisition_and_hash_verification",text)
     def test_static_catalog_endpoint_is_preserved(self):
         endpoint=self.functions["list_capabilities"]
         text=ast.get_source_segment(self.source,endpoint)
