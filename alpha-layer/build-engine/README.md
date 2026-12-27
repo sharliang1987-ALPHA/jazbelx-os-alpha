@@ -94,3 +94,24 @@ La zona de staging debe existir previamente, usar ruta absoluta y no permitir es
 La especificación `alpha_repository_acquisition/NATIVE-TRANSPORT-CONTRACT.md` fija los requisitos obligatorios del backend: conexión directa a IP aprobada, TLS/SNI contra hostname original, sin proxies, sin DNS adicional, redirects devueltos al coordinador y controles estrictos del stream. También define staging, publicación atómica sin reemplazo y pruebas adversariales requeridas.
 
 Pruebas focalizadas del coordinador: `tests/test_repository_transport.py` (backend simulado). Estas pruebas solo cubren lógica de staging, hash, límites y fail-closed; **no acreditan TLS, pinning DNS/IP ni seguridad del runtime**. No se han ejecutado.
+
+
+
+## Offline Toolchain Bundle Verifier
+
+`alpha_build_engine.toolchain_provision` validates a manually staged toolchain bundle using
+an explicit TOML manifest. It verifies SHA-256 for the original archive, compiler executable,
+and the complete extracted sysroot tree. Symlinks and special files inside the sysroot are
+rejected; compiler and archive paths must remain inside the staged bundle. It can atomically
+write a registry entry with the verified digests.
+
+This is deliberately a verifier, not an installer: it does not download, extract, install,
+execute, or compile anything. The original archive must be staged by the operator and its
+trusted digest must be obtained independently. A self-authored manifest is not a trust anchor;
+ALPHA must compare its values with a trusted release or reproducible build record before
+accepting a toolchain. The registry remains empty until a real bundle is independently verified.
+
+Runtime verification now rechecks both the compiler executable hash and the complete sysroot
+hash before a build plan can proceed. The runner still refuses all execution because the native
+isolation backend is not implemented. Seven adversarial tests are defined in
+`tests/test_toolchain_provision.py`; existing core tests were extended. They have not been run.
