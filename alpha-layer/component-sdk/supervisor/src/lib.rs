@@ -150,14 +150,24 @@ impl ProcessSupervisor {
     /// Return an ALPHA identity only when kernel peer credentials match the
     /// exact process instance launched by this supervisor.
     pub fn resolve_peer(&self, peer: PeerCredentials) -> Option<String> {
-        let children = self.children.lock().ok()?;
-        children.values().find_map(|managed| {
-            (managed.state == ProcessState::Running
+        let mut children = self.children.lock().ok()?;
+        for managed in children.values_mut() {
+            if managed.state == ProcessState::Running {
+                match managed.child.try_wait() {
+                    Ok(Some(_)) => managed.state = ProcessState::Exited,
+                    Ok(None) => {}
+                    Err(_) => return None,
+                }
+            }
+            if managed.state == ProcessState::Running
                 && managed.pid == peer.pid
                 && managed.uid == peer.uid
-                && managed.gid == peer.gid)
-                .then(|| managed.component_id.clone())
-        })
+                && managed.gid == peer.gid
+            {
+                return Some(managed.component_id.clone());
+            }
+        }
+        None
     }
 
     /// Refresh process state without blocking.
