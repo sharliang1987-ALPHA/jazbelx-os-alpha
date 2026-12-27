@@ -110,7 +110,7 @@ class PersistentCapabilityRegistry:
         connection.execute("""INSERT INTO capabilities(capability_id,manifest_json,manifest_digest,revision)
             VALUES(?,?,?,?) ON CONFLICT(capability_id) DO UPDATE SET
             manifest_json=excluded.manifest_json, manifest_digest=excluded.manifest_digest,
-            revision=excluded.revision, updated_at=strftime("%Y-%m-%dT%H:%M:%fZ","now")""
+            revision=excluded.revision, updated_at=strftime("%Y-%m-%dT%H:%M:%fZ","now")"""
             , (new.capability_id, encoded, digest, revision))
         connection.execute("""INSERT INTO capability_events(
             capability_id,revision,previous_state,new_state,manifest_digest,event_json)
