@@ -518,3 +518,10 @@ La fachada ahora separa tres proveedores: `OwnerApprovalSignatureVerifier` para 
 Una firma inválida no consulta el reloj ni consume el nonce. Una aprobación expirada no consume el nonce. Los contratos de firma y ledger son `unsafe` deliberadamente porque sus implementaciones forman parte de la base de cómputo confiable. Las pruebas añadidas usan proveedores ficticios solo para comprobar orden y contrato; no constituyen criptografía, reloj seguro ni almacenamiento anti-replay real.
 
 **Estado:** el orquestador está implementado, pero no hay proveedor Ed25519 de producción, fuente de tiempo autenticada ni ledger anti-rollback integrado. La administración de publicadores continúa bloqueada y no debe habilitarse.
+
+
+### Identidad explícita de la raíz propietaria
+
+El proveedor de firma recibe ahora el `owner_key_id` explícitamente junto con el mensaje canónico y la firma. Ese mismo identificador se utiliza como espacio de nombres del ledger anti-repetición. El proveedor criptográfico debe resolverlo exclusivamente a una clave raíz previamente fijada por la plataforma; no puede aceptar claves suministradas por el envelope ni por componentes. La prueba de contrato comprueba que el identificador llega al proveedor.
+
+Se añadió además una prueba negativa que garantiza que una firma inválida no consulta el reloj ni toca el ledger. Esto refuerza el orden de autenticación antes de cualquier operación con estado.
