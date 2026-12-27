@@ -38,7 +38,17 @@ assert "pub(crate) struct RuntimeTrustAuthority" in authority
 assert "pub(crate) fn provision_publisher" in authority
 assert "pub(crate) fn revoke_publisher" in authority
 assert "pub(crate) fn verify_component" in authority
-assert "pub(crate) unsafe trait PlatformOwnerApprovalVerifier" in authority
+assert "pub(crate) trait PlatformOwnerApprovalVerifier" in authority
+assert "pub(crate) unsafe trait OwnerApprovalSignatureVerifier" in authority
+assert "pub(crate) trait OwnerApprovalClock" in authority
+assert "pub(crate) unsafe trait OwnerApprovalNonceLedger" in authority
+assert "pub(crate) struct VerifiedOwnerApprovalVerifier" in authority
+assert "OWNER_APPROVAL_DOMAIN" in authority
+assert "self.signature.verify(&message, approval.signature())?" in authority
+assert "self.clock.unix_time_seconds()?" in authority
+assert "self.nonce_ledger.consume_once(&self.owner_key_id, approval.nonce())" in authority
+assert "composite_verifier_rejects_expired_approval_before_nonce_consumption" in authority
+assert "composite_verifier_checks_domain_and_accepts_unexpired_approval" in authority
 assert "verify_and_consume" in authority
 assert "TrustAdminOperation::ProvisionPublisher" in authority
 assert "public_key_sha256" in authority
@@ -56,8 +66,7 @@ assert "canonical_revoke_envelope_parses_and_preserves_exact_signed_prefix" in a
 assert "parser_rejects_trailing_bytes_wrong_operation_and_zero_nonce" in authority
 assert "signed prefix" in readme
 assert "No production verifier exists" in readme
-assert "durably consume a unique nonce" in authority
-assert "No implementation is supplied" in authority
+assert "rollback resistance" in authority
 assert "PlatformOwnerApprovalVerifier" in readme
 assert "no concrete verifier" in readme.lower()
 assert "mod runtime_trust;" in lib
