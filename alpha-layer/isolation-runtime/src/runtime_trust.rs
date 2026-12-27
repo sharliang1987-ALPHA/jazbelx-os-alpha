@@ -431,6 +431,60 @@ mod tests {
     }
 
     #[test]
+    fn invalid_platform_root_identity_is_rejected_before_signature_provider() {
+        struct NeverVerify;
+        unsafe impl OwnerApprovalSignatureVerifier for NeverVerify {
+            fn verify(&mut self, _owner_key_id: &str, _message: &[u8],
+                _signature: &[u8; OWNER_SIGNATURE_BYTES]) -> Result<(), OwnerApprovalError> {
+                panic!("signature provider called with an invalid platform root identity")
+            }
+        }
+        let input = revoke_envelope(b"publisher-a");
+        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
+        let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
+        let mut verifier = VerifiedOwnerApprovalVerifier::new(
+            "Platform-Root".into(), NeverVerify, FixedClock(1000), MemoryNonceLedger,
+        );
+        assert_eq!(verifier.verify_and_consume(&parsed),
+            Err(OwnerApprovalError::ProviderUnavailable));
+    }
+
+    #[test]
+    fn zero_trusted_time_fails_closed_without_consuming_nonce() {
+        struct NeverConsume;
+        unsafe impl OwnerApprovalNonceLedger for NeverConsume {
+            fn consume_once(&mut self, _owner_key_id: &str, _nonce: &[u8; OWNER_NONCE_BYTES])
+                -> Result<(), OwnerApprovalError> { panic!("nonce consumed without trusted time") }
+        }
+        let input = revoke_envelope(b"publisher-a");
+        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
+        let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
+        let mut verifier = VerifiedOwnerApprovalVerifier::new(
+            "platform-root-1".into(), AcceptingSignature, FixedClock(0), NeverConsume,
+        );
+        assert_eq!(verifier.verify_and_consume(&parsed), Err(OwnerApprovalError::Expired));
+    }
+
+    #[test]
+    fn nonce_ledger_replay_result_is_propagated_without_retry() {
+        struct ReplayLedger;
+        unsafe impl OwnerApprovalNonceLedger for ReplayLedger {
+            fn consume_once(&mut self, owner_key_id: &str, _nonce: &[u8; OWNER_NONCE_BYTES])
+                -> Result<(), OwnerApprovalError> {
+                assert_eq!(owner_key_id, "platform-root-1");
+                Err(OwnerApprovalError::Replay)
+            }
+        }
+        let input = revoke_envelope(b"publisher-a");
+        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
+        let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
+        let mut verifier = VerifiedOwnerApprovalVerifier::new(
+            "platform-root-1".into(), AcceptingSignature, FixedClock(1000), ReplayLedger,
+        );
+        assert_eq!(verifier.verify_and_consume(&parsed), Err(OwnerApprovalError::Replay));
+    }
+
+    #[test]
     fn verifier_receives_structured_signed_approval() {
         let input = revoke_envelope(b"publisher-a");
         let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
