@@ -214,10 +214,13 @@ def record_stage_receipt(*, journal_path: str | Path, transaction_id: str,
     staging_path = inventory.get("staging_path")
     if not isinstance(staging_path, str) or not Path(staging_path).is_absolute():
         raise JournalError("Staging receipt path must be absolute.")
+    inventory_body = dict(inventory)
+    embedded_digest = inventory_body.pop("inventory_sha256", None)
+    inventory_canonical = json.dumps(inventory_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    if embedded_digest != hashlib.sha256(inventory_canonical.encode("utf-8")).hexdigest():
+        raise JournalError("Staging inventory digest is invalid.")
     canonical = json.dumps(inventory, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    if inventory.get("inventory_sha256") != digest:
-        raise JournalError("Staging inventory digest is invalid.")
     timestamp = int(time.time()) if now is None else now
     db, _ = _database(journal_path)
     try:
@@ -254,6 +257,11 @@ def load_stage_receipt(*, journal_path: str | Path, transaction_id: str) -> dict
     if hashlib.sha256(raw.encode("utf-8")).hexdigest() != expected:
         raise JournalError("Persisted staging receipt digest mismatch.")
     inventory = json.loads(raw)
+    inventory_body = dict(inventory)
+    embedded_digest = inventory_body.pop("inventory_sha256", None)
+    inventory_canonical = json.dumps(inventory_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    if embedded_digest != hashlib.sha256(inventory_canonical.encode("utf-8")).hexdigest():
+        raise JournalError("Persisted staging inventory digest mismatch.")
     if inventory.get("staging_path") != staging_path:
         raise JournalError("Persisted staging receipt path mismatch.")
     return {"transaction_id": transaction_id, "staging_path": staging_path,
