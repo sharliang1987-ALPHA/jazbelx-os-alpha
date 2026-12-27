@@ -2,9 +2,9 @@
 //!
 //! This crate launches only explicitly approved executables beneath a trusted
 //! root, tracks their OS process handles, and binds peer credentials to the
-//! exact launched PID. It is not a sandbox: resource limits, privilege
-//! dropping, cgroups, namespaces, seccomp, and descendant-process control are
-//! separate Runtime responsibilities.
+//! exact launched PID. It is not a complete sandbox: it applies rlimits and
+//! can attach to delegated cgroup v2 scopes, while namespaces, seccomp,
+//! privilege dropping, and verified Runtime policy remain separate controls.
 
 #![cfg(all(target_os = "linux", target_pointer_width = "64"))]
 
