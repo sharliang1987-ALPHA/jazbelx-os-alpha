@@ -2,7 +2,7 @@ name: Validate ALPHA OS before ISO
 
 on:
   push:
-    branches: [main]
+    branches: [main, "runtime/**"]
     paths:
       - ".github/workflows/**"
       - "alpha-layer/**"
@@ -91,6 +91,13 @@ jobs:
           bash ci/test-runtime-validator.sh
           bash -n jazbelx-os-alpha/scripts/build-iso.sh jazbelx-os-alpha/scripts/sync-desktop.sh
           /bin/sh -n jazbelx-os-alpha/build/auto/config jazbelx-os-alpha/build/auto/build jazbelx-os-alpha/build/auto/clean
+
+      - name: Test persistent ALPHA AGENT worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/runtime.py alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/supervisor.py alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/worker.py
+          python3 ci/test-agent-persistent-worker.py
 
       - name: Test native build and repository acquisition engines
         shell: bash
