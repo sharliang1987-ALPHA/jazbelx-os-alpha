@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 //! Declarative resource policy validation for future delegated cgroup v2 scopes.
 //! This module computes an application plan only; it never writes to cgroupfs.
 
@@ -9,7 +10,7 @@ pub const MAX_PIDS: u32 = 4096;
 pub const MIN_CPU_PERIOD_US: u64 = 1_000;
 pub const MAX_CPU_PERIOD_US: u64 = 1_000_000;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct ResourcePolicy {
     pub memory_max_bytes: u64,
     pub memory_high_bytes: u64,
