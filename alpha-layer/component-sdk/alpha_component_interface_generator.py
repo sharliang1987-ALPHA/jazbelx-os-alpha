@@ -75,11 +75,11 @@ def _load_contract(path: Path) -> dict:
             if param_name in seen_params:
                 raise InterfaceGenerationError("Duplicate parameter name.")
             seen_params.add(param_name)
-            if param["type"] not in ALLOWED_TYPES:
+            if not isinstance(param["type"], str) or param["type"] not in ALLOWED_TYPES:
                 raise InterfaceGenerationError("Unsupported parameter type.")
             normalized_params.append((param_name, param["type"]))
         result = fn["result"]
-        if result not in ALLOWED_TYPES | {"unit"}:
+        if not isinstance(result, str) or result not in ALLOWED_TYPES | {"unit"}:
             raise InterfaceGenerationError("Unsupported result type.")
         normalized.append((name, normalized_params, result))
     return {"name": interface["name"], "version": interface["version"], "functions": normalized}
