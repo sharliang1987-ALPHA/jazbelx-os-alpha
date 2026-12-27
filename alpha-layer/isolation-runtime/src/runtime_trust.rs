@@ -386,6 +386,35 @@ mod tests {
     }
 
     #[test]
+    fn composite_verifier_rejects_bad_signature_before_clock_or_nonce_access() {
+        struct RejectSignature;
+        unsafe impl OwnerApprovalSignatureVerifier for RejectSignature {
+            fn verify(&mut self, _owner_key_id: &str, _message: &[u8],
+                _signature: &[u8; OWNER_SIGNATURE_BYTES]) -> Result<(), OwnerApprovalError> {
+                Err(OwnerApprovalError::InvalidSignature)
+            }
+        }
+        struct NeverReadClock;
+        impl OwnerApprovalClock for NeverReadClock {
+            fn unix_time_seconds(&mut self) -> Result<u64, OwnerApprovalError> {
+                panic!("clock queried before signature authentication")
+            }
+        }
+        struct NeverConsume;
+        unsafe impl OwnerApprovalNonceLedger for NeverConsume {
+            fn consume_once(&mut self, _owner_key_id: &str, _nonce: &[u8; OWNER_NONCE_BYTES])
+                -> Result<(), OwnerApprovalError> { panic!("nonce consumed before signature authentication") }
+        }
+        let input = revoke_envelope(b"publisher-a");
+        let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
+        let parsed = OwnerApprovalEnvelope::parse(&input, &expected).unwrap();
+        let mut verifier = VerifiedOwnerApprovalVerifier::new(
+            "platform-root-1".into(), RejectSignature, NeverReadClock, NeverConsume,
+        );
+        assert_eq!(verifier.verify_and_consume(&parsed), Err(OwnerApprovalError::InvalidSignature));
+    }
+
+    #[test]
     fn composite_verifier_rejects_expired_approval_before_nonce_consumption() {
         struct NeverConsume;
         unsafe impl OwnerApprovalNonceLedger for NeverConsume {
