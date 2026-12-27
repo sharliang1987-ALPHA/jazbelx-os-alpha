@@ -111,7 +111,7 @@ class PersistentWorkerTests(unittest.TestCase):
     def test_worker_startup_rejects_root_before_readiness(self):
         with patch("alpha.runtime.os.geteuid", return_value=0):
             with self.assertRaises(SandboxUnavailable):
-                build_worker(SimpleNamespace())
+                build_worker(SimpleNamespace(), worker_id="worker-root-test")
 
     def test_worker_lock_rejects_a_second_process_lock_attempt(self):
         with tempfile.TemporaryDirectory() as tmp:
