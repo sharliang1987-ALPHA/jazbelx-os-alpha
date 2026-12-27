@@ -8,7 +8,7 @@ import sqlite3
 import stat
 import threading
 from dataclasses import asdict
-from .capability_registry import (CapabilityManifest, CapabilityRegistry, CapabilityState, RegistryError, validate_manifest, canonical_digest)
+from .capability_registry import (CapabilityManifest, CapabilityRegistry, CapabilityState, RegistryError, canonical_digest)
 
 _MAX_DB_PATH = 4096
 _LOCK = threading.RLock()
@@ -74,6 +74,12 @@ class PersistentCapabilityRegistry:
                     );
                     CREATE INDEX IF NOT EXISTS capability_events_lookup
                     ON capability_events(capability_id, event_id);
+                    CREATE TRIGGER IF NOT EXISTS capability_events_no_update
+                    BEFORE UPDATE ON capability_events
+                    BEGIN SELECT RAISE(ABORT, 'capability audit events are immutable'); END;
+                    CREATE TRIGGER IF NOT EXISTS capability_events_no_delete
+                    BEFORE DELETE ON capability_events
+                    BEGIN SELECT RAISE(ABORT, 'capability audit events are immutable'); END;
                 """)
                 os.chmod(self.path, stat.S_IRUSR | stat.S_IWUSR)
             finally:
