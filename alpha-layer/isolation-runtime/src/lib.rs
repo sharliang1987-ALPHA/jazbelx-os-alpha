@@ -12,6 +12,7 @@ pub mod profile;
 pub mod profile_registry;
 pub mod admission;
 pub mod artifact_verifier;
+pub mod signature;
 pub mod component;
 pub mod probe_protocol;
 pub mod probe_identity;
