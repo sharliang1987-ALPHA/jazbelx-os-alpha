@@ -12,6 +12,7 @@ import shutil
 import stat
 import tempfile
 import zipfile
+import uuid
 from pathlib import Path, PurePosixPath
 
 from alpha_component_approval import ApprovalError, _canonical_plan_digest
@@ -104,7 +105,7 @@ def _write_entry(root_fd: int, name: str, source, limit: int) -> tuple[int, str]
 
 
 def stage_verified_package(*, package_path: str | Path, plan: dict,
-                            staging_root: str | Path) -> dict:
+                            staging_root: str | Path, transaction_id: str | None = None) -> dict:
     root = _safe_root(staging_root)
     package = Path(package_path).expanduser()
     if package.is_symlink() or not package.is_file():
@@ -133,8 +134,19 @@ def stage_verified_package(*, package_path: str | Path, plan: dict,
     if manifest.get("artifact_sha256") != plan.get("artifact_sha256") or manifest.get("source_sha256") != plan.get("source_sha256"):
         raise StageError("Package source or artifact digest does not match the reviewed plan.")
 
-    stage_dir = Path(tempfile.mkdtemp(prefix=".alpha-stage-", dir=root))
-    os.chmod(stage_dir, 0o700)
+    if transaction_id is None:
+        transaction_id = str(uuid.uuid4())
+    try:
+        parsed_transaction_id = uuid.UUID(transaction_id)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise StageError("Invalid staging transaction ID.") from exc
+    if str(parsed_transaction_id) != transaction_id:
+        raise StageError("Staging transaction ID must use canonical UUID form.")
+    stage_dir = root / (".alpha-stage-" + transaction_id)
+    try:
+        os.mkdir(stage_dir, 0o700)
+    except FileExistsError as exc:
+        raise StageError("Staging directory already exists for this transaction.") from exc
     root_fd = os.open(stage_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
     expected: dict[str, tuple[int, str]] = {}
     staged_total = 0
