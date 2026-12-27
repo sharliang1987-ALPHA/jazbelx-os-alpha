@@ -351,3 +351,16 @@ python3 alpha-layer/component-sdk/alpha_component_signature.py \\
 A successful result is `SIGNATURE_VALID`; it does not mean the package is safe, the build provenance is independently authenticated, permissions are granted, or installation is permitted. The verifier explicitly returns `install_permitted=false`. It currently authenticates package bytes under a trusted key only. A future BUILD ENGINE attestor and signed provenance schema must independently establish reproducible isolated build facts before installation can be considered.
 
 Two Ed25519 integration tests are defined in `ci/test-alpha-component-package.py` (valid trusted signature and package-byte tampering). They have not yet been executed. Tests require OpenSSL and generate ephemeral test keys only inside temporary test directories.
+
+
+## Signed BUILD ENGINE provenance verifier
+
+`alpha_component_provenance.py` independently verifies a version-2 BUILD ENGINE record. It first runs the bounded structural package inspector, then reads the packaged `evidence/build_record.json` and checks that the source, artifact, target, ABI profile and toolchain hashes match the package manifest. It requires a build ID, builder identity, runtime digest, isolation profile, dependency-lock digest, denied network policy, successful exit status, timestamps and explicit test totals with zero failures.
+
+The verifier requires a detached Ed25519 attestation over the exact raw build-record bytes. The attestation key must be explicitly trusted for `usage=build-attestation`; a general package-release signing key is not sufficient. It checks the key fingerprint, key-directory containment, trust-store ownership/permissions, key status and signature. This separates the BUILD ENGINE attestor identity from the package release identity.
+
+Legacy schema-v1 build records containing only boolean claims are intentionally rejected. A signed record is still only as trustworthy as the BUILD ENGINE attestor and its isolation implementation. The current shared native isolation runtime remains incomplete and has not passed real-kernel acceptance tests; therefore no claim of an actually isolated build can be made from these files alone.
+
+Successful output is `BUILD_PROVENANCE_VERIFIED`. It explicitly reports `package_signature_verified=false` and `install_permitted=false`: package release signature verification is a separate check, and neither check grants installation permission. A future installer must require both independently verified attestations, an approved component policy, and a separately authorized installation transaction.
+
+One regression test is defined to ensure legacy unsigned build records are rejected. The test suite has not been executed.
