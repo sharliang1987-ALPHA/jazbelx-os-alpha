@@ -76,14 +76,14 @@ def _fingerprint(path: Path) -> str:
 
 
 def _canonical_plan_digest(plan: dict) -> str:
-    if not isinstance(plan, dict) or plan.get("schema_version") != 1:
+    if not isinstance(plan, dict) or type(plan.get("schema_version")) is not int or plan.get("schema_version") != 1:
         raise ApprovalError("Unsupported install plan.")
     supplied = plan.get("plan_sha256")
     if not isinstance(supplied, str) or not SHA_RE.fullmatch(supplied):
         raise ApprovalError("Install plan digest is missing or invalid.")
     body = dict(plan)
     body.pop("plan_sha256", None)
-    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
     actual = hashlib.sha256(canonical).hexdigest()
     if actual != supplied:
         raise ApprovalError("Install plan contents no longer match plan_sha256.")
@@ -122,7 +122,9 @@ def verify_component_approval(plan: dict, approval_path: str | Path,
     if len(set(capabilities)) != len(capabilities) or sorted(capabilities) != capabilities:
         raise ApprovalError("Capabilities must be unique and sorted.")
     requested = plan.get("permissions_requested")
-    if not isinstance(requested, list) or sorted(set(requested)) != requested:
+    if not isinstance(requested, list) or any(not isinstance(item, str) or not CAPABILITY_RE.fullmatch(item) for item in requested):
+        raise ApprovalError("Install plan capability request is invalid.")
+    if len(set(requested)) != len(requested) or sorted(requested) != requested:
         raise ApprovalError("Install plan capability request is invalid.")
     if not set(capabilities).issubset(set(requested)):
         raise ApprovalError("Approval grants a capability not requested by the component.")
