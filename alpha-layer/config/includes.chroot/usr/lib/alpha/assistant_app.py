@@ -196,13 +196,15 @@ class AlphaAssistant:
         self.entry.delete("1.0", "end")
         self._append("TÚ", prompt)
         log_activity("Solicitud enviada a ALPHA AGENT; contenido omitido por privacidad")
+        project_id = self.project_var.get().strip() or "personal"
+        use_memory = self.memory_var.get()
+        model_id = self.model_id
         self.status.configure(text="● ALPHA AGENT procesando…", foreground="#ffbf69")
         self._append("ALPHA", "Procesando solicitud…")
         def worker():
             try:
-                project_id = self.project_var.get().strip() or "personal"
-                answer = self.agent.chat(prompt, self.model_id,
-                                         use_memory=self.memory_var.get(),
+                answer = self.agent.chat(prompt, model_id,
+                                         use_memory=use_memory,
                                          project_id=project_id)
                 self.root.after(0, lambda: self._response_ready(answer))
             except (AgentRuntimeError, AssistantError) as exc:
