@@ -16,9 +16,9 @@ from alpha.wheel_inspector import inspect_wheel, WheelInspectionError
 class WheelInspectorTests(unittest.TestCase):
     def make_wheel(self, *, tamper_record=False, metadata_name="sample_pkg"):
         files={
-            "sample_pkg/__init__.py":b"VALUE = 1\\n",
-            "sample_pkg-1.0.0.dist-info/METADATA":f"Metadata-Version: 2.1\\nName: {metadata_name}\\nVersion: 1.0.0\\nLicense-Expression: MIT\\n\\n".encode(),
-            "sample_pkg-1.0.0.dist-info/WHEEL":b"Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n\\n",
+            "sample_pkg/__init__.py":b"VALUE = 1\n",
+            "sample_pkg-1.0.0.dist-info/METADATA":f"Metadata-Version: 2.1\nName: {metadata_name}\nVersion: 1.0.0\nLicense-Expression: MIT\n\n".encode(),
+            "sample_pkg-1.0.0.dist-info/WHEEL":b"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n",
         }
         rows=[]
         for name,data in files.items():
@@ -31,7 +31,7 @@ class WheelInspectorTests(unittest.TestCase):
         with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as z:
             for name,data in files.items(): z.writestr(name,data)
             record=io.StringIO(newline="")
-            writer=csv.writer(record,lineterminator="\\n")
+            writer=csv.writer(record,lineterminator="\n")
             writer.writerows(rows)
             z.writestr("sample_pkg-1.0.0.dist-info/RECORD",record.getvalue())
         return out.getvalue()
