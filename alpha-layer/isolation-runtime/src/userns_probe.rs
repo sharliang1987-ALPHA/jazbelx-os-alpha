@@ -180,6 +180,10 @@ fn classify_io_error(error: &io::Error) -> (ProbeState, &'static str) {
 
 fn classify_child_exit(status: &ExitStatus) -> (ProbeState, &'static str) {
     match status.code() {
+        Some(80) => (ProbeState::Unavailable, "mount_namespace_denied"),
+        Some(81) => (ProbeState::Unavailable, "ipc_namespace_denied"),
+        Some(82) => (ProbeState::Unavailable, "uts_namespace_denied"),
+        Some(83) => (ProbeState::Unavailable, "network_namespace_denied"),
         Some(74) => (ProbeState::Unavailable, "kernel_policy_denied"),
         Some(75) => (ProbeState::Unavailable, "user_namespace_operation_unsupported"),
         Some(72) => (ProbeState::SupervisorFailure, "parent_death_race_detected"),
