@@ -583,3 +583,21 @@ python3 alpha-layer/component-sdk/alpha_component_impact.py \
 ```
 
 Four tests are defined in `ci/test-alpha-component-impact.py`: direct/transitive dependency ordering, no dependents, unresolved dependency rejection, and cycle rejection. They have not yet been executed.
+
+
+## Unified Component Development Orchestrator
+
+`alpha_component_orchestrator.py` is the single static planning entry point for an exact component project. It runs the existing validator, exact-version dependency resolver, compatibility analyzer and reverse-impact analyzer in sequence. It emits one deterministic JSON dossier containing the component identity and source digest, dependency build order and lock hash, compatibility diagnostics, direct/transitive dependents, review order, and a dossier SHA-256.
+
+The orchestrator fails closed if any stage fails or if compatibility reports `INCOMPATIBLE`. It does not create or modify a component, invoke a compiler, execute tests, request a toolchain, install or activate artifacts, or grant permissions. Its result is `STATIC_PLAN_READY`, not `BUILD_READY`.
+
+Example:
+```sh
+python3 alpha-layer/component-sdk/alpha_component_orchestrator.py \
+  /var/lib/alpha/components/org-jazbelx-example \
+  --components-root /var/lib/alpha/components \
+  --registry /var/lib/alpha/component-registry.json \
+  --output /var/lib/alpha/reports/org-jazbelx-example-plan.json
+```
+
+Three integration tests are defined in `ci/test-alpha-component-orchestrator.py`: complete static dossier generation, rejection of a component outside the approved root, and symbolic-link path rejection. They have not yet been executed.
