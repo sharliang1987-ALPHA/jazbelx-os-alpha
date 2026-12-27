@@ -404,8 +404,9 @@ This proves only that the bytes read match the supplied SHA-256 digest. It does 
 who published the artifact, that the manifest is trusted, or that the file cannot be
 changed after verification. Parent-directory race resistance, immutable installation,
 signature verification and trust-store management remain separate requirements. The
-verifier is not yet wired into `AdmissionEvidence`, the installer or ProcessSupervisor;
-no component is authorized by this module.
+verifier now supplies the non-forgeable artifact token consumed by `AdmissionEvidence`.
+It is not connected to the installer or ProcessSupervisor; no component is authorized
+by this module.
 
 Five unit tests cover digest parsing, mismatch, the known SHA-256 vector for `abc`,
 symlink rejection and directory rejection. They are source-only and have not been
