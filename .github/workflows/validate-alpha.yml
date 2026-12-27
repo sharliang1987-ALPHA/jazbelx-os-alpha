@@ -100,6 +100,13 @@ jobs:
           python3 alpha-layer/alpha-memory/tests/test_schema.py
           cargo generate-lockfile --manifest-path alpha-layer/alpha-memory/Cargo.toml
           cargo test --locked --manifest-path alpha-layer/alpha-memory/Cargo.toml
+      - name: Preserve generated ALPHA MEMORY lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpha-memory-cargo-lock
+          path: alpha-layer/alpha-memory/Cargo.lock
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Test native build and repository acquisition engines
         shell: bash
