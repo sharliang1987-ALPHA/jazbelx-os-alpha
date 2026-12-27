@@ -77,6 +77,15 @@ jobs:
           install -d build/config/includes.chroot/usr/share/pixmaps
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
 
+      - name: Build and install ALPHA MEMORY into product overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fetch --locked --manifest-path alpha-layer/alpha-memory/Cargo.toml
+          bash scripts/build-alpha-memory-offline.sh "$RUNNER_TEMP/alpha-memory-stage"
+          bash scripts/install-alpha-memory-overlay.sh "$RUNNER_TEMP/alpha-memory-stage" "$GITHUB_WORKSPACE/jazbelx-os-alpha/build"
+          test -x jazbelx-os-alpha/build/config/includes.chroot/usr/bin/alpha-memory
+
       - name: Check shell syntax and regression-test runtime validator
         shell: bash
         run: |
