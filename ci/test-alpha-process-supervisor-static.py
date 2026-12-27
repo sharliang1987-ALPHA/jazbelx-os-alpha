@@ -38,8 +38,18 @@ def main() -> None:
     require("MAX_ARGUMENTS" in SOURCE and "MAX_ARGUMENT_BYTES" in SOURCE,
             "argument input must be bounded")
     require("impl Drop for ProcessSupervisor" in SOURCE, "supervisor drop must clean up managed children")
+    require("pub struct ResourceLimits" in SOURCE, "resource limit profile missing")
+    require("command.pre_exec" in SOURCE, "limits must be applied before exec")
+    require("setrlimit(resource, &limit)" in SOURCE, "kernel rlimits are not applied")
+    require("apply(0, limits.cpu_seconds)" in SOURCE, "CPU time limit missing")
+    require("apply(1, limits.max_file_bytes)" in SOURCE, "file size limit missing")
+    require("apply(7, limits.max_open_files)" in SOURCE, "open file limit missing")
+    require("apply(9, limits.address_space_bytes)" in SOURCE, "address-space limit missing")
+    require("setpgid(0, 0)" in SOURCE, "child process group isolation missing")
+    require("kill(-pid, 9)" in SOURCE, "process-group termination missing")
+    require("target_pointer_width = \\"64\\"" in SOURCE, "rlimit ABI must be architecture-gated")
     require('[dependencies]' in MANIFEST, "crate manifest missing")
-    print("PASS: ALPHA process supervisor static contract (18 assertions)")
+    print("PASS: ALPHA process supervisor static contract (27 assertions)")
 
 
 if __name__ == "__main__":
