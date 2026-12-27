@@ -6,6 +6,7 @@
 //! kernel probes. An admission result is not yet wired to ProcessSupervisor.
 use crate::profile::{CompiledIsolationProfile, ComponentClass};
 use crate::artifact_verifier::ArtifactVerification;
+use crate::signature::SignatureVerification;
 use crate::{Report, State};
 use std::collections::BTreeSet;
 
@@ -20,6 +21,7 @@ const REQUIRED_KERNEL_CHECKS: &[&str] = &[
 pub enum AdmissionDenial {
     InvalidArtifactDigest,
     ArtifactSignatureNotVerified,
+    ArtifactSignatureArtifactMismatch,
     ComponentIdentityMismatch,
     ComponentClassMismatch,
     ProfileExecutionNotPrepared,
@@ -58,8 +60,9 @@ pub struct AdmissionEvidence {
     component_id: String,
     manifest_component_id: String,
     manifest_class: ComponentClass,
+    manifest_component_version: String,
     artifact: ArtifactVerification,
-    artifact_signature_verified: bool,
+    signature: Option<SignatureVerification>,
     requested_capabilities: BTreeSet<String>,
     granted_capabilities: BTreeSet<String>,
     kernel_report: Report,
@@ -77,8 +80,9 @@ impl AdmissionEvidence {
         component_id: String,
         manifest_component_id: String,
         manifest_class: ComponentClass,
+        manifest_component_version: String,
         artifact: ArtifactVerification,
-        artifact_signature_verified: bool,
+        signature: Option<SignatureVerification>,
         requested_capabilities: BTreeSet<String>,
         granted_capabilities: BTreeSet<String>,
         kernel_report: Report,
@@ -90,8 +94,8 @@ impl AdmissionEvidence {
         process_tree_control_verified: bool,
     ) -> Self {
         Self {
-            component_id, manifest_component_id, manifest_class, artifact,
-            artifact_signature_verified,
+            component_id, manifest_component_id, manifest_class, manifest_component_version, artifact,
+            signature,
             requested_capabilities, granted_capabilities, kernel_report,
             cgroup_scope_verified, seccomp_installed_and_verified,
             namespace_isolation_verified, filesystem_isolation_verified,
@@ -108,8 +112,13 @@ pub fn evaluate_admission(
     if !is_sha256_hex(evidence.artifact.sha256()) {
         denials.push(AdmissionDenial::InvalidArtifactDigest);
     }
-    if !evidence.artifact_signature_verified {
-        denials.push(AdmissionDenial::ArtifactSignatureNotVerified);
+    match evidence.signature.as_ref() {
+        None => denials.push(AdmissionDenial::ArtifactSignatureNotVerified),
+        Some(signature) if signature.artifact_sha256() != evidence.artifact.sha256()
+            || signature.component_id() != evidence.manifest_component_id
+            || signature.component_version() != evidence.manifest_component_version =>
+                denials.push(AdmissionDenial::ArtifactSignatureArtifactMismatch),
+        Some(_) => {}
     }
     if evidence.component_id != evidence.manifest_component_id
         || profile_component_id_is_invalid(&evidence.component_id)
@@ -170,6 +179,7 @@ mod tests {
     use super::*;
     use crate::{Check, Report, State};
     use crate::artifact_verifier::verify_artifact_sha256;
+    use crate::signature::SignatureVerification;
     use std::sync::atomic::{AtomicUsize, Ordering};
     static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
     use crate::profile::{CompiledIsolationProfile, NamespacePolicy};
@@ -208,7 +218,12 @@ mod tests {
         let _ = std::fs::remove_file(&fixture_path);
         AdmissionEvidence::from_runtime(
             "alpha-worker-1".to_owned(), "alpha-worker-1".to_owned(),
-            ComponentClass::Worker, artifact, true,
+            ComponentClass::Worker, "1.0.0".to_owned(), artifact,
+            Some(SignatureVerification::test_only_verified(
+                "test-publisher",
+                "3565ce9ed854e2d1d4eb8e4326cae80f104407e3a3075daf709a5928474f89e6",
+                "alpha-worker-1", "1.0.0",
+            )),
             ["storage.read".to_owned()].into_iter().collect(),
             ["storage.read".to_owned(), "logging.write".to_owned()].into_iter().collect(),
             Report { checks: REQUIRED_KERNEL_CHECKS.iter().map(|name| Check {
@@ -272,7 +287,7 @@ mod tests {
     #[test]
     fn rejects_unverified_artifact_identity_and_isolation() {
         let mut value = evidence();
-        value.artifact_signature_verified = false;
+        value.signature = None;
         value.cgroup_scope_verified = false;
         value.seccomp_installed_and_verified = false;
         let denials = evaluate_admission(&profile(), value).unwrap_err();
