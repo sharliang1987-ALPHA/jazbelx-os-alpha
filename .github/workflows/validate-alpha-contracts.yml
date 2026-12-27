@@ -108,6 +108,21 @@ jobs:
           print("OpenAPI required routes and security invariants: OK")
           PY
 
+      - name: Compile all platform session and gateway modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/session_store.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/gateway_identity.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/key_ring.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/jwt_hs256.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/token_issuer.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/session_service.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/idempotent_refresh.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/response_protector.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/rate_limiter.py
+
       - name: Test SessionStore prototype
         shell: bash
         run: |
