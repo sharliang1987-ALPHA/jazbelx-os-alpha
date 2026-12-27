@@ -185,3 +185,19 @@ python3 alpha-layer/component-sdk/alpha_component_dependencies.py \
 
 Five tests are defined in `ci/test-alpha-component-dependencies.py`; they have not yet
 been executed.
+
+
+## Static Component Compatibility Analyzer
+
+`alpha_component_compatibility.py` analyzes the resolved component graph without loading or
+executing native code. It revalidates every registered component and checks that requested
+permissions have corresponding declared effects. Missing effect declarations are errors;
+declared effects without corresponding requested permissions are warnings for least-privilege
+review. It emits a deterministic JSON report with a SHA-256 digest.
+
+The analyzer deliberately does not claim binary ABI compatibility. Current API version equality
+is only a declared-contract check: compiler target, symbol layout, calling convention, and
+runtime compatibility still require a future ABI fingerprint and integration tests. It does
+not grant permissions, build, install, or activate components.
+
+Five tests are defined in `ci/test-alpha-component-compatibility.py`; they have not yet been run.
