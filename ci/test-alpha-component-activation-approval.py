@@ -33,7 +33,12 @@ class ActivationApprovalBindingTests(unittest.TestCase):
                 "schema_version": 1, "component_id": "org.alpha.demo",
                 "version": "1.2.3", "artifact_sha256": "b" * 64, "generation": 8,
             },
-            "target_pointer_sha256": "d" * 64,
+            "target_pointer_sha256": hashlib.sha256(
+                json.dumps({
+                    "schema_version": 1, "component_id": "org.alpha.demo",
+                    "version": "1.2.3", "artifact_sha256": "b" * 64, "generation": 8,
+                }, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest(),
             "activation_authorization_required": True,
             "activation_performed": False,
             "permissions_granted": False,
