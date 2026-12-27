@@ -27,6 +27,14 @@ class DependencyLockTests(unittest.TestCase):
         self.assertEqual(result.packages[0].version,"1.2.3")
         self.assertEqual(len(result.lock_sha256),64)
 
+    def test_wheel_name_and_version_must_match_lock_entry(self):
+        with self.assertRaises(DependencyLockError):
+            validate_dependency_lock(self.lock([self.package(wheel="different-9.9.9-py3-none-any.whl")]))
+
+    def test_all_artifact_hashes_are_retained(self):
+        hashes=["a"*64,"b"*64]
+        result=validate_dependency_lock(self.lock([self.package(sha256=hashes)]))
+        self.assertEqual(result.packages[0].sha256s,tuple(hashes))
     def test_duplicate_normalized_names_are_rejected(self):
         with self.assertRaises(DependencyLockError):
             validate_dependency_lock(self.lock([self.package(name="example_lib"),self.package(name="example.lib")]))
