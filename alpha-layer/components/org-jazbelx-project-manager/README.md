@@ -12,7 +12,7 @@ First native ALPHA domain component. This Rust library implements project metada
 - In-memory BTreeMap repository for isolated domain tests.
 - Journal-backed repository using ALPHA Native Storage, with atomic project record + next-ID updates.
 - Persistent ID allocation is recovered during ProjectManager initialization.
-- Two adapter tests are defined in src/storage.rs; nine domain tests remain in src/lib.rs. Five static Python checks are defined in ci/test-alpha-project-manager-storage-static.py.
+- Three adapter/schema tests are defined in src/storage.rs; nine domain tests remain in src/lib.rs. Five static Python checks are defined in ci/test-alpha-project-manager-storage-static.py.
 
 ## Explicit limitations
 
@@ -25,4 +25,4 @@ First native ALPHA domain component. This Rust library implements project metada
 
 ## Next integration boundary
 
-The JournalProjectRepository implements ProjectRepository through the trusted ALPHA Native Storage backend. The Runtime supplies and protects the storage root; the domain component does not choose arbitrary host paths or open files. Schema migration/version policy and a verified cross-process concurrency model remain future work. The adapter tests are authored but have not been compiled or executed.
+The JournalProjectRepository implements ProjectRepository through the trusted ALPHA Native Storage backend. The Runtime supplies and protects the storage root; the domain component does not choose arbitrary host paths or open files. Project Manager schema v1 is validated and recorded through ALPHA MigrationEngine on repository open. Future schema changes must add reviewed forward migrations. A verified cross-process concurrency model remains future work. The adapter tests are authored but have not been compiled or executed.
