@@ -4,7 +4,7 @@ Status: **source implemented; compilation and tests not yet executed**.
 
 ## Scope
 
-This crate provides a dependency-free, read-only GGUF v3 structural parser. It reads the header, bounded metadata, tensor descriptors and validates tensor byte ranges. It does not read tensor payloads, allocate tensor buffers, decode tokenizers, load models, download files, or perform inference.
+This crate provides a dependency-free, read-only GGUF v3 structural parser. It reads the header, bounded metadata, tensor descriptors and validates tensor byte ranges. It retains bounded raw-byte values for `general.architecture` and `general.name`, plus a validated architecture-specific `*.context_length` scalar. It does not read tensor payloads, allocate tensor buffers, decode tokenizers, load models, download files, or perform inference.
 
 Supported profile:
 - GGUF v3, little-endian.
@@ -39,8 +39,9 @@ This pins the reviewed reference revision; it does not imply compatibility with 
 
 ## Source and tests
 
-- `src/lib.rs`: parser, limits, inventory types and unit fixtures.
-- Tests cover the minimal F32 path, invalid magic, truncated payload, unsupported quantized type, file-size limits, duplicate metadata keys, invalid boolean and alignment values, NUL tensor names, zero dimensions, overlapping payloads, misaligned offsets, caller/file length mismatch and dimension-product overflow.
+- `src/lib.rs`: parser, limits, inventory types, selected model metadata extraction, diagnostic wrapper and unit fixtures.
+- `GgufInventory` exposes `architecture`, `model_name` and `context_length` as optional fields. String values remain raw bytes; callers must not assume UTF-8.
+- Tests cover the minimal F32/F16 paths, invalid magic, truncated payload, unsupported quantized type, file-size limits, duplicate metadata keys, invalid boolean and alignment values, NUL tensor names, zero dimensions, overlapping payloads, misaligned offsets, caller/file length mismatch, dimension-product and offset overflow, empty inventory, diagnostic offsets, selected metadata extraction and invalid selected-metadata values.
 
 ## Validation status
 
