@@ -470,7 +470,7 @@ mod persistent_tests {
         }
         {
             let backend = JournalStorageBackend::open(&root).unwrap();
-            let store = PersistentTrustedKeyStore::open(backend, namespace, anchor.clone()).unwrap();
+            let mut store = PersistentTrustedKeyStore::open(backend, namespace, anchor.clone()).unwrap();
             assert_eq!(store.len().unwrap(), 1);
             assert!(!store.is_active("publisher-main").unwrap());
         }
