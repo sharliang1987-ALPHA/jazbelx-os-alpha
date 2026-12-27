@@ -1,8 +1,8 @@
 //! ALPHA Project Manager native component, v0.1.0.
 //!
-//! This first implementation is an in-memory domain component. It performs no
-//! filesystem, network, process, database, or host operations. Persistence is
-//! deliberately abstracted behind ProjectRepository and is not implemented.
+//! Domain operations are abstracted behind ProjectRepository. The memory
+//! repository supports isolated tests; a trusted Runtime adapter persists
+//! records through ALPHA Native Storage without direct component file access.
 
 use std::collections::BTreeMap;
 
