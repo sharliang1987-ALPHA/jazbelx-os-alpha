@@ -726,5 +726,5 @@ The Project Manager namespace is reserved as
 project-ID allocation are the next integration step. The current Project
 Manager remains in-memory until that adapter is implemented and tested.
 
-Eleven Rust unit tests and four Python static guardrails are defined for this
+Ten Rust unit tests and four Python static guardrails are defined for this
 contract. They have not been compiled or executed.
