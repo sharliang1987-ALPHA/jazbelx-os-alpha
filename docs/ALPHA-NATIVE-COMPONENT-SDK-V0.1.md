@@ -115,3 +115,19 @@ Cargo, executes component code, installs files, activates services or grants per
 later validation/registration stage fails, the generated directory is retained for inspection;
 the tool does not automatically delete user work. Five integration tests are defined but have
 not yet been executed.
+## BUILD ENGINE adapter — fail-closed
+
+`alpha_component_build.py` connects the component SDK to the existing `alpha_build_engine`
+foundation. It revalidates the component, requires an exact registry identity/version/path/source
+digest match, checks that the build workspace already exists as an absolute non-symlink directory,
+and reads the approved toolchain registry.
+
+The current `toolchains.toml` is intentionally empty. Therefore the expected result today is
+`BLOCKED / TOOLCHAIN_NOT_REGISTERED`. If a toolchain is later registered and its executable hash
+and sysroot validate, the adapter still calls `NativeBuildRunner`, which currently blocks because
+the verified native isolation backend is not implemented. There is no host compiler fallback.
+
+The adapter does not create workspaces, fetch toolchains, run Cargo, write artifacts, alter
+registry lifecycle state, install components or grant permissions. Four tests are defined for
+the empty toolchain registry, source tampering, workspace validation and project containment;
+they have not yet been executed.
