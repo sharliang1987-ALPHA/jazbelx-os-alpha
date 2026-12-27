@@ -45,6 +45,13 @@ class CapabilityApiContractTests(unittest.TestCase):
         source=SERVICE.read_text(encoding="utf-8")
         self.assertIn('"ALPHA_CAPABILITY_DATABASE_PATH": str(DATA_DIR / "capabilities.sqlite3")',source)
 
+    def test_static_validation_endpoint_is_owner_scoped_and_non_executing(self):
+        endpoint=self.functions["validate_capability_static"]
+        text=ast.get_source_segment(self.source,endpoint)
+        self.assertIn("Depends(require_owner)",text)
+        self.assertIn("validate_python_source(",text)
+        self.assertIn('"sandbox_executed": False',text)
+        self.assertIn('"validation_state_changed": False',text)
     def test_static_catalog_endpoint_is_preserved(self):
         endpoint=self.functions["list_capabilities"]
         text=ast.get_source_segment(self.source,endpoint)
