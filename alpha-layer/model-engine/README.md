@@ -1,0 +1,47 @@
+# ALPHA Model Engine — M1 parser implementation
+
+Status: **source implemented; compilation and tests not yet executed**.
+
+## Scope
+
+This crate provides a dependency-free, read-only GGUF v3 structural parser. It reads the header, bounded metadata, tensor descriptors and validates tensor byte ranges. It does not read tensor payloads, allocate tensor buffers, decode tokenizers, load models, download files, or perform inference.
+
+Supported profile:
+- GGUF v3, little-endian.
+- Metadata scalar types defined by the pinned GGUF header; arrays of supported scalar/string types.
+- F32 and F16 tensor payload descriptors only.
+- No nested metadata arrays.
+- No big-endian detection or support. GGUF documentation states that endianness cannot currently be reliably inferred from the file alone; ALPHA therefore assumes little-endian and rejects unsupported versions rather than guessing.
+
+## Limits
+
+Defaults are policy limits, not format maxima:
+- File: 16 GiB (bounded reads; no whole-file read).
+- Metadata and tensor entries: 65,536 each.
+- Individual string: 1 MiB.
+- Array elements: 1,000,000.
+- Aggregate metadata bytes: 64 MiB.
+- Tensor rank: 1–4.
+- Tensor name: 64 bytes.
+- Alignment: power of two, 1–4096; default 32.
+
+All length arithmetic and tensor range calculations use checked arithmetic. Metadata arrays are skipped without allocating their full contents. Boolean scalar and array encodings are checked to be 0 or 1.
+
+## Upstream format reference
+
+Reviewed against ggml-org/ggml commit:
+`1b7fc2e968acd728a254926a97e673ce375e0942`
+
+- `include/gguf.h`: header field order, wire types, strings, dimensions and alignment.
+- `docs/gguf.md`: file layout, alignment, endianness caveat and tensor type table.
+
+This pins the reviewed reference revision; it does not imply compatibility with every later or earlier GGUF variant.
+
+## Source and tests
+
+- `src/lib.rs`: parser, limits, inventory types and unit fixtures.
+- Tests cover a minimal F32 tensor, invalid magic, truncated tensor payload, unsupported quantized type and file-size limit.
+
+## Validation status
+
+Not yet compiled or run. No CI workflow was triggered. No ISO was rebuilt. No runtime or Agent integration is claimed. Next gate is compilation and execution of the unit tests in a Rust-capable environment, followed by adversarial fixtures for malformed metadata, duplicate entries, alignment and overlapping tensor ranges.
