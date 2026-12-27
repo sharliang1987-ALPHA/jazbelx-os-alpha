@@ -21,6 +21,10 @@ def test_persistent_adapter_uses_namespaced_storage_transactions():
     source = (PROJECT / "src/storage.rs").read_text()
     for token in (
         "JournalStorageBackend",
+        "MigrationEngine::migrate",
+        "ProjectManagerSchemaV1",
+        "fn from_version(&self) -> u32",
+        "fn to_version(&self) -> u32",
         "StorageTransaction::begin",
         "NEXT_ID_KEY",
         "PROJECT_PREFIX",
@@ -53,3 +57,4 @@ def test_persistent_adapter_documents_unfinished_operational_limits():
     assert "single-process/single-writer" in readme
     assert "not been compiled or executed" in readme
     assert "Runtime supplies and protects the storage root" in readme
+    assert "schema v1 validation" in readme
