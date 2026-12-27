@@ -81,3 +81,23 @@ These helpers are parsing/comparison primitives only. They do not create namespa
 claim that namespace separation alone confines a process. The active multi-namespace probe
 is still pending; only the user-namespace probe is currently active. Three parser/comparison
 tests were added and have not yet been executed.
+
+
+
+## Disposable multi-namespace identity probe (source implemented; not yet executed)
+
+The existing disposable user-namespace child now continues, after the parent has installed
+and read back its one-ID UID/GID maps, by creating empty mount, IPC, UTS and network
+namespaces one at a time. For each namespace it reads the child and supervisor identities
+from `/proc/<pid>/ns/<kind>`, parses the kernel link targets with the strict identity parser,
+and requires distinct inode identities of the expected kind. It does not mount filesystems,
+change propagation, set a hostname, create IPC objects, configure network interfaces/routes,
+or execute a workload.
+
+The child returns distinct failure exit codes for mount, IPC, UTS and network namespace
+creation/identity failures. The supervisor classifies those as unavailable and still requires
+the exact child to exit and be reaped. A successful probe now means only that the tested
+namespace objects were distinct in this disposable process. It does not prove filesystem
+confinement, network policy, PID isolation, cgroups, seccomp, capability reduction, or cleanup
+of a real workload. BUILD ENGINE remains fail-closed. No tests or live kernel probes have been
+executed for this change.
