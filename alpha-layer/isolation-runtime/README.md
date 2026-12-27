@@ -164,3 +164,18 @@ constraints and that read access does not prove delegated write authority.
 This is strictly read-only: no cgroup directory is created, no process is moved, and no
 controller file is written. A future active delegation test must be restricted to an
 administrator-provisioned delegated subtree and must verify readback and cleanup there.
+
+
+
+### Typed cgroup limit snapshot
+
+Preflight now builds an internal `CgroupLimitSnapshot` from the current process cgroup's
+read-only files. Memory and PID limits accept only unsigned decimal values or the kernel's
+`max` sentinel; counters must parse as `u64`; `cpu.max` must contain exactly a quota and
+nonzero period, with quota either `max` or an unsigned integer. Malformed values are retained
+in the raw evidence as unreadable/unavailable and are not treated as valid limits. The typed
+snapshot is included in diagnostics alongside the raw file values.
+
+Unit tests cover CPU quota/period parsing, malformed values, zero periods and integer
+overflow. They have not been executed. This still does not prove enforcement or delegation;
+no cgroup files are written and no process is moved.
