@@ -220,3 +220,21 @@ Six tests are defined in `ci/test-alpha-component-abi-profile.py`; they have not
 This analyzer does not inspect compiled ELF symbols, actual Rust struct layout, calling
 conventions, or binary artifacts. Its status `DECLARATION_MATCH` means only that the
 declared profiles match, not that binary ABI compatibility is proven.
+
+
+## Component Interface Generator
+
+`alpha_component_interface_generator.py` reads a bounded `component-interface.toml` contract
+and generates a Rust trait module at `src/alpha_interface.rs`. The initial type system is
+intentionally narrow: `u32`, `u64`, `i32`, `i64`, `bool` and `unit`; function and
+parameter names are validated, duplicate names are rejected, and generation refuses to
+overwrite existing files or module declarations.
+
+The Component Factory now invokes this generator before static validation and registry
+registration. Thus the generated source and interface contract are included in the registered
+source digest. The default Rust template contains a small example interface with two methods.
+
+This generates Rust trait declarations only. It does not generate business logic, FFI bindings,
+a stable binary ABI, host callbacks, permissions or runtime behavior. It does not compile or
+execute the generated code. Six generator tests and updated factory assertions are defined but
+have not been run.
