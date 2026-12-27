@@ -44,6 +44,20 @@ class ComponentValidatorTests(unittest.TestCase):
         p.write_text(p.read_text().replace('version = "0.1.0"', 'version = "9.9.9"'))
         with self.assertRaises(ComponentValidationError): validate_component(self.project)
 
+    def test_external_cargo_dependency_is_rejected(self):
+        p=self.project/"Cargo.toml"
+        p.write_text(p.read_text()+'\\n[dependencies]\\nserde = "1"\\n')
+        with self.assertRaises(ComponentValidationError): validate_component(self.project)
+
+    def test_missing_lockfile_is_rejected(self):
+        (self.project/"Cargo.lock").unlink()
+        with self.assertRaises(ComponentValidationError): validate_component(self.project)
+
+    def test_root_symlink_is_rejected(self):
+        alias=Path(self.temp.name)/"alias"
+        try: alias.symlink_to(self.project,target_is_directory=True)
+        except (OSError, NotImplementedError): self.skipTest("symlinks unavailable")
+        with self.assertRaises(ComponentValidationError): validate_component(alias)
     def test_source_symlink_is_rejected(self):
         target=self.project/"outside.rs"
         target.write_text("pub fn outside() {}")
