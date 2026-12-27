@@ -210,3 +210,21 @@ Six unit tests cover plan generation, memory bounds, memory.high relationships, 
 and period, PID bounds, and rejection of invalid plans. They are source-only until `cargo
 test` is executed on a compatible Rust toolchain.
 
+
+
+
+## Native component manifest validation
+
+The `component` module introduces a typed manifest for native ALPHA components. It validates
+a restricted component identifier, version syntax, supported ABI version, SHA-256 digest
+shape, bounded and unique capability names, and the component's resource policy. A successful
+validation returns a `ValidatedComponent` carrying the resource-policy-derived cgroup plan.
+
+This creates a common admission boundary for components produced by ALPHA's future native
+component factory: identity, ABI, integrity metadata, declared capabilities and resource
+budget must be valid before a later installer or supervisor can consider the artifact.
+
+Important limitation: this stage validates digest syntax only; it does not hash artifact
+bytes, verify a signature, install files, grant capabilities, or execute code. Those require
+separate trusted artifact verification, permission approval, atomic installation and runtime
+isolation. The module has six unit tests; they are not compiler- or runtime-validated yet.
