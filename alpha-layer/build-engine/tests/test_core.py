@@ -47,10 +47,10 @@ class EngineFoundationTests(unittest.TestCase):
                 relative = entry.relative_to(sysroot).as_posix()
                 info = entry.lstat()
                 if stat.S_ISDIR(info.st_mode):
-                    tree.update(b"D" + relative.encode("utf-8") + b"\\0")
+                    tree.update(b"D" + relative.encode("utf-8") + b"\0")
                 else:
-                    tree.update(b"F" + relative.encode("utf-8") + b"\\0")
-                    tree.update(str(info.st_size).encode("ascii") + b"\\0")
+                    tree.update(b"F" + relative.encode("utf-8") + b"\0")
+                    tree.update(str(info.st_size).encode("ascii") + b"\0")
                     tree.update(bytes.fromhex(hashlib.sha256(entry.read_bytes()).hexdigest()))
             digest = hashlib.sha256(b"compiler-binary").hexdigest()
             toolchain = Toolchain("test","1",str(executable),digest,"0"*64,str(sysroot),tree.hexdigest(),"x86_64-unknown-linux-gnu")
