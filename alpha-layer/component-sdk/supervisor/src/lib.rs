@@ -241,7 +241,8 @@ impl ProcessSupervisor {
                 }
                 None => {}
             }
-            managed.child.kill()?;
+            let group_result = unsafe { kill_process_group(managed.pid) };
+            if group_result != 0 { managed.child.kill()?; }
         }
         let status = managed.child.wait()?;
         managed.state = ProcessState::Stopped;
@@ -259,7 +260,8 @@ impl Drop for ProcessSupervisor {
         if let Ok(children) = self.children.get_mut() {
             for managed in children.values_mut() {
                 if managed.state == ProcessState::Running {
-                    let _ = managed.child.kill();
+                    let group_result = unsafe { kill_process_group(managed.pid) };
+                    if group_result != 0 { let _ = managed.child.kill(); }
                     let _ = managed.child.wait();
                     managed.state = ProcessState::Stopped;
                 }
