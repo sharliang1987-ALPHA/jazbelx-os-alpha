@@ -12,19 +12,16 @@ use std::path::{Component, Path, PathBuf};
 
 pub mod knowledge;
 pub mod rust_extractor;
-pub mod store;
 pub mod safe_index;
 mod secure_open;
+pub mod store;
 
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 512 * 1024;
 pub const MAX_MCP_MESSAGE_BYTES: usize = 1024 * 1024;
 
 /// Read one newline-delimited MCP frame without ever buffering beyond `limit`.
 /// Returns `Ok(None)` only when EOF is reached before any bytes are read.
-pub fn read_bounded_line<R: BufRead>(
-    reader: &mut R,
-    limit: usize,
-) -> io::Result<Option<String>> {
+pub fn read_bounded_line<R: BufRead>(reader: &mut R, limit: usize) -> io::Result<Option<String>> {
     let mut bytes = Vec::with_capacity(limit.min(4096));
     loop {
         let available = reader.fill_buf()?;
@@ -81,7 +78,9 @@ impl fmt::Display for PolicyError {
             Self::RelativePath => write!(f, "only absolute paths are accepted"),
             Self::MissingPath => write!(f, "path does not exist"),
             Self::NotDirectory => write!(f, "approved root must be a directory"),
-            Self::OverlyBroadRoot => write!(f, "filesystem root cannot be approved as a project folder"),
+            Self::OverlyBroadRoot => {
+                write!(f, "filesystem root cannot be approved as a project folder")
+            }
             Self::NotFile => write!(f, "candidate must be a regular file"),
             Self::Symlink => write!(f, "symbolic links are not permitted"),
             Self::OutsideApprovedRoots => write!(f, "path is outside explicitly approved roots"),
@@ -171,7 +170,9 @@ impl ConsentPolicy {
     }
 
     pub fn is_authorized_root(&self, root: impl AsRef<Path>) -> bool {
-        let Ok(path) = fs::canonicalize(root) else { return false };
+        let Ok(path) = fs::canonicalize(root) else {
+            return false;
+        };
         self.approved_roots.iter().any(|r| r == &path)
     }
 
@@ -183,7 +184,8 @@ impl ConsentPolicy {
         candidate: impl AsRef<Path>,
     ) -> Result<AuthorizedFileSnapshot, PolicyError> {
         let approved = self.authorize_file(candidate.as_ref())?;
-        let root = self.approved_roots
+        let root = self
+            .approved_roots
             .iter()
             .filter(|root| approved.canonical_path.starts_with(root))
             .max_by_key(|root| root.components().count())
@@ -192,8 +194,8 @@ impl ConsentPolicy {
             .map_err(|_| PolicyError::FileChanged)?;
 
         let opened = file.metadata().map_err(|_| PolicyError::FileChanged)?;
-        let path_before = fs::symlink_metadata(&approved.canonical_path)
-            .map_err(|_| PolicyError::FileChanged)?;
+        let path_before =
+            fs::symlink_metadata(&approved.canonical_path).map_err(|_| PolicyError::FileChanged)?;
         if !opened.is_file()
             || opened.len() > self.max_file_bytes
             || path_before.file_type().is_symlink()
@@ -201,17 +203,21 @@ impl ConsentPolicy {
         {
             return Err(PolicyError::FileChanged);
         }
-        let canonical_before = fs::canonicalize(&approved.canonical_path)
-            .map_err(|_| PolicyError::FileChanged)?;
+        let canonical_before =
+            fs::canonicalize(&approved.canonical_path).map_err(|_| PolicyError::FileChanged)?;
         if canonical_before != approved.canonical_path
-            || !self.approved_roots.iter().any(|root| canonical_before.starts_with(root))
+            || !self
+                .approved_roots
+                .iter()
+                .any(|root| canonical_before.starts_with(root))
             || is_sensitive_path(&canonical_before)
         {
             return Err(PolicyError::FileChanged);
         }
 
         let mut bytes = Vec::with_capacity(opened.len() as usize);
-        (&file).take(self.max_file_bytes.saturating_add(1))
+        (&file)
+            .take(self.max_file_bytes.saturating_add(1))
             .read_to_end(&mut bytes)
             .map_err(|_| PolicyError::FileChanged)?;
         if bytes.len() as u64 > self.max_file_bytes {
@@ -224,16 +230,19 @@ impl ConsentPolicy {
         // Compare the open descriptor itself to detect in-place mutation, then
         // compare the pathname to detect replacement/unlink races.
         let descriptor_after = file.metadata().map_err(|_| PolicyError::FileChanged)?;
-        let path_after = fs::symlink_metadata(&approved.canonical_path)
-            .map_err(|_| PolicyError::FileChanged)?;
-        let canonical_after = fs::canonicalize(&approved.canonical_path)
-            .map_err(|_| PolicyError::FileChanged)?;
+        let path_after =
+            fs::symlink_metadata(&approved.canonical_path).map_err(|_| PolicyError::FileChanged)?;
+        let canonical_after =
+            fs::canonicalize(&approved.canonical_path).map_err(|_| PolicyError::FileChanged)?;
         if !same_file_identity(&opened, &descriptor_after)
             || !same_file_identity(&opened, &path_after)
             || path_after.file_type().is_symlink()
             || canonical_after != approved.canonical_path
             || is_sensitive_path(&canonical_after)
-            || !self.approved_roots.iter().any(|root| canonical_after.starts_with(root))
+            || !self
+                .approved_roots
+                .iter()
+                .any(|root| canonical_after.starts_with(root))
             || opened.len() != bytes.len() as u64
             || descriptor_after.len() != bytes.len() as u64
         {
@@ -243,7 +252,9 @@ impl ConsentPolicy {
             return Err(PolicyError::SensitiveContent);
         }
 
-        let modified_unix_seconds = opened.modified().ok()
+        let modified_unix_seconds = opened
+            .modified()
+            .ok()
             .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|duration| duration.as_secs());
         Ok(AuthorizedFileSnapshot {
@@ -259,7 +270,8 @@ impl ConsentPolicy {
         &self,
         candidate: impl AsRef<Path>,
     ) -> Result<Vec<u8>, PolicyError> {
-        self.read_authorized_file_snapshot(candidate).map(|snapshot| snapshot.bytes)
+        self.read_authorized_file_snapshot(candidate)
+            .map(|snapshot| snapshot.bytes)
     }
 
     /// Validate a candidate without opening or reading its contents.
@@ -279,7 +291,11 @@ impl ConsentPolicy {
         if is_sensitive_path(&canonical) {
             return Err(PolicyError::SensitivePath);
         }
-        if !self.approved_roots.iter().any(|root| canonical.starts_with(root)) {
+        if !self
+            .approved_roots
+            .iter()
+            .any(|root| canonical.starts_with(root))
+        {
             return Err(PolicyError::OutsideApprovedRoots);
         }
         let metadata = fs::symlink_metadata(&canonical).map_err(|_| PolicyError::MissingPath)?;
@@ -318,9 +334,7 @@ fn same_file_identity(a: &fs::Metadata, b: &fs::Metadata) -> bool {
     }
     #[cfg(not(unix))]
     {
-        a.len() == b.len()
-            && a.modified().ok() == b.modified().ok()
-            && a.is_file() == b.is_file()
+        a.len() == b.len() && a.modified().ok() == b.modified().ok() && a.is_file() == b.is_file()
     }
 }
 
@@ -336,13 +350,27 @@ pub fn is_sensitive_path(path: &Path) -> bool {
     if parts.iter().any(|part| {
         matches!(
             part.as_str(),
-            ".ssh" | ".aws" | ".azure" | ".gnupg" | ".kube" | ".docker"
-                | "secrets" | "secret" | "credentials" | "credential" | "private"
+            ".ssh"
+                | ".aws"
+                | ".azure"
+                | ".gnupg"
+                | ".kube"
+                | ".docker"
+                | "secrets"
+                | "secret"
+                | "credentials"
+                | "credential"
+                | "private"
         )
-    }) || parts.windows(2).any(|pair| pair[0] == ".config" && pair[1] == "gcloud") {
+    }) || parts
+        .windows(2)
+        .any(|pair| pair[0] == ".config" && pair[1] == "gcloud")
+    {
         return true;
     }
-    let Some(name) = parts.last() else { return true };
+    let Some(name) = parts.last() else {
+        return true;
+    };
     let blocked_names = [
         ".netrc",
         ".npmrc",
@@ -427,10 +455,8 @@ mod tests {
     impl TempDir {
         fn new() -> Self {
             let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!(
-                "alpha-memory-policy-{}-{id}",
-                std::process::id()
-            ));
+            let path = std::env::temp_dir()
+                .join(format!("alpha-memory-policy-{}-{id}", std::process::id()));
             fs::create_dir_all(&path).unwrap();
             Self(path)
         }
@@ -441,7 +467,6 @@ mod tests {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
-
 
     #[cfg(unix)]
     #[test]
@@ -459,7 +484,8 @@ mod tests {
 
     #[test]
     fn reads_bounded_mcp_lines_and_accepts_crlf() {
-        let mut input = std::io::Cursor::new([br#"{"jsonrpc":"2.0"}"#.as_slice(), &[13, 10]].concat());
+        let mut input =
+            std::io::Cursor::new([br#"{"jsonrpc":"2.0"}"#.as_slice(), &[13, 10]].concat());
         assert_eq!(
             read_bounded_line(&mut input, 64).unwrap(),
             Some(r#"{"jsonrpc":"2.0"}"#.to_string())
@@ -480,7 +506,6 @@ mod tests {
         let error = read_bounded_line(&mut input, 32).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
     }
-
 
     #[test]
     fn rejects_filesystem_root_as_approval_scope() {
@@ -556,7 +581,10 @@ mod tests {
         policy.grant_root(&temp.0).unwrap();
         assert!(matches!(
             policy.authorize_file(&file),
-            Err(PolicyError::FileTooLarge { actual: 9, limit: 4 })
+            Err(PolicyError::FileTooLarge {
+                actual: 9,
+                limit: 4
+            })
         ));
     }
 
@@ -570,14 +598,16 @@ mod tests {
         assert!(policy.approved_roots().is_empty());
     }
 
-
     #[test]
     fn reads_only_after_explicit_consent_and_returns_safe_content() {
         let temp = TempDir::new();
         let file = temp.0.join("main.rs");
         fs::write(&file, b"fn main() {}").unwrap();
         let mut policy = ConsentPolicy::new();
-        assert_eq!(policy.read_authorized_file(&file), Err(PolicyError::NoConsent));
+        assert_eq!(
+            policy.read_authorized_file(&file),
+            Err(PolicyError::NoConsent)
+        );
         policy.grant_root(&temp.0).unwrap();
         assert_eq!(policy.read_authorized_file(&file).unwrap(), b"fn main() {}");
     }
@@ -589,7 +619,10 @@ mod tests {
         fs::write(&file, b"const API_KEY: &str = \"API_KEY=example-secret\";").unwrap();
         let mut policy = ConsentPolicy::new();
         policy.grant_root(&temp.0).unwrap();
-        assert_eq!(policy.read_authorized_file(&file), Err(PolicyError::SensitiveContent));
+        assert_eq!(
+            policy.read_authorized_file(&file),
+            Err(PolicyError::SensitiveContent)
+        );
     }
 
     #[cfg(unix)]
