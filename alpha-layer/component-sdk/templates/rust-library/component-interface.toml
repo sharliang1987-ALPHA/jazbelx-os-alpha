@@ -1,0 +1,15 @@
+schema_version = 1
+
+[interface]
+name = "ExampleService"
+version = "1"
+
+[[interface.functions]]
+name = "get_status"
+params = []
+result = "u32"
+
+[[interface.functions]]
+name = "set_enabled"
+params = [{ name = "enabled", type = "bool" }]
+result = "unit"
