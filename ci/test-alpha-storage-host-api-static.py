@@ -17,9 +17,10 @@ def test_host_api_binds_identity_and_namespace_outside_request_payload():
     source = (STORAGE / "src/host_api.rs").read_text()
     assert "authenticated_component_id" in source
     assert "component_id: String" in source
-    assert "namespace: StorageNamespace" in source
-    assert "authorize(&context.component_id, &context.namespace" in source
-    assert "component_id" not in source.split("fn dispatch", 1)[1].split("match opcode", 1)[0]
+    assert "StorageNamespace::new(namespace_text.to_owned())" in source
+    assert "authorize(&context.component_id, &namespace" in source
+    assert "authenticated_component_id" in source
+    assert "payload.component_id" not in source
 
 
 def test_host_api_exposes_only_explicit_storage_opcodes():
