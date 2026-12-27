@@ -123,3 +123,20 @@ assert "test_round_trip_canonical_manifest" in tool_tests
 assert "test_rejects_invalid_key_identity" in tool_tests
 assert "test_rejects_wrong_magic_version_truncation_and_trailing_data" in tool_tests
 assert "test_rejects_wrong_signature_length_during_assembly" in tool_tests
+
+
+WORKFLOW = ROOT / ".github/workflows/build-iso.yml"
+IMAGE_GUARD = ROOT / "ci/guard-owner-root-image.py"
+IMAGE_GUARD_TESTS = ROOT / "ci/test-owner-root-image-guard.py"
+workflow = WORKFLOW.read_text(encoding="utf-8")
+image_guard = IMAGE_GUARD.read_text(encoding="utf-8")
+image_guard_tests = IMAGE_GUARD_TESTS.read_text(encoding="utf-8")
+assert "Enforce owner-root trust material gate" in workflow
+assert "python3 ci/guard-owner-root-image.py" in workflow
+assert "python3 ci/test-owner-root-image-guard.py" in workflow
+assert "python3 ci/test-owner-root-manifest-tool.py" in workflow
+assert "unverified owner-root manifest" in image_guard
+assert "installation private-key material" in image_guard
+assert "owner administration stays disabled" in image_guard
+assert "test_rejects_manifest_until_boot_verifier_is_integrated" in image_guard_tests
+assert "test_rejects_installation_private_key_material" in image_guard_tests
