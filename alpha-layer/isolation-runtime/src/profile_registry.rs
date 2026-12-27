@@ -341,6 +341,60 @@ mod tests {
         registry
     }
 
+
+    #[test]
+    fn persistent_registry_survives_backend_reopen() {
+        use alpha_native_storage::{JournalStorageBackend, StorageNamespace};
+        use std::fs;
+        let root = std::env::temp_dir().join(format!(
+            "alpha-profile-registry-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let namespace = StorageNamespace::new("org.jazbelx.isolation").unwrap();
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            let mut registry = PersistentProfileRegistry::open(backend, namespace.clone()).unwrap();
+            registry.register_profile(profile("worker", 1, ComponentClass::Worker)).unwrap();
+            registry.bind_component("alpha-worker-1", "worker", 1, ComponentClass::Worker).unwrap();
+            assert_eq!(registry.profile_count().unwrap(), 1);
+        }
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            let registry = PersistentProfileRegistry::open(backend, namespace).unwrap();
+            let resolved = registry.resolve("alpha-worker-1", ComponentClass::Worker).unwrap();
+            assert_eq!(resolved.profile_id, "worker");
+            assert!(!resolved.execution_permitted);
+            assert_eq!(registry.binding_count().unwrap(), 1);
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn persistent_registry_rejects_corrupt_or_unknown_schema_state() {
+        use alpha_native_storage::{JournalStorageBackend, Mutation, StorageBackend, StorageNamespace};
+        use std::fs;
+        let root = std::env::temp_dir().join(format!(
+            "alpha-profile-registry-corrupt-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let namespace = StorageNamespace::new("org.jazbelx.isolation").unwrap();
+        {
+            let mut backend = JournalStorageBackend::open(&root).unwrap();
+            backend.commit(&namespace, 0, &[Mutation::Put {
+                key: PROFILE_REGISTRY_STORAGE_KEY.to_vec(),
+                value: br#"{"schema_version":99,"registry":{"profiles":[],"bindings":[]}}"#.to_vec(),
+            }]).unwrap();
+        }
+        let backend = JournalStorageBackend::open(&root).unwrap();
+        assert_eq!(
+            PersistentProfileRegistry::open(backend, namespace).unwrap_err(),
+            RegistryError::CorruptPersistentState
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn registers_and_resolves_exact_component_profile() {
         let mut registry = registry_with_worker();
