@@ -24,6 +24,9 @@ MAX_TEXT = 4000
 MAX_DEPENDENCIES = 64
 MAX_INTERFACE_FUNCTIONS = 64
 MAX_PARAMETERS = 16
+MAX_TYPES = 32
+MAX_TYPE_FIELDS = 32
+TYPE_NAME_RE = re.compile(r"[A-Z][A-Za-z0-9]{0,63}\\Z")
 IDENTIFIER_RE = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
 INTERFACE_NAME_RE = re.compile(r"[A-Z][A-Za-z0-9]{0,63}\Z")
 INTERFACE_TYPES = {"u32", "u64", "i32", "i64", "bool"}
@@ -75,7 +78,7 @@ def normalize_request(payload: dict[str, Any]) -> dict:
     allowed = {
         "schema_version", "component_id", "name", "purpose", "kind",
         "language", "features", "dependencies", "requested_permissions",
-        "declared_effects", "acceptance_criteria", "interface",
+        "declared_effects", "acceptance_criteria", "interface", "types",
     }
     unknown = set(payload) - allowed
     missing = {"schema_version", "component_id", "name", "purpose", "features"} - set(payload)
@@ -192,6 +195,36 @@ def normalize_request(payload: dict[str, Any]) -> dict:
             functions.append({"name": fn_name, "params": params, "result": result_type})
         interface = {"name": interface_name, "version": "1", "functions": functions}
 
+    types_input = payload.get("types", [])
+    if not isinstance(types_input, list) or len(types_input) > MAX_TYPES:
+        raise ComponentRequestError("types must be a list of at most 32 structures.")
+    types = []
+    seen_type_names = set()
+    for item in types_input:
+        if not isinstance(item, dict) or set(item) != {"name", "fields"}:
+            raise ComponentRequestError("Each type requires exactly name and fields.")
+        type_name = _text(item["name"], "type.name", maximum=64)
+        if not TYPE_NAME_RE.fullmatch(type_name) or type_name in seen_type_names:
+            raise ComponentRequestError("Type names must be unique PascalCase identifiers.")
+        seen_type_names.add(type_name)
+        fields_input = item["fields"]
+        if not isinstance(fields_input, list) or not fields_input or len(fields_input) > MAX_TYPE_FIELDS:
+            raise ComponentRequestError("Each structure must define 1–32 fields.")
+        fields = []
+        seen_field_names = set()
+        for field in fields_input:
+            if not isinstance(field, dict) or set(field) != {"name", "type"}:
+                raise ComponentRequestError("Each type field requires exactly name and type.")
+            field_name = _text(field["name"], "type.field.name", maximum=64)
+            field_type = field["type"]
+            if not IDENTIFIER_RE.fullmatch(field_name) or field_name in seen_field_names:
+                raise ComponentRequestError("Field names must be unique lower_snake_case identifiers.")
+            if not isinstance(field_type, str) or field_type not in INTERFACE_TYPES:
+                raise ComponentRequestError("Unsupported native structure field type.")
+            seen_field_names.add(field_name)
+            fields.append({"name": field_name, "type": field_type})
+        types.append({"name": type_name, "fields": fields})
+
     spec = {
         "schema_version": 1,
         "component": {
@@ -206,6 +239,7 @@ def normalize_request(payload: dict[str, Any]) -> dict:
             "acceptance_criteria": criteria,
         },
         "interface": interface,
+        "types": types,
         "dependencies": sorted(
             normalized_dependencies,
             key=lambda d: (d["component_id"], d["version"], d["api_version"]),
