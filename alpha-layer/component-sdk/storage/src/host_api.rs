@@ -514,6 +514,33 @@ mod tests {
     }
 
     #[test]
+    fn storage_host_shutdown_revokes_grants_and_closes_session() {
+        let grants = StorageGrantRegistry::new();
+        grants.register(crate::StorageGrant::new(
+            "org.jazbelx.notes",
+            StorageNamespace::new("org.jazbelx.notes").unwrap(),
+            true, true, true, true,
+        ).unwrap()).unwrap();
+        let mut host = StorageHost::new(
+            "org.jazbelx.notes",
+            grants.clone(),
+            MemoryBackend::default(),
+        );
+
+        host.shutdown().unwrap();
+        assert!(host.is_closing().unwrap());
+        assert_eq!(
+            grants.authorize(
+                "org.jazbelx.notes",
+                &StorageNamespace::new("org.jazbelx.notes").unwrap(),
+                &mut MemoryBackend::default(),
+            ).err(),
+            Some(crate::CapabilityError::PermissionDenied),
+        );
+        host.shutdown().unwrap();
+    }
+
+    #[test]
     fn host_dispatch_puts_and_reads_only_from_granted_namespace() {
         let context = context();
         let put = request("org.jazbelx.notes", &put_payload(b"title", b"ALPHA"));
