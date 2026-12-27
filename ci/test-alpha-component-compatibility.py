@@ -40,7 +40,7 @@ class CompatibilityAnalyzerTests(unittest.TestCase):
         manifest.write_text(raw, encoding="utf-8")
         if missing_dependency:
             (folder / "component-dependencies.toml").write_text(
-                'schema_version = 1\\n\\n[[dependency]]\\nid = "org.jazbelx.missing"\\nversion = "0.1.0"\\napi_version = "1"\\n',
+                'schema_version = 1\n\n[[dependency]]\nid = "org.jazbelx.missing"\nversion = "0.1.0"\napi_version = "1"\n',
                 encoding="utf-8",
             )
         register_component(folder, self.components, self.registry)
