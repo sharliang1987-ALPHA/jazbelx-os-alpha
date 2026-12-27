@@ -77,7 +77,7 @@ class ArtifactStore:
             size = 0
             while True:
                 chunk = stream.read(CHUNK_BYTES)
-                if not chunk:
+                if chunk == b"":
                     break
                 if not isinstance(chunk, bytes):
                     raise ArtifactStoreError("Artifact stream must return bytes.")
