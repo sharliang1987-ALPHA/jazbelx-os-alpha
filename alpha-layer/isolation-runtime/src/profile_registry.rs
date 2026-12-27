@@ -7,12 +7,15 @@ use crate::profile::{
     CompiledIsolationProfile, ComponentClass, IsolationProfile, ProfileError,
 };
 use std::fmt;
+use serde::{Deserialize, Serialize};
+use alpha_native_storage::{StorageBackend, StorageError, StorageNamespace, StorageTransaction, MAX_VALUE_BYTES};
 
 pub const MAX_REGISTERED_PROFILES: usize = 1024;
 pub const MAX_COMPONENT_BINDINGS: usize = 4096;
 pub const MAX_COMPONENT_ID_BYTES: usize = 64;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct ComponentProfileBinding {
     pub component_id: String,
     pub profile_id: String,
@@ -42,7 +45,8 @@ impl fmt::Display for RegistryError {
 }
 impl std::error::Error for RegistryError {}
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProfileRegistry {
     profiles: Vec<IsolationProfile>,
     bindings: Vec<ComponentProfileBinding>,
@@ -149,6 +153,157 @@ impl ProfileRegistry {
     pub fn binding_for(&self, component_id: &str) -> Option<&ComponentProfileBinding> {
         self.bindings.iter().find(|binding| binding.component_id == component_id)
     }
+}
+
+
+const PROFILE_REGISTRY_SCHEMA_VERSION: u16 = 1;
+const PROFILE_REGISTRY_STORAGE_KEY: &[u8] = b"registry/state-v1";
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct PersistedProfileRegistry {
+    schema_version: u16,
+    registry: ProfileRegistry,
+}
+
+/// Durable registry adapter over the trusted native storage contract.
+///
+/// Each update reads one storage snapshot, validates the complete registry,
+/// applies one operation in memory, then commits the complete new state in a
+/// single compare-generation transaction. The backend must be Runtime-owned.
+pub struct PersistentProfileRegistry<B: StorageBackend> {
+    backend: B,
+    namespace: StorageNamespace,
+}
+
+impl<B: StorageBackend> PersistentProfileRegistry<B> {
+    pub fn open(backend: B, namespace: StorageNamespace) -> Result<Self, RegistryError> {
+        let registry = Self { backend, namespace };
+        let _ = registry.load()?;
+        Ok(registry)
+    }
+
+    pub fn load(&self) -> Result<ProfileRegistry, RegistryError> {
+        let generation = self.backend.current_generation(&self.namespace)
+            .map_err(storage_error)?;
+        let stored = self.backend.read_at(&self.namespace, generation, PROFILE_REGISTRY_STORAGE_KEY)
+            .map_err(storage_error)?;
+        match stored {
+            None => Ok(ProfileRegistry::new()),
+            Some(value) => {
+                let persisted: PersistedProfileRegistry = serde_json::from_slice(&value.bytes)
+                    .map_err(|_| RegistryError::CorruptPersistentState)?;
+                if persisted.schema_version != PROFILE_REGISTRY_SCHEMA_VERSION {
+                    return Err(RegistryError::CorruptPersistentState);
+                }
+                validate_registry(&persisted.registry)?;
+                Ok(persisted.registry)
+            }
+        }
+    }
+
+    fn update<T>(
+        &mut self,
+        operation: impl FnOnce(&mut ProfileRegistry) -> Result<T, RegistryError>,
+    ) -> Result<T, RegistryError> {
+        let mut transaction = StorageTransaction::begin(&mut self.backend, self.namespace.clone())
+            .map_err(storage_error)?;
+        let registry = match transaction.get(PROFILE_REGISTRY_STORAGE_KEY).map_err(storage_error)? {
+            Some(bytes) => {
+                let persisted: PersistedProfileRegistry = serde_json::from_slice(&bytes)
+                    .map_err(|_| RegistryError::CorruptPersistentState)?;
+                if persisted.schema_version != PROFILE_REGISTRY_SCHEMA_VERSION {
+                    return Err(RegistryError::CorruptPersistentState);
+                }
+                validate_registry(&persisted.registry)?;
+                persisted.registry
+            }
+            None => ProfileRegistry::new(),
+        };
+        let mut registry = registry;
+        let result = operation(&mut registry)?;
+        validate_registry(&registry)?;
+        let bytes = serde_json::to_vec(&PersistedProfileRegistry {
+            schema_version: PROFILE_REGISTRY_SCHEMA_VERSION,
+            registry,
+        }).map_err(|_| RegistryError::CorruptPersistentState)?;
+        if bytes.len() > MAX_VALUE_BYTES {
+            return Err(RegistryError::PersistentStateTooLarge);
+        }
+        transaction.put(PROFILE_REGISTRY_STORAGE_KEY.to_vec(), bytes).map_err(storage_error)?;
+        transaction.commit().map_err(storage_error)?;
+        Ok(result)
+    }
+
+    pub fn register_profile(&mut self, profile: IsolationProfile) -> Result<(), RegistryError> {
+        self.update(|registry| registry.register_profile(profile))
+    }
+
+    pub fn bind_component(
+        &mut self,
+        component_id: &str,
+        profile_id: &str,
+        profile_version: u16,
+        component_class: ComponentClass,
+    ) -> Result<(), RegistryError> {
+        self.update(|registry| registry.bind_component(
+            component_id, profile_id, profile_version, component_class,
+        ))
+    }
+
+    pub fn unbind_component(&mut self, component_id: &str) -> Result<(), RegistryError> {
+        self.update(|registry| registry.unbind_component(component_id))
+    }
+
+    pub fn resolve(
+        &self,
+        component_id: &str,
+        expected_class: ComponentClass,
+    ) -> Result<CompiledIsolationProfile, RegistryError> {
+        self.load()?.resolve(component_id, expected_class)
+    }
+
+    pub fn profile_count(&self) -> Result<usize, RegistryError> {
+        Ok(self.load()?.profile_count())
+    }
+
+    pub fn binding_count(&self) -> Result<usize, RegistryError> {
+        Ok(self.load()?.binding_count())
+    }
+}
+
+fn storage_error(error: StorageError) -> RegistryError {
+    RegistryError::Storage(format!("{error:?}"))
+}
+
+fn validate_registry(registry: &ProfileRegistry) -> Result<(), RegistryError> {
+    if registry.profiles.len() > MAX_REGISTERED_PROFILES
+        || registry.bindings.len() > MAX_COMPONENT_BINDINGS
+    {
+        return Err(RegistryError::CorruptPersistentState);
+    }
+    for (index, profile) in registry.profiles.iter().enumerate() {
+        profile.compile().map_err(RegistryError::InvalidProfile)?;
+        if registry.profiles[..index].iter().any(|previous| {
+            previous.profile_id == profile.profile_id && previous.version == profile.version
+        }) {
+            return Err(RegistryError::CorruptPersistentState);
+        }
+    }
+    for (index, binding) in registry.bindings.iter().enumerate() {
+        if !valid_component_id(&binding.component_id)
+            || registry.bindings[..index].iter().any(|previous| previous.component_id == binding.component_id)
+        {
+            return Err(RegistryError::CorruptPersistentState);
+        }
+        let profile = registry.profiles.iter().find(|profile| {
+            profile.profile_id == binding.profile_id && profile.version == binding.profile_version
+        }).ok_or(RegistryError::CorruptPersistentState)?;
+        if profile.component_class != binding.component_class {
+            return Err(RegistryError::CorruptPersistentState);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
