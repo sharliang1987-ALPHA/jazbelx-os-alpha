@@ -430,3 +430,12 @@ Staging directories are now named `.alpha-stage-<transaction UUID>` when called 
 This improves recovery discovery but is not yet a complete crash-recovery engine: a power loss between directory creation/extraction and receipt persistence leaves a deterministic directory that must be checked against the transaction plan and package before any cleanup. The recovery inspector does not delete, repair, promote or activate anything. No atomic installation or rollback is implemented.
 
 Four tests are defined in `ci/test-alpha-component-receipt.py`: receipt round-trip, digest tampering rejection, recovery inspection and duplicate receipt rejection. Tests remain unexecuted.
+
+
+## Read-only atomic-promotion planner
+
+`alpha_component_promotion.py` creates a compare-and-swap promotion plan only for a transaction whose journal state is exactly `VERIFIED` and whose persisted staging receipt matches the transaction plan and component identity. It independently rehashes every staged file, validates inventory totals and authorization-negative flags, and refuses a pre-existing immutable version target rather than overwriting it.
+
+The plan records the expected active-pointer generation and, when one exists, its SHA-256. It derives an immutable target from component ID, version and artifact digest. A future promoter must acquire a lock, re-read and compare the active pointer against both expected values, verify the staged receipt again, copy/promote into the immutable version store, fsync files/directories, and atomically replace the active pointer. A mismatch must abort without changing the active version.
+
+This module is deliberately read-only. It does not create target directories, copy or rename artifacts, write the active pointer, change lifecycle ledger states, grant permissions, activate services, or execute component code. The active pointer is a proposed metadata contract, not yet an operational system registry. Four tests are defined in `ci/test-alpha-component-promotion.py`; they have not yet been executed.
