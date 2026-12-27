@@ -125,8 +125,15 @@ impl ProcessSupervisor {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
 
-        let child = command.spawn()?;
-        let pid = i32::try_from(child.id()).map_err(|_| SupervisorError::InvalidArguments)?;
+        let mut child = command.spawn()?;
+        let pid = match i32::try_from(child.id()) {
+            Ok(pid) => pid,
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(SupervisorError::InvalidArguments);
+            }
+        };
         let uid = current_uid();
         let gid = current_gid();
         let snapshot = ProcessSnapshot {
