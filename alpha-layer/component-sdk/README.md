@@ -782,6 +782,6 @@ under the Runtime's current UID/GID. Cgroups, namespaces, seccomp, mount
 isolation, privilege dropping, and crash recovery remain outstanding. Do not
 execute untrusted components until these boundaries are independently tested.
 
-Five Rust unit tests and twenty-seven static contract assertions are defined;
+Five Rust unit tests and twenty-eight static contract assertions are defined;
 they have not been compiled or executed. The crate is Linux-gated and is not
 yet wired into OS startup, the component registry, or the Storage IPC server.
