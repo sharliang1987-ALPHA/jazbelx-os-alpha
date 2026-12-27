@@ -478,3 +478,30 @@ envelope format or hardware-backed replay ledger is included. Therefore there is
 currently no implementation capable of authorizing publisher changes. Components
 cannot implement or call this crate-private interface. This is an enforced integration
 boundary, not a claim that owner authentication is already operational.
+
+
+### Canonical platform-owner approval envelope v1
+
+The Runtime trust facade now parses a bounded binary envelope before passing any
+approval to the platform verifier. The wire format is big-endian and canonical:
+
+- 8-byte magic `ALPHAOWN`, followed by a 16-bit version (`1`).
+- 8-bit operation code (`1` provision, `2` revoke) and 8-bit key-ID length,
+  followed by a 1–96 byte restricted ASCII key ID.
+- Provision only: exactly 32 raw bytes containing the SHA-256 digest of the
+  public key being registered.
+- Exactly 32 nonce bytes, which cannot be all zero.
+- A nonzero 64-bit Unix expiry timestamp.
+- Exactly 64 signature bytes.
+
+The signed message is the exact envelope prefix from magic through expiry;
+the signature is the final 64 bytes. Trailing bytes, truncation, unknown versions
+or operations, malformed key IDs, zero nonces, zero expiry and operation/target
+mismatches are rejected before the verifier is called. The parser enforces a
+4 KiB total envelope limit. The verifier remains responsible for authenticating
+the signed prefix and enforcing expiry against a trusted clock, then atomically
+consuming the nonce in rollback-resistant state.
+
+This defines the serialization and parsing contract only. It does not implement
+Ed25519 verification, trusted time, owner-root provisioning or durable nonce
+storage. No production verifier exists; trust administration remains unavailable.
