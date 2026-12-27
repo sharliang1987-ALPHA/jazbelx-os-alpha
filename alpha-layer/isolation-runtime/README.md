@@ -179,3 +179,14 @@ snapshot is included in diagnostics alongside the raw file values.
 Unit tests cover CPU quota/period parsing, malformed values, zero periods and integer
 overflow. They have not been executed. This still does not prove enforcement or delegation;
 no cgroup files are written and no process is moved.
+
+
+
+### Cgroup parser compile-safety correction
+
+The typed snapshot reader uses a distinct `read_cgroup_file(path, name)` helper so it does
+not collide with the existing one-argument `read_trimmed(path)` function. The `cpu.max`
+parser now handles missing tokens explicitly rather than using the Rust `?` operator in a
+tuple-returning function. Empty limit strings are rejected. Regression tests cover these
+cases. This was a source review correction; it is not a substitute for `cargo test` and has
+not yet been compiler-validated.
