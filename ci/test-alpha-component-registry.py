@@ -40,6 +40,14 @@ class ComponentRegistryTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(list_components(self.registry)), 1)
 
+    def test_request_metadata_is_bound_into_registered_digest(self):
+        request = self.project / "component-request.json"
+        request.write_text('{"purpose":"initial"}', encoding="utf-8")
+        register_component(self.project, self.components, self.registry)
+        request.write_text('{"purpose":"changed"}', encoding="utf-8")
+        with self.assertRaises(RegistryError):
+            register_component(self.project, self.components, self.registry)
+
     def test_same_identity_version_with_changed_content_is_rejected(self):
         register_component(self.project, self.components, self.registry)
         source = self.project / "src" / "lib.rs"
