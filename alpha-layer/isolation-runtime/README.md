@@ -101,3 +101,21 @@ namespace objects were distinct in this disposable process. It does not prove fi
 confinement, network policy, PID isolation, cgroups, seccomp, capability reduction, or cleanup
 of a real workload. BUILD ENGINE remains fail-closed. No tests or live kernel probes have been
 executed for this change.
+
+
+
+## Disposable PID namespace probe (source implemented; not yet executed)
+
+After the disposable user/mount/IPC/UTS/network checks, the probe child creates a PID
+namespace for subsequently created processes and forks one nested child. That nested child
+must observe `getpid() == 1` and a valid `/proc/self/ns/pid` identity. The supervising probe
+child compares its own PID namespace inode with the nested PID 1 process inode, waits for
+that exact child, and requires a successful exit. The nested PID 1 arms
+`PR_SET_PDEATHSIG(SIGKILL)` and checks its parent did not change during setup. The outer
+supervisor still owns and reaps the original probe child.
+
+This validates a narrow PID namespace capability, not a complete workload supervisor or
+process-tree cleanup guarantee. The probe does not run arbitrary commands, create descendants
+beyond the single nested PID 1, or authorize BUILD ENGINE. Cgroups, seccomp, capability
+dropping, filesystem confinement, helper integrity, and effective resource limits remain
+unverified. Rust tests and live kernel execution have not been run.
