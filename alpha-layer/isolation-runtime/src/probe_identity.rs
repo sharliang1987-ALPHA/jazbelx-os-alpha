@@ -187,22 +187,17 @@ mod namespace_tests {
 
     #[test]
     fn parses_all_supported_proc_namespace_names() {
-        for (target, kind) in [
-            ("user:[1]", NamespaceKind::User),
-            ("mnt:[2]", NamespaceKind::Mount),
-            ("pid:[3]", NamespaceKind::Pid),
-            ("ipc:[4]", NamespaceKind::Ipc),
-            ("uts:[5]", NamespaceKind::Uts),
-            ("net:[6]", NamespaceKind::Network),
+        for (target, kind, inode) in [
+            ("user:[1]", NamespaceKind::User, 1),
+            ("mnt:[2]", NamespaceKind::Mount, 2),
+            ("pid:[3]", NamespaceKind::Pid, 3),
+            ("ipc:[4]", NamespaceKind::Ipc, 4),
+            ("uts:[5]", NamespaceKind::Uts, 5),
+            ("net:[6]", NamespaceKind::Network, 6),
         ] {
             assert_eq!(
                 parse_namespace_identity(target, kind),
-                Ok(NamespaceIdentity { kind, inode: kind.proc_name().len() as u64 })
-                    .map(|_| NamespaceIdentity {
-                        kind,
-                        inode: target.split_once(":[")
-                            .unwrap().1.trim_end_matches(']').parse().unwrap(),
-                    })
+                Ok(NamespaceIdentity { kind, inode })
             );
         }
     }
