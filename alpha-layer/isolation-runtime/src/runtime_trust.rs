@@ -52,7 +52,7 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> RuntimeTrustAuthority<B, A> {
         signature: &[u8],
     ) -> Result<SignatureVerification, SignatureVerificationError> {
         let keys = self.store.load().map_err(|_| {
-            SignatureVerificationError::CryptographicBackendUnavailable
+            SignatureVerificationError::TrustStateUnavailable
         })?;
         verify_component_signature(
             &keys,
