@@ -96,3 +96,18 @@ or mobile adapters.
 
 Unit tests were added in `ci/test-alpha-action-policy.py`; they have not been run.
 This is source implementation, not an operational autonomy claim.
+
+
+## Metadata-only capability registry — implementation status
+
+A first extensible registry is implemented at
+`alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/capability_registry.py`.
+It validates bounded manifests, canonical IDs, semantic versions, typed input declarations,
+known effect labels, optional SHA-256 source digests, and duplicate IDs. New entries remain
+`proposed`; registration explicitly returns `permissions_granted=false` and
+`executable=false`. The registry exposes no execution, grant, approval, or activation API.
+
+Tests are in `ci/test-alpha-capability-registry.py`; they have not been run.
+This registry is not yet connected to the existing static capability catalog, Permission
+Broker, worker, or isolation Runtime. In particular, the existing Runtime protocol remains
+preflight-only. No dynamic capability is operational as a result of this change.
