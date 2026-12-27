@@ -228,3 +228,31 @@ Important limitation: this stage validates digest syntax only; it does not hash 
 bytes, verify a signature, install files, grant capabilities, or execute code. Those require
 separate trusted artifact verification, permission approval, atomic installation and runtime
 isolation. The module has six unit tests; they are not compiler- or runtime-validated yet.
+
+
+## Delegated cgroup v2 scope manager — source implemented
+
+The new `cgroup_v2` module accepts only an existing administrator-delegated
+cgroup v2 subtree where the `cpu`, `memory`, and `pids` controllers are both
+available and already enabled for child scopes. It never mounts cgroupfs,
+changes `cgroup.subtree_control`, or modifies host-wide delegation.
+
+For a validated `ResourcePolicy`, it creates a uniquely named leaf scope,
+writes `memory.max`, `memory.high`, `cpu.max`, and `pids.max` without
+truncating pseudo-files, and reads every value back before returning the scope.
+The scope exposes a pre-exec hook that attaches the calling child to
+`cgroup.procs` using only open/write/close syscalls. The intended supervisor
+integration must install this hook before exec; attaching a running workload
+after exec is not an accepted isolation sequence.
+
+Scope cleanup is explicit and is refused until `cgroup.events` reports
+`populated 0`. A failed or non-empty scope is retained for operator/runtime
+recovery rather than recursively deleted. The manager does not create
+delegation, terminate workloads, set namespaces or seccomp, drop credentials,
+or authorize execution.
+
+The module is not yet wired into ProcessSupervisor or OS startup, and no live
+delegated-cgroup probe has been run. Three unit tests and sixteen static
+contract assertions are defined but remain unexecuted. A real delegated
+cgroup v2 subtree and kernel readback test are required before this becomes
+an execution authorization mechanism.
