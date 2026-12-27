@@ -14,7 +14,7 @@ def require(condition: bool, message: str) -> None:
 
 
 def main() -> None:
-    require('#![cfg(target_os = "linux")]' in SOURCE, "supervisor must be Linux-gated")
+    require('#![cfg(all(target_os = "linux", target_pointer_width = "64"))]' in SOURCE, "supervisor must be gated to 64-bit Linux")
     require("fs::canonicalize(approved_root)" in SOURCE, "approved root must be canonicalized")
     require("path.starts_with(&self.approved_root)" in SOURCE, "executable must remain inside approved root")
     require("metadata.is_file()" in SOURCE, "executable must be a regular file")
@@ -40,6 +40,7 @@ def main() -> None:
     require("impl Drop for ProcessSupervisor" in SOURCE, "supervisor drop must clean up managed children")
     require("pub struct ResourceLimits" in SOURCE, "resource limit profile missing")
     require("command.pre_exec" in SOURCE, "limits must be applied before exec")
+    require("move || unsafe { apply_child_limits(limits) }" in SOURCE, "pre-exec syscall boundary must be explicit")
     require("setrlimit(resource, &limit)" in SOURCE, "kernel rlimits are not applied")
     require("apply(0, limits.cpu_seconds)" in SOURCE, "CPU time limit missing")
     require("apply(1, limits.max_file_bytes)" in SOURCE, "file size limit missing")
@@ -49,7 +50,7 @@ def main() -> None:
     require("kill(-pid, 9)" in SOURCE, "process-group termination missing")
     require("target_pointer_width = \\"64\\"" in SOURCE, "rlimit ABI must be architecture-gated")
     require('[dependencies]' in MANIFEST, "crate manifest missing")
-    print("PASS: ALPHA process supervisor static contract (27 assertions)")
+    print("PASS: ALPHA process supervisor static contract (28 assertions)")
 
 
 if __name__ == "__main__":
