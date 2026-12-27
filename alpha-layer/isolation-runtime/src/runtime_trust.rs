@@ -703,6 +703,50 @@ mod tests {
     }
 
     #[test]
+    fn bootstrap_rejects_wrong_magic_version_and_oversized_manifest() {
+        let mut bootstrap = PlatformOwnerRootBootstrap::new(AcceptInstallationManifest);
+        let mut wrong_magic = owner_root_manifest();
+        wrong_magic[0] ^= 1;
+        assert_eq!(
+            bootstrap.authenticate_manifest(&wrong_magic).err(),
+            Some(OwnerApprovalError::InvalidEnvelope),
+        );
+
+        let mut wrong_version = owner_root_manifest();
+        wrong_version[9] = 2;
+        assert_eq!(
+            bootstrap.authenticate_manifest(&wrong_version).err(),
+            Some(OwnerApprovalError::InvalidEnvelope),
+        );
+
+        let mut oversized = owner_root_manifest();
+        oversized.resize(257, 0);
+        assert_eq!(
+            bootstrap.authenticate_manifest(&oversized).err(),
+            Some(OwnerApprovalError::InvalidEnvelope),
+        );
+
+        let mut truncated = owner_root_manifest();
+        truncated.pop();
+        assert_eq!(
+            bootstrap.authenticate_manifest(&truncated).err(),
+            Some(OwnerApprovalError::InvalidEnvelope),
+        );
+    }
+
+    #[test]
+    fn bootstrap_rejects_signature_not_bound_to_manifest() {
+        let mut bootstrap = PlatformOwnerRootBootstrap::new(AcceptInstallationManifest);
+        let mut wrong_signature = owner_root_manifest();
+        let last = wrong_signature.len() - 1;
+        wrong_signature[last] ^= 1;
+        assert_eq!(
+            bootstrap.authenticate_manifest(&wrong_signature).err(),
+            Some(OwnerApprovalError::InvalidSignature),
+        );
+    }
+
+    #[test]
     fn verifier_receives_structured_signed_approval() {
         let input = revoke_envelope(b"publisher-a");
         let expected = TrustAdminOperation::RevokePublisher { key_id: "publisher-a".into() };
