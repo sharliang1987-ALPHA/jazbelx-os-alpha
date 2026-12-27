@@ -646,3 +646,12 @@ python3 alpha-layer/component-sdk/alpha_component_development.py \
 ```
 
 Three integration tests are defined in `ci/test-alpha-component-development.py`: create/register/analyze, duplicate destination preservation, and symlinked components-root rejection. They have not yet been executed.
+
+
+## Request-Specific Native Interface Generation
+
+The declarative request schema now accepts an optional `interface` object with a PascalCase interface name and 1–64 typed function declarations. Each function has a unique lower_snake_case name, up to 16 uniquely named parameters, and a result type from the constrained primitive set (`u32`, `u64`, `i32`, `i64`, `bool`, or `unit` for results).
+
+The development coordinator serializes this normalized interface into `component-interface.toml` and invokes the existing interface generator. The generated `src/alpha_interface.rs` now reflects the requested trait and signatures instead of always retaining the template's example interface. The interface remains declaration-only: it does not implement business logic, persistence, file access, networking, or host operations.
+
+The request validator also checks exact identifier syntax and rejects non-string or unsupported interface types. The integration test uses a `ProjectStore` contract and asserts the generated Rust signatures. The request test suite includes custom interface normalization and unsupported type rejection. Tests are defined but have not been run in this repository or on the user's machine.
