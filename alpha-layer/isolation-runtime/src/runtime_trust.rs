@@ -152,6 +152,114 @@ pub(crate) enum OwnerApprovalError {
 
 const OWNER_APPROVAL_DOMAIN: &[u8] = b"JAZBELX-ALPHA-PLATFORM-OWNER-APPROVAL-V1\0";
 
+const OWNER_ROOT_MANIFEST_MAGIC: &[u8; 8] = b"ALPHAROT";
+const OWNER_ROOT_MANIFEST_VERSION: u16 = 1;
+const OWNER_ROOT_MANIFEST_DOMAIN: &[u8] = b"JAZBELX-ALPHA-OWNER-ROOT-MANIFEST-V1\0";
+
+/// Canonical manifest authenticated by the installation root embedded in the
+/// platform image. The manifest is data, never authority by itself.
+struct OwnerRootManifest {
+    key_id: String,
+    public_key: [u8; 32],
+    signed_message: Vec<u8>,
+    signature: [u8; 64],
+}
+
+impl OwnerRootManifest {
+    fn parse(input: &[u8]) -> Result<Self, OwnerApprovalError> {
+        const FIXED: usize = 8 + 2 + 1 + 32 + 64;
+        if input.len() < FIXED || input.len() > 256 || &input[..8] != OWNER_ROOT_MANIFEST_MAGIC {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let mut cursor = 8usize;
+        if take_u16(input, &mut cursor)? != OWNER_ROOT_MANIFEST_VERSION {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let key_len = take_u8(input, &mut cursor)? as usize;
+        if key_len == 0 || key_len > 96 {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let key_bytes = take(input, &mut cursor, key_len)?;
+        if !key_bytes[0].is_ascii_lowercase()
+            || !key_bytes.iter().all(|b| b.is_ascii_lowercase()
+                || b.is_ascii_digit() || *b == b'-' || *b == b'_' || *b == b'.')
+        {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let key_id = std::str::from_utf8(key_bytes)
+            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?.to_owned();
+        let key = take(input, &mut cursor, 32)?;
+        let mut public_key = [0u8; 32];
+        public_key.copy_from_slice(key);
+        let signed_end = cursor;
+        let sig = take(input, &mut cursor, 64)?;
+        if cursor != input.len() {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let mut signature = [0u8; 64];
+        signature.copy_from_slice(sig);
+        Ok(Self {
+            key_id,
+            public_key,
+            signed_message: input[..signed_end].to_vec(),
+            signature,
+        })
+    }
+}
+
+/// Verifies a root manifest using a separate installation authority whose
+/// public key is embedded in the verified platform image.
+///
+/// # Safety
+/// Implementors must perform real signature verification against that fixed
+/// installation key; they must not accept a key supplied by the manifest.
+pub(crate) unsafe trait InstallationManifestVerifier: Send {
+    fn verify_installation_signature(
+        &mut self,
+        domain_separated_message: &[u8],
+        signature: &[u8; 64],
+    ) -> Result<(), OwnerApprovalError>;
+}
+
+/// The only intended constructor path for the platform owner pin: authenticate
+/// an immutable image manifest first, then derive the pin from its exact bytes.
+/// No environment variable, component, trust-store entry, or runtime API may
+/// provide either the installation root or the resulting owner key.
+pub(crate) struct PlatformOwnerRootBootstrap<V: InstallationManifestVerifier> {
+    installation_verifier: V,
+}
+
+impl<V: InstallationManifestVerifier> PlatformOwnerRootBootstrap<V> {
+    pub(crate) fn new(installation_verifier: V) -> Self {
+        Self { installation_verifier }
+    }
+
+    pub(crate) fn authenticate_manifest(
+        &mut self,
+        manifest_bytes: &[u8],
+    ) -> Result<PlatformOwnerRootKey, OwnerApprovalError> {
+        let manifest = OwnerRootManifest::parse(manifest_bytes)?;
+        let mut message = Vec::with_capacity(
+            OWNER_ROOT_MANIFEST_DOMAIN.len().saturating_add(manifest.signed_message.len()),
+        );
+        message.extend_from_slice(OWNER_ROOT_MANIFEST_DOMAIN);
+        message.extend_from_slice(&manifest.signed_message);
+        self.installation_verifier.verify_installation_signature(
+            &message, &manifest.signature,
+        )?;
+        let digest_hex = crate::artifact_verifier::kernel_sha256_bytes(&manifest.public_key)
+            .map_err(|_| OwnerApprovalError::ProviderUnavailable)?;
+        let mut digest = [0u8; 32];
+        for (index, byte) in digest.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&digest_hex[index * 2..index * 2 + 2], 16)
+                .map_err(|_| OwnerApprovalError::ProviderUnavailable)?;
+        }
+        PlatformOwnerRootKey::from_platform_image(
+            manifest.key_id, manifest.public_key, digest,
+        )
+    }
+}
+
 /// A root-key pin compiled into or authenticated by the platform image.
 /// The key material is never parsed from an approval envelope or component.
 ///
