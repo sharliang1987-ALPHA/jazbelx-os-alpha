@@ -3,8 +3,8 @@
 //! No userspace cryptographic implementation or external crate is introduced.
 //! If the kernel hash interface is unavailable, verification fails closed.
 use std::fmt;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read};
+use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::path::Path;
 
 const MAX_ARTIFACT_BYTES: u64 = 512 * 1024 * 1024;
@@ -75,7 +75,7 @@ fn verify_linux(
     path: &Path,
     expected: [u8; 32],
 ) -> Result<ArtifactVerification, ArtifactVerificationError> {
-    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    use std::os::unix::fs::OpenOptionsExt;
 
     // Reject a symlink supplied as the artifact itself before canonical resolution.
     let supplied_metadata = fs::symlink_metadata(path)
@@ -216,7 +216,6 @@ impl Drop for OwnedFd {
 #[cfg(target_os = "linux")]
 struct KernelSha256 {
     operation: OwnedFd,
-    _socket: OwnedFd,
 }
 
 #[cfg(target_os = "linux")]
@@ -272,15 +271,19 @@ impl KernelSha256 {
 
     fn finish(&self) -> Result<[u8; 32], ArtifactVerificationError> {
         let mut digest = [0u8; 32];
-        let received = unsafe {
-            read(
-                self.operation.0,
-                digest.as_mut_ptr() as *mut std::ffi::c_void,
-                digest.len(),
-            )
-        };
-        if received != digest.len() as isize {
-            return Err(ArtifactVerificationError::KernelHashOperationFailed);
+        let mut offset = 0usize;
+        while offset < digest.len() {
+            let received = unsafe {
+                read(
+                    self.operation.0,
+                    digest[offset..].as_mut_ptr() as *mut std::ffi::c_void,
+                    digest.len() - offset,
+                )
+            };
+            if received <= 0 {
+                return Err(ArtifactVerificationError::KernelHashOperationFailed);
+            }
+            offset += received as usize;
         }
         Ok(digest)
     }
@@ -296,6 +299,7 @@ mod tests {
         assert_eq!(parse_digest("xyz").unwrap_err(), ArtifactVerificationError::InvalidExpectedDigest);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn rejects_digest_mismatch_without_permitting_artifact() {
         let path = std::env::temp_dir().join(format!("alpha-artifact-{}-mismatch", std::process::id()));
@@ -320,7 +324,7 @@ mod tests {
         assert_eq!(verified.sha256, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn rejects_symlink_artifact_path() {
         use std::os::unix::fs::symlink;
@@ -336,6 +340,7 @@ mod tests {
             | Err(ArtifactVerificationError::PathResolutionFailed)));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn rejects_directory_instead_of_regular_file() {
         let path = std::env::temp_dir();
