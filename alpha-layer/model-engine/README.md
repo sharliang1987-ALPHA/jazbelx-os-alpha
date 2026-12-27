@@ -40,8 +40,8 @@ This pins the reviewed reference revision; it does not imply compatibility with 
 ## Source and tests
 
 - `src/lib.rs`: parser, limits, inventory types and unit fixtures.
-- Tests cover a minimal F32 tensor, invalid magic, truncated tensor payload, unsupported quantized type and file-size limit.
+- Tests cover the minimal F32 path, invalid magic, truncated payload, unsupported quantized type, file-size limits, duplicate metadata keys, invalid boolean and alignment values, NUL tensor names, zero dimensions, overlapping payloads, misaligned offsets, caller/file length mismatch and dimension-product overflow.
 
 ## Validation status
 
-Not yet compiled or run. No CI workflow was triggered. No ISO was rebuilt. No runtime or Agent integration is claimed. Next gate is compilation and execution of the unit tests in a Rust-capable environment, followed by adversarial fixtures for malformed metadata, duplicate entries, alignment and overlapping tensor ranges.
+Source and adversarial fixtures have been added, but they are **not yet compiled or executed**. No CI workflow was triggered. No ISO was rebuilt. No runtime or Agent integration is claimed. Next gate is compilation and execution of the unit tests in a Rust-capable environment, followed by fuzzing and independent review of format edge cases.
