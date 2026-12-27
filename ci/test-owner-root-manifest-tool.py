@@ -1,4 +1,5 @@
 import importlib.util
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 MODULE_PATH = Path(__file__).resolve().parents[1] / "tools/owner_root_manifest.py"
 SPEC = importlib.util.spec_from_file_location("owner_root_manifest", MODULE_PATH)
 manifest_tool = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = manifest_tool
 SPEC.loader.exec_module(manifest_tool)
 
 
