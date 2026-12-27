@@ -79,6 +79,7 @@ def main() -> None:
         "ALPHA_DATABASE_PATH": str(DATA_DIR / "conversations.sqlite3"),
         "ALPHA_TASK_DATABASE_PATH": str(DATA_DIR / "tasks.sqlite3"),
         "ALPHA_APPROVAL_DATABASE_PATH": str(DATA_DIR / "approvals.sqlite3"),
+        "ALPHA_CAPABILITY_DATABASE_PATH": str(DATA_DIR / "capabilities.sqlite3"),
         "ALPHA_WORKSPACE_PATH": str(workspace), "ALPHA_CORS_ORIGINS": "",
         "ALPHA_MEMORY_ENABLED": "true" if Path("/usr/bin/alpha-memory").is_file()
             and os.access("/usr/bin/alpha-memory", os.X_OK) else "false",
