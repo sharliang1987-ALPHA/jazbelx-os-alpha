@@ -107,6 +107,10 @@ def normalize_request(payload: dict[str, Any]) -> dict:
         dep_id = _text(entry["component_id"], "dependency.component_id", maximum=128)
         dep_version = _text(entry["version"], "dependency.version", maximum=64)
         api_version = _text(entry["api_version"], "dependency.api_version", maximum=32)
+        if not re.fullmatch(r"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?", dep_version):
+            raise ComponentRequestError("Dependency version must use exact semantic version syntax.")
+        if api_version != "1":
+            raise ComponentRequestError("Only dependency API version 1 is supported.")
         if not COMPONENT_ID_RE.fullmatch(dep_id):
             raise ComponentRequestError("Dependency component_id has an invalid format.")
         key = (dep_id, dep_version, api_version)
