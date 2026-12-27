@@ -375,3 +375,14 @@ The planner is intentionally non-writing. It does not extract the ZIP, create di
 Five tests are defined in `ci/test-alpha-component-install-plan.py`: successful non-writing plan, release-signature rejection, provenance rejection, existing-version rejection and symlinked-root rejection. They have not yet been executed.
 
 Before a real installer can be implemented, ALPHA still needs: a reviewed component capability schema, a signed approval decision tied to the exact plan hash, a tested filesystem transaction/recovery journal, and a verified native Runtime integration. Do not treat the current planner as an installer.
+
+
+## Plan-bound component approval verifier
+
+`alpha_component_approval.py` verifies an Ed25519 approval record tied to the exact canonical `plan_sha256`, component ID and version. It requires a distinct trusted key whose trust-store entry has `usage=component-approval`; package-release and BUILD ENGINE attestation keys cannot be reused as approval identities.
+
+The signed decision has a short validity window (maximum 15 minutes), a unique approval ID and nonce, and a sorted capability list that must be a subset of the capabilities requested by the exact install plan. The verifier rejects modified plans, expired/future approvals, duplicate JSON keys, unknown fields, invalid capability identifiers, untrusted key usages, fingerprint mismatches and invalid signatures.
+
+Successful verification returns `APPROVAL_SIGNATURE_VALID`, but also `nonce_consumed=false`, `permissions_granted=false` and `install_permitted=false`. This verifier is intentionally stateless: a future transaction journal must atomically consume each approval nonce once, reject replay, and bind the consumed approval to the same plan hash before any installation or capability grant. No approval-signing private key or signing endpoint is included in the SDK.
+
+Six tests are defined in `ci/test-alpha-component-approval.py`. They mock the cryptographic primitive and exercise plan binding, expiry, capability subset and trust-key usage; they do not replace end-to-end Ed25519 signing tests. They have not yet been executed.
