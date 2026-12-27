@@ -73,7 +73,7 @@ def _verify_ar(path: Path, expected_machine: int) -> tuple[str, int]:
             header = stream.read(60)
             if not header:
                 break
-            if len(header) != 60 or header[58:60] != b"`\\n":
+            if len(header) != 60 or header[58:60] != b"`\n":
                 raise ArtifactError("Malformed ar archive member header.")
             try:
                 size = int(header[48:58].decode("ascii").strip())
