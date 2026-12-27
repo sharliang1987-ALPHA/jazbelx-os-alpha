@@ -254,6 +254,15 @@ mod tests {
     }
 
     #[test]
+    fn repository_open_applies_and_records_schema_v1() {
+        let path = root("schema");
+        let mut repository = JournalProjectRepository::open(&path).unwrap();
+        assert_eq!(MigrationEngine::current_version(&mut repository.backend, repository.namespace.clone()).unwrap(), 1);
+        drop(repository);
+        let _ = fs::remove_dir_all(path);
+    }
+
+    #[test]
     fn project_records_and_id_allocator_survive_reopen() {
         let path = root("persist");
         {
