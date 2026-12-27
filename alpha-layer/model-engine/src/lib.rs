@@ -147,9 +147,15 @@ fn scalar_width(t: u32) -> Option<u64> {
 fn skip_scalar<R: Read + Seek>(r: &mut Reader<'_, R>, t: u32) -> Result<Option<u32>, ParseError> {
     match t {
         TYPE_STRING => { let _ = r.string(r.limits.max_string_bytes, "metadata string")?; Ok(None) }
+        7 => {
+            let mut byte = [0u8; 1];
+            r.read_exact(&mut byte)?;
+            r.account_metadata(1)?;
+            if byte[0] > 1 { return Err(ParseError::InvalidValue("boolean")); }
+            Ok(None)
+        }
         _ => {
             let width = scalar_width(t).ok_or(ParseError::UnsupportedMetadataType(t))?;
-            let start = r.pos;
             if t == TYPE_UINT32 {
                 let value = r.u32()?;
                 r.account_metadata(4)?;
@@ -157,7 +163,6 @@ fn skip_scalar<R: Read + Seek>(r: &mut Reader<'_, R>, t: u32) -> Result<Option<u
             } else {
                 r.skip(width)?;
                 r.account_metadata(width)?;
-                let _ = start;
                 Ok(None)
             }
         }
@@ -180,7 +185,21 @@ fn skip_array<R: Read + Seek>(r: &mut Reader<'_, R>) -> Result<(), ParseError> {
     let width = scalar_width(element_type).ok_or(ParseError::UnsupportedMetadataType(element_type))?;
     let bytes = width.checked_mul(count).ok_or(ParseError::ArithmeticOverflow)?;
     r.account_metadata(bytes)?;
-    r.skip(bytes)
+    if element_type == 7 {
+        let mut remaining = count;
+        let mut chunk = [0u8; 4096];
+        while remaining > 0 {
+            let take = remaining.min(chunk.len() as u64) as usize;
+            r.read_exact(&mut chunk[..take])?;
+            if chunk[..take].iter().any(|value| *value > 1) {
+                return Err(ParseError::InvalidValue("boolean array"));
+            }
+            remaining -= take as u64;
+        }
+        Ok(())
+    } else {
+        r.skip(bytes)
+    }
 }
 fn align_up(value: u64, alignment: u32) -> Result<u64, ParseError> {
     let a = u64::from(alignment);
