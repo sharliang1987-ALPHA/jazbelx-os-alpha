@@ -119,3 +119,15 @@ process-tree cleanup guarantee. The probe does not run arbitrary commands, creat
 beyond the single nested PID 1, or authorize BUILD ENGINE. Cgroups, seccomp, capability
 dropping, filesystem confinement, helper integrity, and effective resource limits remain
 unverified. Rust tests and live kernel execution have not been run.
+
+
+
+### PID 1 inspection race correction
+
+The nested PID-namespace init process is now held alive by a private pipe handshake while
+the disposable supervisor reads `/proc/<pid>/ns/pid`. The supervisor compares namespace
+identities before releasing PID 1, then waits for and reaps that exact child. This removes
+the previous timing assumption that a short sleep would leave the nested process visible
+long enough for inspection. The child also retains its parent-death signal. This is a source
+correction only; compilation and live execution are still required to validate the FFI and
+kernel behavior.
