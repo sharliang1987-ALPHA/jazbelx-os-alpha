@@ -25,7 +25,7 @@ Defaults are policy limits, not format maxima:
 - Tensor name: 64 bytes.
 - Alignment: power of two, 1–4096; default 32.
 
-All length arithmetic and tensor range calculations use checked arithmetic. Metadata arrays are skipped without allocating their full contents. Boolean scalar and array encodings are checked to be 0 or 1.
+All length arithmetic and tensor range calculations use checked arithmetic. Header entry counts are checked against conservative minimum descriptor sizes before loops or tensor-vector allocation, preventing impossible counts in short files from driving large allocations. Metadata arrays are skipped without allocating their full contents. Boolean scalar and array encodings are checked to be 0 or 1.
 
 ## Upstream format reference
 
