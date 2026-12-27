@@ -344,6 +344,9 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A>
         let (bytes, sequence) = match stored {
             None => (Vec::new(), 0),
             Some(value) => {
+                if value.bytes.len() > MAX_VALUE_BYTES {
+                    return Err(PersistentTrustStoreError::StateTooLarge);
+                }
                 let persisted: PersistedTrustStore = serde_json::from_slice(&value.bytes)
                     .map_err(|_| PersistentTrustStoreError::CorruptState)?;
                 if persisted.schema_version != TRUST_STORE_SCHEMA_VERSION {
@@ -379,6 +382,9 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A>
         let (mut store, stored_sequence) = match transaction.get(TRUST_STORE_STORAGE_KEY)
             .map_err(persistent_storage_error)? {
             Some(bytes) => {
+                if bytes.len() > MAX_VALUE_BYTES {
+                    return Err(PersistentTrustStoreError::StateTooLarge);
+                }
                 let persisted: PersistedTrustStore = serde_json::from_slice(&bytes)
                     .map_err(|_| PersistentTrustStoreError::CorruptState)?;
                 if persisted.schema_version != TRUST_STORE_SCHEMA_VERSION {
