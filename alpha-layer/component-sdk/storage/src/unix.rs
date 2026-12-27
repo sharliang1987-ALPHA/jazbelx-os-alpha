@@ -222,6 +222,14 @@ mod tests {
     }
 
     #[test]
+    fn reads_kernel_peer_credentials_from_local_socket() {
+        let (server, _client) = UnixStream::pair().unwrap();
+        let credentials = peer_credentials(&server).unwrap();
+        assert!(credentials.pid > 0);
+        assert!(credentials.uid <= u32::MAX);
+    }
+
+    #[test]
     fn socket_mode_mask_rejects_group_and_other_access() {
         assert_eq!(0o600 & 0o077, 0);
         assert_ne!(0o660 & 0o077, 0);
