@@ -562,6 +562,38 @@ mod tests {
         assert_eq!(parse_bytes(&b), Err(ParseError::LimitExceeded("tensor entries")));
     }
 
+
+    #[test]
+    fn rejects_metadata_array_above_element_limit() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.items");
+        b.extend_from_slice(&TYPE_ARRAY.to_le_bytes());
+        b.extend_from_slice(&4u32.to_le_bytes());
+        b.extend_from_slice(&1_000_001u64.to_le_bytes());
+        assert_eq!(parse_bytes(&b), Err(ParseError::LimitExceeded("metadata array elements")));
+    }
+
+    #[test]
+    fn rejects_nested_metadata_array() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.items");
+        b.extend_from_slice(&TYPE_ARRAY.to_le_bytes());
+        b.extend_from_slice(&TYPE_ARRAY.to_le_bytes());
+        b.extend_from_slice(&0u64.to_le_bytes());
+        assert_eq!(parse_bytes(&b), Err(ParseError::UnsupportedMetadataType(TYPE_ARRAY)));
+    }
+
+    #[test]
+    fn rejects_truncated_metadata_array_payload() {
+        let mut b = header(0, 1);
+        push_string(&mut b, b"general.items");
+        b.extend_from_slice(&TYPE_ARRAY.to_le_bytes());
+        b.extend_from_slice(&4u32.to_le_bytes());
+        b.extend_from_slice(&2u64.to_le_bytes());
+        b.extend_from_slice(&[1, 2, 3]);
+        assert_eq!(parse_bytes(&b), Err(ParseError::Truncated));
+    }
+
     #[test]
     fn rejects_non_ascii_metadata_key() {
         let mut b = header(0, 1);
