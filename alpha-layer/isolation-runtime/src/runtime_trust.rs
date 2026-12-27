@@ -159,7 +159,7 @@ const OWNER_APPROVAL_DOMAIN: &[u8] = b"JAZBELX-ALPHA-PLATFORM-OWNER-APPROVAL-V1\
 /// Implementors guarantee that the selected root key is immutable to ordinary
 /// components and that verification is cryptographically sound.
 pub(crate) unsafe trait OwnerApprovalSignatureVerifier: Send {
-    fn verify(&mut self, message: &[u8], signature: &[u8; OWNER_SIGNATURE_BYTES])
+    fn verify(&mut self, owner_key_id: &str, message: &[u8], signature: &[u8; OWNER_SIGNATURE_BYTES])
         -> Result<(), OwnerApprovalError>;
 }
 
@@ -224,7 +224,7 @@ where
             .saturating_add(approval.signed_message().len()));
         message.extend_from_slice(OWNER_APPROVAL_DOMAIN);
         message.extend_from_slice(approval.signed_message());
-        self.signature.verify(&message, approval.signature())?;
+        self.signature.verify(&self.owner_key_id, &message, approval.signature())?;
         let now = self.clock.unix_time_seconds()?;
         if now == 0 || now >= approval.expires_at_unix() {
             return Err(OwnerApprovalError::Expired);
@@ -356,8 +356,9 @@ mod tests {
 
     struct AcceptingSignature;
     unsafe impl OwnerApprovalSignatureVerifier for AcceptingSignature {
-        fn verify(&mut self, message: &[u8], signature: &[u8; OWNER_SIGNATURE_BYTES])
+        fn verify(&mut self, owner_key_id: &str, message: &[u8], signature: &[u8; OWNER_SIGNATURE_BYTES])
             -> Result<(), OwnerApprovalError> {
+            assert_eq!(owner_key_id, "platform-root-1");
             assert!(message.starts_with(OWNER_APPROVAL_DOMAIN));
             if signature == &[9u8; OWNER_SIGNATURE_BYTES] { Ok(()) }
             else { Err(OwnerApprovalError::InvalidSignature) }
