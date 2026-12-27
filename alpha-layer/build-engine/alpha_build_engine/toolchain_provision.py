@@ -60,8 +60,15 @@ def _safe_file(root: Path, relative: str, label: str) -> Path:
     if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
         raise ProvisionError(f"{label} must be a non-empty relative path.")
     candidate = root / relative
-    if candidate.is_symlink() or not candidate.is_file():
-        raise ProvisionError(f"{label} must point to a regular non-symlink file.")
+    cursor = root
+    for part in Path(relative).parts:
+        if part in {"", ".", ".."}:
+            raise ProvisionError(f"{label} contains an unsafe path component.")
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ProvisionError(f"{label} path contains a symbolic link.")
+    if not candidate.is_file():
+        raise ProvisionError(f"{label} must point to a regular file.")
     resolved = candidate.resolve(strict=True)
     try:
         resolved.relative_to(root.resolve(strict=True))
