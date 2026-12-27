@@ -771,12 +771,17 @@ managed process. This prevents a stale exited process record from authorizing
 a later process that reuses its PID.
 
 This is the first lifecycle primitive, not a complete security sandbox.
-It does not yet drop privileges, set resource limits, create process groups,
-terminate descendants, configure cgroups/namespaces/seccomp, isolate mounts,
-or persist crash-recovery state. It launches under the Runtime's current UID
-and GID. Do not execute untrusted component binaries with this primitive until
-the missing isolation controls are implemented and independently tested.
+It now applies Linux rlimits before exec: CPU time, address-space size, open
+file descriptors, maximum file size, and a zero core-dump limit. Each child is
+placed in its own process group; stop/drop sends SIGKILL to that group and reaps
+the direct child. The rlimit ABI is explicitly restricted to 64-bit Linux.
+These controls are useful resource ceilings, not a complete sandbox: a process
+may create a new session/process group, and rlimits do not restrict network,
+filesystem visibility, syscalls, or privilege. The supervisor still launches
+under the Runtime's current UID/GID. Cgroups, namespaces, seccomp, mount
+isolation, privilege dropping, and crash recovery remain outstanding. Do not
+execute untrusted components until these boundaries are independently tested.
 
-Four Rust unit tests and eighteen static contract assertions are defined;
+Five Rust unit tests and twenty-seven static contract assertions are defined;
 they have not been compiled or executed. The crate is Linux-gated and is not
 yet wired into OS startup, the component registry, or the Storage IPC server.
