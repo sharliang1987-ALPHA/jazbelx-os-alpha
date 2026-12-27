@@ -72,6 +72,13 @@ def store_verified_component(*, journal_path: str | Path, transaction_id: str,
     artifact_hash = inventory.get("artifact_sha256")
     if not isinstance(artifact_hash, str) or not HEX64.fullmatch(artifact_hash):
         raise ComponentStoreError("Artifact digest is invalid.")
+    artifact_entries = [entry for entry in inventory.get("entries", [])
+                        if isinstance(entry, dict) and entry.get("path") == "payload/component.bin"]
+    if len(artifact_entries) != 1 or artifact_entries[0].get("sha256") != artifact_hash:
+        raise ComponentStoreError("Artifact does not match its staged inventory entry.")
+    expected_artifact_size = artifact_entries[0].get("size")
+    if type(expected_artifact_size) is not int or expected_artifact_size <= 0:
+        raise ComponentStoreError("Artifact inventory size is invalid.")
     stage = Path(receipt["staging_path"])
     if stage.is_symlink() or not stage.is_dir():
         raise ComponentStoreError("Staging directory is missing or unsafe.")
@@ -109,8 +116,8 @@ def store_verified_component(*, journal_path: str | Path, transaction_id: str,
         try:
             source_info = os.fstat(source_fd)
             source_size, source_hash = _hash_fd(source_fd)
-            if source_hash != artifact_hash:
-                raise ComponentStoreError("Staged artifact digest changed before storage.")
+            if source_hash != artifact_hash or source_size != expected_artifact_size:
+                raise ComponentStoreError("Staged artifact digest or size changed before storage.")
             out_fd = os.open(temporary_artifact, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o500)
             try:
                 digest = hashlib.sha256()
