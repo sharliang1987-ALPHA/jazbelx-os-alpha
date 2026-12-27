@@ -905,6 +905,57 @@ mod tests {
     }
 
     #[test]
+    fn accepts_adjacent_tensor_payload_ranges() {
+        let mut b = header(2, 0);
+        for (name, offset) in [(b"first".as_slice(), 0u64), (b"second".as_slice(), 8u64)] {
+            push_string(&mut b, name);
+            b.extend_from_slice(&1u32.to_le_bytes());
+            b.extend_from_slice(&2i64.to_le_bytes());
+            b.extend_from_slice(&TENSOR_F32.to_le_bytes());
+            b.extend_from_slice(&offset.to_le_bytes());
+        }
+        while b.len() % 32 != 0 { b.push(0); }
+        b.extend_from_slice(&[0u8; 16]);
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.tensors[0].byte_len, 8);
+        assert_eq!(parsed.tensors[1].absolute_offset, parsed.tensors[0].absolute_offset + 8);
+    }
+
+    #[test]
+    fn accepts_aligned_gaps_between_tensor_payloads() {
+        let mut b = header(2, 0);
+        for (name, offset) in [(b"first".as_slice(), 0u64), (b"second".as_slice(), 64u64)] {
+            push_string(&mut b, name);
+            b.extend_from_slice(&1u32.to_le_bytes());
+            b.extend_from_slice(&2i64.to_le_bytes());
+            b.extend_from_slice(&TENSOR_F32.to_le_bytes());
+            b.extend_from_slice(&offset.to_le_bytes());
+        }
+        while b.len() % 32 != 0 { b.push(0); }
+        b.extend_from_slice(&[0u8; 72]);
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.tensors[1].relative_offset, 64);
+        assert!(parsed.tensors[1].absolute_offset > parsed.tensors[0].absolute_offset + parsed.tensors[0].byte_len);
+    }
+
+    #[test]
+    fn validates_tensor_ranges_independent_of_descriptor_order() {
+        let mut b = header(2, 0);
+        for (name, offset) in [(b"later".as_slice(), 32u64), (b"earlier".as_slice(), 0u64)] {
+            push_string(&mut b, name);
+            b.extend_from_slice(&1u32.to_le_bytes());
+            b.extend_from_slice(&2i64.to_le_bytes());
+            b.extend_from_slice(&TENSOR_F32.to_le_bytes());
+            b.extend_from_slice(&offset.to_le_bytes());
+        }
+        while b.len() % 32 != 0 { b.push(0); }
+        b.extend_from_slice(&[0u8; 40]);
+        let parsed = parse_bytes(&b).unwrap();
+        assert_eq!(parsed.tensors[0].relative_offset, 32);
+        assert_eq!(parsed.tensors[1].relative_offset, 0);
+    }
+
+    #[test]
     fn enforces_aggregate_metadata_byte_budget() {
         let mut b = header(0, 1);
         push_string(&mut b, b"general.name");
