@@ -264,6 +264,7 @@ pub enum PersistentTrustStoreError {
     StateTooLarge,
     AnchorUnavailable,
     AnchorMismatch { stored: u64, anchored: u64 },
+    AnchorDigestMismatch,
     AnchorSequenceExhausted,
     Trust(TrustStoreError),
 }
@@ -283,18 +284,25 @@ pub enum TrustAnchorError {
     HardwareFailure,
 }
 
+/// State authenticated by the platform monotonic trust anchor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrustAnchorState {
+    pub sequence: u64,
+    pub state_sha256: String,
+}
+
 /// Platform implementation backed by rollback-resistant hardware state.
 ///
 /// # Safety
-/// Implementors assert that the sequence is stored outside ordinary rollbackable
-/// storage, reads are authentic, and compare_and_advance is atomic, durable and
-/// strictly monotonic across crashes and power loss. A file, database, or software
-/// counter MUST NOT implement this contract.
+/// Implementors assert that both sequence and digest are stored/authenticated outside
+/// ordinary rollbackable storage, reads are authentic, and compare_and_advance is
+/// atomic, durable and strictly monotonic across crashes and power loss. A file,
+/// database, or software counter MUST NOT implement this contract.
 pub unsafe trait MonotonicTrustAnchor: Send {
     fn provider_id(&self) -> &'static str;
-    fn read_sequence(&mut self) -> Result<u64, TrustAnchorError>;
+    fn read_state(&mut self) -> Result<TrustAnchorState, TrustAnchorError>;
     fn compare_and_advance(
-        &mut self, expected: u64, next: u64,
+        &mut self, expected: &TrustAnchorState, next: TrustAnchorState,
     ) -> Result<bool, TrustAnchorError>;
 }
 
@@ -322,26 +330,34 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A>
         let stored = self.backend.read_at(
             &self.namespace, generation, TRUST_STORE_STORAGE_KEY,
         ).map_err(persistent_storage_error)?;
-        let anchored = self.anchor.read_sequence()
+        let anchored = self.anchor.read_state()
             .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
-        match stored {
-            None if anchored == 0 => Ok(TrustedKeyStore::new()),
-            None => Err(PersistentTrustStoreError::AnchorMismatch { stored: 0, anchored }),
+        let (bytes, sequence) = match stored {
+            None => (Vec::new(), 0),
             Some(value) => {
                 let persisted: PersistedTrustStore = serde_json::from_slice(&value.bytes)
                     .map_err(|_| PersistentTrustStoreError::CorruptState)?;
                 if persisted.schema_version != TRUST_STORE_SCHEMA_VERSION {
                     return Err(PersistentTrustStoreError::CorruptState);
                 }
-                if persisted.anchor_sequence != anchored {
-                    return Err(PersistentTrustStoreError::AnchorMismatch {
-                        stored: persisted.anchor_sequence, anchored,
-                    });
-                }
-                validate_trust_store(&persisted.store)?;
-                Ok(persisted.store)
+                (value.bytes, persisted.anchor_sequence)
             }
+        };
+        if sequence != anchored.sequence {
+            return Err(PersistentTrustStoreError::AnchorMismatch {
+                stored: sequence, anchored: anchored.sequence,
+            });
         }
+        let digest = crate::artifact_verifier::kernel_sha256_bytes(&bytes)
+            .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
+        if digest != anchored.state_sha256 {
+            return Err(PersistentTrustStoreError::AnchorDigestMismatch);
+        }
+        if bytes.is_empty() { return Ok(TrustedKeyStore::new()); }
+        let persisted: PersistedTrustStore = serde_json::from_slice(&bytes)
+            .map_err(|_| PersistentTrustStoreError::CorruptState)?;
+        validate_trust_store(&persisted.store)?;
+        Ok(persisted.store)
     }
 
     fn update(
@@ -364,10 +380,22 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A>
             }
             None => (TrustedKeyStore::new(), 0),
         };
-        let anchored = self.anchor.read_sequence()
+        let anchored = self.anchor.read_state()
             .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
-        if stored_sequence != anchored {
-            return Err(PersistentTrustStoreError::AnchorMismatch { stored: stored_sequence, anchored });
+        if stored_sequence != anchored.sequence {
+            return Err(PersistentTrustStoreError::AnchorMismatch {
+                stored: stored_sequence, anchored: anchored.sequence,
+            });
+        }
+        let stored_digest = match transaction.get(TRUST_STORE_STORAGE_KEY)
+            .map_err(persistent_storage_error)? {
+            Some(bytes) => crate::artifact_verifier::kernel_sha256_bytes(&bytes)
+                .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?,
+            None => crate::artifact_verifier::kernel_sha256_bytes(&[])
+                .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?,
+        };
+        if stored_digest != anchored.state_sha256 {
+            return Err(PersistentTrustStoreError::AnchorDigestMismatch);
         }
         operation(&mut store).map_err(PersistentTrustStoreError::Trust)?;
         validate_trust_store(&store)?;
@@ -385,13 +413,19 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A>
             .map_err(persistent_storage_error)?;
         // Advance the protected counter before ordinary storage. A crash between
         // these steps causes a detectable mismatch (fail-closed), never rollback acceptance.
-        let advanced = self.anchor.compare_and_advance(stored_sequence, next_sequence)
+        let next_digest = crate::artifact_verifier::kernel_sha256_bytes(&bytes)
+            .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
+        let next_anchor = TrustAnchorState {
+            sequence: next_sequence,
+            state_sha256: next_digest,
+        };
+        let advanced = self.anchor.compare_and_advance(&anchored, next_anchor)
             .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
         if !advanced {
+            let current = self.anchor.read_state()
+                .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?;
             return Err(PersistentTrustStoreError::AnchorMismatch {
-                stored: stored_sequence,
-                anchored: self.anchor.read_sequence()
-                    .map_err(|_| PersistentTrustStoreError::AnchorUnavailable)?,
+                stored: stored_sequence, anchored: current.sequence,
             });
         }
         transaction.commit().map_err(persistent_storage_error)?;
@@ -448,17 +482,30 @@ mod persistent_tests {
     use std::fs;
     use std::sync::{Arc, Mutex};
 
-    #[derive(Clone, Default)]
-    struct TestAnchor(Arc<Mutex<u64>>);
+    #[derive(Clone)]
+    struct TestAnchor(Arc<Mutex<TrustAnchorState>>);
+
+    impl Default for TestAnchor {
+        fn default() -> Self {
+            Self(Arc::new(Mutex::new(TrustAnchorState {
+                sequence: 0,
+                state_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_owned(),
+            })))
+        }
+    }
 
     unsafe impl MonotonicTrustAnchor for TestAnchor {
         fn provider_id(&self) -> &'static str { "test-only-memory-anchor" }
-        fn read_sequence(&mut self) -> Result<u64, TrustAnchorError> {
-            self.0.lock().map(|value| *value).map_err(|_| TrustAnchorError::HardwareFailure)
+        fn read_state(&mut self) -> Result<TrustAnchorState, TrustAnchorError> {
+            self.0.lock().map(|value| value.clone()).map_err(|_| TrustAnchorError::HardwareFailure)
         }
-        fn compare_and_advance(&mut self, expected: u64, next: u64) -> Result<bool, TrustAnchorError> {
+        fn compare_and_advance(
+            &mut self, expected: &TrustAnchorState, next: TrustAnchorState,
+        ) -> Result<bool, TrustAnchorError> {
             let mut value = self.0.lock().map_err(|_| TrustAnchorError::HardwareFailure)?;
-            if *value != expected || next != expected.saturating_add(1) { return Ok(false); }
+            if *value != *expected || next.sequence != expected.sequence.saturating_add(1) {
+                return Ok(false);
+            }
             *value = next;
             Ok(true)
         }
