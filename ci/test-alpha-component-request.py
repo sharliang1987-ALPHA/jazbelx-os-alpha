@@ -104,6 +104,34 @@ class ComponentRequestTests(unittest.TestCase):
         with self.assertRaises(ComponentRequestError):
             normalize_request(payload)
 
+    def test_validates_pure_operation_mapping(self):
+        payload = valid_payload()
+        payload["interface"] = {
+            "name": "ProjectStore",
+            "functions": [
+                {"name": "is_valid", "params": [{"name": "project_id", "type": "u64"}], "result": "bool"}
+            ],
+        }
+        payload["operations"] = [
+            {"function": "is_valid", "kind": "is_nonzero", "params": ["project_id"]}
+        ]
+        spec = normalize_request(payload)
+        self.assertEqual(spec["operations"][0]["kind"], "is_nonzero")
+
+    def test_rejects_operation_signature_mismatch(self):
+        payload = valid_payload()
+        payload["interface"] = {
+            "name": "ProjectStore",
+            "functions": [
+                {"name": "is_valid", "params": [{"name": "project_id", "type": "u64"}], "result": "u64"}
+            ],
+        }
+        payload["operations"] = [
+            {"function": "is_valid", "kind": "is_nonzero", "params": ["project_id"]}
+        ]
+        with self.assertRaises(ComponentRequestError):
+            normalize_request(payload)
+
     def test_loads_bounded_json_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "request.json"
