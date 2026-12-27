@@ -21,6 +21,7 @@ pub enum CgroupError {
     InvalidDelegatedRoot,
     MissingController(String),
     InvalidComponentId,
+    InvalidPolicy,
     ScopeCollision,
     ReadbackMismatch(&'static str),
     ScopeNotEmpty,
@@ -74,7 +75,7 @@ impl CgroupV2Manager {
             return Err(CgroupError::InvalidComponentId);
         }
         let plan = policy.cgroup_v2_plan()
-            .map_err(|_| CgroupError::InvalidComponentId)?;
+            .map_err(|_| CgroupError::InvalidPolicy)?;
         let sequence = NEXT_SCOPE_ID.fetch_add(1, Ordering::Relaxed);
         let name = format!("alpha-{}-{}-{}", component_id, std::process::id(), sequence);
         let path = self.delegated_root.join(name);
