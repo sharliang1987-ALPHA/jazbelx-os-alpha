@@ -165,6 +165,25 @@ fn constant_time_equal(left: &[u8; 32], right: &[u8; 32]) -> bool {
     left.iter().zip(right.iter()).fold(0u8, |difference, (a, b)| difference | (a ^ b)) == 0
 }
 
+/// Hashes bounded in-memory trust metadata with the same kernel SHA-256 backend
+/// used for component artifacts. No userspace/software fallback is provided.
+pub(crate) fn kernel_sha256_bytes(bytes: &[u8]) -> Result<String, ArtifactVerificationError> {
+    #[cfg(target_os = "linux")]
+    {
+        let (socket, operation) = KernelSha256::new()?;
+        operation.send(bytes, false)?;
+        let digest = operation.finish()?;
+        drop(operation);
+        drop(socket);
+        Ok(encode_digest(&digest))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = bytes;
+        Err(ArtifactVerificationError::KernelHashUnavailable)
+    }
+}
+
 fn encode_digest(digest: &[u8; 32]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut output = String::with_capacity(64);
