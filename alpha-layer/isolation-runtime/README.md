@@ -349,8 +349,9 @@ local dependency graph but still requires Cargo validation.
 The `admission` module introduces an explicit admission decision after profile resolution.
 It requires an `ArtifactVerification` token produced by `verify_artifact_sha256`; callers
 can no longer supply a digest string plus an `artifact_integrity_verified` boolean. The
-admission digest is derived directly from that token. It also checks the independent
-publisher-signature result, exact component identity and class, requested-versus-granted
+admission digest is derived directly from that token. It also requires a non-forgeable publisher-signature token bound to the same artifact
+digest, manifest component ID and manifest version, then checks exact component identity
+and class, requested-versus-granted
 capabilities, required kernel preflight evidence, and verified cgroup, seccomp, namespace,
 filesystem, privilege-drop and process-tree controls.
 
@@ -360,8 +361,9 @@ component ID, artifact digest, profile ID/version and component class; callers c
 these fields but cannot construct a permit directly.
 
 The evidence constructor is crate-private by design. Its artifact-integrity input is now
-a non-forgeable verifier token; signature and isolation booleans still require future
-trusted producers inside the crate and must not be populated from caller assertions. The
+a non-forgeable verifier token; isolation booleans still require future trusted producers inside the crate and must not
+be populated from caller assertions. The signature token is currently impossible to mint
+in production because the Ed25519 backend is deliberately unavailable. The
 module does not validate publisher signatures, install seccomp, create namespaces,
 configure cgroups, drop privileges or supervise process trees. It is not yet connected to ProcessSupervisor
 and does not launch anything.
@@ -408,3 +410,25 @@ no component is authorized by this module.
 Five unit tests cover digest parsing, mismatch, the known SHA-256 vector for `abc`,
 symlink rejection and directory rejection. They are source-only and have not been
 compiled or executed on the target kernel.
+
+
+## Publisher trust store and signature contract (source implemented; cryptography unavailable)
+
+The `signature` module defines a bounded in-memory publisher key store for Ed25519
+public keys, exact 32-byte key validation, stable key IDs, active/revoked status and
+one-way revocation. Key rotation uses a new key ID; a revoked key cannot be reactivated.
+The detached signature envelope is bound to the artifact SHA-256, component ID and
+component version using a domain-separated canonical message format.
+
+Admission no longer accepts a publisher-signature boolean. It requires a private
+`SignatureVerification` token and checks that its digest, component ID and version
+match the independently verified artifact and manifest. The token cannot be constructed
+by external callers. Unit tests use a clearly test-only constructor solely to exercise
+the admission gate; it is not compiled into production builds.
+
+**Critical limitation:** no audited Ed25519 implementation is present in the offline
+dependency set. `verify_component_signature` therefore always fails closed for an
+active key with `CryptographicBackendUnavailable`; it never mints a production
+verification token. Unknown keys, revoked keys, malformed digest/identity/version and
+wrong signature lengths are rejected before backend invocation. No publisher signature
+is currently accepted and no component can become executable through this contract.
