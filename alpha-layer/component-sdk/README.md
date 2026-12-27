@@ -448,3 +448,12 @@ This module is deliberately read-only. It does not create target directories, co
 The source is opened without following a final symbolic link. Copying is streamed through file descriptors; the source is checked for stability, the copied bytes are hashed, and the destination is independently reopened and hashed. The artifact, store receipt, temporary directory and containing directory are synchronized before the temporary directory is renamed to its immutable destination. Existing version destinations are refused. A cooperative exclusive store lock serializes ALPHA store operations.
 
 The result is `STORED_INACTIVE`. It does not change the active pointer, alter the component lifecycle ledger, grant permissions, start services, or execute component code. This is a filesystem store primitive, not yet an end-to-end atomic activation transaction. The active-pointer compare-and-swap and recovery/rollback coordinator remain separate work. Four tests are defined in `ci/test-alpha-component-store.py`; they have not yet been executed.
+
+
+## Independent verification of immutable inactive storage
+
+`alpha_component_store_verify.py` independently checks a stored version against the durable transaction journal. It requires the transaction to remain `VERIFIED`, validates the store receipt schema and its SHA-256, binds transaction ID, component ID, version and plan digest, and streams the stored artifact through SHA-256 again. The artifact must be a regular read-only file and its size and digest must match the receipt and content-addressed directory name.
+
+The verifier is read-only. It does not repair files, change transaction state, update an active pointer, grant capabilities, activate a service or execute stored code. Its success result is `STORED_INACTIVE_VERIFIED`, not `ACTIVE`.
+
+Four tests are defined in `ci/test-alpha-component-store-verify.py`: successful store-and-verify, stored-artifact tampering, non-VERIFIED transaction rejection and missing-store rejection. These tests have not yet been executed.
