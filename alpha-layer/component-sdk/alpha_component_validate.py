@@ -136,9 +136,9 @@ def validate_component(root: str | Path) -> ValidationReport:
     if lockfile.stat().st_size > MAX_CARGO_BYTES:
         raise ComponentValidationError("Cargo.lock exceeds its size limit.")
     lock_data = _read_toml(lockfile, MAX_CARGO_BYTES)
-    if set(lock_data) != {"version", "package"} or lock_data.get("version") != 4:
+    if set(lock_data) not in ({"version"}, {"version", "package"}) or lock_data.get("version") != 4:
         raise ComponentValidationError("Cargo.lock must use the exact version 4 schema.")
-    lock_packages = lock_data.get("package")
+    lock_packages = lock_data.get("package", [])
     if not isinstance(lock_packages, list):
         raise ComponentValidationError("Cargo.lock package inventory is invalid.")
 
@@ -212,7 +212,8 @@ def validate_component(root: str | Path) -> ValidationReport:
             raise ComponentValidationError("Local dependency names must be unique.")
         if current_name in expected and expected[current_name] != (current_version, tuple(sorted(direct_names))):
             raise ComponentValidationError("Conflicting local dependency identities are not permitted.")
-        expected[current_name] = (current_version, tuple(sorted(direct_names)))
+        if current_root != project or direct_names:
+            expected[current_name] = (current_version, tuple(sorted(direct_names)))
 
     actual: dict[str, tuple[str, tuple[str, ...]]] = {}
     for entry in lock_packages:
