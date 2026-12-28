@@ -34,14 +34,14 @@ while time.time() < deadline:
         time.sleep(0.2)
         try: s.recv(4096)
         except (socket.timeout, BlockingIOError): pass
-        s.sendall(("screendump " + output + "\\n").encode())
+        s.sendall(("screendump " + output + "\n").encode())
         time.sleep(0.5)
         try: response = s.recv(4096).decode(errors="replace")
         except (socket.timeout, BlockingIOError): response = ""
         s.close()
         if os.path.isfile(output) and os.path.getsize(output) > 1000:
             data = open(output, "rb").read()
-            match = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
+            match = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
             if not match:
                 print("[FAIL] Captura no es un PPM P6 válido: " + output); sys.exit(1)
             pixels = data[match.end():]
@@ -83,7 +83,7 @@ import socket, sys, time
 s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(3); s.connect(sys.argv[1])
 try: s.recv(4096)
 except socket.timeout: pass
-s.sendall(b"sendkey ret\\n"); time.sleep(0.2)
+s.sendall(b"sendkey ret\n"); time.sleep(0.2)
 try: s.recv(4096)
 except socket.timeout: pass
 s.close()
