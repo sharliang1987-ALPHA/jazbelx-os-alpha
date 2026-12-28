@@ -14,11 +14,14 @@
       <action name="Execute"><command>/usr/bin/python3 /usr/lib/alpha/system_monitor.py</command></action>
     </item>
     <separator/>
+    <item label="Explorador de archivos">
+      <action name="Execute"><command>pcmanfm</command></action>
+    </item>
+    <item label="Lanzador de aplicaciones">
+      <action name="Execute"><command>rofi -show drun</command></action>
+    </item>
     <item label="Instalar ALPHA OS">
       <action name="Execute"><command>pkexec calamares</command></action>
-    </item>
-    <item label="Todas las aplicaciones">
-      <action name="Execute"><command>rofi -show drun</command></action>
     </item>
     <separator/>
     <item label="Reconfigurar Openbox"><action name="Reconfigure"/></item>
