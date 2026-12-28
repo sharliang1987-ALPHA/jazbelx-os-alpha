@@ -1,2 +1,3 @@
 Controlled ISO build request: physical-boot diagnostic entry added; normal boot parameters unchanged. Request 2026-12-16T06:30Z.
 Controlled candidate ISO build from implementation branch after green validation. BIOS+UEFI QEMU verification required; no production release. Request 2026-12-28.
+Retry candidate ISO after replacing Actions artifact upload with draft release asset delivery; preserve BIOS/UEFI QEMU validation. Request 2026-12-28.
