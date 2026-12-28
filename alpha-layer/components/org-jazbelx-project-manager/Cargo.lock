@@ -8,5 +8,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "alpha-component-abi"
+version = "0.1.0"
+
+[[package]]
 name = "alpha-storage-contract"
 version = "0.1.0"
+dependencies = [
+ "alpha-component-abi",
+]
