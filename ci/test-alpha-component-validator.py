@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for fail-closed ALPHA component manifest validation."""
+import os
 import shutil
 import sys
 import tempfile
@@ -48,6 +49,62 @@ class ComponentValidatorTests(unittest.TestCase):
         p=self.project/"Cargo.toml"
         p.write_text(p.read_text()+chr(10)+'[dependencies]'+chr(10)+'serde = "1"'+chr(10))
         with self.assertRaises(ComponentValidationError): validate_component(self.project)
+
+    def test_trusted_sdk_local_path_dependency_is_accepted_when_fully_locked(self):
+        with tempfile.TemporaryDirectory(dir=SDK) as dependency_dir:
+            dependency = Path(dependency_dir)
+            (dependency / "src").mkdir()
+            (dependency / "src" / "lib.rs").write_text("pub fn contract() {}")
+            (dependency / "Cargo.toml").write_text(
+                '[package]\\nname = "alpha-test-contract"\\nversion = "0.1.0"\\n'
+                'edition = "2021"\\nlicense = "UNLICENSED"\\n\\n'
+                '[lib]\\ncrate-type = ["rlib"]\\n'
+            )
+            relative = os.path.relpath(dependency, self.project)
+            cargo = self.project / "Cargo.toml"
+            cargo.write_text(cargo.read_text() + f'\\n[dependencies]\\nalpha-test-contract = {{ path = "{relative}" }}\\n')
+            (self.project / "Cargo.lock").write_text(
+                'version = 4\\n\\n[[package]]\\nname = "alpha_example_component"\\n'
+                'version = "0.1.0"\\ndependencies = ["alpha-test-contract"]\\n\\n'
+                '[[package]]\\nname = "alpha-test-contract"\\nversion = "0.1.0"\\n'
+            )
+            report = validate_component(self.project)
+            self.assertTrue(report.lockfile_present)
+
+    def test_local_path_dependency_outside_sdk_is_rejected(self):
+        with tempfile.TemporaryDirectory() as external_dir:
+            dependency = Path(external_dir)
+            (dependency / "Cargo.toml").write_text(
+                '[package]\\nname = "alpha-test-contract"\\nversion = "0.1.0"\\n'
+                'edition = "2021"\\nlicense = "UNLICENSED"\\n\\n'
+                '[lib]\\ncrate-type = ["rlib"]\\n'
+            )
+            relative = os.path.relpath(dependency, self.project)
+            cargo = self.project / "Cargo.toml"
+            cargo.write_text(cargo.read_text() + f'\\n[dependencies]\\nalpha-test-contract = {{ path = "{relative}" }}\\n')
+            with self.assertRaises(ComponentValidationError):
+                validate_component(self.project)
+
+    def test_git_dependency_is_rejected(self):
+        cargo = self.project / "Cargo.toml"
+        cargo.write_text(cargo.read_text() + '\\n[dependencies]\\nalpha-test-contract = { git = "https://example.invalid/repo" }\\n')
+        with self.assertRaises(ComponentValidationError):
+            validate_component(self.project)
+
+    def test_incomplete_local_dependency_lock_graph_is_rejected(self):
+        with tempfile.TemporaryDirectory(dir=SDK) as dependency_dir:
+            dependency = Path(dependency_dir)
+            (dependency / "Cargo.toml").write_text(
+                '[package]\\nname = "alpha-test-contract"\\nversion = "0.1.0"\\n'
+                'edition = "2021"\\nlicense = "UNLICENSED"\\n\\n'
+                '[lib]\\ncrate-type = ["rlib"]\\n'
+            )
+            relative = os.path.relpath(dependency, self.project)
+            cargo = self.project / "Cargo.toml"
+            cargo.write_text(cargo.read_text() + f'\\n[dependencies]\\nalpha-test-contract = {{ path = "{relative}" }}\\n')
+            (self.project / "Cargo.lock").write_text("version = 4\\n")
+            with self.assertRaises(ComponentValidationError):
+                validate_component(self.project)
 
     def test_missing_lockfile_is_rejected(self):
         (self.project/"Cargo.lock").unlink()
