@@ -1,6 +1,7 @@
 """Static, fail-closed validation for ALPHA native component projects."""
 from __future__ import annotations
 import argparse
+import os
 import re
 import tomllib
 from dataclasses import dataclass
@@ -154,7 +155,7 @@ def validate_component(root: str | Path) -> ValidationReport:
         current_root = current_root.resolve(strict=True)
         if current_root in visited:
             continue
-        if not current_root.is_relative_to(sdk_root):
+        if current_root != project and not current_root.is_relative_to(sdk_root):
             raise ComponentValidationError("Local Cargo dependency escapes the trusted ALPHA component SDK.")
         visited.add(current_root)
         current_manifest = _read_toml(current_root / "Cargo.toml", MAX_CARGO_BYTES)
@@ -189,10 +190,12 @@ def validate_component(root: str | Path) -> ValidationReport:
                 raise ComponentValidationError("Local dependency path is missing or cannot be resolved.") from exc
             if not resolved.is_dir() or not resolved.is_relative_to(sdk_root):
                 raise ComponentValidationError("Local Cargo dependency must resolve inside the trusted ALPHA component SDK.")
-            probe = candidate
-            while probe != sdk_root and probe != probe.parent:
+            probe = Path(os.path.abspath(candidate))
+            while probe != probe.parent:
                 if probe.is_symlink():
                     raise ComponentValidationError("Local Cargo dependency path must not traverse symbolic links.")
+                if probe == sdk_root:
+                    break
                 probe = probe.parent
             dependency_manifest = _read_toml(resolved / "Cargo.toml", MAX_CARGO_BYTES)
             dependency_package = dependency_manifest.get("package")
