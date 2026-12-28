@@ -1,1 +1,2 @@
 Controlled ISO build request: desktop session correction. PCManFM profile path and launch profile are aligned; readiness requires visible X11 windows for PCManFM desktop and Tint2 panel using xdotool; QEMU BIOS/UEFI tests require both visibility markers and a valid desktop screenshot. Do not publish unless all checks pass. Request 2026-12-28.
+Package-list correction: grub-pc-bin and grub-efi-amd64-bin verified in both core and installer. Re-run preflight and BIOS/UEFI visual checks. Request 2026-12-28.
