@@ -99,7 +99,7 @@ commit = source.index("transaction.commit().map_err(persistent_storage_error)?;"
 assert advance < commit, "ordinary storage must never commit before protected anchor advances"
 assert "kernel_sha256_bytes(&bytes)" in source
 assert "AnchorDigestMismatch" in source
-assert "not security evidence" in readme.lower()
+assert "this is not security evidence" in " ".join(readme.lower().split())
 assert "No hardware-backed" in readme
 print("publisher trust anchor static checks passed")
 
