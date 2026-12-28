@@ -410,7 +410,7 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          mapfile -t isos < <(find . -maxdepth 1 -type f \\( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \\) -print)
+          mapfile -t isos < <(find . -maxdepth 1 -type f \( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \) -print)
           test "${#isos[@]}" -eq 1
           iso="${isos[0]}"
           checksum="${iso}.sha256"
