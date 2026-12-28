@@ -53,7 +53,9 @@ class ConversationScopeTests(unittest.TestCase):
         self.assertIn("stable project identity", prompt)
 
     def test_cross_chat_memory_requires_authorized_retrieval_and_provenance(self):
-        prompt = MODULE.CONVERSATION_SYSTEM_PROMPT.lower()
+        # Prompt prose is intentionally wrapped across lines; compare semantic
+        # text after collapsing whitespace rather than requiring one source line.
+        prompt = " ".join(MODULE.CONVERSATION_SYSTEM_PROMPT.lower().split())
         self.assertIn("earlier chats belonging to the same user", prompt)
         self.assertIn("authorized durable memory", prompt)
         self.assertIn("never invent memories", prompt)
