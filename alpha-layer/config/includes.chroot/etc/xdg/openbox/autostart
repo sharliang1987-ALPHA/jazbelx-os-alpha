@@ -1,25 +1,65 @@
-# ALPHA OS desktop session
-if command -v feh >/dev/null 2>&1; then
+#!/bin/sh
+# ALPHA OS desktop session. Start every visible desktop component explicitly.
+
+if command -v feh >/dev/null 2>&1 && [ -r /usr/share/backgrounds/alpha-os-wallpaper.png ]; then
   feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png &
 fi
-if command -v nm-applet >/dev/null 2>&1; then
-  nm-applet &
-fi
-if command -v tint2 >/dev/null 2>&1; then
-  tint2 &
-fi
-# PolicyKit authentication agent for Openbox (pkexec approval dialogs).
-if command -v lxpolkit >/dev/null 2>&1; then
-  lxpolkit &
+
+# Desktop manager: provides desktop background, icons and right-click menu.
+if command -v pcmanfm >/dev/null 2>&1; then
+  pcmanfm --desktop --profile=alpha >/tmp/alpha-pcmanfm.log 2>&1 &
+  pcmanfm_pid=$!
+  for attempt in $(seq 1 15); do
+    kill -0 "$pcmanfm_pid" 2>/dev/null && break
+    sleep 1
+  done
+  if kill -0 "$pcmanfm_pid" 2>/dev/null; then
+    logger -t alpha-os-desktop "ALPHA_OS_PCFM_DESKTOP_READY"
+  else
+    logger -p user.err -t alpha-os-desktop "ALPHA_OS_PCFM_DESKTOP_FAILED"
+  fi
+else
+  logger -p user.err -t alpha-os-desktop "ALPHA_OS_PCFM_MISSING"
 fi
 
-# CI evidence: Openbox actually executed its desktop autostart.
+# Bottom panel: explicitly load the ALPHA panel configuration.
+if command -v tint2 >/dev/null 2>&1; then
+  tint2 -c /etc/xdg/tint2/tint2rc >/tmp/alpha-tint2.log 2>&1 &
+  tint2_pid=$!
+  for attempt in $(seq 1 15); do
+    kill -0 "$tint2_pid" 2>/dev/null && break
+    sleep 1
+  done
+  if kill -0 "$tint2_pid" 2>/dev/null; then
+    logger -t alpha-os-desktop "ALPHA_OS_TINT2_PANEL_READY"
+  else
+    logger -p user.err -t alpha-os-desktop "ALPHA_OS_TINT2_PANEL_FAILED"
+  fi
+else
+  logger -p user.err -t alpha-os-desktop "ALPHA_OS_TINT2_MISSING"
+fi
+
+if command -v nm-applet >/dev/null 2>&1; then
+  nm-applet >/tmp/alpha-network-applet.log 2>&1 &
+fi
+if command -v lxpolkit >/dev/null 2>&1; then
+  lxpolkit >/tmp/alpha-polkit-agent.log 2>&1 &
+fi
+
+# Live-media evidence is independent from desktop readiness.
 if [ -r /run/live/medium/live/filesystem.squashfs ]; then
   logger -t alpha-os-live-media "ALPHA_LIVE_MEDIA_SQUASHFS_READY"
 else
   logger -p user.err -t alpha-os-live-media "ALPHA_LIVE_MEDIA_SQUASHFS_MISSING"
 fi
-logger -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_READY"
+
+# Emit session-ready only after both visible desktop components are alive.
+if pgrep -x pcmanfm >/dev/null 2>&1 && pgrep -x tint2 >/dev/null 2>&1; then
+  logger -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_READY"
+else
+  logger -p user.err -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_INCOMPLETE"
+fi
+
 if [ -x /usr/bin/python3 ] && [ -f /usr/lib/alpha/activity_log.py ]; then
-  /usr/bin/python3 /usr/lib/alpha/activity_log.py system openbox "Sesión gráfica Openbox iniciada" >/dev/null 2>&1 || true
+  /usr/bin/python3 /usr/lib/alpha/activity_log.py system openbox "Sesión gráfica ALPHA iniciada" >/dev/null 2>&1 || true
 fi
