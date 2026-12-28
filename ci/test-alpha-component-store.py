@@ -37,6 +37,11 @@ class ComponentStoreTests(unittest.TestCase):
             "status": "STAGED_NOT_INSTALLED", "component_id": "org.alpha.demo",
             "version": "1.0.0", "plan_sha256": "a"*64,
             "staging_path": str(self.stage), "artifact_sha256": self.digest,
+            "entries": [{
+                "path": "payload/component.bin",
+                "size": len(self.artifact),
+                "sha256": self.digest,
+            }],
             "permissions_granted": False, "activation_performed": False,
             "install_permitted": False,
         }
