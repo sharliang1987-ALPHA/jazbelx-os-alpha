@@ -1,0 +1,4 @@
+# ALPHA OS low-memory profile. zram keeps compressed swap in RAM.
+ALGO=lz4
+PERCENT=50
+PRIORITY=100
