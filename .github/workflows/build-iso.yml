@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-amd64:
@@ -396,22 +396,37 @@ jobs:
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
 
-      # Keep the large ISO only when build, media validation, and BIOS/UEFI
-      # QEMU boot checks all pass. Failed attempts must not consume gigabytes.
-      - name: Upload validated ISO and checksum
+      # Publish the validated candidate as a DRAFT GitHub release asset.
+      # This avoids Actions artifact storage quota, which is separate from release assets.
+      # The release remains unpublished until a maintainer reviews and publishes it.
+      - name: Publish validated ISO as draft release
         if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: jazbelx-os-alpha-0.2-iso
-          path: |
-            jazbelx-os-alpha/build/*.iso
-            jazbelx-os-alpha/build/*.iso.sha256
-          if-no-files-found: error
-          retention-days: 3
+        shell: bash
+        working-directory: jazbelx-os-alpha/build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          mapfile -t isos < <(find . -maxdepth 1 -type f \\( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \\) -print)
+          test "${#isos[@]}" -eq 1
+          iso="${isos[0]}"
+          checksum="${iso}.sha256"
+          test -s "${iso}"
+          test -s "${checksum}"
+          sha256sum -c "${checksum}"
+          tag="alpha-os-0.2.0-rc.${RUN_NUMBER}.${RUN_ATTEMPT}"
+          gh release create "${tag}" "${iso}" "${checksum}" \\
+            --repo "${GH_REPO}" \\
+            --title "JAZBELX OS Alpha 0.2.0 RC ${RUN_NUMBER}.${RUN_ATTEMPT}" \\
+            --notes "Candidata de desarrollo. Arranque BIOS y UEFI comprobado en QEMU. No es una versión de producción ni implica validación en hardware físico. SHA-256 incluido como archivo adjunto." \\
+            --draft --prerelease
 
-      # On failures, retain only compact evidence needed to diagnose the boot.
-      - name: Upload compact boot diagnostics
-        if: failure()
+      # Optional diagnostics: failure to store logs must not invalidate a tested ISO.
+      - name: Upload compact boot diagnostics (best effort)
+        if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
