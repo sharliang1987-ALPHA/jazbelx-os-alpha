@@ -6,7 +6,15 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "installer/calamares-alpha/modules"
-MODULE_ROOT = Path("/usr/lib/x86_64-linux-gnu/calamares/modules")
+MODULE_ROOT_CANDIDATES = (
+    Path("/usr/lib/x86_64-linux-gnu/calamares/modules"),
+    Path("/usr/lib/calamares/modules"),
+    Path("/usr/lib/aarch64-linux-gnu/calamares/modules"),
+)
+MODULE_ROOT = next(
+    (candidate for candidate in MODULE_ROOT_CANDIDATES if candidate.is_dir()),
+    MODULE_ROOT_CANDIDATES[0],
+)
 
 PAIRS = {
     "unpackfs": CONFIG / "unpackfs.conf",
