@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -114,6 +115,40 @@ class ComponentStageTests(unittest.TestCase):
                     package_path=malicious, plan=self.plan, staging_root=self.staging)
         self.assertEqual(list(self.staging.iterdir()), [])
         self.assertFalse((self.base / "escape.txt").exists())
+
+    def test_rejects_symlink_zip_entry(self):
+        malicious = self.base / "symlink.zip"
+        with zipfile.ZipFile(malicious, "w", compression=zipfile.ZIP_STORED) as archive:
+            for name, data in self.entries.items():
+                archive.writestr(name, data)
+            link = zipfile.ZipInfo("source/linked-file")
+            link.create_system = 3
+            link.external_attr = (stat.S_IFLNK | 0o777) << 16
+            archive.writestr(link, "target")
+        inspection = dict(self.inspection)
+        inspection["package_entries"] = len(self.entries) + 1
+        with patch.object(stage, "inspect_package", return_value=inspection):
+            with self.assertRaises(stage.StageError):
+                stage.stage_verified_package(
+                    package_path=malicious, plan=self.plan, staging_root=self.staging)
+        self.assertEqual(list(self.staging.iterdir()), [])
+
+    def test_rejects_fifo_zip_entry(self):
+        malicious = self.base / "fifo.zip"
+        with zipfile.ZipFile(malicious, "w", compression=zipfile.ZIP_STORED) as archive:
+            for name, data in self.entries.items():
+                archive.writestr(name, data)
+            special = zipfile.ZipInfo("source/fifo")
+            special.create_system = 3
+            special.external_attr = (stat.S_IFIFO | 0o600) << 16
+            archive.writestr(special, b"")
+        inspection = dict(self.inspection)
+        inspection["package_entries"] = len(self.entries) + 1
+        with patch.object(stage, "inspect_package", return_value=inspection):
+            with self.assertRaises(stage.StageError):
+                stage.stage_verified_package(
+                    package_path=malicious, plan=self.plan, staging_root=self.staging)
+        self.assertEqual(list(self.staging.iterdir()), [])
 
     def test_rejects_activation_claim_in_plan(self):
         self.plan["permissions_granted"] = True
