@@ -1,63 +1,101 @@
 #!/bin/sh
-# ALPHA OS desktop session. Start every visible desktop component explicitly.
+# ALPHA OS desktop session bootstrap.
+# Keep this script non-blocking: Openbox must remain responsive even if a
+# desktop helper fails. Every failure is written to the system journal and a
+# per-user log so it can be diagnosed from the next boot.
 
-if command -v feh >/dev/null 2>&1 && [ -r /usr/share/backgrounds/alpha-os-wallpaper.png ]; then
-  feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png &
-fi
+set +e
+LOG_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/alpha"
+mkdir -p "$LOG_DIR" 2>/dev/null || LOG_DIR=/tmp
+SESSION_LOG="$LOG_DIR/desktop-session.log"
 
-# Desktop manager: provides desktop background, icons and right-click menu.
-if command -v pcmanfm >/dev/null 2>&1; then
-  pcmanfm --desktop --profile=alpha >/tmp/alpha-pcmanfm.log 2>&1 &
+log() {
+  printf '%s %s\n' "$(date '+%F %T' 2>/dev/null)" "$*" >> "$SESSION_LOG"
+  logger -t alpha-os-desktop -- "$*" 2>/dev/null || true
+}
+
+start_wallpaper() {
+  if command -v feh >/dev/null 2>&1 && [ -r /usr/share/backgrounds/alpha-os-wallpaper.png ]; then
+    feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png >>"$SESSION_LOG" 2>&1 &
+    log "wallpaper launcher started"
+  else
+    log "wallpaper unavailable; retaining Openbox background"
+  fi
+}
+
+start_pcmanfm() {
+  command -v pcmanfm >/dev/null 2>&1 || { log "ERROR: pcmanfm is not installed"; return 1; }
+
+  # Try the ALPHA profile first, then fall back to PCManFM's default profile.
+  pcmanfm --desktop --profile=alpha >>"$SESSION_LOG" 2>&1 &
   pcmanfm_pid=$!
-  for attempt in $(seq 1 15); do
-    kill -0 "$pcmanfm_pid" 2>/dev/null && break
-    sleep 1
-  done
+  sleep 3
   if kill -0 "$pcmanfm_pid" 2>/dev/null; then
-    logger -t alpha-os-desktop "ALPHA_OS_PCFM_DESKTOP_READY"
-  else
-    logger -p user.err -t alpha-os-desktop "ALPHA_OS_PCFM_DESKTOP_FAILED"
+    log "ALPHA_OS_PCFM_DESKTOP_READY pid=$pcmanfm_pid profile=alpha"
+    return 0
   fi
-else
-  logger -p user.err -t alpha-os-desktop "ALPHA_OS_PCFM_MISSING"
-fi
 
-# Bottom panel: explicitly load the ALPHA panel configuration.
-if command -v tint2 >/dev/null 2>&1; then
-  tint2 -c /etc/xdg/tint2/tint2rc >/tmp/alpha-tint2.log 2>&1 &
+  log "WARN: PCManFM alpha profile exited; retrying with default profile"
+  pcmanfm --desktop >>"$SESSION_LOG" 2>&1 &
+  pcmanfm_pid=$!
+  sleep 3
+  if kill -0 "$pcmanfm_pid" 2>/dev/null; then
+    log "ALPHA_OS_PCFM_DESKTOP_READY pid=$pcmanfm_pid profile=default"
+    return 0
+  fi
+
+  log "ERROR: ALPHA_OS_PCFM_DESKTOP_FAILED"
+  return 1
+}
+
+start_tint2() {
+  command -v tint2 >/dev/null 2>&1 || { log "ERROR: tint2 is not installed"; return 1; }
+
+  if [ -r /etc/xdg/tint2/tint2rc ]; then
+    tint2 -c /etc/xdg/tint2/tint2rc >>"$SESSION_LOG" 2>&1 &
+  else
+    log "WARN: ALPHA tint2 config missing; using default config"
+    tint2 >>"$SESSION_LOG" 2>&1 &
+  fi
   tint2_pid=$!
-  for attempt in $(seq 1 15); do
-    kill -0 "$tint2_pid" 2>/dev/null && break
-    sleep 1
-  done
+  sleep 3
   if kill -0 "$tint2_pid" 2>/dev/null; then
-    logger -t alpha-os-desktop "ALPHA_OS_TINT2_PANEL_READY"
-  else
-    logger -p user.err -t alpha-os-desktop "ALPHA_OS_TINT2_PANEL_FAILED"
+    log "ALPHA_OS_TINT2_PANEL_READY pid=$tint2_pid"
+    return 0
   fi
-else
-  logger -p user.err -t alpha-os-desktop "ALPHA_OS_TINT2_MISSING"
-fi
 
+  log "ERROR: ALPHA_OS_TINT2_PANEL_FAILED"
+  return 1
+}
+
+start_wallpaper
+pcfm_ok=0
+tint2_ok=0
+start_pcmanfm && pcfm_ok=1
+start_tint2 && tint2_ok=1
+
+# Optional desktop helpers must never prevent the desktop from appearing.
 if command -v nm-applet >/dev/null 2>&1; then
-  nm-applet >/tmp/alpha-network-applet.log 2>&1 &
+  nm-applet >>"$SESSION_LOG" 2>&1 &
+  log "network applet launched"
 fi
 if command -v lxpolkit >/dev/null 2>&1; then
-  lxpolkit >/tmp/alpha-polkit-agent.log 2>&1 &
+  lxpolkit >>"$SESSION_LOG" 2>&1 &
+  log "polkit agent launched"
 fi
 
-# Live-media evidence is independent from desktop readiness.
 if [ -r /run/live/medium/live/filesystem.squashfs ]; then
-  logger -t alpha-os-live-media "ALPHA_LIVE_MEDIA_SQUASHFS_READY"
+  log "ALPHA_LIVE_MEDIA_SQUASHFS_READY"
 else
-  logger -p user.err -t alpha-os-live-media "ALPHA_LIVE_MEDIA_SQUASHFS_MISSING"
+  log "WARN: ALPHA_LIVE_MEDIA_SQUASHFS_MISSING"
 fi
 
-# Emit session-ready only after both visible desktop components are alive.
-if pgrep -x pcmanfm >/dev/null 2>&1 && pgrep -x tint2 >/dev/null 2>&1; then
-  logger -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_READY"
+# Report complete only after the visible components survived their startup
+# grace period. Do not confuse a bare process-exists check with readiness.
+if [ "$pcfm_ok" -eq 1 ] && [ "$tint2_ok" -eq 1 ]; then
+  log "ALPHA_OS_OPENBOX_SESSION_READY"
 else
-  logger -p user.err -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_INCOMPLETE"
+  log "ERROR: ALPHA_OS_OPENBOX_SESSION_INCOMPLETE pcmanfm=$pcfm_ok tint2=$tint2_ok"
 fi
 
 if [ -x /usr/bin/python3 ] && [ -f /usr/lib/alpha/activity_log.py ]; then
