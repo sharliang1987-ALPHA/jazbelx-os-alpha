@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   # Controlled one-shot build trigger: only changes to this marker start an ISO build.
   push:
-    branches: [main]
+    branches: [main, "implementation/alpha-model-engine-contract-v1"]
     paths:
-      - 'ci/iso-build-trigger'
+      - "ci/iso-build-trigger"
 
 concurrency:
   group: jazbelx-os-alpha-iso-${{ github.ref }}
