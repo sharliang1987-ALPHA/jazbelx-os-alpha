@@ -15,7 +15,7 @@ partition = (MODULES / "partition.conf").read_text(encoding="utf-8")
 readme = (BASE / "README.md").read_text(encoding="utf-8")
 configs = {name: yaml.safe_load((MODULES / name).read_text(encoding="utf-8"))
            for name in ("users.conf", "displaymanager.conf", "unpackfs.conf",
-                        "remove-live-autologin.conf", "remove-installer-from-target.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf")}
+                        "remove-live-autologin.conf", "remove-installer-from-target.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "mount.conf")}
 settings_data = yaml.safe_load(settings)
 partition_data = yaml.safe_load(partition)
 
@@ -97,7 +97,7 @@ workflow = (ROOT / ".github/workflows/build-iso.yml").read_text(encoding="utf-8"
 require("alpha-installer.list.chroot" in workflow, "ISO workflow includes the Calamares package list")
 require("workflow_dispatch:" in workflow and "paths:" in workflow and "ci/iso-build-trigger" in workflow, "ISO build supports manual dispatch and a narrowly scoped marker-only push trigger")
 require((ROOT / "ci/iso-build-trigger").is_file(), "controlled ISO build trigger marker exists")
-for rel in ("etc/calamares/settings.conf", "etc/calamares/modules/partition.conf", "etc/calamares/modules/users.conf", "etc/calamares/modules/displaymanager.conf", "etc/calamares/modules/unpackfs.conf", "etc/calamares/modules/bootloader.conf", "etc/calamares/modules/remove-live-autologin.conf", "etc/calamares/branding/alpha/branding.desc"):
+for rel in ("etc/calamares/settings.conf", "etc/calamares/modules/partition.conf", "etc/calamares/modules/users.conf", "etc/calamares/modules/displaymanager.conf", "etc/calamares/modules/unpackfs.conf", "etc/calamares/modules/bootloader.conf", "etc/calamares/modules/mount.conf", "etc/calamares/modules/remove-live-autologin.conf", "etc/calamares/branding/alpha/branding.desc"):
     require((ROOT / "alpha-layer/config/includes.chroot" / rel).is_file(), "ISO overlay contains " + rel)
 launcher = (ROOT / "alpha-layer/config/includes.chroot/usr/share/applications/calamares-install-debian.desktop").read_text(encoding="utf-8")
 require("Name=Install ALPHA OS" in launcher and "Exec=pkexec calamares" in launcher, "ISO overlay replaces Debian installer launcher with ALPHA branding")
@@ -129,7 +129,7 @@ require((overlay / "etc/calamares/settings.conf").read_text(encoding="utf-8") ==
 require((BASE / "partition.conf").read_text(encoding="utf-8") == partition, "legacy partition prototype and active module config remain synchronized")
 require((overlay / "etc/calamares/branding/alpha/branding.desc").read_text(encoding="utf-8") == (BASE / "branding/alpha/branding.desc").read_text(encoding="utf-8"), "ISO overlay branding descriptor matches validated ALPHA branding")
 require((overlay / "etc/calamares/branding/alpha/alpha-mark.svg").read_bytes() == (BASE / "branding/alpha/alpha-mark.svg").read_bytes(), "ISO overlay includes the exact ALPHA branding logo")
-for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "remove-installer-from-target.conf", "packages.conf", "grubcfg.conf", "fstab.conf"):
+for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "remove-installer-from-target.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "mount.conf"):
     require((overlay / "etc/calamares/modules" / name).read_text(encoding="utf-8") == (MODULES / name).read_text(encoding="utf-8"), "ISO overlay module matches validated " + name)
 overlay_packages = {line.strip() for line in (ROOT / "alpha-layer/config/package-lists/alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")}
 require(overlay_packages == packages, "ISO installer package list exactly matches validated dependency list")

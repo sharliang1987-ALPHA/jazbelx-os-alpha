@@ -22,7 +22,7 @@ PAIRS = {
     "grubcfg": CONFIG / "grubcfg.conf",
     "fstab": CONFIG / "fstab.conf",
     "displaymanager": CONFIG / "displaymanager.conf",
-    "mount": Path("/etc/calamares/modules/mount.conf"),
+    "mount": CONFIG / "mount.conf",
     "bootloader": CONFIG / "bootloader.conf",
 }
 
