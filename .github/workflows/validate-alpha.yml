@@ -128,15 +128,23 @@ jobs:
           sh ci/validate-alpha-model-engine.sh
 
       - name: Install Calamares schemas and desktop test dependencies
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
-          APT_OPTS=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-')
-          if ! apt-cache show calamares >/dev/null 2>&1; then
+          APT_OPTS=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-')
+          installed=false
+          for attempt in 1 2 3; do
+            echo "Calamares dependency installation attempt ${attempt}/3"
             sudo apt-get "${APT_OPTS[@]}" update
-          fi
-          sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y --no-install-recommends calamares python3-tk python3-yaml python3-jsonschema
+            if sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y --no-install-recommends calamares python3-tk python3-yaml python3-jsonschema; then
+              installed=true
+              break
+            fi
+            echo "Package mirror was inconsistent; refreshing indexes before retry."
+            sleep 3
+          done
+          test "${installed}" = true
           dpkg-query -W -f='${Status} ${Version}\n' calamares
           test -s /usr/lib/x86_64-linux-gnu/calamares/modules/unpackfs/unpackfs.schema.yaml
           test -s /usr/lib/x86_64-linux-gnu/calamares/modules/bootloader/bootloader.schema.yaml
