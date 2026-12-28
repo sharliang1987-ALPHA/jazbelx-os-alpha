@@ -4,6 +4,7 @@ lightdm
 lightdm-gtk-greeter
 openbox
 tint2
+pcmanfm
 rofi
 network-manager
 network-manager-gnome
