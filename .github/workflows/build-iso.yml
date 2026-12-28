@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   # Controlled one-shot build trigger: only changes to this marker start an ISO build.
   push:
-    branches: [main, "implementation/alpha-model-engine-contract-v1"]
+    branches: [main, "implementation/alpha-model-engine-contract-v1", "fix/desktop-session-207"]
     paths:
       - "ci/iso-build-trigger"
 
