@@ -59,11 +59,35 @@ except zipfile.BadZipFile as exc:
 
 core_path = OVERLAY / "config/package-lists/alpha-core.list.chroot"
 hardware_path = OVERLAY / "config/package-lists/alpha-hardware.list.chroot"
+installer_path = OVERLAY / "config/package-lists/alpha-installer.list.chroot"
 greeter_path = OVERLAY / "config/includes.chroot/etc/lightdm/lightdm-gtk-greeter.conf"
-if not core_path.is_file() or not hardware_path.is_file() or not greeter_path.is_file():
-    fail("Falta una lista de paquetes Alpha/hardware o la configuración GTK Greeter")
+if not core_path.is_file() or not hardware_path.is_file() or not installer_path.is_file() or not greeter_path.is_file():
+    fail("Falta una lista de paquetes Alpha/instalador/hardware o la configuración GTK Greeter")
 core = core_path.read_text(encoding="utf-8")
 hardware = active_lines(hardware_path.read_text(encoding="utf-8")).splitlines()
+installer_packages = active_lines(installer_path.read_text(encoding="utf-8")).splitlines()
+core_packages = active_lines(core).splitlines()
+for package in ("grub-pc-bin", "grub-efi-amd64-bin"):
+    if package not in core_packages or package not in installer_packages:
+        fail(f"El paquete de arranque {package} debe estar declarado en core e installer")
+if any(item.startswith("ngrub-") for item in core_packages + installer_packages):
+    fail("Se detectó un nombre de paquete GRUB inválido con prefijo n")
+if "zram-tools" not in core_packages:
+    fail("Falta zram-tools para equipos con memoria limitada")
+zram_config = OVERLAY / "config/includes.chroot/etc/default/zramswap"
+sysctl_config = OVERLAY / "config/includes.chroot/etc/sysctl.d/90-alpha-low-memory.conf"
+profile_module = OVERLAY / "config/includes.chroot/usr/lib/alpha/performance_profile.py"
+if not zram_config.is_file() or not sysctl_config.is_file() or not profile_module.is_file():
+    fail("Falta la configuración de zRAM, VM o el clasificador de rendimiento ALPHA")
+zram_text = active_lines(zram_config.read_text(encoding="utf-8"))
+sysctl_text = active_lines(sysctl_config.read_text(encoding="utf-8"))
+for setting in ("ALGO=lz4", "PERCENT=50", "PRIORITY=100"):
+    if setting not in zram_text.splitlines():
+        fail(f"Configuración zRAM incompleta: {setting}")
+for setting in ("vm.swappiness=100", "vm.vfs_cache_pressure=100", "vm.page-cluster=0"):
+    if setting not in sysctl_text.splitlines():
+        fail(f"Ajuste de memoria ALPHA ausente: {setting}")
+print("[PASS] Perfil ALPHA Lite: GRUB válido, zRAM y VM ajustada para hardware limitado")
 greeter = greeter_path.read_text(encoding="utf-8")
 qemu_test = TEST.read_text(encoding="utf-8")
 if "validate-efi-pe.py" not in qemu_test:
