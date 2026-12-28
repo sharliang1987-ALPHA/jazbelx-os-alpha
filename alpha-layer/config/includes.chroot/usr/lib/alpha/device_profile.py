@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
+from performance_profile import classify_profile
+
 
 def _read(path: Path) -> str | None:
     try:
@@ -121,6 +123,22 @@ def _connectivity(sys_root: Path) -> dict:
     return {"interfaces": interfaces, "metered": None}
 
 
+def _storage(sys_root: Path) -> dict:
+    rotational = []
+    excluded = ("loop", "ram", "zram", "dm-", "md")
+    for item in sorted((sys_root / "class/block").glob("*")):
+        if item.name.startswith(excluded) or (item / "partition").exists():
+            continue
+        value = _read(item / "queue/rotational")
+        if value in ("0", "1"):
+            rotational.append(value == "1")
+    return {
+        "device_count": len(rotational),
+        "rotational_devices": sum(rotational),
+        "has_rotational_storage": any(rotational) if rotational else None,
+    }
+
+
 def collect_profile(root: str | Path = "/", *, proc_root: str | Path | None = None,
                     sys_root: str | Path | None = None) -> dict:
     """Collect only capability/health metadata; never reads unique hardware IDs."""
@@ -130,6 +148,9 @@ def collect_profile(root: str | Path = "/", *, proc_root: str | Path | None = No
     chassis = _chassis_class(sysfs)
     inputs = _input_capabilities(sysfs, proc)
     battery = _battery(sysfs)
+    memory = _memory_kib(proc)
+    storage = _storage(sysfs)
+    logical_cores = os.cpu_count()
     if chassis is None:
         if inputs["touch"]:
             chassis = "tablet"
@@ -142,7 +163,11 @@ def collect_profile(root: str | Path = "/", *, proc_root: str | Path | None = No
         "profile_timestamp": datetime.now(timezone.utc).isoformat(),
         "device_class": chassis,
         "platform": {"os": "linux", "architecture": platform.machine() or "unknown"},
-        "compute": {"cpu_logical_cores": os.cpu_count(), "memory": _memory_kib(proc)},
+        "compute": {"cpu_logical_cores": logical_cores, "memory": memory},
+        "storage": storage,
+        "performance_profile": classify_profile(
+            memory["total_bytes"], logical_cores, storage["has_rotational_storage"]
+        ),
         "graphics": {"adapters": _graphics(sysfs), "display": _display(sysfs)},
         "input": inputs,
         "power": battery,
