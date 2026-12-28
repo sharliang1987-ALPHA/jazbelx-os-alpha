@@ -24,6 +24,8 @@ grub-pc-bin
 grub-efi-amd64-bin
 efibootmgr
 python3
+# Memory compression for low-RAM systems.
+zram-tools
 python3-tk
 accountsservice
 polkitd
