@@ -62,7 +62,7 @@ class ComponentValidatorTests(unittest.TestCase):
             )
             relative = os.path.relpath(dependency, self.project)
             cargo = self.project / "Cargo.toml"
-            cargo.write_text(cargo.read_text() + f'\n[dependencies]\nalpha-test-contract = {{ path = "{relative}" }}\n')
+            cargo.write_text(cargo.read_text() + f'alpha-test-contract = {{ path = "{relative}" }}\n')
             (self.project / "Cargo.lock").write_text(
                 'version = 4\n\n[[package]]\nname = "alpha_example_component"\n'
                 'version = "0.1.0"\ndependencies = ["alpha-test-contract"]\n\n'
@@ -81,13 +81,13 @@ class ComponentValidatorTests(unittest.TestCase):
             )
             relative = os.path.relpath(dependency, self.project)
             cargo = self.project / "Cargo.toml"
-            cargo.write_text(cargo.read_text() + f'\n[dependencies]\nalpha-test-contract = {{ path = "{relative}" }}\n')
+            cargo.write_text(cargo.read_text() + f'alpha-test-contract = {{ path = "{relative}" }}\n')
             with self.assertRaises(ComponentValidationError):
                 validate_component(self.project)
 
     def test_git_dependency_is_rejected(self):
         cargo = self.project / "Cargo.toml"
-        cargo.write_text(cargo.read_text() + '\n[dependencies]\nalpha-test-contract = { git = "https://example.invalid/repo" }\n')
+        cargo.write_text(cargo.read_text() + 'alpha-test-contract = { git = "https://example.invalid/repo" }\n')
         with self.assertRaises(ComponentValidationError):
             validate_component(self.project)
 
@@ -101,7 +101,7 @@ class ComponentValidatorTests(unittest.TestCase):
             )
             relative = os.path.relpath(dependency, self.project)
             cargo = self.project / "Cargo.toml"
-            cargo.write_text(cargo.read_text() + f'\n[dependencies]\nalpha-test-contract = {{ path = "{relative}" }}\n')
+            cargo.write_text(cargo.read_text() + f'alpha-test-contract = {{ path = "{relative}" }}\n')
             (self.project / "Cargo.lock").write_text("version = 4\n")
             with self.assertRaises(ComponentValidationError):
                 validate_component(self.project)
