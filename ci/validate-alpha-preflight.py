@@ -155,6 +155,14 @@ if "ALPHA_OS_OPENBOX_SESSION_READY" not in overlay_autostart:
     fail("El autostart Alpha no registra el marcador de sesión Openbox esperado por QEMU")
 if "ALPHA_OS_OPENBOX_SESSION_READY" not in qemu_test:
     fail("La prueba QEMU no espera el marcador de sesión real Openbox")
+if "pcmanfm --desktop --profile=alpha" in overlay_autostart:
+    fail("PCManFM no debe depender de un perfil alpha no provisionado")
+for required in ("pcmanfm --desktop", "pgrep -u", "supervise_desktop", "ALPHA_OS_PCFM_DESKTOP_READY", "ALPHA_OS_TINT2_PANEL_READY"):
+    if required not in overlay_autostart:
+        fail(f"El arranque de escritorio no contiene la protección requerida: {required}")
+if "procps" not in core_packages:
+    fail("Falta procps, requerido para comprobar y supervisar procesos del escritorio")
+print("[PASS] El escritorio usa el perfil PCManFM estándar y supervisa PCManFM/Tint2")
 print("[PASS] El autostart Alpha y la prueba QEMU comparten el marcador Openbox")
 
 # El workflow normaliza la lista de paquetes después del preflight y antes del build.
