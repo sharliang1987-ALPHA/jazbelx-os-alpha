@@ -56,17 +56,17 @@ class ComponentValidatorTests(unittest.TestCase):
             (dependency / "src").mkdir()
             (dependency / "src" / "lib.rs").write_text("pub fn contract() {}")
             (dependency / "Cargo.toml").write_text(
-                '[package]\\nname = "alpha-test-contract"\\nversion = "0.1.0"\\n'
-                'edition = "2021"\\nlicense = "UNLICENSED"\\n\\n'
-                '[lib]\\ncrate-type = ["rlib"]\\n'
+                '[package]\nname = "alpha-test-contract"\nversion = "0.1.0"\n'
+                'edition = "2021"\nlicense = "UNLICENSED"\n\n'
+                '[lib]\ncrate-type = ["rlib"]\n'
             )
             relative = os.path.relpath(dependency, self.project)
             cargo = self.project / "Cargo.toml"
-            cargo.write_text(cargo.read_text() + f'\\n[dependencies]\\nalpha-test-contract = {{ path = "{relative}" }}\\n')
+            cargo.write_text(cargo.read_text() + f'\n[dependencies]\nalpha-test-contract = {{ path = "{relative}" }}\n')
             (self.project / "Cargo.lock").write_text(
-                'version = 4\\n\\n[[package]]\\nname = "alpha_example_component"\\n'
-                'version = "0.1.0"\\ndependencies = ["alpha-test-contract"]\\n\\n'
-                '[[package]]\\nname = "alpha-test-contract"\\nversion = "0.1.0"\\n'
+                'version = 4\n\n[[package]]\nname = "alpha_example_component"\n'
+                'version = "0.1.0"\ndependencies = ["alpha-test-contract"]\n\n'
+                '[[package]]\nname = "alpha-test-contract"\nversion = "0.1.0"\n'
             )
             report = validate_component(self.project)
             self.assertTrue(report.lockfile_present)
@@ -75,19 +75,19 @@ class ComponentValidatorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as external_dir:
             dependency = Path(external_dir)
             (dependency / "Cargo.toml").write_text(
-                '[package]\\nname = "alpha-test-contract"\\nversion = "0.1.0"\\n'
-                'edition = "2021"\\nlicense = "UNLICENSED"\\n\\n'
-                '[lib]\\ncrate-type = ["rlib"]\\n'
+                '[package]\nname = "alpha-test-contract"\nversion = "0.1.0"\n'
+                'edition = "2021"\nlicense = "UNLICENSED"\n\n'
+                '[lib]\ncrate-type = ["rlib"]\n'
             )
             relative = os.path.relpath(dependency, self.project)
             cargo = self.project / "Cargo.toml"
-            cargo.write_text(cargo.read_text() + f'\\n[dependencies]\\nalpha-test-contract = {{ path = "{relative}" }}\\n')
+            cargo.write_text(cargo.read_text() + f'\n[dependencies]\nalpha-test-contract = {{ path = "{relative}" }}\n')
             with self.assertRaises(ComponentValidationError):
                 validate_component(self.project)
 
     def test_git_dependency_is_rejected(self):
         cargo = self.project / "Cargo.toml"
-        cargo.write_text(cargo.read_text() + '\\n[dependencies]\\nalpha-test-contract = { git = "https://example.invalid/repo" }\\n')
+        cargo.write_text(cargo.read_text() + '\n[dependencies]\nalpha-test-contract = { git = "https://example.invalid/repo" }\n')
         with self.assertRaises(ComponentValidationError):
             validate_component(self.project)
 
@@ -95,14 +95,14 @@ class ComponentValidatorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=SDK) as dependency_dir:
             dependency = Path(dependency_dir)
             (dependency / "Cargo.toml").write_text(
-                '[package]\\nname = "alpha-test-contract"\\nversion = "0.1.0"\\n'
-                'edition = "2021"\\nlicense = "UNLICENSED"\\n\\n'
-                '[lib]\\ncrate-type = ["rlib"]\\n'
+                '[package]\nname = "alpha-test-contract"\nversion = "0.1.0"\n'
+                'edition = "2021"\nlicense = "UNLICENSED"\n\n'
+                '[lib]\ncrate-type = ["rlib"]\n'
             )
             relative = os.path.relpath(dependency, self.project)
             cargo = self.project / "Cargo.toml"
-            cargo.write_text(cargo.read_text() + f'\\n[dependencies]\\nalpha-test-contract = {{ path = "{relative}" }}\\n')
-            (self.project / "Cargo.lock").write_text("version = 4\\n")
+            cargo.write_text(cargo.read_text() + f'\n[dependencies]\nalpha-test-contract = {{ path = "{relative}" }}\n')
+            (self.project / "Cargo.lock").write_text("version = 4\n")
             with self.assertRaises(ComponentValidationError):
                 validate_component(self.project)
 
