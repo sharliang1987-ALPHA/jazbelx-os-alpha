@@ -3,9 +3,11 @@
 import importlib.util
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/device_profile.py"
+sys.path.insert(0, str(SOURCE.parent))
 spec = importlib.util.spec_from_file_location("alpha_device_profile", SOURCE)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -21,6 +23,7 @@ class DeviceProfileTests(unittest.TestCase):
         (sysfs / "class/input").mkdir(parents=True)
         (sysfs / "class/power_supply").mkdir(parents=True)
         (sysfs / "class/drm").mkdir(parents=True)
+        (sysfs / "class/block").mkdir(parents=True)
         (sysfs / "class/net").mkdir(parents=True)
         (proc / "meminfo").write_text("MemTotal: 4096000 kB\nMemAvailable: 2048000 kB\n")
         if chassis is not None:
@@ -62,6 +65,16 @@ class DeviceProfileTests(unittest.TestCase):
             profile = module.collect_profile(proc_root=proc, sys_root=sysfs)
         self.assertEqual(profile["device_class"], "laptop")
         self.assertEqual(profile["power"]["percent"], 73)
+
+    def test_rotational_disk_selects_lite_profile(self):
+        temp, proc, sysfs = self.make_roots(chassis=3)
+        disk = sysfs / "class/block/sda"
+        (disk / "queue").mkdir(parents=True)
+        (disk / "queue/rotational").write_text("1")
+        with temp:
+            profile = module.collect_profile(proc_root=proc, sys_root=sysfs)
+        self.assertEqual(profile["storage"]["rotational_devices"], 1)
+        self.assertEqual(profile["performance_profile"], "lite")
 
     def test_profile_does_not_expose_device_identifiers(self):
         temp, proc, sysfs = self.make_roots(chassis=3)
