@@ -34,7 +34,7 @@ def main() -> None:
             "lifecycle error must be exported")
     require("stop/destroy the component" in SOURCE,
             "Runtime quiescence obligation must be documented in code")
-    require("three additional lifecycle tests" in README,
+    require("three additional lifecycle tests" in " ".join(README.split()),
             "README must document lifecycle coverage")
     print("PASS: StorageHost lifecycle static contract (13 assertions)")
 
