@@ -216,9 +216,10 @@ def validate_component(root: str | Path) -> ValidationReport:
 
     actual: dict[str, tuple[str, tuple[str, ...]]] = {}
     for entry in lock_packages:
-        if not isinstance(entry, dict) or set(entry) != {"name", "version", "dependencies"}:
+        if not isinstance(entry, dict) or set(entry) not in ({"name", "version"}, {"name", "version", "dependencies"}):
             raise ComponentValidationError("Cargo.lock contains an external or unsupported package record.")
-        entry_name, entry_version, entry_dependencies = entry["name"], entry["version"], entry["dependencies"]
+        entry_name, entry_version = entry["name"], entry["version"]
+        entry_dependencies = entry.get("dependencies", [])
         if not isinstance(entry_name, str) or not isinstance(entry_version, str) or not isinstance(entry_dependencies, list):
             raise ComponentValidationError("Cargo.lock package fields are invalid.")
         if any(not isinstance(dep, str) for dep in entry_dependencies):
