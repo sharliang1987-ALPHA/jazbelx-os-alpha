@@ -27,6 +27,7 @@ efibootmgr
 python3
 # Memory compression for low-RAM systems.
 zram-tools
+procps
 python3-tk
 accountsservice
 polkitd
