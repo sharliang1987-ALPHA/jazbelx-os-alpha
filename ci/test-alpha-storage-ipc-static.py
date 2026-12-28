@@ -36,8 +36,10 @@ def main() -> None:
             "broker API must be exported")
     require("identity is never accepted from frame bytes" in README,
             "README must state the identity trust boundary")
-    require("No Unix-domain socket" in README,
-            "README must not imply transport server is implemented")
+    require("No multi-client worker pool" in README,
+            "README must disclose the transport worker-pool limitation")
+    require("not a process supervisor or sandbox" in README,
+            "README must distinguish IPC transport from process isolation")
     require("broker_returns_permission_denied_for_ungranted_authenticated_component" in IPC,
             "missing negative authorization broker test")
     require("broker_executes_put_and_read_using_session_identity" in IPC,
