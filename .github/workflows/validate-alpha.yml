@@ -127,12 +127,19 @@ jobs:
           cargo test --manifest-path alpha-layer/components/org-jazbelx-project-manager/Cargo.toml
           sh ci/validate-alpha-model-engine.sh
 
-      - name: Install Tkinter for desktop module tests
+      - name: Install Calamares schemas and desktop test dependencies
+        timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' install -y calamares python3-tk python3-yaml
+          APT_OPTS=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-')
+          if ! apt-cache show calamares >/dev/null 2>&1; then
+            sudo apt-get "${APT_OPTS[@]}" update
+          fi
+          sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y --no-install-recommends calamares python3-tk python3-yaml python3-jsonschema
+          dpkg-query -W -f='${Status} ${Version}\n' calamares
+          test -s /usr/lib/x86_64-linux-gnu/calamares/modules/unpackfs/unpackfs.schema.yaml
+          test -s /usr/lib/x86_64-linux-gnu/calamares/modules/bootloader/bootloader.schema.yaml
 
       - name: Validate project overlay and desktop packaging
         shell: bash
