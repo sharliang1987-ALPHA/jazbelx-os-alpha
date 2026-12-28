@@ -79,7 +79,8 @@ run_boot() {
   echo "[INFO] Iniciando prueba QEMU $mode (hasta 10 minutos)"
   setsid timeout --signal=TERM --kill-after=10s 600s xvfb-run -a qemu-system-x86_64 \
     -machine accel=tcg \
-    -m 2048 \
+    -cpu core2duo -smp 2 \
+    -m 3072 \
     -display sdl \
     -monitor "unix:$monitor,server,nowait" \
     -serial "file:$log" \
