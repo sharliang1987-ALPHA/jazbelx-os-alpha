@@ -1,9 +1,7 @@
 #!/bin/sh
-# ALPHA OS desktop session bootstrap.
-# Keep this script non-blocking: Openbox must remain responsive even if a
-# desktop helper fails. Every failure is written to the system journal and a
-# per-user log so it can be diagnosed from the next boot.
-
+# ALPHA OS: resilient Openbox desktop bootstrap.
+# PCManFM is started with its standard profile to avoid a missing custom-profile
+# directory leaving the wallpaper visible but no desktop icons.
 set +e
 LOG_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/alpha"
 mkdir -p "$LOG_DIR" 2>/dev/null || LOG_DIR=/tmp
@@ -14,58 +12,99 @@ log() {
   logger -t alpha-os-desktop -- "$*" 2>/dev/null || true
 }
 
+# Ensure a usable PCManFM desktop profile exists for the live user.
+PCMANFM_CONFIG="$HOME/.config/pcmanfm/LXDE"
+mkdir -p "$PCMANFM_CONFIG" 2>/dev/null
+if [ ! -s "$PCMANFM_CONFIG/desktop-items-0.conf" ]; then
+  cat > "$PCMANFM_CONFIG/desktop-items-0.conf" <<'EOF'
+[*]
+wallpaper_mode=stretch
+wallpaper_common=1
+wallpaper=/usr/share/backgrounds/alpha-os-wallpaper.png
+desktop_bg=#101827
+desktop_fg=#eaf4ff
+desktop_shadow=#000000
+desktop_font=Sans 10
+show_wm_menu=1
+show_documents=1
+show_trash=1
+show_mounts=1
+EOF
+fi
+
 start_wallpaper() {
   if command -v feh >/dev/null 2>&1 && [ -r /usr/share/backgrounds/alpha-os-wallpaper.png ]; then
     feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png >>"$SESSION_LOG" 2>&1 &
-    log "wallpaper launcher started"
+    log "wallpaper configured"
   else
-    log "wallpaper unavailable; retaining Openbox background"
+    log "WARN: wallpaper file or feh unavailable"
   fi
 }
 
 start_pcmanfm() {
   command -v pcmanfm >/dev/null 2>&1 || { log "ERROR: pcmanfm is not installed"; return 1; }
 
-  # Try the ALPHA profile first, then fall back to PCManFM's default profile.
-  pcmanfm --desktop --profile=alpha >>"$SESSION_LOG" 2>&1 &
-  pcmanfm_pid=$!
-  sleep 3
-  if kill -0 "$pcmanfm_pid" 2>/dev/null; then
-    log "ALPHA_OS_PCFM_DESKTOP_READY pid=$pcmanfm_pid profile=alpha"
-    return 0
+  # Do not use a custom profile: the live user may not have that profile
+  # directory yet. PCManFM can daemonize, so never test only the launcher PID.
+  if ! pgrep -u "$(id -u)" -x pcmanfm >/dev/null 2>&1; then
+    pcmanfm --desktop >>"$SESSION_LOG" 2>&1 &
+  else
+    pcmanfm --desktop >>"$SESSION_LOG" 2>&1 &
   fi
 
-  log "WARN: PCManFM alpha profile exited; retrying with default profile"
-  pcmanfm --desktop >>"$SESSION_LOG" 2>&1 &
-  pcmanfm_pid=$!
-  sleep 3
-  if kill -0 "$pcmanfm_pid" 2>/dev/null; then
-    log "ALPHA_OS_PCFM_DESKTOP_READY pid=$pcmanfm_pid profile=default"
-    return 0
-  fi
-
-  log "ERROR: ALPHA_OS_PCFM_DESKTOP_FAILED"
+  attempt=0
+  while [ "$attempt" -lt 12 ]; do
+    if pgrep -u "$(id -u)" -x pcmanfm >/dev/null 2>&1; then
+      log "ALPHA_OS_PCFM_DESKTOP_READY"
+      return 0
+    fi
+    attempt=$((attempt + 1))
+    sleep 1
+  done
+  log "ERROR: ALPHA_OS_PCFM_DESKTOP_FAILED after 12 seconds"
   return 1
 }
 
 start_tint2() {
   command -v tint2 >/dev/null 2>&1 || { log "ERROR: tint2 is not installed"; return 1; }
-
-  if [ -r /etc/xdg/tint2/tint2rc ]; then
-    tint2 -c /etc/xdg/tint2/tint2rc >>"$SESSION_LOG" 2>&1 &
-  else
-    log "WARN: ALPHA tint2 config missing; using default config"
-    tint2 >>"$SESSION_LOG" 2>&1 &
+  if ! pgrep -u "$(id -u)" -x tint2 >/dev/null 2>&1; then
+    if [ -r /etc/xdg/tint2/tint2rc ]; then
+      tint2 -c /etc/xdg/tint2/tint2rc >>"$SESSION_LOG" 2>&1 &
+    else
+      tint2 >>"$SESSION_LOG" 2>&1 &
+    fi
   fi
-  tint2_pid=$!
-  sleep 3
-  if kill -0 "$tint2_pid" 2>/dev/null; then
-    log "ALPHA_OS_TINT2_PANEL_READY pid=$tint2_pid"
-    return 0
-  fi
-
-  log "ERROR: ALPHA_OS_TINT2_PANEL_FAILED"
+  attempt=0
+  while [ "$attempt" -lt 12 ]; do
+    if pgrep -u "$(id -u)" -x tint2 >/dev/null 2>&1; then
+      log "ALPHA_OS_TINT2_PANEL_READY"
+      return 0
+    fi
+    attempt=$((attempt + 1))
+    sleep 1
+  done
+  log "ERROR: ALPHA_OS_TINT2_PANEL_FAILED after 12 seconds"
   return 1
+}
+
+# Restart helpers if they exit unexpectedly. Keep the supervisor detached so
+# Openbox can finish loading its menu and remain responsive.
+supervise_desktop() {
+  while :; do
+    if ! pgrep -u "$(id -u)" -x pcmanfm >/dev/null 2>&1; then
+      log "WARN: PCManFM disappeared; restarting desktop"
+      pcmanfm --desktop >>"$SESSION_LOG" 2>&1 &
+    fi
+    if ! pgrep -u "$(id -u)" -x tint2 >/dev/null 2>&1; then
+      log "WARN: Tint2 disappeared; restarting panel"
+      if [ -r /etc/xdg/tint2/tint2rc ]; then
+        tint2 -c /etc/xdg/tint2/tint2rc >>"$SESSION_LOG" 2>&1 &
+      else
+        tint2 >>"$SESSION_LOG" 2>&1 &
+      fi
+    fi
+    sleep 10
+  done
 }
 
 start_wallpaper
@@ -74,7 +113,6 @@ tint2_ok=0
 start_pcmanfm && pcfm_ok=1
 start_tint2 && tint2_ok=1
 
-# Optional desktop helpers must never prevent the desktop from appearing.
 if command -v nm-applet >/dev/null 2>&1; then
   nm-applet >>"$SESSION_LOG" 2>&1 &
   log "network applet launched"
@@ -90,14 +128,13 @@ else
   log "WARN: ALPHA_LIVE_MEDIA_SQUASHFS_MISSING"
 fi
 
-# Report complete only after the visible components survived their startup
-# grace period. Do not confuse a bare process-exists check with readiness.
 if [ "$pcfm_ok" -eq 1 ] && [ "$tint2_ok" -eq 1 ]; then
   log "ALPHA_OS_OPENBOX_SESSION_READY"
 else
   log "ERROR: ALPHA_OS_OPENBOX_SESSION_INCOMPLETE pcmanfm=$pcfm_ok tint2=$tint2_ok"
 fi
 
+supervise_desktop &
 if [ -x /usr/bin/python3 ] && [ -f /usr/lib/alpha/activity_log.py ]; then
   /usr/bin/python3 /usr/lib/alpha/activity_log.py system openbox "Sesión gráfica ALPHA iniciada" >/dev/null 2>&1 || true
 fi
