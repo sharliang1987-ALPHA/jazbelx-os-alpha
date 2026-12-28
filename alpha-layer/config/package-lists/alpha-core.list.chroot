@@ -22,8 +22,8 @@ sudo
 cryptsetup
 cryptsetup-initramfs
 keyutils
-ngrub-pc-bin
-ngrub-efi-amd64-bin
+grub-pc-bin
+grub-efi-amd64-bin
 efibootmgr
 python3
 # Memory compression for low-RAM systems.
