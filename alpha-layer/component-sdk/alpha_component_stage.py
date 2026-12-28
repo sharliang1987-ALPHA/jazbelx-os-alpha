@@ -159,7 +159,11 @@ def stage_verified_package(*, package_path: str | Path, plan: dict,
                 mode = (info.external_attr >> 16) & 0xFFFF
                 if info.is_dir() or info.flag_bits & 0x1 or info.compress_type != zipfile.ZIP_STORED:
                     raise StageError("Unsupported ZIP entry encountered during staging.")
-                if stat.S_ISLNK(mode) or (mode and not stat.S_ISREG(mode)):
+                # ZIP producers may store only permission bits (e.g. 0o600)
+                # without a Unix file-type field. Accept that portable form, but
+                # reject any explicit type other than a regular file.
+                file_type = stat.S_IFMT(mode)
+                if stat.S_ISLNK(mode) or (file_type and file_type != stat.S_IFREG):
                     raise StageError("Non-regular ZIP entry encountered during staging.")
                 name = info.filename
                 if name == "META/manifest.json":
