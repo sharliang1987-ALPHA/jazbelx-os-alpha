@@ -159,6 +159,15 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode confirmó ALPHA_OS_OPENBOX_SESSION_READY en el journal serie"
+  for marker in ALPHA_OS_PCFM_DESKTOP_READY ALPHA_OS_TINT2_PANEL_READY; do
+    if ! grep -Fq "$marker" "$log"; then
+      echo "[FAIL] QEMU $mode no confirmó el componente visible obligatorio: $marker" >&2
+      grep -Ein 'alpha-os-desktop|PCFM|TINT2|pcmanfm|tint2|failed|error' "$log" | tail -n 120 >&2 || true
+      stop_qemu
+      return 1
+    fi
+    echo "[PASS] QEMU $mode confirmó $marker"
+  done
   live_media_ready=0
   for attempt in $(seq 1 30); do
     if grep -Fq 'ALPHA_LIVE_MEDIA_SQUASHFS_READY' "$log"; then
@@ -184,7 +193,9 @@ PYMON
   if capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" 2>&1 | tee "$LOG_DIR/$mode-desktop-capture.log"; then
     echo "[PASS] QEMU $mode guardó una captura gráfica posterior al inicio de Openbox"
   else
-    echo "[WARN] QEMU $mode no ofreció una captura gráfica legible; el arranque se valida por el marcador real de Openbox"
+    echo "[FAIL] QEMU $mode no ofreció una captura gráfica legible del escritorio; se rechaza esta ISO" >&2
+    stop_qemu
+    return 1
   fi
   stop_qemu
   echo "[PASS] QEMU $mode completó el arranque hasta el escritorio Openbox"
