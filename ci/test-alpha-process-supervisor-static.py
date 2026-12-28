@@ -48,7 +48,7 @@ def main() -> None:
     require("apply(9, limits.address_space_bytes)" in SOURCE, "address-space limit missing")
     require("setpgid(0, 0)" in SOURCE, "child process group isolation missing")
     require("kill(-pid, 9)" in SOURCE, "process-group termination missing")
-    require("target_pointer_width = \\"64\\"" in SOURCE, "rlimit ABI must be architecture-gated")
+    require('target_pointer_width = "64"' in SOURCE, "rlimit ABI must be architecture-gated")
     require('[dependencies]' in MANIFEST, "crate manifest missing")
     require("alpha_isolation_runtime::cgroup_v2" in SOURCE, "supervisor must use shared cgroup runtime")
     require("pub fn launch_in_cgroup" in SOURCE, "cgroup-backed launch API missing")
