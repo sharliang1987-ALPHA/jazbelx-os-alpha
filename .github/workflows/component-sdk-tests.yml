@@ -1,0 +1,48 @@
+name: ALPHA Component SDK tests
+
+on:
+  push:
+    branches:
+      - implementation/alpha-model-engine-contract-v1
+    paths:
+      - "alpha-layer/component-sdk/**"
+      - "ci/test-alpha-component-*.py"
+      - ".github/workflows/component-sdk-tests.yml"
+  pull_request:
+    paths:
+      - "alpha-layer/component-sdk/**"
+      - "ci/test-alpha-component-*.py"
+      - ".github/workflows/component-sdk-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alpha-component-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-validation:
+    name: Static checks and component SDK tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Compile SDK Python modules
+        run: python -m compileall -q alpha-layer/component-sdk
+
+      - name: Test operation generator
+        run: python ci/test-alpha-component-operation-generator.py
+
+      - name: Test request validation
+        run: python ci/test-alpha-component-request.py
+
+      - name: Test component development workflow
+        run: python ci/test-alpha-component-development.py
