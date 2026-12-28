@@ -418,10 +418,10 @@ jobs:
           test -s "${checksum}"
           sha256sum -c "${checksum}"
           tag="alpha-os-0.2.0-rc.${RUN_NUMBER}.${RUN_ATTEMPT}"
-          gh release create "${tag}" "${iso}" "${checksum}" \\
-            --repo "${GH_REPO}" \\
-            --title "JAZBELX OS Alpha 0.2.0 RC ${RUN_NUMBER}.${RUN_ATTEMPT}" \\
-            --notes "Candidata de desarrollo. Arranque BIOS y UEFI comprobado en QEMU. No es una versión de producción ni implica validación en hardware físico. SHA-256 incluido como archivo adjunto." \\
+          gh release create "${tag}" "${iso}" "${checksum}" \
+            --repo "${GH_REPO}" \
+            --title "JAZBELX OS Alpha 0.2.0 RC ${RUN_NUMBER}.${RUN_ATTEMPT}" \
+            --notes "Candidata de desarrollo. Arranque BIOS y UEFI comprobado en QEMU. No es una versión de producción ni implica validación en hardware físico. SHA-256 incluido como archivo adjunto." \
             --draft --prerelease
 
       # Optional diagnostics: failure to store logs must not invalidate a tested ISO.
