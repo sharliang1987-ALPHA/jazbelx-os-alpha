@@ -15,14 +15,15 @@ fonts-dejavu-core
 fonts-noto-core
 xdg-utils
 feh
+xdotool
 user-setup
 # Target-system account elevation and bootloader/cryptographic support.
 sudo
 cryptsetup
 cryptsetup-initramfs
 keyutils
-grub-pc-bin
-grub-efi-amd64-bin
+ngrub-pc-bin
+ngrub-efi-amd64-bin
 efibootmgr
 python3
 # Memory compression for low-RAM systems.
