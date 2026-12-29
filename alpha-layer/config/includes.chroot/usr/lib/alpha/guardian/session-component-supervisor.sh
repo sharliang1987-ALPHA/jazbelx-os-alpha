@@ -10,25 +10,20 @@ TIMEOUT=$(command -v timeout 2>/dev/null || true)
 XPROP=$(command -v xprop 2>/dev/null || true)
 
 probe_x11() {
-    if [ -z "$XSET" ] || [ -z "$TIMEOUT" ]; then
-        "$LOGGER" -p user.err -t alpha-session-supervisor "X11_PROBE_UNAVAILABLE"
-        return 0
-    fi
-    if [ -z "$XPROP" ]; then
-        "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_WM_PROBE_UNAVAILABLE"
-    fi
     while :; do
-        if "$TIMEOUT" 5 "$XSET" q >/dev/null 2>&1; then
+        if [ -z "$XSET" ] || [ -z "$TIMEOUT" ]; then
+            "$LOGGER" -p user.err -t alpha-session-supervisor "X11_PROBE_UNAVAILABLE"
+        elif "$TIMEOUT" 5 "$XSET" q >/dev/null 2>&1; then
             "$LOGGER" -t alpha-session-supervisor "X11_PROBE_OK"
         else
             "$LOGGER" -p user.err -t alpha-session-supervisor "X11_PROBE_FAILED"
         fi
-        if [ -n "$XPROP" ]; then
-            if "$TIMEOUT" 5 "$XPROP" -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q "window id"; then
-                "$LOGGER" -t alpha-session-supervisor "OPENBOX_WM_OK"
-            else
-                "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_WM_FAILED"
-            fi
+        if [ -z "$XPROP" ] || [ -z "$TIMEOUT" ]; then
+            "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_WM_PROBE_UNAVAILABLE"
+        elif "$TIMEOUT" 5 "$XPROP" -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q "window id"; then
+            "$LOGGER" -t alpha-session-supervisor "OPENBOX_WM_OK"
+        else
+            "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_WM_FAILED"
         fi
         sleep 15
     done
