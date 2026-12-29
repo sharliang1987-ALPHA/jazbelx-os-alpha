@@ -13,3 +13,6 @@ Preflight updated to enforce targeted visible-window lookups for PCManFM and tin
 Guardian probe latency v0.2 preflight alignment; rebuild corrected candidate only after static checks. 2026-12-29T18:45Z.
 # Rebuild: validate real ALPHA Assistant UI window and Guardian recovery independently of OCR.
 # Rebuild: fix smoke-test shell syntax and verify actual assistant window.
+
+# Explicit Guardian ISO build request from current validated branch HEAD.
+# 2026-12-29T21:20Z
