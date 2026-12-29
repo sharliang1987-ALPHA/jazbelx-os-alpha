@@ -146,6 +146,20 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
         return {"status": "booting", "components": snapshot, "missing": missing}
     reason = "desktop-components-missing:" + ",".join(missing)
     report("desktop_incomplete", components=snapshot, missing=missing, boot_age_seconds=int(age))
+    # Avoid repeatedly restarting LightDM while the previous recovery is settling.
+    cooldown_path = STATE_DIR / "desktop-recovery.json"
+    now = time.time()
+    try:
+        last_attempt = float(json.loads(cooldown_path.read_text(encoding="utf-8")).get("last_attempt", 0))
+    except (OSError, ValueError, TypeError):
+        last_attempt = 0.0
+    if now - last_attempt < 120:
+        return {"status": "recovery-cooldown", "components": snapshot, "missing": missing}
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temp = cooldown_path.with_suffix(".tmp")
+    temp.write_text(json.dumps({"last_attempt": now}) + "\n", encoding="utf-8")
+    os.chmod(temp, 0o600)
+    temp.replace(cooldown_path)
     # Restart only the display manager, and only after the boot grace period.
     # The shared per-unit hourly budget prevents an endless graphical restart loop.
     result = restart_unit("lightdm.service", policy["max_restarts_per_hour"], reason)
