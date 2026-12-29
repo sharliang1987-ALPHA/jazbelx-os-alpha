@@ -61,6 +61,42 @@ class GuardianPolicyTests(unittest.TestCase):
             self.assertEqual(args[0], ["/usr/bin/systemctl", "is-failed", "lightdm.service"])
             self.assertFalse(kwargs.get("shell", False))
 
+    def test_failed_service_restart_is_recorded_and_verified(self):
+        with tempfile.TemporaryDirectory() as directory:
+            previous_state_dir = guardian.STATE_DIR
+            guardian.STATE_DIR = Path(directory)
+            try:
+                with patch.object(guardian, "unit_state", side_effect=["failed", "not-failed"]), \
+                     patch.object(guardian, "_run_systemctl", return_value=type("Result", (), {"returncode": 0, "stderr": ""})()) as command, \
+                     patch.object(guardian.time, "sleep"):
+                    result = guardian.repair_failed_unit("lightdm.service", 2, now=1000.0)
+                self.assertEqual(result, "restart-requested")
+                command.assert_called_once_with("restart", "lightdm.service")
+                self.assertEqual(guardian._read_attempts("lightdm.service", 1001.0), [1000.0])
+            finally:
+                guardian.STATE_DIR = previous_state_dir
+
+    def test_restart_failure_is_not_reported_as_recovered(self):
+        with tempfile.TemporaryDirectory() as directory:
+            previous_state_dir = guardian.STATE_DIR
+            guardian.STATE_DIR = Path(directory)
+            try:
+                failed = type("Result", (), {"returncode": 1, "stderr": "unit failed"})()
+                with patch.object(guardian, "unit_state", return_value="failed"), \
+                     patch.object(guardian, "_run_systemctl", return_value=failed):
+                    result = guardian.repair_failed_unit("lightdm.service", 2, now=2000.0)
+                self.assertEqual(result, "restart-failed")
+                self.assertEqual(guardian._read_attempts("lightdm.service", 2001.0), [2000.0])
+            finally:
+                guardian.STATE_DIR = previous_state_dir
+
+    def test_invalid_json_policy_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            policy = Path(directory) / "policy.json"
+            policy.write_text("{invalid")
+            with self.assertRaises(json.JSONDecodeError):
+                guardian.load_policy(policy)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
