@@ -8,6 +8,35 @@ TINT2=$(command -v tint2 2>/dev/null || true)
 XSET=$(command -v xset 2>/dev/null || true)
 TIMEOUT=$(command -v timeout 2>/dev/null || true)
 XPROP=$(command -v xprop 2>/dev/null || true)
+XWININFO=$(command -v xwininfo 2>/dev/null || true)
+
+probe_tint2_window() {
+    if [ -z "$XPROP" ] || [ -z "$XWININFO" ] || [ -z "$TIMEOUT" ]; then
+        "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"
+        return
+    fi
+    client_list=$("$TIMEOUT" 5 "$XPROP" -root _NET_CLIENT_LIST 2>/dev/null) || {
+        "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"
+        return
+    }
+    window_ids=$(printf '%s\n' "$client_list" | sed -n 's/.*# //p' | tr ',' ' ')
+    for window_id in $window_ids; do
+        window_class=$("$TIMEOUT" 5 "$XPROP" -id "$window_id" WM_CLASS 2>/dev/null) || continue
+        if printf '%s\n' "$window_class" | grep -qi 'tint2'; then
+            window_info=$("$TIMEOUT" 5 "$XWININFO" -id "$window_id" 2>/dev/null) || {
+                "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"
+                return
+            }
+            if printf '%s\n' "$window_info" | grep -q 'Map State: IsViewable'; then
+                "$LOGGER" -t alpha-session-supervisor "TINT2_WINDOW_VISIBLE"
+            else
+                "$LOGGER" -p user.warning -t alpha-session-supervisor "TINT2_WINDOW_NOT_VISIBLE"
+            fi
+            return
+        fi
+    done
+    "$LOGGER" -p user.warning -t alpha-session-supervisor "TINT2_WINDOW_MISSING"
+}
 
 probe_x11() {
     while :; do
@@ -29,6 +58,7 @@ probe_x11() {
                 "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_WM_FAILED"
             fi
         fi
+        probe_tint2_window
         sleep 15
     done
 }
