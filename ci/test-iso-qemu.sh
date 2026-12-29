@@ -188,7 +188,7 @@ PYMON
   # or a non-black framebuffer. The session probe performs a real right-click.
   menu_ready=0
   for attempt in $(seq 1 120); do
-    if grep -Fq 'ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_VISIBLE' "$log"; then
+    if grep -Fq 'ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_REQUESTED' "$log"; then
       menu_ready=1
       break
     fi
