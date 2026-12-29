@@ -214,6 +214,12 @@ class GuardianPolicyTests(unittest.TestCase):
             self.assertEqual(guardian.x11_probe_status(stale_after=60, now=105), "unresponsive")
             self.assertEqual(guardian.x11_probe_status(stale_after=60, now=200), "stale")
 
+    def test_x11_probe_tool_unavailable_is_unknown(self):
+        unavailable = {"MESSAGE": "X11_PROBE_UNAVAILABLE", "__REALTIME_TIMESTAMP": "100000000"}
+        result = type("Result", (), {"returncode": 0, "stdout": json.dumps(unavailable), "stderr": ""})()
+        with patch.object(guardian, "_run", return_value=result):
+            self.assertEqual(guardian.x11_probe_status(stale_after=60, now=105), "unknown")
+
     def test_x11_probe_journal_error_is_unknown_not_failure(self):
         error = type("Result", (), {"returncode": 1, "stdout": "", "stderr": "journal unavailable"})()
         with patch.object(guardian, "_run", return_value=error):
