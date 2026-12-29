@@ -35,10 +35,14 @@ def load_policy(path: Path = POLICY_PATH) -> dict[str, Any]:
     grace = policy.get("desktop_boot_grace_seconds", 180)
     if not isinstance(grace, int) or not 60 <= grace <= 600:
         raise ValueError("desktop_boot_grace_seconds must be between 60 and 600")
+    probe_stale = policy.get("x11_probe_stale_seconds", 60)
+    if not isinstance(probe_stale, int) or not 30 <= probe_stale <= 180:
+        raise ValueError("x11_probe_stale_seconds must be between 30 and 180")
     return {
         "units": sorted(set(units)),
         "max_restarts_per_hour": limit,
         "desktop_boot_grace_seconds": grace,
+        "x11_probe_stale_seconds": probe_stale,
     }
 
 
@@ -166,8 +170,40 @@ def openbox_session_ready() -> bool:
     return openbox_session_status() == "ready"
 
 
+def x11_probe_status(stale_after: int = 60, now: float | None = None) -> str:
+    """Read the latest session-owned X11 probe; never treat journal errors as failure."""
+    try:
+        result = _run([
+            "/usr/bin/journalctl", "-b", "-t", "alpha-session-supervisor",
+            "--grep", "X11_PROBE_(OK|FAILED)", "-n", "1", "--output=json", "--no-pager",
+        ])
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if result.returncode != 0:
+        return "unknown"
+    lines = [line for line in (result.stdout or "").splitlines() if line.strip()]
+    if not lines:
+        return "missing"
+    try:
+        entry = json.loads(lines[-1])
+        message = entry.get("MESSAGE", "")
+        timestamp_us = int(entry["__REALTIME_TIMESTAMP"])
+        age = (time.time() if now is None else now) - timestamp_us / 1_000_000
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+        return "unknown"
+    if age < -5:
+        return "unknown"
+    if age > stale_after:
+        return "stale"
+    if message == "X11_PROBE_OK":
+        return "responsive"
+    if message == "X11_PROBE_FAILED":
+        return "unresponsive"
+    return "unknown"
+
+
 def desktop_snapshot() -> dict[str, bool | str]:
-    """Combine process presence with proof that Openbox autostart executed."""
+    """Combine process presence with Openbox startup and live X11 responsiveness."""
     xorg = process_present("Xorg") or process_present("Xorg.wrap")
     openbox = process_present("openbox")
     tint2 = process_present("tint2")
@@ -175,6 +211,7 @@ def desktop_snapshot() -> dict[str, bool | str]:
         "xorg": xorg,
         "openbox": openbox,
         "openbox_autostart": openbox_session_status(),
+        "x11_probe": x11_probe_status(),
         "tint2": tint2,
     }
 
@@ -232,7 +269,8 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
     age = time.monotonic() - BOOT_MONOTONIC if elapsed is None else elapsed
     snapshot = desktop_snapshot()
     unknown = [name for name, value in snapshot.items() if value == "unknown"]
-    missing = [name for name, value in snapshot.items() if value is False or value == "missing"]
+    missing = [name for name, value in snapshot.items()
+               if value is False or value in {"missing", "stale", "unresponsive"}]
     previous = _read_desktop_state()
     if unknown:
         reason = "desktop-diagnostic-uncertain:" + ",".join(unknown)
@@ -249,7 +287,8 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
     if age < policy["desktop_boot_grace_seconds"]:
         _write_desktop_state("booting")
         return {"status": "booting", "components": snapshot, "missing": missing}
-    core_missing = [name for name in ("xorg", "openbox", "openbox_autostart") if snapshot.get(name) is False or snapshot.get(name) == "missing"]
+    core_missing = [name for name in ("xorg", "openbox", "openbox_autostart", "x11_probe")
+                    if snapshot.get(name) is False or snapshot.get(name) in {"missing", "stale", "unresponsive"}]
     if not core_missing:
         # tint2 is supervised inside the logged-in Openbox session. Do not tear
         # down a healthy graphical session to repair a single panel process.
