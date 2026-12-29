@@ -13,6 +13,7 @@ wireplumber
 fonts-dejavu-core
 fonts-noto-core
 xdg-utils
+x11-xserver-utils
 feh
 user-setup
 # Target-system account elevation and bootloader/cryptographic support.
