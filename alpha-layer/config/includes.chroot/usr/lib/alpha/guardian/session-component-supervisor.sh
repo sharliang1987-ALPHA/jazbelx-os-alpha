@@ -8,6 +8,7 @@ TINT2=$(command -v tint2 2>/dev/null || true)
 XSET=$(command -v xset 2>/dev/null || true)
 TIMEOUT=$(command -v timeout 2>/dev/null || true)
 XPROP=$(command -v xprop 2>/dev/null || true)
+XRANDR=$(command -v xrandr 2>/dev/null || true)
 XWININFO=$(command -v xwininfo 2>/dev/null || true)
 OPENBOX=$(command -v openbox 2>/dev/null || true)
 
@@ -54,7 +55,7 @@ probe_display_output() {
         "$LOGGER" -p user.err -t alpha-session-supervisor "DISPLAY_OUTPUT_FAILED query-error"
         return
     }
-    if ! printf '%s\\n' "$output" | grep -q ' connected'; then
+    if ! printf '%s\n' "$output" | grep -q ' connected'; then
         # A disconnected output may be a transient modeset race; request the
         # kernel's preferred mode once before declaring the display unavailable.
         "$TIMEOUT" 5 "$XRANDR" --auto >/dev/null 2>&1 || true
@@ -63,8 +64,8 @@ probe_display_output() {
             return
         }
     fi
-    if printf '%s\\n' "$output" | grep -q ' connected' &&
-       printf '%s\\n' "$output" | grep -Eq '^[[:space:]]+[0-9]+x[0-9]+.*\\*'; then
+    if printf '%s\n' "$output" | grep -q ' connected' &&
+       printf '%s\n' "$output" | grep -Eq '^[[:space:]]+[0-9]+x[0-9]+.*\*'; then
         "$LOGGER" -t alpha-session-supervisor "DISPLAY_OUTPUT_OK"
     else
         "$LOGGER" -p user.err -t alpha-session-supervisor "DISPLAY_OUTPUT_FAILED no-active-connected-mode"
