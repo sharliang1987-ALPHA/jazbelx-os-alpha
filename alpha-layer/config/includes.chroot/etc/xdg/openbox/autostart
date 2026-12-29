@@ -6,6 +6,25 @@ fi
 if command -v feh >/dev/null 2>&1; then
   feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png &
 fi
+# PCManFM owns the desktop surface and icons. Explicitly delegate right-clicks
+# to Openbox so the configured ALPHA OS root menu is actually reachable.
+PCMANFM_PROFILE_DIR="$HOME/.config/pcmanfm/alpha"
+mkdir -p "$PCMANFM_PROFILE_DIR"
+cat > "$PCMANFM_PROFILE_DIR/desktop-items-0.conf" <<'PCMANFM'
+[*]
+wallpaper_mode=crop
+wallpaper_common=1
+wallpaper=/usr/share/backgrounds/alpha-os-wallpaper.png
+desktop_bg=#182334
+desktop_fg=#ffffff
+desktop_shadow=#182334
+desktop_font=Sans 10
+show_wm_menu=1
+sort=name;ascending;
+show_documents=1
+show_trash=1
+show_mounts=1
+PCMANFM
 if command -v nm-applet >/dev/null 2>&1; then
   nm-applet &
 fi
