@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Durable, local-session-authorized Guardian event bridge."""
+"""Durable Guardian event bridge; peer credentials restrict clients to active local sessions."""
 import json, os, socket, sqlite3, struct, subprocess, threading, time
 from pathlib import Path
 
@@ -43,7 +43,7 @@ def handle(c):
             n=q.get('limit',20)
             if type(n) is not int or not 1<=n<=50: return
             with sqlite3.connect(DB,timeout=5) as db: rows=db.execute('SELECT payload FROM pending_events ORDER BY created LIMIT ?', (n,)).fetchall()
-            f.write((json.dumps({'events':[json.loads(x[0]) for x in rows]})+'\\n').encode()); f.flush()
+            f.write((json.dumps({'events':[json.loads(x[0]) for x in rows]})+'\n').encode()); f.flush()
         elif q.get('op')=='ACK':
             eid=q.get('event_id','')
             if not isinstance(eid,str) or len(eid)!=32 or any(x not in '0123456789abcdef' for x in eid): return
@@ -62,7 +62,7 @@ def serve():
             except FileNotFoundError:
                 pass
             server.bind(str(SOCKET))
-            os.chmod(SOCKET, 0o660)
+            os.chmod(SOCKET, 0o666)
             server.listen(8)
             while True:
                 client, _ = server.accept()
