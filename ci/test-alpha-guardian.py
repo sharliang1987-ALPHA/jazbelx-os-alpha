@@ -22,6 +22,25 @@ class GuardianPolicyTests(unittest.TestCase):
         guardian.STATE_DIR = self.previous_state_dir
         self.temp.cleanup()
 
+    def test_incident_report_is_structured_and_durable(self):
+        with patch.object(guardian, "_notify_alpha", return_value="queued-no-listener") as notify:
+            guardian.report("desktop_incomplete", component="desktop", missing=["openbox"])
+        record = json.loads((guardian.STATE_DIR / "guardian-report.jsonl").read_text().splitlines()[-1])
+        self.assertEqual(record["schema"], "alpha.guardian.event.v1")
+        self.assertEqual(record["severity"], "critical")
+        self.assertEqual(record["source"], "guardian")
+        self.assertEqual(record["component"], "desktop")
+        notify.assert_called_once_with(record)
+
+    def test_recovery_event_severity_is_not_critical(self):
+        self.assertEqual(guardian._event_severity("repair_requested"), "recovery")
+        self.assertEqual(guardian._event_severity("desktop_component_degraded"), "warning")
+        self.assertEqual(guardian._event_severity("diagnostic_error"), "critical")
+
+    def test_alpha_notification_reports_missing_listener_without_losing_spool(self):
+        with patch.object(guardian.Path, "exists", return_value=False):
+            self.assertEqual(guardian._notify_alpha({"event": "test"}), "queued-no-listener")
+
     def test_policy_accepts_only_service_units(self):
         policy = Path(self.temp.name) / "policy.json"
         policy.write_text(json.dumps({"units": ["lightdm.service"], "max_restarts_per_hour": 2}))
