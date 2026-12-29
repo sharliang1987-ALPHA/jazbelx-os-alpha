@@ -19,6 +19,8 @@ on:
       - "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-guardian.service"
       - "alpha-layer/config/includes.chroot/etc/alpha-guardian/policy.json"
       - "ci/test-alpha-guardian.py"
+      - "ci/test-alpha-openbox.py"
+      - "alpha-layer/config/includes.chroot/etc/xdg/openbox/**"
       - "ci/validate-alpha-preflight.py"
       - ".github/workflows/guardian-tests.yml"
   workflow_dispatch:
