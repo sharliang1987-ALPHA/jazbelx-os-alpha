@@ -1,5 +1,6 @@
 """ALPHA AGENT API with explicit, approval-gated workflow execution."""
 from contextlib import asynccontextmanager
+import asyncio
 import hashlib
 import json
 import logging
@@ -67,6 +68,7 @@ async def lifespan(app: FastAPI):
     settings.validate_runtime()
     memory = MemoryStore(settings.database_path)
     memory_archive = MemoryArchive(settings.database_path, Path(settings.database_path).parent / "memory-archive")
+    guardian_task = None
     try:
         memory_archive.compact_due()
     except (MemoryArchiveError, OSError):
@@ -101,7 +103,23 @@ async def lifespan(app: FastAPI):
             except Exception as exc:
                 alpha_memory_gateway = None
                 memory_gateway_error = type(exc).__name__
-    yield
+    try:
+        from .guardian_client import run_guardian_receiver
+        guardian_task = asyncio.create_task(
+            run_guardian_receiver(memory_archive, token_fingerprint(settings.api_token)),
+            name="alpha-guardian-event-receiver",
+        )
+    except Exception:
+        logging.getLogger(__name__).exception("Guardian event receiver could not start")
+    try:
+        yield
+    finally:
+        if guardian_task is not None:
+            guardian_task.cancel()
+            try:
+                await guardian_task
+            except asyncio.CancelledError:
+                pass
     memory = None
     memory_archive = None
     task_queue = None
