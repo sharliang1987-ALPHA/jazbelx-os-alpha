@@ -120,6 +120,20 @@ class GuardianPolicyTests(unittest.TestCase):
         events = [call.args[0] for call in report.call_args_list]
         self.assertEqual(events.count("desktop_incomplete"), 1)
 
+    def test_tint2_only_failure_does_not_restart_lightdm(self):
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": True, "tint2": False}
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
+             patch.object(guardian, "restart_unit") as restart, \
+             patch.object(guardian, "report") as report:
+            result = guardian.check_desktop(policy, elapsed=240)
+        self.assertEqual(result["status"], "component-recovery-pending")
+        restart.assert_not_called()
+        report.assert_called_once_with(
+            "desktop_component_degraded", components=snapshot, missing=["tint2"],
+            recovery_owner="openbox-session-supervisor"
+        )
+
     def test_desktop_boot_grace_prevents_premature_recovery(self):
         policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
         with patch.object(guardian, "desktop_snapshot", return_value={"xorg": False, "openbox": False, "tint2": False}), \
