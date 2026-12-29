@@ -306,7 +306,7 @@ def desktop_snapshot(x11_stale_after: int = 60) -> dict[str, bool | str]:
         "xorg": xorg,
         "openbox": openbox,
         "openbox_autostart": openbox_session_status(),
-        "openbox_wm": openbox_wm_status(x11_stale_after),
+        "openbox_wm": openbox_wm_status(x11_stale_after),\n        "openbox_config": openbox_config_status(),
         "x11_probe": x11_probe_status(x11_stale_after),
         "tint2_window": tint2_window_status(x11_stale_after),
         "tint2": tint2,
@@ -384,7 +384,7 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
     if age < policy["desktop_boot_grace_seconds"]:
         _write_desktop_state("booting")
         return {"status": "booting", "components": snapshot, "missing": missing}
-    core_missing = [name for name in ("xorg", "openbox", "openbox_autostart", "openbox_wm", "x11_probe")
+    core_missing = [name for name in ("xorg", "openbox", "openbox_autostart", "openbox_wm", "openbox_config", "x11_probe")
                     if snapshot.get(name) is False or snapshot.get(name) in {"missing", "stale", "unresponsive"}]
     if not core_missing:
         # tint2 is supervised inside the logged-in Openbox session. Do not tear
