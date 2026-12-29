@@ -266,6 +266,7 @@ PYMON
   guardian_recovered=0
   for attempt in $(seq 1 150); do
     if grep -Fq 'ALPHA_GUARDIAN_SMOKE_INJECTED' "$log" &&
+       grep -Fq 'ALPHA_GUARDIAN_SMOKE_SESSION_SUPERVISOR_STOPPED' "$log" &&
        grep -Fq 'desktop_incomplete' "$log" &&
        grep -E 'repair_requested.*lightdm\.service' "$log" >/dev/null; then
       guardian_recovered=1
