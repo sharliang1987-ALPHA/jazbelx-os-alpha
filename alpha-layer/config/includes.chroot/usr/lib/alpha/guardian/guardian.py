@@ -374,6 +374,43 @@ def tint2_window_status(stale_after: int = 60, now: float | None = None) -> str:
     return "unknown"
 
 
+
+def pcmanfm_desktop_status(stale_after: int = 60, now: float | None = None) -> str:
+    """Verify that PCManFM has a mapped desktop window, not merely a running process."""
+    try:
+        result = _run([
+            "/usr/bin/journalctl", "-b", "-t", "alpha-session-supervisor",
+            "--grep", "PCMANFM_DESKTOP_(VISIBLE|MISSING|PROBE_UNAVAILABLE)",
+            "-n", "2", "--output=json", "--no-pager",
+        ])
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    lines = [line for line in (result.stdout or "").splitlines() if line.strip()]
+    if result.returncode == 1 and not lines:
+        return "missing" if not (result.stderr or "").strip() else "unknown"
+    if result.returncode != 0 or not lines:
+        return "unknown"
+    try:
+        entries = [json.loads(line) for line in lines[-2:]]
+        latest = entries[-1]
+        age = (time.time() if now is None else now) - int(latest["__REALTIME_TIMESTAMP"]) / 1_000_000
+        message = latest.get("MESSAGE", "")
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+        return "unknown"
+    if age < -5:
+        return "unknown"
+    if age > stale_after:
+        return "stale"
+    if message == "PCMANFM_DESKTOP_VISIBLE":
+        return "visible"
+    if message == "PCMANFM_DESKTOP_PROBE_UNAVAILABLE":
+        return "unknown"
+    if message == "PCMANFM_DESKTOP_MISSING":
+        if len(entries) < 2 or any(item.get("MESSAGE") != "PCMANFM_DESKTOP_MISSING" for item in entries):
+            return "unknown"
+        return "missing"
+    return "unknown"
+
 def desktop_snapshot(x11_stale_after: int = 60) -> dict[str, bool | str]:
     """Combine process presence, Openbox/EWMH ownership, and live X11 responsiveness."""
     xorg = process_present("Xorg") or process_present("Xorg.wrap")
@@ -388,6 +425,7 @@ def desktop_snapshot(x11_stale_after: int = 60) -> dict[str, bool | str]:
         "openbox_config": openbox_config_status(x11_stale_after),
         "x11_probe": x11_probe_status(x11_stale_after),
         "tint2_window": tint2_window_status(x11_stale_after),
+        "pcmanfm_desktop": pcmanfm_desktop_status(x11_stale_after),
         "tint2": tint2,
     }
 
@@ -463,7 +501,7 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
     if age < policy["desktop_boot_grace_seconds"]:
         _write_desktop_state("booting")
         return {"status": "booting", "components": snapshot, "missing": missing}
-    core_missing = [name for name in ("xorg", "openbox", "openbox_autostart", "openbox_wm", "display_output", "openbox_config", "x11_probe")
+    core_missing = [name for name in ("xorg", "openbox", "openbox_autostart", "openbox_wm", "display_output", "openbox_config", "x11_probe", "pcmanfm_desktop")
                     if snapshot.get(name) is False or snapshot.get(name) in {"missing", "stale", "unresponsive", "invalid"}]
     if not core_missing:
         # tint2 is supervised inside the logged-in Openbox session. Do not tear
