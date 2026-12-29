@@ -260,8 +260,7 @@ if not all(marker in session_supervisor_text for marker in (
     "probe_tint2_window", "TINT2_WINDOW_VISIBLE", "TINT2_WINDOW_NOT_VISIBLE",
     "TINT2_WINDOW_MISSING", "TINT2_WINDOW_PROBE_UNAVAILABLE", "xdotool",
     'search --onlyvisible --class tint2',
-    'window_tree=$(',
-    'window_ids=$(printf'
+    '"$TIMEOUT" 5 "$XDOTOOL" search --onlyvisible --class tint2',
 )):
     fail("El supervisor no comprueba que la ventana real de tint2 esté mapeada y visible")
 try:
