@@ -21,8 +21,8 @@ probe_tint2_window() {
     }
     # Inspect the complete X11 window tree, not only EWMH-managed clients.
     # Dock/panel windows may not be represented in _NET_CLIENT_LIST.
-    window_ids=$(printf '%s\\n' "$window_tree" |
-        sed -n 's/^[[:space:]]*\\(0x[0-9a-fA-F][0-9a-fA-F]*\\).*/\\1/p')
+    window_ids=$(printf '%s\n' "$window_tree" |
+        sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p')
     for window_id in $window_ids; do
         window_class=$("$TIMEOUT" 5 "$XPROP" -id "$window_id" WM_CLASS 2>/dev/null) || {
             "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"
