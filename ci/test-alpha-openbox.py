@@ -50,5 +50,13 @@ class OpenboxConfigTests(unittest.TestCase):
         self.assertIn("PCMANFM_DESKTOP_VISIBLE", supervisor)
         self.assertIn("session-component-supervisor.sh", autostart)
 
+    def test_session_supervisor_stops_all_workers_on_termination(self):
+        supervisor = (ROOT.parents[2] / "usr/lib/alpha/guardian/session-component-supervisor.sh").read_text(encoding="utf-8")
+        self.assertIn("trap stop_children TERM INT HUP", supervisor)
+        self.assertIn('kill "$child"', supervisor)
+        self.assertIn("SESSION_SUPERVISOR_STOPPED", supervisor)
+        self.assertIn('"$TINT2" &', supervisor)
+        self.assertIn('wait "$tint2_pid"', supervisor)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
