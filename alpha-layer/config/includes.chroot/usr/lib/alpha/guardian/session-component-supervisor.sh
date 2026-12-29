@@ -154,6 +154,23 @@ supervise_pcmanfm() {
 }
 
 "$LOGGER" -t alpha-session-supervisor "SUPERVISOR_STARTED"
+probe_pid=""
+pcmanfm_pid=""
+tint2_pid=""
+stop_children() {
+    trap - TERM INT HUP
+    "$LOGGER" -t alpha-session-supervisor "SESSION_SUPERVISOR_STOPPING"
+    for child in "$probe_pid" "$pcmanfm_pid" "$tint2_pid"; do
+        [ -n "$child" ] && kill "$child" 2>/dev/null || true
+    done
+    for child in "$probe_pid" "$pcmanfm_pid" "$tint2_pid"; do
+        [ -n "$child" ] && wait "$child" 2>/dev/null || true
+    done
+    "$LOGGER" -t alpha-session-supervisor "SESSION_SUPERVISOR_STOPPED"
+    exit 0
+}
+trap stop_children TERM INT HUP
+
 probe_x11 &
 probe_pid=$!
 supervise_pcmanfm &
@@ -168,8 +185,11 @@ fi
 delay=2
 while :; do
     "$LOGGER" -t alpha-session-supervisor "TINT2_START"
-    "$TINT2"
+    "$TINT2" &
+    tint2_pid=$!
+    wait "$tint2_pid"
     status=$?
+    tint2_pid=""
     "$LOGGER" -p user.warning -t alpha-session-supervisor "TINT2_EXIT status=$status; restarting in ${delay}s"
     sleep "$delay"
     if [ "$delay" -lt 30 ]; then
