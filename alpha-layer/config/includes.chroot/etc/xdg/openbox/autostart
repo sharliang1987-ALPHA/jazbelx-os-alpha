@@ -36,7 +36,9 @@ fi
 # Run a non-destructive acceptance probe as the desktop user. It checks the
 # real PCManFM desktop window, installs a visible launcher, and clicks the
 # configured Openbox root-menu binding; it never requests root privileges.
-if [ -f /usr/lib/alpha/guardian/desktop-smoke-test.sh ]; then
+if [ -f /usr/lib/alpha/guardian/desktop-smoke-test.sh ] &&
+   [ -r /sys/class/dmi/id/sys_vendor ] &&
+   grep -qi 'QEMU' /sys/class/dmi/id/sys_vendor; then
   /bin/sh /usr/lib/alpha/guardian/desktop-smoke-test.sh >/dev/null 2>&1 &
 fi
 # PolicyKit authentication agent for Openbox (pkexec approval dialogs).
