@@ -21,15 +21,16 @@ source_launcher=/usr/share/applications/alpha-assistant.desktop
 python3 -c 'import tkinter' >/dev/null 2>&1 || fail "python-tk-unavailable"
 cp "$source_launcher" "$launcher" || fail "desktop-launcher-copy-failed"
 chmod 0755 "$launcher" || fail "desktop-launcher-not-executable"
-grep -Eq '^Exec=alpha-assistant
+grep -Eq '^Exec=alpha-assistant$' "$launcher" || fail "desktop-launcher-does-not-start-assistant"
+[ -s "$launcher" ] || fail "desktop-launcher-empty"
 
 find_visible_window() {
     wanted="$1"
-    ids=$("$XDOTOOL" search --onlyvisible --class "$wanted" 2>/dev/null) || return 1
+    ids=$(xdotool search --onlyvisible --class "$wanted" 2>/dev/null) || return 1
     for wid in $ids; do
-        class=$("$TIMEOUT" 3 "$XPROP" -id "$wid" WM_CLASS 2>/dev/null) || continue
+        class=$(timeout 3 xprop -id "$wid" WM_CLASS 2>/dev/null) || continue
         printf '%s\n' "$class" | grep -qi "$wanted" || continue
-        info=$("$TIMEOUT" 3 "$XWININFO" -id "$wid" 2>/dev/null) || continue
+        info=$(timeout 3 xwininfo -id "$wid" 2>/dev/null) || continue
         printf '%s\n' "$info" | grep -q 'Map State: IsViewable' || continue
         printf '%s\n' "$wid"
         return 0
@@ -37,12 +38,7 @@ find_visible_window() {
     return 1
 }
 
-XPROP=$(command -v xprop)
-XWININFO=$(command -v xwininfo)
-XDOTOOL=$(command -v xdotool)
-TIMEOUT=$(command -v timeout)
 log "ALPHA_DESKTOP_SMOKE_STARTED"
-# Wait for the session supervisor to create a real PCManFM desktop window.
 pcmanfm_window=""
 for attempt in $(seq 1 90); do
     pcmanfm_window=$(find_visible_window pcmanfm 2>/dev/null || true)
@@ -59,13 +55,11 @@ for attempt in $(seq 1 30); do
 done
 [ -n "$tint2_window" ] || fail "tint2-panel-window-not-visible"
 log "ALPHA_DESKTOP_SMOKE_TINT2_VISIBLE window=$tint2_window"
-[ -s "$launcher" ] || fail "desktop-launcher-disappeared"
 log "ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT"
 
-# Launch the installed application itself, not a substitute Rofi shortcut.
-# Jan is intentionally absent in this test: the UI must remain usable and
-# report the disconnected engine without crashing or blocking the desktop.
-assistant_log="/tmp/alpha-assistant-smoke.log"
+# Launch the installed application itself. Jan is intentionally absent:
+# the UI must stay usable and report that its local engine is disconnected.
+assistant_log=/tmp/alpha-assistant-smoke.log
 alpha-assistant >"$assistant_log" 2>&1 &
 assistant_pid=$!
 assistant_window=""
@@ -73,7 +67,9 @@ for attempt in $(seq 1 30); do
     assistant_window=$(xdotool search --onlyvisible --name 'ALPHA ASSISTANT' 2>/dev/null | head -n 1 || true)
     if [ -n "$assistant_window" ]; then
         title=$(xprop -id "$assistant_window" WM_NAME 2>/dev/null || true)
-        printf '%s\\n' "$title" | grep -q 'ALPHA ASSISTANT' && break
+        if printf '%s\n' "$title" | grep -q 'ALPHA ASSISTANT'; then
+            break
+        fi
         assistant_window=""
     fi
     kill -0 "$assistant_pid" 2>/dev/null || fail "assistant-process-exited-before-window"
