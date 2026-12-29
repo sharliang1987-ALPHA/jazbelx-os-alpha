@@ -126,7 +126,7 @@ class GuardianPolicyTests(unittest.TestCase):
         with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
              patch.object(guardian, "openbox_session_status", return_value="ready"), \
              patch.object(guardian, "openbox_wm_status", return_value="ready"), \
-             patch.object(guardian, "x11_probe_status", return_value="responsive"):
+             patch.object(guardian, "x11_probe_status", return_value="responsive"), \\\n             patch.object(guardian, "tint2_window_status", return_value="visible"):
             self.assertEqual(guardian.desktop_snapshot(), {
                 "xorg": True, "openbox": True, "openbox_autostart": "ready", "openbox_wm": "ready",
                 "x11_probe": "responsive", "tint2": False
@@ -236,6 +236,23 @@ class GuardianPolicyTests(unittest.TestCase):
         result = type("Result", (), {"returncode": 0, "stdout": json.dumps(first) + "\n" + json.dumps(first), "stderr": ""})()
         with patch.object(guardian, "_run", return_value=result):
             self.assertEqual(guardian.openbox_wm_status(stale_after=60, now=105), "missing")
+
+    def test_tint2_window_status_requires_recent_viewable_window(self):
+        entry = {"MESSAGE": "TINT2_WINDOW_VISIBLE", "__REALTIME_TIMESTAMP": "100000000"}
+        result = type("Result", (), {"returncode": 0, "stdout": json.dumps(entry), "stderr": ""})()
+        with patch.object(guardian, "_run", return_value=result):
+            self.assertEqual(guardian.tint2_window_status(stale_after=60, now=105), "visible")
+
+    def test_tint2_window_missing_requires_two_consecutive_observations(self):
+        missing = {"MESSAGE": "TINT2_WINDOW_MISSING", "__REALTIME_TIMESTAMP": "100000000"}
+        visible = {"MESSAGE": "TINT2_WINDOW_VISIBLE", "__REALTIME_TIMESTAMP": "100000000"}
+        one_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing), "stderr": ""})()
+        two_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing) + "\\n" + json.dumps(missing), "stderr": ""})()
+        unavailable = type("Result", (), {"returncode": 0, "stdout": json.dumps({"MESSAGE": "TINT2_WINDOW_PROBE_UNAVAILABLE", "__REALTIME_TIMESTAMP": "100000000"}), "stderr": ""})()
+        with patch.object(guardian, "_run", side_effect=[one_missing, two_missing, unavailable]):
+            self.assertEqual(guardian.tint2_window_status(stale_after=60, now=105), "unknown")
+            self.assertEqual(guardian.tint2_window_status(stale_after=60, now=105), "missing")
+            self.assertEqual(guardian.tint2_window_status(stale_after=60, now=105), "unknown")
 
     def test_x11_probe_status_parses_recent_success(self):
         entry = {"MESSAGE": "X11_PROBE_OK", "__REALTIME_TIMESTAMP": "100000000"}
