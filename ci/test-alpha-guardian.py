@@ -14,6 +14,10 @@ from unittest.mock import patch
 MODULE = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/guardian.py"
 sys.path.insert(0, str(MODULE.parent))
 import guardian_bridge
+CLIENT_MODULE = MODULE.parent.parent / "agent/alpha/guardian_client.py"
+CLIENT_SPEC = importlib.util.spec_from_file_location("alpha_guardian_client", CLIENT_MODULE)
+guardian_client = importlib.util.module_from_spec(CLIENT_SPEC)
+CLIENT_SPEC.loader.exec_module(guardian_client)
 
 SPEC = importlib.util.spec_from_file_location("alpha_guardian", MODULE)
 guardian = importlib.util.module_from_spec(SPEC)
@@ -90,6 +94,32 @@ class GuardianPolicyTests(unittest.TestCase):
         self.assertTrue(acknowledged["acknowledged"])
         with sqlite3.connect(guardian_bridge.DB) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM pending_events").fetchone()[0], 0)
+
+    def test_alpha_receiver_persists_before_acknowledging(self):
+        event = {"event_id": "d" * 32, "event": "desktop_incomplete"}
+        calls = []
+        class Archive:
+            def record_event(self, owner, event_type, payload, **kwargs):
+                calls.append(("persist", owner, event_type, kwargs["event_id"]))
+        with patch.object(guardian_client, "_request", side_effect=[
+            {"events": [event]}, {"acknowledged": True}
+        ]) as request:
+            delivered = guardian_client._sync_once(Archive(), "owner-hash")
+        self.assertEqual(delivered, 1)
+        self.assertEqual(calls, [("persist", "owner-hash", "guardian.desktop.incomplete", "d" * 32)])
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args_list[1].args[0], {"op": "ACK", "event_id": "d" * 32})
+
+    def test_alpha_receiver_never_acks_when_memory_persistence_fails(self):
+        event = {"event_id": "e" * 32, "event": "desktop_incomplete"}
+        class BrokenArchive:
+            def record_event(self, *args, **kwargs):
+                raise OSError("database unavailable")
+        with patch.object(guardian_client, "_request", return_value={"events": [event]}) as request:
+            with self.assertRaises(OSError):
+                guardian_client._sync_once(BrokenArchive(), "owner-hash")
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(request.call_args.args[0], {"op": "FETCH", "limit": 20})
 
     def test_bridge_enqueue_is_idempotent(self):
         record = {"event_id": "b" * 32, "event": "guardian_started"}
