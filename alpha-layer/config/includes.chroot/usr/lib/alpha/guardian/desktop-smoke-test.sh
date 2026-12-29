@@ -90,5 +90,18 @@ done
 xdotool key Escape >/dev/null 2>&1 || true
 [ "$menu_found" -eq 1 ] || fail "right-click-root-menu-not-visible"
 log "ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_VISIBLE"
+
+# Inject one bounded component failure: terminate PCManFM and require the
+# session supervisor to recreate its desktop window without restarting LightDM.
+command -v pkill >/dev/null 2>&1 || fail "pkill-unavailable"
+pkill -x pcmanfm || fail "pcmanfm-fault-injection-failed"
+recovered_window=""
+for attempt in $(seq 1 30); do
+    recovered_window=$(find_visible_window pcmanfm 2>/dev/null || true)
+    [ -n "$recovered_window" ] && break
+    sleep 2
+done
+[ -n "$recovered_window" ] || fail "pcmanfm-supervisor-recovery-failed"
+log "ALPHA_DESKTOP_SMOKE_PCMANFM_RECOVERED window=$recovered_window"
 log "ALPHA_DESKTOP_SMOKE_READY"
 exit 0
