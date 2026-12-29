@@ -211,7 +211,7 @@ if not session_supervisor.is_file():
 session_supervisor_text = session_supervisor.read_text(encoding="utf-8")
 if "TINT2_START" not in session_supervisor_text or "TINT2_EXIT" not in session_supervisor_text or "sleep" not in session_supervisor_text:
     fail("El supervisor de sesión no contiene el ciclo acotado de recuperación de tint2")
-if "OPENBOX_WM_OK" not in session_supervisor_text or "OPENBOX_WM_FAILED" not in session_supervisor_text or "_NET_SUPPORTING_WM_CHECK" not in session_supervisor_text:
+if "OPENBOX_WM_OK" not in session_supervisor_text or "OPENBOX_WM_FAILED" not in session_supervisor_text or "_NET_SUPPORTING_WM_CHECK" not in session_supervisor_text or "_NET_WM_NAME" not in session_supervisor_text or '"Openbox' not in session_supervisor_text:
     fail("El supervisor no verifica el gestor de ventanas mediante la propiedad EWMH")
 if "X11_PROBE_OK" not in session_supervisor_text or "X11_PROBE_FAILED" not in session_supervisor_text or "X11_PROBE_UNAVAILABLE" not in session_supervisor_text or '"$TIMEOUT" 5 "$XSET" q' not in session_supervisor_text:
     fail("El supervisor no comprueba la capacidad de respuesta del servidor X11 con timeout")
