@@ -147,7 +147,7 @@ class GuardianPolicyTests(unittest.TestCase):
 
     def test_unknown_openbox_journal_does_not_restart_lightdm(self):
         policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
-        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "unknown", "tint2": True}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "unknown", "openbox_wm": "unknown", "x11_probe": "responsive", "tint2": True}
         with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
              patch.object(guardian, "restart_unit") as restart, \
              patch.object(guardian, "report") as report:
@@ -205,6 +205,12 @@ class GuardianPolicyTests(unittest.TestCase):
         result = type("Result", (), {"returncode": 0, "stdout": json.dumps(entry), "stderr": ""})()
         with patch.object(guardian, "_run", return_value=result):
             self.assertEqual(guardian.openbox_wm_status(stale_after=60, now=105), "ready")
+
+    def test_openbox_wm_probe_unavailable_is_unknown(self):
+        entry = {"MESSAGE": "OPENBOX_WM_PROBE_UNAVAILABLE", "__REALTIME_TIMESTAMP": "100000000"}
+        result = type("Result", (), {"returncode": 0, "stdout": json.dumps(entry), "stderr": ""})()
+        with patch.object(guardian, "_run", return_value=result):
+            self.assertEqual(guardian.openbox_wm_status(stale_after=60, now=105), "unknown")
 
     def test_openbox_wm_failure_requires_two_consecutive_failures(self):
         first = {"MESSAGE": "OPENBOX_WM_FAILED", "__REALTIME_TIMESTAMP": "100000000"}
