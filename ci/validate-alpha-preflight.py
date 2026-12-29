@@ -271,6 +271,8 @@ except (OSError, subprocess.CalledProcessError) as exc:
 print("[PASS] Supervisor de sesión: sintaxis shell y verificación de ventana tint2")
 if "TINT2_START" not in session_supervisor_text or "TINT2_EXIT" not in session_supervisor_text or "sleep" not in session_supervisor_text:
     fail("El supervisor de sesión no contiene el ciclo acotado de recuperación de tint2")
+if "trap stop_children TERM INT HUP" not in session_supervisor_text or "SESSION_SUPERVISOR_STOPPED" not in session_supervisor_text:
+    fail("El supervisor no detiene y confirma el apagado de sus trabajadores")
 if "OPENBOX_WM_OK" not in session_supervisor_text or "OPENBOX_WM_FAILED" not in session_supervisor_text or "OPENBOX_WM_PROBE_UNAVAILABLE" not in session_supervisor_text or "_NET_SUPPORTING_WM_CHECK" not in session_supervisor_text or "_NET_WM_NAME" not in session_supervisor_text or '"Openbox' not in session_supervisor_text:
     fail("El supervisor no verifica el gestor de ventanas mediante la propiedad EWMH")
 if "X11_PROBE_OK" not in session_supervisor_text or "X11_PROBE_FAILED" not in session_supervisor_text or "X11_PROBE_UNAVAILABLE" not in session_supervisor_text or '"$TIMEOUT" 5 "$XSET" q' not in session_supervisor_text:
