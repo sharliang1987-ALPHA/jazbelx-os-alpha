@@ -213,7 +213,9 @@ session_supervisor_text = session_supervisor.read_text(encoding="utf-8")
 if not all(marker in session_supervisor_text for marker in (
     "probe_tint2_window", "TINT2_WINDOW_VISIBLE", "TINT2_WINDOW_NOT_VISIBLE",
     "TINT2_WINDOW_MISSING", "TINT2_WINDOW_PROBE_UNAVAILABLE", "xwininfo",
-    '"$TIMEOUT" 5 "$XWININFO" -id'
+    '"$TIMEOUT" 5 "$XWININFO" -root -tree',
+    'window_tree=$(',
+    'window_ids=$(printf'
 )):
     fail("El supervisor no comprueba que la ventana real de tint2 esté mapeada y visible")
 try:
