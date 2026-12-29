@@ -49,7 +49,7 @@ jobs:
             ci/test-alpha-guardian.py \
             ci/test-alpha-openbox.py \
             ci/validate-alpha-preflight.py \
-            alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/guardian.py
+            alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/guardian.py \\\n            alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/guardian_bridge.py \\\n            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/guardian_client.py
 
       - name: Validate supervisor shell syntax
         run: |
