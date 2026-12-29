@@ -360,7 +360,7 @@ class GuardianPolicyTests(unittest.TestCase):
         missing = {"MESSAGE": "PCMANFM_DESKTOP_MISSING", "__REALTIME_TIMESTAMP": "100000000"}
         unavailable = {"MESSAGE": "PCMANFM_DESKTOP_PROBE_UNAVAILABLE", "__REALTIME_TIMESTAMP": "100000000"}
         one_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing), "stderr": ""})()
-        two_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing) + "\\n" + json.dumps(missing), "stderr": ""})()
+        two_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing) + "\n" + json.dumps(missing), "stderr": ""})()
         ok = type("Result", (), {"returncode": 0, "stdout": json.dumps(visible), "stderr": ""})()
         unknown = type("Result", (), {"returncode": 0, "stdout": json.dumps(unavailable), "stderr": ""})()
         with patch.object(guardian, "_run", side_effect=[one_missing, two_missing, ok, unknown]):
@@ -376,7 +376,7 @@ class GuardianPolicyTests(unittest.TestCase):
                     "x11_probe": "responsive", "tint2": True, "tint2_window": "visible",
                     "pcmanfm_desktop": "missing"}
         with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \\
-             patch.object(guardian, "collect_graphics_diagnostics", return_value={"xorg": "ok"}), \\
+             patch.object(guardian, "collect_graphics_diagnostics", return_value={"xorg": "ok"}), \
              patch.object(guardian, "restart_unit", return_value="restart-requested") as restart:
             result = guardian.check_desktop(policy, elapsed=240)
         self.assertEqual(result["status"], "recovery-attempted")
