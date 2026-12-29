@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import importlib.util
 import json
+import os
+import socket
+import threading
 import sqlite3
 import sys
 import tempfile
@@ -62,6 +65,29 @@ class GuardianPolicyTests(unittest.TestCase):
         self.assertEqual(json.loads(rows[0][0]), record)
         with sqlite3.connect(guardian_bridge.DB) as db:
             db.execute("DELETE FROM pending_events WHERE event_id=?", (record["event_id"],))
+        with sqlite3.connect(guardian_bridge.DB) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pending_events").fetchone()[0], 0)
+
+    def test_bridge_socket_fetch_and_ack_protocol(self):
+        record = {"event_id": "c" * 32, "event": "guardian_started"}
+        guardian_bridge.enqueue(record)
+
+        def request(payload):
+            client, server = socket.socketpair()
+            with patch.object(guardian_bridge, "active_local_uids", return_value={os.getuid()}):
+                worker = threading.Thread(target=guardian_bridge.handle, args=(server,))
+                worker.start()
+                client.sendall((json.dumps(payload) + "\\n").encode())
+                response = client.makefile("rb").readline()
+                worker.join(timeout=2)
+            client.close()
+            self.assertFalse(worker.is_alive())
+            return json.loads(response)
+
+        fetched = request({"op": "FETCH", "limit": 10})
+        self.assertEqual(fetched["events"], [record])
+        acknowledged = request({"op": "ACK", "event_id": record["event_id"]})
+        self.assertTrue(acknowledged["acknowledged"])
         with sqlite3.connect(guardian_bridge.DB) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM pending_events").fetchone()[0], 0)
 
