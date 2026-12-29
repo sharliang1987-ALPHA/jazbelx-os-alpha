@@ -17,17 +17,8 @@ if [ -z "$XSET" ] || [ -z "$TIMEOUT" ]; then
     "$LOGGER" -p user.warning -t alpha-session-supervisor "X11_PROBE_UNAVAILABLE"
 fi
 
-delay=2
-"$LOGGER" -t alpha-session-supervisor "SUPERVISOR_STARTED"
-while :; do
-    "$LOGGER" -t alpha-session-supervisor "TINT2_START"
-    "$TINT2" &
-    tint2_pid=$!
-
-    # Keep a live X11 responsiveness probe running while tint2 is alive.
-    # A successful probe proves the X server answers requests; it does not
-    # prove that the monitor is displaying pixels correctly.
-    while kill -0 "$tint2_pid" 2>/dev/null; do
+probe_x11() {
+    while :; do
         if [ -n "$XSET" ] && [ -n "$TIMEOUT" ]; then
             if "$TIMEOUT" 5 "$XSET" q >/dev/null 2>&1; then
                 "$LOGGER" -t alpha-session-supervisor "X11_PROBE_OK"
@@ -37,9 +28,18 @@ while :; do
         fi
         sleep 15
     done
+}
 
-    wait "$tint2_pid"
+delay=2
+"$LOGGER" -t alpha-session-supervisor "SUPERVISOR_STARTED"
+while :; do
+    "$LOGGER" -t alpha-session-supervisor "TINT2_START"
+    probe_x11 &
+    probe_pid=$!
+    "$TINT2"
     status=$?
+    kill "$probe_pid" 2>/dev/null || true
+    wait "$probe_pid" 2>/dev/null || true
     "$LOGGER" -p user.warning -t alpha-session-supervisor "TINT2_EXIT status=$status; restarting in ${delay}s"
     sleep "$delay"
     if [ "$delay" -lt 30 ]; then
