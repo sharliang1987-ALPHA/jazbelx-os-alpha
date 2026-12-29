@@ -1,5 +1,5 @@
 #!/bin/sh
-# Enable ALPHA GUARDIAN inside the live-build chroot.
+# Enable ALPHA GUARDIAN in the target filesystem without requiring a running PID 1.
 set -eu
-systemctl enable alpha-guardian.service
-systemctl is-enabled alpha-guardian.service
+systemctl --root=/ enable alpha-guardian.service
+test -L /etc/systemd/system/multi-user.target.wants/alpha-guardian.service
