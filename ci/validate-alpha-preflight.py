@@ -71,6 +71,35 @@ qemu_test = TEST.read_text(encoding="utf-8")
 if "validate-efi-pe.py" not in qemu_test:
     fail("La prueba QEMU no utiliza el validador PE EFI independiente")
 print("[PASS] QEMU delega la validación PE EFI al validador probado")
+smoke_script = OVERLAY / "config/includes.chroot/usr/lib/alpha/guardian/desktop-smoke-test.sh"
+autostart_path = OVERLAY / "config/includes.chroot/etc/xdg/openbox/autostart"
+menu_path = OVERLAY / "config/includes.chroot/etc/xdg/openbox/menu.xml"
+rc_path = OVERLAY / "config/includes.chroot/etc/xdg/openbox/rc.xml"
+for required_path, label in ((smoke_script, "prueba gráfica de sesión"), (autostart_path, "autostart gráfico"),
+                             (menu_path, "menú Openbox"), (rc_path, "configuración de interacción Openbox")):
+    if not required_path.is_file() or required_path.stat().st_size == 0:
+        fail(f"Falta {label}: {required_path}")
+smoke_text = smoke_script.read_text(encoding="utf-8")
+autostart_text = autostart_path.read_text(encoding="utf-8")
+menu_text = menu_path.read_text(encoding="utf-8")
+rc_text = rc_path.read_text(encoding="utf-8")
+if "desktop-smoke-test.sh" not in autostart_text or "ALPHA_DESKTOP_SMOKE_READY" not in smoke_text:
+    fail("La sesión Openbox no ejecuta ni reporta la prueba gráfica real")
+if "xdotool" not in active_lines(core):
+    fail("Falta xdotool para probar interacción real de ratón en la sesión")
+if '<context name="Root">' not in rc_text or '<mousebind button="Right" action="Press">' not in rc_text or '<menu>root-menu</menu>' not in rc_text:
+    fail("Openbox no enlaza el clic derecho del escritorio con root-menu")
+if '<menu id="root-menu" label="ALPHA OS">' not in menu_text or "ALPHA ASSISTANT" not in menu_text:
+    fail("El menú contextual no declara el menú ALPHA OS y su lanzador")
+for marker in ("ALPHA_DESKTOP_SMOKE_PCMANFM_VISIBLE", "ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT",
+               "ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_VISIBLE"):
+    if marker not in qemu_test:
+        fail(f"QEMU no exige evidencia de escritorio: {marker}")
+try:
+    subprocess.run(["/bin/sh", "-n", str(smoke_script)], check=True, capture_output=True, text=True)
+except (OSError, subprocess.CalledProcessError) as exc:
+    fail(f"Error de sintaxis en la prueba gráfica de sesión: {exc}")
+print("[PASS] Prueba gráfica: PCManFM visible, launcher, clic derecho y menú contextual")
 workflow = WORKFLOW.read_text(encoding="utf-8")
 lightdm_overlay_path = OVERLAY / "config/includes.chroot/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf"
 if not lightdm_overlay_path.is_file():
