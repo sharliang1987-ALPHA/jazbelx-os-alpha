@@ -202,7 +202,7 @@ if '"desktop_boot_grace_seconds": 180' not in guardian_policy_text:
     fail("La política Guardian no define la ventana de arranque gráfico")
 if '"x11_probe_stale_seconds": 60' not in guardian_policy_text:
     fail("La política Guardian no define la vigencia máxima del heartbeat X11")
-for marker in ("def x11_probe_status", "def openbox_wm_status", "OPENBOX_WM_(OK|FAILED|PROBE_UNAVAILABLE)", "X11_PROBE_(OK|FAILED|UNAVAILABLE)", 'desktop_snapshot(policy["x11_probe_stale_seconds"])', "def desktop_snapshot", "def check_desktop", "def report", "def openbox_session_ready", "def openbox_session_status", "diagnostic-uncertain", "def collect_graphics_diagnostics", "def unit_state", "systemd-state-unknown", "xorg_file", "desktop_recovered", "desktop-components-missing", "journalctl"):
+for marker in ("def x11_probe_status", "def openbox_wm_status", '"openbox_wm": openbox_wm_status(x11_stale_after)', "OPENBOX_WM_(OK|FAILED|PROBE_UNAVAILABLE)", "X11_PROBE_(OK|FAILED|UNAVAILABLE)", 'desktop_snapshot(policy["x11_probe_stale_seconds"])', "def desktop_snapshot", "def check_desktop", "def report", "def openbox_session_ready", "def openbox_session_status", "diagnostic-uncertain", "def collect_graphics_diagnostics", "def unit_state", "systemd-state-unknown", "xorg_file", "desktop_recovered", "desktop-components-missing", "journalctl"):
     if marker not in guardian_daemon_text:
         fail(f"Guardian no contiene la supervisión/reporte gráfico esperados: {marker}")
 session_supervisor = OVERLAY / "config/includes.chroot/usr/lib/alpha/guardian/session-component-supervisor.sh"
@@ -211,7 +211,7 @@ if not session_supervisor.is_file():
 session_supervisor_text = session_supervisor.read_text(encoding="utf-8")
 if "TINT2_START" not in session_supervisor_text or "TINT2_EXIT" not in session_supervisor_text or "sleep" not in session_supervisor_text:
     fail("El supervisor de sesión no contiene el ciclo acotado de recuperación de tint2")
-if "OPENBOX_WM_OK" not in session_supervisor_text or "OPENBOX_WM_FAILED" not in session_supervisor_text or "_NET_SUPPORTING_WM_CHECK" not in session_supervisor_text or "_NET_WM_NAME" not in session_supervisor_text or '"Openbox' not in session_supervisor_text:
+if "OPENBOX_WM_OK" not in session_supervisor_text or "OPENBOX_WM_FAILED" not in session_supervisor_text or "OPENBOX_WM_PROBE_UNAVAILABLE" not in session_supervisor_text or "_NET_SUPPORTING_WM_CHECK" not in session_supervisor_text or "_NET_WM_NAME" not in session_supervisor_text or '"Openbox' not in session_supervisor_text:
     fail("El supervisor no verifica el gestor de ventanas mediante la propiedad EWMH")
 if "X11_PROBE_OK" not in session_supervisor_text or "X11_PROBE_FAILED" not in session_supervisor_text or "X11_PROBE_UNAVAILABLE" not in session_supervisor_text or '"$TIMEOUT" 5 "$XSET" q' not in session_supervisor_text:
     fail("El supervisor no comprueba la capacidad de respuesta del servidor X11 con timeout")
