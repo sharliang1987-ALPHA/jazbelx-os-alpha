@@ -173,6 +173,24 @@ if "ALPHA BOOT DIAGNOSTICS BEGIN" not in diagnostics_script or "Xorg.0.log" not 
     fail("El script de diagnóstico no recopila los registros de Xorg y LightDM")
 print("[PASS] El script de diagnóstico recopila Xorg/LightDM para la consola serie")
 
+# Guardian must be present in the image and enabled through a systemd preset.
+guardian_script = OVERLAY / "config/includes.chroot/usr/lib/alpha/guardian/guardian.py"
+guardian_policy = OVERLAY / "config/includes.chroot/etc/alpha-guardian/policy.json"
+guardian_unit = OVERLAY / "config/includes.chroot/etc/systemd/system/alpha-guardian.service"
+guardian_preset = OVERLAY / "config/includes.chroot/etc/systemd/system-preset/90-alpha-guardian.preset"
+if not all(path.is_file() for path in (guardian_script, guardian_policy, guardian_unit, guardian_preset)):
+    fail("ALPHA GUARDIAN incompleto: falta daemon, política, unidad systemd o preset")
+if "enable alpha-guardian.service" not in guardian_preset.read_text(encoding="utf-8"):
+    fail("El preset systemd no habilita ALPHA GUARDIAN")
+if "lightdm.service" not in guardian_policy.read_text(encoding="utf-8"):
+    fail("La política Guardian no supervisa LightDM")
+if "NetworkManager.service" in guardian_policy.read_text(encoding="utf-8"):
+    fail("Guardian no debe reiniciar automáticamente NetworkManager en esta versión")
+if "alpha-guardian.service" not in guardian_unit.read_text(encoding="utf-8"):
+    fail("Unidad systemd Guardian inválida")
+print("[PASS] ALPHA GUARDIAN está completo y habilitado mediante preset systemd")
+
+
 # Secure Boot auto-selected signed shim/GRUB in the previous build. For this
 # release, validate standard UEFI first with the unsigned Debian GRUB EFI path.
 require(r'--uefi-secure-boot\s+disable', workflow,
