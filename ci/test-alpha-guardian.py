@@ -113,7 +113,7 @@ class GuardianPolicyTests(unittest.TestCase):
             })
 
     def test_desktop_incomplete_event_is_not_repeated_every_poll(self):
-        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
         snapshot = {"xorg": True, "openbox": False, "openbox_autostart": False, "tint2": False}
         with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
              patch.object(guardian, "collect_graphics_diagnostics", return_value={"lightdm": "log"}), \
@@ -134,7 +134,7 @@ class GuardianPolicyTests(unittest.TestCase):
             self.assertEqual(guardian.openbox_session_status(), "ready")
 
     def test_uncertain_desktop_diagnostic_is_reported_only_once(self):
-        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
         snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "unknown", "tint2": True}
         with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
              patch.object(guardian, "report") as report:
@@ -145,7 +145,7 @@ class GuardianPolicyTests(unittest.TestCase):
         )
 
     def test_unknown_openbox_journal_does_not_restart_lightdm(self):
-        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
         snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "unknown", "tint2": True}
         with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
              patch.object(guardian, "restart_unit") as restart, \
@@ -159,7 +159,7 @@ class GuardianPolicyTests(unittest.TestCase):
         )
 
     def test_tint2_only_failure_does_not_restart_lightdm(self):
-        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
         snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "ready", "x11_probe": "responsive", "tint2": False}
         with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
              patch.object(guardian, "restart_unit") as restart, \
@@ -173,7 +173,7 @@ class GuardianPolicyTests(unittest.TestCase):
         )
 
     def test_desktop_boot_grace_prevents_premature_recovery(self):
-        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
         with patch.object(guardian, "desktop_snapshot", return_value={"xorg": False, "openbox": False, "tint2": False}), \
              patch.object(guardian, "restart_unit") as restart:
             result = guardian.check_desktop(policy, elapsed=60)
@@ -181,7 +181,7 @@ class GuardianPolicyTests(unittest.TestCase):
         restart.assert_not_called()
 
     def test_missing_desktop_triggers_bounded_lightdm_recovery_after_grace(self):
-        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
         with patch.object(guardian, "desktop_snapshot", return_value={"xorg": True, "openbox": False, "tint2": False}), \
              patch.object(guardian, "restart_unit", return_value="restart-requested") as restart:
             result = guardian.check_desktop(policy, elapsed=240)
@@ -191,7 +191,7 @@ class GuardianPolicyTests(unittest.TestCase):
         )
 
     def test_desktop_recovery_cooldown_prevents_restart_loop(self):
-        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
         (guardian.STATE_DIR / "desktop-recovery.json").write_text(json.dumps({"last_attempt": 9999999999}))
         with patch.object(guardian, "desktop_snapshot", return_value={"xorg": True, "openbox": False, "tint2": False}), \
              patch.object(guardian, "restart_unit") as restart:
