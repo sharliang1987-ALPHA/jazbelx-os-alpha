@@ -116,7 +116,7 @@ def _event_severity(event: str) -> str:
 def _notify_alpha(record: dict[str, Any]) -> str:
     """Best-effort datagram handoff; sendto is NOT an acknowledgement from ALPHA."""
     endpoint = Path("/run/alpha/guardian-events.sock")
-    payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+    payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
     try:
         if not endpoint.exists():
             return "queued-no-listener"
@@ -146,7 +146,7 @@ def report(event: str, **details: Any) -> None:
     path = STATE_DIR / "guardian-report.jsonl"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
-        payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+        payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
         view = memoryview(payload)
         while view:
             written = os.write(fd, view)
