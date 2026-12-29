@@ -56,6 +56,7 @@ jobs:
       - name: Validate supervisor shell syntax
         run: |
           /bin/sh -n alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/session-component-supervisor.sh
+          /bin/sh -n alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/desktop-smoke-test.sh
           /bin/sh -n alpha-layer/config/hooks/live/999-alpha-guardian.hook.chroot
 
       - name: Run Guardian regression tests
