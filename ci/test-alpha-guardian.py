@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 import importlib.util
 import json
+import sqlite3
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 MODULE = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/guardian.py"
+sys.path.insert(0, str(MODULE.parent))
+import guardian_bridge
+
 SPEC = importlib.util.spec_from_file_location("alpha_guardian", MODULE)
 guardian = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guardian)
@@ -16,22 +21,33 @@ class GuardianPolicyTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.previous_state_dir = guardian.STATE_DIR
+        self.previous_bridge_state = guardian_bridge.STATE
+        self.previous_bridge_db = guardian_bridge.DB
         guardian.STATE_DIR = Path(self.temp.name)
+        guardian_bridge.STATE = Path(self.temp.name)
+        guardian_bridge.DB = Path(self.temp.name) / "events.sqlite3"
 
     def tearDown(self):
         guardian.STATE_DIR = self.previous_state_dir
+        guardian_bridge.STATE = self.previous_bridge_state
+        guardian_bridge.DB = self.previous_bridge_db
         self.temp.cleanup()
 
     def test_incident_report_is_structured_and_durable(self):
-        with patch.object(guardian, "_notify_alpha", return_value="queued-no-listener") as notify:
-            guardian.report("desktop_incomplete", component="desktop", missing=["openbox"])
+        guardian.report("desktop_incomplete", component="desktop", missing=["openbox"])
         record = json.loads((guardian.STATE_DIR / "guardian-report.jsonl").read_text().splitlines()[-1])
         self.assertEqual(record["schema"], "alpha.guardian.event.v1")
         self.assertRegex(record["event_id"], r"^[0-9a-f]{32}$")
         self.assertEqual(record["severity"], "critical")
         self.assertEqual(record["source"], "guardian")
         self.assertEqual(record["component"], "desktop")
-        notify.assert_called_once_with(record)
+        with sqlite3.connect(guardian_bridge.DB) as db:
+            queued = db.execute(
+                "SELECT event_id, payload FROM pending_events"
+            ).fetchall()
+        self.assertEqual(len(queued), 1)
+        self.assertEqual(queued[0][0], record["event_id"])
+        self.assertEqual(json.loads(queued[0][1]), record)
 
     def test_recovery_event_severity_is_not_critical(self):
         self.assertEqual(guardian._event_severity("repair_requested"), "recovery")
