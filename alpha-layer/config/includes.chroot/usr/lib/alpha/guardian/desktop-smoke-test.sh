@@ -60,7 +60,10 @@ log "ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT"
 # The configured Openbox root binding must open the actual root menu on a
 # right-click. Compare mapped top-level windows before/after the real input.
 "$TIMEOUT" 5 openbox --reconfigure >/dev/null 2>&1 || fail "openbox-reconfigure-failed"
-before=$("$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | sort -u) || fail "window-tree-before-failed"
+before_file=$(mktemp) || fail "window-tree-temp-failed"
+after_file=$(mktemp) || fail "window-tree-temp-failed"
+trap 'rm -f "$before_file" "$after_file"' EXIT HUP INT TERM
+"$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | sort -u > "$before_file" || fail "window-tree-before-failed"
 geometry=$(xdotool getdisplaygeometry 2>/dev/null) || fail "display-geometry-unavailable"
 width=$(printf '%s\n' "$geometry" | awk '{print $1}')
 height=$(printf '%s\n' "$geometry" | awk '{print $2}')
@@ -69,9 +72,9 @@ x=$((width - 24))
 y=$((height - 24))
 xdotool mousemove --sync "$x" "$y" click 3 || fail "right-click-input-failed"
 sleep 2
-after=$("$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | sort -u) || fail "window-tree-after-failed"
+"$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | sort -u > "$after_file" || fail "window-tree-after-failed"
 menu_found=0
-for wid in $(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after")); do
+for wid in $(comm -13 "$before_file" "$after_file"); do
     info=$("$TIMEOUT" 3 "$XWININFO" -id "$wid" 2>/dev/null) || continue
     printf '%s\n' "$info" | grep -q 'Map State: IsViewable' || continue
     menu_type=$("$TIMEOUT" 3 "$XPROP" -id "$wid" _NET_WM_WINDOW_TYPE 2>/dev/null || true)
