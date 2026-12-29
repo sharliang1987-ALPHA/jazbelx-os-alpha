@@ -150,15 +150,15 @@ def openbox_session_status() -> str:
     try:
         result = _run([
             "/usr/bin/journalctl", "-b", "-t", "alpha-os-openbox",
-            "-n", "20", "--no-pager",
+            "--grep", "ALPHA_OS_OPENBOX_SESSION_READY", "-n", "1", "--no-pager",
         ])
     except (OSError, subprocess.SubprocessError):
         return "unknown"
-    if result.returncode != 0:
-        return "unknown"
     if "ALPHA_OS_OPENBOX_SESSION_READY" in (result.stdout or ""):
         return "ready"
-    return "missing"
+    if result.returncode == 1 and not (result.stderr or "").strip():
+        return "missing"
+    return "unknown"
 
 
 def openbox_session_ready() -> bool:
