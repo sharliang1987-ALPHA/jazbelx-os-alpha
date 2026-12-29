@@ -48,7 +48,7 @@ def handle(c):
             eid=q.get('event_id','')
             if not isinstance(eid,str) or len(eid)!=32 or any(x not in '0123456789abcdef' for x in eid): return
             with sqlite3.connect(DB,timeout=5) as db: db.execute('DELETE FROM pending_events WHERE event_id=?',(eid,))
-            f.write(b'{"acknowledged":true}\\n'); f.flush()
+            f.write(b'{"acknowledged":true}\n'); f.flush()
     except (OSError,ValueError,TypeError,sqlite3.Error): pass
     finally: c.close()
 
