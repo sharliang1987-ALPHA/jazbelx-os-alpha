@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "feat/alpha-guardian-self-healing-v0.1"
+      - "fix/guardian-probe-latency-v0.2"
     paths:
       - "alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/**"
       - "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-guardian.service"
