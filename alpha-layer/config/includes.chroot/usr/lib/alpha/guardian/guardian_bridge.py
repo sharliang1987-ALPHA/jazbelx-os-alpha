@@ -53,11 +53,28 @@ def handle(c):
     finally: c.close()
 
 def serve():
-    SOCKET.parent.mkdir(mode=0o755,parents=True,exist_ok=True)
-    try: SOCKET.unlink()
-    except FileNotFoundError: pass
-    s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.bind(str(SOCKET)); os.chmod(SOCKET,0o666); s.listen(8)
+    SOCKET.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
     while True:
-        c,_=s.accept(); threading.Thread(target=handle,args=(c,),daemon=True).start()
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            try:
+                SOCKET.unlink()
+            except FileNotFoundError:
+                pass
+            server.bind(str(SOCKET))
+            os.chmod(SOCKET, 0o660)
+            server.listen(8)
+            while True:
+                client, _ = server.accept()
+                threading.Thread(target=handle, args=(client,), daemon=True).start()
+        except OSError:
+            time.sleep(2)
+        finally:
+            server.close()
+            try:
+                SOCKET.unlink()
+            except FileNotFoundError:
+                pass
 
-def start(): threading.Thread(target=serve,name='guardian-event-bridge',daemon=True).start()
+def start():
+    threading.Thread(target=serve, name='guardian-event-bridge', daemon=True).start()
