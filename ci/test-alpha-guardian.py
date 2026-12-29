@@ -27,6 +27,7 @@ class GuardianPolicyTests(unittest.TestCase):
             guardian.report("desktop_incomplete", component="desktop", missing=["openbox"])
         record = json.loads((guardian.STATE_DIR / "guardian-report.jsonl").read_text().splitlines()[-1])
         self.assertEqual(record["schema"], "alpha.guardian.event.v1")
+        self.assertRegex(record["event_id"], r"^[0-9a-f]{32}$")
         self.assertEqual(record["severity"], "critical")
         self.assertEqual(record["source"], "guardian")
         self.assertEqual(record["component"], "desktop")
@@ -40,6 +41,25 @@ class GuardianPolicyTests(unittest.TestCase):
     def test_alpha_notification_reports_missing_listener_without_losing_spool(self):
         with patch.object(guardian.Path, "exists", return_value=False):
             self.assertEqual(guardian._notify_alpha({"event": "test"}), "queued-no-listener")
+
+    def test_datagram_send_is_not_misreported_as_delivery(self):
+        class FakeSocket:
+            def __init__(self, *args):
+                self.sent = False
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def settimeout(self, value):
+                self.timeout = value
+            def sendto(self, payload, endpoint):
+                self.sent = True
+                return len(payload)
+        fake = FakeSocket()
+        with patch.object(guardian.Path, "exists", return_value=True), \
+             patch.object(guardian.socket, "socket", return_value=fake):
+            self.assertEqual(guardian._notify_alpha({"event": "test"}), "sent-unacknowledged")
+        self.assertTrue(fake.sent)
 
     def test_policy_accepts_only_service_units(self):
         policy = Path(self.temp.name) / "policy.json"
