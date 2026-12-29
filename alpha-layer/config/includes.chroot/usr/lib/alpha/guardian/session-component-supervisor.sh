@@ -11,31 +11,25 @@ TIMEOUT=$(command -v timeout 2>/dev/null || true)
 XPROP=$(command -v xprop 2>/dev/null || true)
 XRANDR=$(command -v xrandr 2>/dev/null || true)
 XWININFO=$(command -v xwininfo 2>/dev/null || true)
+XDOTOOL=$(command -v xdotool 2>/dev/null || true)
 OPENBOX=$(command -v openbox 2>/dev/null || true)
 
 probe_pcmanfm_desktop() {
-    if [ -z "$XPROP" ] || [ -z "$XWININFO" ] || [ -z "$TIMEOUT" ]; then
+    if [ -z "$XPROP" ] || [ -z "$XWININFO" ] || [ -z "$XDOTOOL" ] || [ -z "$TIMEOUT" ]; then
         "$LOGGER" -p user.err -t alpha-session-supervisor "PCMANFM_DESKTOP_PROBE_UNAVAILABLE"
         return
     fi
-    tree=$("$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null) || {
-        "$LOGGER" -p user.err -t alpha-session-supervisor "PCMANFM_DESKTOP_PROBE_UNAVAILABLE"
-        return
-    }
-    ids=$(printf '%s\n' "$tree" | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p')
+    ids=$("$TIMEOUT" 5 "$XDOTOOL" search --onlyvisible --class pcmanfm 2>/dev/null) || ids=""
     for id in $ids; do
-        class=$("$TIMEOUT" 3 "$XPROP" -id "$id" WM_CLASS 2>/dev/null) || continue
-        if printf '%s\n' "$class" | grep -qi 'pcmanfm'; then
-            kind=$("$TIMEOUT" 3 "$XPROP" -id "$id" _NET_WM_WINDOW_TYPE 2>/dev/null) || {
-                "$LOGGER" -p user.err -t alpha-session-supervisor "PCMANFM_DESKTOP_PROBE_UNAVAILABLE"
+        kind=$("$TIMEOUT" 3 "$XPROP" -id "$id" _NET_WM_WINDOW_TYPE 2>/dev/null) || {
+            "$LOGGER" -p user.err -t alpha-session-supervisor "PCMANFM_DESKTOP_PROBE_UNAVAILABLE"
+            return
+        }
+        if printf '%s\n' "$kind" | grep -q '_NET_WM_WINDOW_TYPE_DESKTOP'; then
+            info=$("$TIMEOUT" 3 "$XWININFO" -id "$id" 2>/dev/null) || continue
+            if printf '%s\n' "$info" | grep -q 'Map State: IsViewable'; then
+                "$LOGGER" -t alpha-session-supervisor "PCMANFM_DESKTOP_VISIBLE"
                 return
-            }
-            if printf '%s\n' "$kind" | grep -q '_NET_WM_WINDOW_TYPE_DESKTOP'; then
-                info=$("$TIMEOUT" 3 "$XWININFO" -id "$id" 2>/dev/null) || continue
-                if printf '%s\n' "$info" | grep -q 'Map State: IsViewable'; then
-                    "$LOGGER" -t alpha-session-supervisor "PCMANFM_DESKTOP_VISIBLE"
-                    return
-                fi
             fi
         fi
     done
@@ -43,30 +37,19 @@ probe_pcmanfm_desktop() {
 }
 
 probe_tint2_window() {
-    if [ -z "$XPROP" ] || [ -z "$XWININFO" ] || [ -z "$TIMEOUT" ]; then
+    if [ -z "$XWININFO" ] || [ -z "$XDOTOOL" ] || [ -z "$TIMEOUT" ]; then
         "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"
         return
     fi
-    window_tree=$("$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null) || {
-        "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"
-        return
-    }
-    window_ids=$(printf '%s\n' "$window_tree" |
-        sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p')
+    window_ids=$("$TIMEOUT" 5 "$XDOTOOL" search --onlyvisible --class tint2 2>/dev/null) || window_ids=""
     for window_id in $window_ids; do
-        window_class=$("$TIMEOUT" 5 "$XPROP" -id "$window_id" WM_CLASS 2>/dev/null) || {
-            "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"
-            return
-        }
-        if printf '%s\n' "$window_class" | grep -qi 'tint2'; then
-            window_info=$("$TIMEOUT" 5 "$XWININFO" -id "$window_id" 2>/dev/null) || continue
-            if printf '%s\n' "$window_info" | grep -q 'Map State: IsViewable'; then
-                "$LOGGER" -t alpha-session-supervisor "TINT2_WINDOW_VISIBLE"
-            else
-                "$LOGGER" -p user.warning -t alpha-session-supervisor "TINT2_WINDOW_NOT_VISIBLE"
-            fi
-            return
+        window_info=$("$TIMEOUT" 3 "$XWININFO" -id "$window_id" 2>/dev/null) || continue
+        if printf '%s\n' "$window_info" | grep -q 'Map State: IsViewable'; then
+            "$LOGGER" -t alpha-session-supervisor "TINT2_WINDOW_VISIBLE"
+        else
+            "$LOGGER" -p user.warning -t alpha-session-supervisor "TINT2_WINDOW_NOT_VISIBLE"
         fi
+        return
     done
     "$LOGGER" -p user.warning -t alpha-session-supervisor "TINT2_WINDOW_MISSING"
 }
