@@ -123,13 +123,14 @@ class GuardianPolicyTests(unittest.TestCase):
         restart.assert_not_called()
 
     def test_desktop_process_snapshot_requires_openbox_autostart_marker(self):
-        with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
-             patch.object(guardian, "openbox_session_status", return_value="ready"), \
-             patch.object(guardian, "openbox_wm_status", return_value="ready"), \
-             patch.object(guardian, "x11_probe_status", return_value="responsive"), \\\n             patch.object(guardian, "tint2_window_status", return_value="visible"):
+        with patch.object(guardian, "process_present", side_effect=[True, True, False]), \\
+             patch.object(guardian, "openbox_session_status", return_value="ready"), \\
+             patch.object(guardian, "openbox_wm_status", return_value="ready"), \\
+             patch.object(guardian, "x11_probe_status", return_value="responsive"), \\
+             patch.object(guardian, "tint2_window_status", return_value="visible"):
             self.assertEqual(guardian.desktop_snapshot(), {
                 "xorg": True, "openbox": True, "openbox_autostart": "ready", "openbox_wm": "ready",
-                "x11_probe": "responsive", "tint2": False
+                "x11_probe": "responsive", "tint2": False, "tint2_window": "visible"
             })
 
     def test_desktop_incomplete_event_is_not_repeated_every_poll(self):
