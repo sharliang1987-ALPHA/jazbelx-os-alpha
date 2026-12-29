@@ -144,9 +144,17 @@ def repair_failed_unit(unit: str, max_restarts_per_hour: int, now: float | None 
     return restart_unit(unit, max_restarts_per_hour, "systemd-reports-failed", now)
 
 
-def process_present(name: str) -> bool:
-    result = _run(["/usr/bin/pgrep", "-x", name])
-    return result.returncode == 0
+def process_present(name: str) -> bool | str:
+    """Return presence, absence, or unknown; pgrep errors must never trigger repair."""
+    try:
+        result = _run(["/usr/bin/pgrep", "-x", name])
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if result.returncode == 0:
+        return True
+    if result.returncode == 1:
+        return False
+    return "unknown"
 
 
 def openbox_session_status() -> str:
