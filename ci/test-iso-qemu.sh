@@ -97,6 +97,13 @@ PYMON
   wait_marker() {
     marker="$1"
     for attempt in $(seq 1 180); do
+      # A missing-media marker is an explicit negative result, not a timeout.
+      # Check it before accepting READY so a contradictory log can never pass.
+      if [[ "$marker" == "$LIVE_MEDIA_READY_MARKER" ]] && grep -Fq 'ALPHA_LIVE_MEDIA_SQUASHFS_MISSING' "$log"; then
+        echo "[FAIL] QEMU $mode detectó que falta el SquashFS del medio Live:" >&2
+        grep -F 'ALPHA_LIVE_MEDIA_SQUASHFS_MISSING' "$log" >&2 || true
+        return 1
+      fi
       grep -Fq "$marker" "$log" && return 0
       kill -0 "$qemu_pid" 2>/dev/null || break
       sleep 2
