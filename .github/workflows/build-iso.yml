@@ -17,7 +17,7 @@ on:
     paths:
       - 'ci/iso-build-trigger'
 concurrency:
-  group: jazbelx-os-alpha-iso-${{ github.ref }}
+  group: jazbelx-os-alpha-iso-${{ github.ref }}-${{ github.sha }}
   # New PR commits supersede stale, long-running validation builds. Preserve
   # non-PR build runs so a main/release build is never cancelled by a PR update.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
