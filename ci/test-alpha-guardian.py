@@ -77,7 +77,7 @@ class GuardianPolicyTests(unittest.TestCase):
             with patch.object(guardian_bridge, "active_local_uids", return_value={os.getuid()}):
                 worker = threading.Thread(target=guardian_bridge.handle, args=(server,))
                 worker.start()
-                client.sendall((json.dumps(payload) + "\\n").encode())
+                client.sendall((json.dumps(payload) + "\n").encode())
                 response = client.makefile("rb").readline()
                 worker.join(timeout=2)
             client.close()
