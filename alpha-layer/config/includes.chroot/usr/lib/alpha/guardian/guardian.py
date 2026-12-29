@@ -424,7 +424,7 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
         _write_desktop_state("booting")
         return {"status": "booting", "components": snapshot, "missing": missing}
     core_missing = [name for name in ("xorg", "openbox", "openbox_autostart", "openbox_wm", "openbox_config", "x11_probe")
-                    if snapshot.get(name) is False or snapshot.get(name) in {"missing", "stale", "unresponsive"}]
+                    if snapshot.get(name) is False or snapshot.get(name) in {"missing", "stale", "unresponsive", "invalid"}]
     if not core_missing:
         # tint2 is supervised inside the logged-in Openbox session. Do not tear
         # down a healthy graphical session to repair a single panel process.
