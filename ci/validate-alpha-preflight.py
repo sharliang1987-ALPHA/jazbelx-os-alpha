@@ -86,6 +86,15 @@ menu_text = menu_path.read_text(encoding="utf-8")
 rc_text = rc_path.read_text(encoding="utf-8")
 if "desktop-smoke-test.sh" not in autostart_text or "ALPHA_DESKTOP_SMOKE_READY" not in smoke_text:
     fail("La sesión Openbox no ejecuta ni reporta la prueba gráfica real")
+if "sys_vendor" not in autostart_text or "QEMU" not in autostart_text:
+    fail("La inyección de fallos gráficos no está limitada a máquinas virtuales QEMU")
+for marker in ("ALPHA_GUARDIAN_SMOKE_INJECTED", "ALPHA_GUARDIAN_SMOKE_SESSION_SUPERVISOR_STOPPED",
+               "ALPHA_GUARDIAN_SMOKE_REENTRY"):
+    if marker not in smoke_text:
+        fail(f"Falta la prueba de recuperación Guardian: {marker}")
+for marker in ("desktop_incomplete", "repair_requested", "ALPHA_OS_OPENBOX_SESSION_READY"):
+    if marker not in qemu_test:
+        fail(f"QEMU no verifica recuperación Guardian: {marker}")
 if "show_wm_menu=1" not in autostart_text or "desktop-items-0.conf" not in autostart_text:
     fail("PCManFM no delega el clic derecho a Openbox ni declara la configuración de escritorio")
 if "alpha-os-wallpaper.png" not in autostart_text or "show_trash=1" not in autostart_text:
