@@ -249,7 +249,7 @@ class GuardianPolicyTests(unittest.TestCase):
         failed = {"MESSAGE": "DISPLAY_OUTPUT_FAILED", "__REALTIME_TIMESTAMP": "100000000"}
         unavailable = {"MESSAGE": "DISPLAY_OUTPUT_PROBE_UNAVAILABLE", "__REALTIME_TIMESTAMP": "100000000"}
         one = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed), "stderr": ""})()
-        two = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed) + "\\n" + json.dumps(failed), "stderr": ""})()
+        two = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed) + "\n" + json.dumps(failed), "stderr": ""})()
         unknown = type("Result", (), {"returncode": 0, "stdout": json.dumps(unavailable), "stderr": ""})()
         with patch.object(guardian, "_run", side_effect=[one, two, unknown]):
             self.assertEqual(guardian.display_output_status(stale_after=60, now=105), "unknown")
