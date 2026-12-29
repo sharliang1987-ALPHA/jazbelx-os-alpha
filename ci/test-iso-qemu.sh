@@ -8,6 +8,10 @@ for cmd in qemu-system-x86_64 timeout python3; do
 done
 LOG_DIR="$(pwd)/qemu-logs"
 mkdir -p "$LOG_DIR"
+# The Live session must prove that the compressed root filesystem is mounted
+# at the canonical live-boot path, not merely that the desktop process started.
+LIVE_MEDIA_SQUASHFS="/run/live/medium/live/filesystem.squashfs"
+LIVE_MEDIA_READY_MARKER="ALPHA_LIVE_MEDIA_SQUASHFS_READY path=$LIVE_MEDIA_SQUASHFS"
 for cmd in xorriso mdir mcopy file; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "[FAIL] Falta $cmd para inspección UEFI" >&2; exit 1; }
 done
@@ -102,7 +106,7 @@ PYMON
     echo "[FAIL] QEMU $mode no registró el inicio de LightDM" >&2
     tail -n 200 "$log" >&2 || true; stop_qemu; return 1
   fi
-  for marker in ALPHA_OS_PCFM_DESKTOP_VISIBLE ALPHA_OS_TINT2_PANEL_VISIBLE ALPHA_OS_OPENBOX_SESSION_READY ALPHA_LIVE_MEDIA_SQUASHFS_READY; do
+  for marker in ALPHA_OS_PCFM_DESKTOP_VISIBLE ALPHA_OS_TINT2_PANEL_VISIBLE ALPHA_OS_OPENBOX_SESSION_READY "$LIVE_MEDIA_READY_MARKER"; do
     if ! wait_marker "$marker"; then
       echo "[FAIL] QEMU $mode no confirmó ventana visible / sesión: $marker" >&2
       grep -Ein 'lightdm|openbox|Xorg|pcmanfm|tint2|visible|failed|error' "$log" | tail -n 180 >&2 || true
