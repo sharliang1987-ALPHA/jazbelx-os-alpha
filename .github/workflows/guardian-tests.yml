@@ -1,0 +1,73 @@
+name: ALPHA Guardian validation
+
+on:
+  push:
+    branches:
+      - "feat/alpha-guardian-self-healing-v0.1"
+    paths:
+      - "alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/**"
+      - "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-guardian.service"
+      - "alpha-layer/config/includes.chroot/etc/alpha-guardian/policy.json"
+      - "ci/test-alpha-guardian.py"
+      - "ci/validate-alpha-preflight.py"
+      - ".github/workflows/guardian-tests.yml"
+  pull_request:
+    paths:
+      - "alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/**"
+      - "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-guardian.service"
+      - "alpha-layer/config/includes.chroot/etc/alpha-guardian/policy.json"
+      - "ci/test-alpha-guardian.py"
+      - "ci/validate-alpha-preflight.py"
+      - ".github/workflows/guardian-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alpha-guardian-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guardian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Python syntax
+        run: |
+          python3 -m py_compile \
+            ci/test-alpha-guardian.py \
+            ci/validate-alpha-preflight.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/guardian.py
+
+      - name: Validate supervisor shell syntax
+        run: |
+          /bin/sh -n alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/session-component-supervisor.sh
+          /bin/sh -n alpha-layer/config/hooks/live/999-alpha-guardian.hook.chroot
+
+      - name: Run Guardian regression tests
+        run: python3 ci/test-alpha-guardian.py -v
+
+      - name: Validate policy JSON and systemd unit invariants
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          policy = Path("alpha-layer/config/includes.chroot/etc/alpha-guardian/policy.json")
+          data = json.loads(policy.read_text(encoding="utf-8"))
+          assert data["units"] == ["lightdm.service"]
+          assert 1 <= data["max_restarts_per_hour"] <= 2
+          assert data["desktop_boot_grace_seconds"] >= 180
+          assert data["x11_probe_stale_seconds"] >= 60
+
+          unit = Path("alpha-layer/config/includes.chroot/etc/systemd/system/alpha-guardian.service")
+          text = unit.read_text(encoding="utf-8")
+          for marker in ("NoNewPrivileges=true", "ProtectSystem=strict",
+                         "StateDirectory=alpha-guardian", "Before=display-manager.service"):
+              assert marker in text, f"Missing systemd hardening invariant: {marker}"
+          print("Guardian policy and systemd invariants: PASS")
+          PY
