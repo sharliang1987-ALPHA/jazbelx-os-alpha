@@ -131,7 +131,7 @@ class GuardianPolicyTests(unittest.TestCase):
              patch.object(guardian, "tint2_window_status", return_value="visible"):
             self.assertEqual(guardian.desktop_snapshot(), {
                 "xorg": True, "openbox": True, "openbox_autostart": "ready", "openbox_wm": "ready",
-                "x11_probe": "responsive", "tint2": False, "tint2_window": "visible"
+                "openbox_config": "valid", "x11_probe": "responsive", "tint2": False, "tint2_window": "visible"
             })
 
     def test_desktop_incomplete_event_is_not_repeated_every_poll(self):
