@@ -258,6 +258,44 @@ def openbox_wm_status(stale_after: int = 60, now: float | None = None) -> str:
     return "unknown"
 
 
+
+def openbox_config_status(stale_after: int = 120, now: float | None = None) -> str:
+    """Check whether the session supervisor can reconfigure the live Openbox instance."""
+    try:
+        result = _run([
+            "/usr/bin/journalctl", "-b", "-t", "alpha-session-supervisor",
+            "--grep", "OPENBOX_CONFIG_(OK|FAILED|PROBE_UNAVAILABLE)",
+            "-n", "2", "--output=json", "--no-pager",
+        ])
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    lines = [line for line in (result.stdout or "").splitlines() if line.strip()]
+    if result.returncode == 1 and not lines:
+        return "missing" if not (result.stderr or "").strip() else "unknown"
+    if result.returncode != 0 or not lines:
+        return "unknown"
+    try:
+        entries = [json.loads(line) for line in lines[-2:]]
+        latest = entries[-1]
+        age = (time.time() if now is None else now) - int(latest["__REALTIME_TIMESTAMP"]) / 1_000_000
+        message = latest.get("MESSAGE", "")
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+        return "unknown"
+    if age < -5:
+        return "unknown"
+    if age > stale_after:
+        return "stale"
+    if message == "OPENBOX_CONFIG_OK":
+        return "valid"
+    if message == "OPENBOX_CONFIG_PROBE_UNAVAILABLE":
+        return "unknown"
+    if message == "OPENBOX_CONFIG_FAILED":
+        if len(entries) < 2 or any(item.get("MESSAGE") != "OPENBOX_CONFIG_FAILED" for item in entries):
+            return "unknown"
+        return "invalid"
+    return "unknown"
+
+
 def tint2_window_status(stale_after: int = 60, now: float | None = None) -> str:
     """Verify a mapped, viewable tint2 client window from the session supervisor."""
     try:
