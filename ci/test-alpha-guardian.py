@@ -103,9 +103,9 @@ class GuardianPolicyTests(unittest.TestCase):
 
     def test_desktop_process_snapshot_requires_openbox_autostart_marker(self):
         with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
-             patch.object(guardian, "openbox_session_ready", return_value=True):
+             patch.object(guardian, "openbox_session_status", return_value="ready"):
             self.assertEqual(guardian.desktop_snapshot(), {
-                "xorg": True, "openbox": True, "openbox_autostart": True, "tint2": False
+                "xorg": True, "openbox": True, "openbox_autostart": "ready", "tint2": False
             })
 
     def test_desktop_incomplete_event_is_not_repeated_every_poll(self):
@@ -120,9 +120,23 @@ class GuardianPolicyTests(unittest.TestCase):
         events = [call.args[0] for call in report.call_args_list]
         self.assertEqual(events.count("desktop_incomplete"), 1)
 
+    def test_unknown_openbox_journal_does_not_restart_lightdm(self):
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "unknown", "tint2": True}
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
+             patch.object(guardian, "restart_unit") as restart, \
+             patch.object(guardian, "report") as report:
+            result = guardian.check_desktop(policy, elapsed=240)
+        self.assertEqual(result["status"], "diagnostic-uncertain")
+        restart.assert_not_called()
+        report.assert_called_once_with(
+            "desktop_diagnostic_uncertain", components=snapshot,
+            unknown=["openbox_autostart"], action="no-automatic-restart"
+        )
+
     def test_tint2_only_failure_does_not_restart_lightdm(self):
         policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
-        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": True, "tint2": False}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "ready", "tint2": False}
         with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
              patch.object(guardian, "restart_unit") as restart, \
              patch.object(guardian, "report") as report:
