@@ -229,9 +229,19 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
     if age < policy["desktop_boot_grace_seconds"]:
         _write_desktop_state("booting")
         return {"status": "booting", "components": snapshot, "missing": missing}
-    reason = "desktop-components-missing:" + ",".join(missing)
+    core_missing = [name for name in ("xorg", "openbox", "openbox_autostart") if not snapshot.get(name, False)]
+    if not core_missing:
+        # tint2 is supervised inside the logged-in Openbox session. Do not tear
+        # down a healthy graphical session to repair a single panel process.
+        reason = "desktop-degraded:" + ",".join(missing)
+        if previous != reason:
+            report("desktop_component_degraded", components=snapshot, missing=missing,
+                   recovery_owner="openbox-session-supervisor")
+            _write_desktop_state(reason)
+        return {"status": "component-recovery-pending", "components": snapshot, "missing": missing}
+    reason = "desktop-components-missing:" + ",".join(core_missing)
     if previous != reason:
-        report("desktop_incomplete", components=snapshot, missing=missing, boot_age_seconds=int(age))
+        report("desktop_incomplete", components=snapshot, missing=core_missing, boot_age_seconds=int(age))
         _write_desktop_state(reason)
     # Avoid repeatedly restarting LightDM while the previous recovery is settling.
     cooldown_path = STATE_DIR / "desktop-recovery.json"
