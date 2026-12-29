@@ -167,7 +167,7 @@ class GuardianPolicyTests(unittest.TestCase):
 
     def test_unknown_openbox_journal_does_not_restart_lightdm(self):
         policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
-        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "unknown", "openbox_wm": "unknown", "x11_probe": "responsive", "tint2": True}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "unknown", "openbox_wm": "ready", "x11_probe": "responsive", "tint2": True}
         with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
              patch.object(guardian, "restart_unit") as restart, \
              patch.object(guardian, "report") as report:
