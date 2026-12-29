@@ -1,1 +1,3 @@
 Controlled ISO build request: physical-boot diagnostic entry added; normal boot parameters unchanged. Request 2026-12-16T06:30Z.
+
+Guardian-integrated candidate requested from commit 5c1c8f7f585e5fdb41f0bbef513125dae2fc3688. Rebuild with current branch head; do not alter main.
