@@ -1,4 +1,8 @@
 # ALPHA OS desktop session
+# Always paint a deterministic non-black root background before optional wallpaper.
+if command -v xsetroot >/dev/null 2>&1; then
+  xsetroot -solid '#182334' >/dev/null 2>&1 || true
+fi
 if command -v feh >/dev/null 2>&1; then
   feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png &
 fi
