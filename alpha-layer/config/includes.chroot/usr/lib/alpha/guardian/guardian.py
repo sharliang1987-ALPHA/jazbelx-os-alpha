@@ -145,13 +145,25 @@ def process_present(name: str) -> bool:
     return result.returncode == 0
 
 
+def openbox_session_status() -> str:
+    """Return ready, missing, or unknown; journal failures are not boot failures."""
+    try:
+        result = _run([
+            "/usr/bin/journalctl", "-b", "-t", "alpha-os-openbox",
+            "-n", "20", "--no-pager",
+        ])
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if result.returncode != 0:
+        return "unknown"
+    if "ALPHA_OS_OPENBOX_SESSION_READY" in (result.stdout or ""):
+        return "ready"
+    return "missing"
+
+
 def openbox_session_ready() -> bool:
-    """Require the marker emitted by ALPHA's actual Openbox autostart."""
-    result = _run([
-        "/usr/bin/journalctl", "-b", "-t", "alpha-os-openbox",
-        "--grep", "ALPHA_OS_OPENBOX_SESSION_READY", "-n", "1", "--no-pager",
-    ])
-    return result.returncode == 0 and "ALPHA_OS_OPENBOX_SESSION_READY" in (result.stdout or "")
+    """Compatibility helper for callers that only need a positive proof."""
+    return openbox_session_status() == "ready"
 
 
 def desktop_snapshot() -> dict[str, bool]:
@@ -162,7 +174,7 @@ def desktop_snapshot() -> dict[str, bool]:
     return {
         "xorg": xorg,
         "openbox": openbox,
-        "openbox_autostart": openbox_session_ready(),
+        "openbox_autostart": openbox_session_status(),
         "tint2": tint2,
     }
 
@@ -219,8 +231,13 @@ def _write_desktop_state(status: str) -> None:
 def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[str, Any]:
     age = time.monotonic() - BOOT_MONOTONIC if elapsed is None else elapsed
     snapshot = desktop_snapshot()
-    missing = [name for name, present in snapshot.items() if not present]
+    unknown = [name for name, value in snapshot.items() if value == "unknown"]
+    missing = [name for name, value in snapshot.items() if value is False or value == "missing"]
     previous = _read_desktop_state()
+    if unknown:
+        report("desktop_diagnostic_uncertain", components=snapshot, unknown=unknown,
+               action="no-automatic-restart")
+        return {"status": "diagnostic-uncertain", "components": snapshot, "unknown": unknown}
     if not missing:
         if previous not in (None, "ready"):
             report("desktop_recovered", components=snapshot, recovered_from=previous)
@@ -229,7 +246,7 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
     if age < policy["desktop_boot_grace_seconds"]:
         _write_desktop_state("booting")
         return {"status": "booting", "components": snapshot, "missing": missing}
-    core_missing = [name for name in ("xorg", "openbox", "openbox_autostart") if not snapshot.get(name, False)]
+    core_missing = [name for name in ("xorg", "openbox", "openbox_autostart") if snapshot.get(name) is False or snapshot.get(name) == "missing"]
     if not core_missing:
         # tint2 is supervised inside the logged-in Openbox session. Do not tear
         # down a healthy graphical session to repair a single panel process.
