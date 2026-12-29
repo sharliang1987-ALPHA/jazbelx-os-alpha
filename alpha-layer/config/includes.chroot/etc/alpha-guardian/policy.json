@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "units": [
+    "lightdm.service"
+  ],
+  "max_restarts_per_hour": 2,
+  "desktop_boot_grace_seconds": 180,
+  "x11_probe_stale_seconds": 60
+}

@@ -1,12 +1,45 @@
 # ALPHA OS desktop session
+# Always paint a deterministic non-black root background before optional wallpaper.
+if command -v xsetroot >/dev/null 2>&1; then
+  xsetroot -solid '#182334' >/dev/null 2>&1 || true
+fi
 if command -v feh >/dev/null 2>&1; then
   feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png &
 fi
+# PCManFM owns the desktop surface and icons. Explicitly delegate right-clicks
+# to Openbox so the configured ALPHA OS root menu is actually reachable.
+PCMANFM_PROFILE_DIR="$HOME/.config/pcmanfm/alpha"
+mkdir -p "$PCMANFM_PROFILE_DIR"
+cat > "$PCMANFM_PROFILE_DIR/desktop-items-0.conf" <<'PCMANFM'
+[*]
+wallpaper_mode=crop
+wallpaper_common=1
+wallpaper=/usr/share/backgrounds/alpha-os-wallpaper.png
+desktop_bg=#182334
+desktop_fg=#ffffff
+desktop_shadow=#182334
+desktop_font=Sans 10
+show_wm_menu=1
+sort=name;ascending;
+show_documents=1
+show_trash=1
+show_mounts=1
+PCMANFM
 if command -v nm-applet >/dev/null 2>&1; then
   nm-applet &
 fi
-if command -v tint2 >/dev/null 2>&1; then
-  tint2 &
+# Keep panel recovery inside the graphical user session. Guardian must
+# never launch a GUI process as root or restart LightDM for a panel-only fault.
+if [ -f /usr/lib/alpha/guardian/session-component-supervisor.sh ]; then
+  /bin/sh /usr/lib/alpha/guardian/session-component-supervisor.sh >/dev/null 2>&1 &
+fi
+# Run the graphical acceptance and fault-recovery probe only inside QEMU.
+# It creates a temporary desktop launcher, exercises the real context menu,
+# then injects controlled faults so CI can prove Guardian recovery end to end.
+if [ -f /usr/lib/alpha/guardian/desktop-smoke-test.sh ] &&
+   [ -r /sys/class/dmi/id/sys_vendor ] &&
+   grep -qi 'QEMU' /sys/class/dmi/id/sys_vendor; then
+  /bin/sh /usr/lib/alpha/guardian/desktop-smoke-test.sh >/dev/null 2>&1 &
 fi
 # PolicyKit authentication agent for Openbox (pkexec approval dialogs).
 if command -v lxpolkit >/dev/null 2>&1; then

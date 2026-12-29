@@ -158,6 +158,13 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode confirmó ALPHA_OS_OPENBOX_SESSION_READY en el journal serie"
+  if ! grep -Eiq 'Started alpha-guardian\.service|Started ALPHA Guardian' "$log"; then
+    echo "[FAIL] QEMU $mode no confirmó el inicio real de alpha-guardian.service" >&2
+    grep -Ein 'alpha-guardian|guardian' "$log" | tail -n 80 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode confirmó Guardian iniciado antes del escritorio"
   live_media_ready=0
   for attempt in $(seq 1 30); do
     if grep -Fq 'ALPHA_LIVE_MEDIA_SQUASHFS_READY' "$log"; then
@@ -177,14 +184,111 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode confirmó el medio Live y el SquashFS en /run/live/medium/live/filesystem.squashfs"
+  # Require guest-side interaction evidence, not merely a running window manager
+  # or a non-black framebuffer. The session probe performs a real right-click.
+  menu_ready=0
+  for attempt in $(seq 1 120); do
+    if grep -Fq 'ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_REQUESTED' "$log"; then
+      menu_ready=1
+      break
+    fi
+    if grep -Fq 'ALPHA_DESKTOP_SMOKE_FAILED' "$log"; then
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( menu_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó la apertura del menú contextual mediante clic derecho" >&2
+    grep -Ein 'ALPHA_DESKTOP_SMOKE|alpha-desktop-smoke|PCMANFM_DESKTOP|TINT2_WINDOW|OPENBOX_CONFIG' "$log" | tail -n 120 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-context-menu.ppm"; then
+    echo "[FAIL] QEMU $mode no pudo capturar el menú contextual abierto" >&2
+    stop_qemu
+    return 1
+  fi
+  menu_ocr=$(tesseract "$LOG_DIR/$mode-context-menu.ppm" stdout --psm 11 2>/dev/null || true)
+  if ! printf '%s\n' "$menu_ocr" | grep -Eiq 'ALPHA[[:space:]]+OS'; then
+    echo "[FAIL] QEMU $mode capturó una ventana emergente, pero OCR no reconoció el menú ALPHA OS" >&2
+    printf '%s\n' "$menu_ocr" >&2
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode capturó y reconoció el menú contextual ALPHA OS"
+  desktop_smoke=0
+  for attempt in $(seq 1 60); do
+    if grep -Fq 'ALPHA_DESKTOP_SMOKE_READY' "$log"; then
+      desktop_smoke=1
+      break
+    fi
+    if grep -Fq 'ALPHA_DESKTOP_SMOKE_FAILED' "$log"; then
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( desktop_smoke == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó la recuperación automática de PCManFM" >&2
+    grep -Ein 'ALPHA_DESKTOP_SMOKE|alpha-desktop-smoke|PCMANFM_DESKTOP|TINT2_WINDOW|OPENBOX_CONFIG' "$log" | tail -n 120 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  for marker in ALPHA_DESKTOP_SMOKE_PCMANFM_VISIBLE ALPHA_DESKTOP_SMOKE_TINT2_VISIBLE ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT ALPHA_DESKTOP_SMOKE_PCMANFM_RECOVERED; do
+    grep -Fq "$marker" "$log" || {
+      echo "[FAIL] QEMU $mode no registró $marker" >&2
+      stop_qemu
+      return 1
+    }
+  done
+  echo "[PASS] QEMU $mode confirmó PCManFM, panel tint2, launcher y recuperación de PCManFM"
   # Keep a visual snapshot as supporting evidence. Some QEMU display backends
   # expose a black screendump after DRM modesetting even when Xorg/Openbox run;
   # the session marker remains the authoritative boot assertion.
-  if capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" 2>&1 | tee "$LOG_DIR/$mode-desktop-capture.log"; then
-    echo "[PASS] QEMU $mode guardó una captura gráfica posterior al inicio de Openbox"
-  else
-    echo "[WARN] QEMU $mode no ofreció una captura gráfica legible; el arranque se valida por el marcador real de Openbox"
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" 2>&1 | tee "$LOG_DIR/$mode-desktop-capture.log"; then
+    echo "[FAIL] QEMU $mode no mostró un escritorio gráfico visible; no se acepta solo el marcador de sesión" >&2
+    stop_qemu
+    return 1
   fi
+  echo "[PASS] QEMU $mode mostró un framebuffer gráfico no negro después del inicio de Openbox"
+  desktop_ocr=$(tesseract "$LOG_DIR/$mode-openbox-desktop.ppm" stdout --psm 11 2>/dev/null || true)
+  if ! printf '%s\n' "$desktop_ocr" | grep -Eiq 'ALPHA[[:space:]]+Assistant'; then
+    echo "[FAIL] QEMU $mode no pudo reconocer el icono/etiqueta ALPHA Assistant en el escritorio" >&2
+    printf '%s\n' "$desktop_ocr" >&2
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode reconoció visualmente el lanzador ALPHA Assistant en el escritorio"
+  # The QEMU-only smoke probe now disables its session supervisor and PCManFM.
+  # Require Guardian to detect stale desktop heartbeats, restart LightDM, and
+  # bring the second live desktop session back successfully.
+  guardian_recovered=0
+  for attempt in $(seq 1 150); do
+    sessions=$(grep -Fc 'ALPHA_OS_OPENBOX_SESSION_READY' "$log" || true)
+    smoke_runs=$(grep -Fc 'ALPHA_DESKTOP_SMOKE_READY' "$log" || true)
+    if grep -Fq 'ALPHA_GUARDIAN_SMOKE_INJECTED' "$log" &&
+       grep -Fq 'ALPHA_GUARDIAN_SMOKE_SESSION_SUPERVISOR_STOPPED' "$log" &&
+       grep -Fq 'ALPHA_GUARDIAN_SMOKE_REENTRY' "$log" &&
+       (( sessions >= 2 && smoke_runs >= 2 )); then
+      guardian_recovered=1
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( guardian_recovered == 0 )); then
+    echo "[FAIL] QEMU $mode Guardian no recuperó la sesión después de detener el supervisor y PCManFM" >&2
+    grep -Ein 'ALPHA_GUARDIAN_SMOKE|ALPHA_OS_OPENBOX_SESSION_READY|ALPHA_DESKTOP_SMOKE|desktop_incomplete|repair_requested|repair_failed|alpha-guardian|lightdm' "$log" | tail -n 200 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  if grep -E 'repair_requested.*lightdm\.service' "$log" >/dev/null; then
+    echo "[PASS] QEMU $mode Guardian registró explícitamente la recuperación de lightdm.service"
+  else
+    echo "[INFO] QEMU $mode confirmó la recuperación real por el segundo inicio de sesión; el detalle estructurado de journal no fue reenviado a serie"
+  fi
+  echo "[PASS] QEMU $mode Guardian detectó la pérdida del supervisor, reinició LightDM y recuperó la segunda sesión gráfica"
   stop_qemu
   echo "[PASS] QEMU $mode completó el arranque hasta el escritorio Openbox"
   return 0

@@ -2,18 +2,27 @@ name: Build JAZBELX OS Alpha ISO
 
 on:
   workflow_dispatch:
-  # Controlled one-shot build trigger: only changes to this marker start an ISO build.
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'alpha-layer/**'
+      - 'ci/**'
+      - 'jazbelx-os-alpha-0.1.zip'
   push:
-    branches: [main]
+    branches:
+      - main
+      - feat/alpha-guardian-self-healing-v0.1
     paths:
       - 'ci/iso-build-trigger'
-
 concurrency:
-  group: jazbelx-os-alpha-iso-${{ github.ref }}
-  cancel-in-progress: false
+  group: jazbelx-os-alpha-iso-${{ github.ref }}-${{ github.sha }}
+  # New PR commits supersede stale, long-running validation builds. Preserve
+  # non-PR build runs so a main/release build is never cancelled by a PR update.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-amd64:
@@ -59,6 +68,8 @@ jobs:
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-hardware.list.chroot" build/config/package-lists/alpha-hardware.list.chroot
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-installer.list.chroot" build/config/package-lists/alpha-installer.list.chroot
           cp -a "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/." build/config/includes.chroot/
+          install -d build/config/hooks/live
+          install -m 0755 "$GITHUB_WORKSPACE/alpha-layer/config/hooks/live/999-alpha-guardian.hook.chroot" build/config/hooks/live/999-alpha-guardian.hook.chroot
           install -d build/config/includes.chroot/usr/share/pixmaps
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
           echo "Capa de producto Alpha aplicada al árbol de construcción."
@@ -77,7 +88,7 @@ jobs:
           # (Microsoft/Azure) are irrelevant to this build and can stall the job.
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
             -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file mtools isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file mtools isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb tesseract-ocr grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
           # live-build is a shell/Perl tool. Install the Debian Trixie .deb directly
           # after satisfying its small dependency set; do not let apt replace Ubuntu GRUB.
           wget -q https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb -O /tmp/live-build-trixie.deb
@@ -323,6 +334,8 @@ jobs:
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-update-policy.py"
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-update-engine.py"
           python3 "$GITHUB_WORKSPACE/ci/test-agent-registry.py"
+          python3 "$GITHUB_WORKSPACE/ci/test-alpha-guardian.py"
+          python3 -m py_compile "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/guardian.py"
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-github-intake.py"
           python3 "$GITHUB_WORKSPACE/ci/test-cloud-adapter.py"
           python3 "$GITHUB_WORKSPACE/ci/test-assistant-client.py"
@@ -369,6 +382,25 @@ jobs:
           mapfile -t isos < <(find . -maxdepth 1 -type f \( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \) -print)
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
+
+      # Publish the verified ISO directly as a GitHub Release asset.
+      # This path does not consume Actions artifact storage quota.
+      - name: Publish validated ISO release
+        if: success() && github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: alpha-os-0.2.0-rc.227
+          name: JAZBELX OS Alpha 0.2.0 RC 227
+          body: |
+            Candidata de desarrollo con Guardian: supervisión de salida gráfica,
+            recuperación limitada de LightDM y fondo de emergencia Openbox.
+            BIOS y UEFI validados en QEMU. La validación en hardware físico
+            sigue pendiente. SHA-256 incluido.
+          prerelease: true
+          draft: false
+          files: |
+            jazbelx-os-alpha/build/*.iso
+            jazbelx-os-alpha/build/*.iso.sha256
 
       # Keep the large ISO only when build, media validation, and BIOS/UEFI
       # QEMU boot checks all pass. Failed attempts must not consume gigabytes.

@@ -1,0 +1,2 @@
+# Enable the bounded ALPHA GUARDIAN service on first boot.
+enable alpha-guardian.service
