@@ -210,6 +210,17 @@ session_supervisor = OVERLAY / "config/includes.chroot/usr/lib/alpha/guardian/se
 if not session_supervisor.is_file():
     fail("Falta el supervisor de componentes dentro de la sesión Openbox")
 session_supervisor_text = session_supervisor.read_text(encoding="utf-8")
+if not all(marker in session_supervisor_text for marker in (
+    "probe_tint2_window", "TINT2_WINDOW_VISIBLE", "TINT2_WINDOW_NOT_VISIBLE",
+    "TINT2_WINDOW_MISSING", "TINT2_WINDOW_PROBE_UNAVAILABLE", "xwininfo",
+    '"$TIMEOUT" 5 "$XWININFO" -id'
+)):
+    fail("El supervisor no comprueba que la ventana real de tint2 esté mapeada y visible")
+try:
+    subprocess.run(["/bin/sh", "-n", str(session_supervisor)], check=True, capture_output=True, text=True)
+except (OSError, subprocess.CalledProcessError) as exc:
+    fail(f"Error de sintaxis shell en el supervisor de sesión: {exc}")
+print("[PASS] Supervisor de sesión: sintaxis shell y verificación de ventana tint2")
 if "TINT2_START" not in session_supervisor_text or "TINT2_EXIT" not in session_supervisor_text or "sleep" not in session_supervisor_text:
     fail("El supervisor de sesión no contiene el ciclo acotado de recuperación de tint2")
 if "OPENBOX_WM_OK" not in session_supervisor_text or "OPENBOX_WM_FAILED" not in session_supervisor_text or "OPENBOX_WM_PROBE_UNAVAILABLE" not in session_supervisor_text or "_NET_SUPPORTING_WM_CHECK" not in session_supervisor_text or "_NET_WM_NAME" not in session_supervisor_text or '"Openbox' not in session_supervisor_text:
