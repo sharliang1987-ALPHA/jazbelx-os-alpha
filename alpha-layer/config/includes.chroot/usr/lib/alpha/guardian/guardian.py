@@ -308,6 +308,7 @@ def desktop_snapshot(x11_stale_after: int = 60) -> dict[str, bool | str]:
         "openbox_autostart": openbox_session_status(),
         "openbox_wm": openbox_wm_status(x11_stale_after),
         "x11_probe": x11_probe_status(x11_stale_after),
+        "tint2_window": tint2_window_status(x11_stale_after),
         "tint2": tint2,
     }
 
