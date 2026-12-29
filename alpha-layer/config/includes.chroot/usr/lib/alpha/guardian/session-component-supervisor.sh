@@ -20,10 +20,14 @@ probe_x11() {
         fi
         if [ -z "$XPROP" ] || [ -z "$TIMEOUT" ]; then
             "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_WM_PROBE_UNAVAILABLE"
-        elif "$TIMEOUT" 5 "$XPROP" -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q "window id"; then
-            "$LOGGER" -t alpha-session-supervisor "OPENBOX_WM_OK"
         else
-            "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_WM_FAILED"
+            wm_id=$("$TIMEOUT" 5 "$XPROP" -root _NET_SUPPORTING_WM_CHECK 2>/dev/null |
+                sed -n 's/.*window id # \\(0x[0-9a-fA-F]*\\).*/\\1/p')
+            if [ -n "$wm_id" ] && "$TIMEOUT" 5 "$XPROP" -id "$wm_id" _NET_WM_NAME 2>/dev/null | grep -qi '"Openbox'; then
+                "$LOGGER" -t alpha-session-supervisor "OPENBOX_WM_OK"
+            else
+                "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_WM_FAILED"
+            fi
         fi
         sleep 15
     done
