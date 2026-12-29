@@ -251,7 +251,7 @@ def openbox_wm_status(stale_after: int = 60, now: float | None = None) -> str:
 
 
 def desktop_snapshot(x11_stale_after: int = 60) -> dict[str, bool | str]:
-    """Combine process presence with Openbox startup and live X11 responsiveness."""
+    """Combine process presence, Openbox/EWMH ownership, and live X11 responsiveness."""
     xorg = process_present("Xorg") or process_present("Xorg.wrap")
     openbox = process_present("openbox")
     tint2 = process_present("tint2")
@@ -316,7 +316,7 @@ def _write_desktop_state(status: str) -> None:
 
 def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[str, Any]:
     age = time.monotonic() - BOOT_MONOTONIC if elapsed is None else elapsed
-    snapshot = desktop_snapshot(policy["x11_probe_stale_seconds"])
+    snapshot = desktop_snapshot(policy.get("x11_probe_stale_seconds", 60))
     unknown = [name for name, value in snapshot.items() if value == "unknown"]
     missing = [name for name, value in snapshot.items()
                if value is False or value in {"missing", "stale", "unresponsive"}]
