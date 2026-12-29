@@ -166,7 +166,7 @@ def openbox_session_ready() -> bool:
     return openbox_session_status() == "ready"
 
 
-def desktop_snapshot() -> dict[str, bool]:
+def desktop_snapshot() -> dict[str, bool | str]:
     """Combine process presence with proof that Openbox autostart executed."""
     xorg = process_present("Xorg") or process_present("Xorg.wrap")
     openbox = process_present("openbox")
@@ -235,8 +235,11 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
     missing = [name for name, value in snapshot.items() if value is False or value == "missing"]
     previous = _read_desktop_state()
     if unknown:
-        report("desktop_diagnostic_uncertain", components=snapshot, unknown=unknown,
-               action="no-automatic-restart")
+        reason = "desktop-diagnostic-uncertain:" + ",".join(unknown)
+        if previous != reason:
+            report("desktop_diagnostic_uncertain", components=snapshot, unknown=unknown,
+                   action="no-automatic-restart")
+            _write_desktop_state(reason)
         return {"status": "diagnostic-uncertain", "components": snapshot, "unknown": unknown}
     if not missing:
         if previous not in (None, "ready"):
