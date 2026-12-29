@@ -179,6 +179,18 @@ class GuardianPolicyTests(unittest.TestCase):
             unknown=["openbox_autostart"], action="no-automatic-restart"
         )
 
+    def test_missing_tint2_window_is_degraded_not_full_desktop_failure(self):
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "ready",
+                    "openbox_wm": "ready", "x11_probe": "responsive",
+                    "tint2": True, "tint2_window": "missing"}
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot):
+            with patch.object(guardian, "restart_unit") as restart:
+                result = guardian.check_desktop(policy, elapsed=240)
+        self.assertEqual(result["status"], "component-recovery-pending")
+        self.assertEqual(result["missing"], ["tint2_window"])
+        restart.assert_not_called()
+
     def test_tint2_only_failure_does_not_restart_lightdm(self):
         policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
         snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "ready", "openbox_wm": "ready", "x11_probe": "responsive", "tint2": False}
