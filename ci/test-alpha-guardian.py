@@ -69,12 +69,13 @@ class GuardianPolicyTests(unittest.TestCase):
 
     def test_failed_service_restart_is_recorded(self):
         ok = type("Result", (), {"returncode": 0, "stderr": ""})()
-        with patch.object(guardian, "unit_state", side_effect=["failed", "not-failed"]), \
-             patch.object(guardian, "_run_systemctl", return_value=ok) as command, \
+        with patch.object(guardian, "unit_state", return_value="failed"), \
+             patch.object(guardian, "_run_systemctl", side_effect=[ok, ok]) as command, \
              patch.object(guardian.time, "sleep"):
             result = guardian.repair_failed_unit("lightdm.service", 2, now=1000.0)
         self.assertEqual(result, "restart-requested")
-        command.assert_called_once_with("restart", "lightdm.service")
+        self.assertEqual(command.call_args_list[0].args[0], "restart")
+        self.assertEqual(command.call_args_list[1].args[0], "is-active")
         self.assertEqual(guardian._read_attempts("lightdm.service", 1001.0), [1000.0])
 
     def test_restart_failure_is_not_reported_as_recovered(self):
