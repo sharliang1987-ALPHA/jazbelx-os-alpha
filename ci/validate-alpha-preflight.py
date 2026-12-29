@@ -85,6 +85,10 @@ menu_text = menu_path.read_text(encoding="utf-8")
 rc_text = rc_path.read_text(encoding="utf-8")
 if "desktop-smoke-test.sh" not in autostart_text or "ALPHA_DESKTOP_SMOKE_READY" not in smoke_text:
     fail("La sesión Openbox no ejecuta ni reporta la prueba gráfica real")
+if "show_wm_menu=1" not in autostart_text or "desktop-items-0.conf" not in autostart_text:
+    fail("PCManFM no delega el clic derecho a Openbox ni declara la configuración de escritorio")
+if "alpha-os-wallpaper.png" not in autostart_text or "show_trash=1" not in autostart_text:
+    fail("PCManFM no tiene wallpaper y elementos visibles de escritorio configurados")
 if "xdotool" not in active_lines(core) or "procps" not in active_lines(core):
     fail("Faltan xdotool/procps para probar interacción y recuperación de la sesión")
 if "tesseract-ocr" not in workflow or "tesseract" not in qemu_test:
