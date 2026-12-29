@@ -2,14 +2,20 @@ name: Build JAZBELX OS Alpha ISO
 
 on:
   workflow_dispatch:
-  # ISO builds stay manual until Guardian and graphical boot validation are complete.
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/**'
+      - 'alpha-layer/**'
+      - 'ci/**'
+      - 'jazbelx-os-alpha-0.1.zip'
   push:
     branches:
       - main
       - feat/alpha-guardian-self-healing-v0.1
     paths:
       - 'ci/iso-build-trigger'
-
 concurrency:
   group: jazbelx-os-alpha-iso-${{ github.ref }}
   cancel-in-progress: false
@@ -379,7 +385,7 @@ jobs:
       # Publish the verified ISO directly as a GitHub Release asset.
       # This path does not consume Actions artifact storage quota.
       - name: Publish validated ISO release
-        if: success()
+        if: success() && github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: alpha-os-0.2.0-rc.227
