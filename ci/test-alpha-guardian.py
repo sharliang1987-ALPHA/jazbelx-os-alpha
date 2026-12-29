@@ -28,6 +28,7 @@ class GuardianPolicyTests(unittest.TestCase):
         loaded = guardian.load_policy(policy)
         self.assertEqual(loaded["units"], ["lightdm.service"])
         self.assertEqual(loaded["desktop_boot_grace_seconds"], 180)
+        self.assertEqual(loaded["x11_probe_stale_seconds"], 60)
 
     def test_policy_rejects_non_service_and_shell_metacharacters(self):
         policy = Path(self.temp.name) / "policy.json"
@@ -105,7 +106,8 @@ class GuardianPolicyTests(unittest.TestCase):
         with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
              patch.object(guardian, "openbox_session_status", return_value="ready"):
             self.assertEqual(guardian.desktop_snapshot(), {
-                "xorg": True, "openbox": True, "openbox_autostart": "ready", "tint2": False
+                "xorg": True, "openbox": True, "openbox_autostart": "ready",
+                "x11_probe": "responsive", "tint2": False
             })
 
     def test_desktop_incomplete_event_is_not_repeated_every_poll(self):
@@ -156,7 +158,7 @@ class GuardianPolicyTests(unittest.TestCase):
 
     def test_tint2_only_failure_does_not_restart_lightdm(self):
         policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
-        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "ready", "tint2": False}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "ready", "x11_probe": "responsive", "tint2": False}
         with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
              patch.object(guardian, "restart_unit") as restart, \
              patch.object(guardian, "report") as report:
@@ -195,6 +197,35 @@ class GuardianPolicyTests(unittest.TestCase):
         self.assertEqual(result["status"], "recovery-cooldown")
         restart.assert_not_called()
 
+    def test_x11_probe_status_parses_recent_success(self):
+        entry = {"MESSAGE": "X11_PROBE_OK", "__REALTIME_TIMESTAMP": "100000000"}
+        result = type("Result", (), {"returncode": 0, "stdout": json.dumps(entry), "stderr": ""})()
+        with patch.object(guardian, "_run", return_value=result):
+            self.assertEqual(guardian.x11_probe_status(stale_after=60, now=105), "responsive")
+
+    def test_x11_probe_status_detects_failure_and_stale_heartbeat(self):
+        failed = {"MESSAGE": "X11_PROBE_FAILED", "__REALTIME_TIMESTAMP": "100000000"}
+        stale = {"MESSAGE": "X11_PROBE_OK", "__REALTIME_TIMESTAMP": "100000000"}
+        failed_result = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed), "stderr": ""})()
+        stale_result = type("Result", (), {"returncode": 0, "stdout": json.dumps(stale), "stderr": ""})()
+        with patch.object(guardian, "_run", side_effect=[failed_result, stale_result]):
+            self.assertEqual(guardian.x11_probe_status(stale_after=60, now=105), "unresponsive")
+            self.assertEqual(guardian.x11_probe_status(stale_after=60, now=200), "stale")
+
+    def test_x11_probe_journal_error_is_unknown_not_failure(self):
+        error = type("Result", (), {"returncode": 1, "stdout": "", "stderr": "journal unavailable"})()
+        with patch.object(guardian, "_run", return_value=error):
+            self.assertEqual(guardian.x11_probe_status(), "unknown")
+
+    def test_unresponsive_x11_triggers_bounded_graphical_recovery(self):
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "ready", "x11_probe": "unresponsive", "tint2": True}
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
+             patch.object(guardian, "collect_graphics_diagnostics", return_value={"xorg": "probe failed"}), \
+             patch.object(guardian, "restart_unit", return_value="restart-requested") as restart:
+            result = guardian.check_desktop(policy, elapsed=240)
+        self.assertEqual(result["status"], "recovery-attempted")
+        restart.assert_called_once_with("lightdm.service", 2, "desktop-components-missing:x11_probe")
     def test_invalid_json_policy_is_rejected(self):
         policy = Path(self.temp.name) / "policy.json"
         policy.write_text("{invalid")
