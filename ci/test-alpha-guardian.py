@@ -149,7 +149,7 @@ class GuardianPolicyTests(unittest.TestCase):
             result = guardian.check_desktop(policy, elapsed=240)
         self.assertEqual(result["status"], "recovery-attempted")
         restart.assert_called_once_with(
-            "lightdm.service", 2, "desktop-components-missing:openbox,tint2"
+            "lightdm.service", 2, "desktop-components-missing:openbox"
         )
 
     def test_desktop_recovery_cooldown_prevents_restart_loop(self):
