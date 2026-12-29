@@ -108,10 +108,11 @@ def restart_unit(unit: str, max_restarts_per_hour: int, reason: str, now: float 
         report("repair_failed", unit=unit, reason=reason, stderr=(result.stderr or "")[:500])
         return "restart-failed"
     time.sleep(3)
-    if unit_state(unit) == "failed":
-        report("repair_verification_failed", unit=unit, reason=reason)
+    active = _run_systemctl("is-active", unit)
+    if active.returncode != 0:
+        report("repair_verification_failed", unit=unit, reason=reason, active_state=(active.stdout or "").strip())
         return "verification-failed"
-    report("repair_requested", unit=unit, reason=reason, verification="unit-left-failed-state")
+    report("repair_requested", unit=unit, reason=reason, verification="unit-active")
     return "restart-requested"
 
 
