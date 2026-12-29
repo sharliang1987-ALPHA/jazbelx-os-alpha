@@ -116,9 +116,9 @@ class GuardianPolicyTests(unittest.TestCase):
         policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
         snapshot = {"xorg": "unknown", "openbox": True, "openbox_autostart": "ready",
                     "openbox_wm": "ready", "x11_probe": "responsive", "tint2": True}
-        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \\
-             patch.object(guardian, "restart_unit") as restart:
-            result = guardian.check_desktop(policy, elapsed=240)
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot) as snapshot_mock:
+            with patch.object(guardian, "restart_unit") as restart:
+                result = guardian.check_desktop(policy, elapsed=240)
         self.assertEqual(result["status"], "diagnostic-uncertain")
         restart.assert_not_called()
 
