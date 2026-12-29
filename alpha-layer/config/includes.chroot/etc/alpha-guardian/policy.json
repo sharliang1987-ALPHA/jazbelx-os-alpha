@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "units": [
+    "lightdm.service",
+    "NetworkManager.service"
+  ],
+  "max_restarts_per_hour": 2
+}
