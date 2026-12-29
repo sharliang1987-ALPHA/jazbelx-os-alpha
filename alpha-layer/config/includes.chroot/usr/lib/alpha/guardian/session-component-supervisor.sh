@@ -19,9 +19,9 @@ probe_tint2_window() {
         "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"
         return
     }
-    window_ids=$(printf '%s\n' "$client_list" | sed -n 's/.*# //p' | tr ',' ' ')
+    window_ids=$(printf '%s\n' "$client_list" | sed 's/.*window id # //; s/, *window id # / /g')
     for window_id in $window_ids; do
-        window_class=$("$TIMEOUT" 5 "$XPROP" -id "$window_id" WM_CLASS 2>/dev/null) || continue
+        window_class=$("$TIMEOUT" 5 "$XPROP" -id "$window_id" WM_CLASS 2>/dev/null) || {\n            "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"\n            return\n        }
         if printf '%s\n' "$window_class" | grep -qi 'tint2'; then
             window_info=$("$TIMEOUT" 5 "$XWININFO" -id "$window_id" 2>/dev/null) || {
                 "$LOGGER" -p user.err -t alpha-session-supervisor "TINT2_WINDOW_PROBE_UNAVAILABLE"
