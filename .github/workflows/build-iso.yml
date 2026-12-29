@@ -2,11 +2,17 @@ name: Build JAZBELX OS Alpha ISO
 
 on:
   workflow_dispatch:
-  # Controlled one-shot build trigger: only changes to this marker start an ISO build.
+  # Controlled ISO build: main marker or explicit Guardian/ISO changes on its development branch.
   push:
-    branches: [main]
+    branches:
+      - main
+      - feat/alpha-guardian-self-healing-v0.1
     paths:
       - 'ci/iso-build-trigger'
+      - 'alpha-layer/**'
+      - 'ci/test-alpha-guardian.py'
+      - 'ci/validate-alpha-preflight.py'
+      - '.github/workflows/build-iso.yml'
 
 concurrency:
   group: jazbelx-os-alpha-iso-${{ github.ref }}
