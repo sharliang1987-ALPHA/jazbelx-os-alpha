@@ -186,8 +186,39 @@ PYMON
   echo "[PASS] QEMU $mode confirmó el medio Live y el SquashFS en /run/live/medium/live/filesystem.squashfs"
   # Require guest-side interaction evidence, not merely a running window manager
   # or a non-black framebuffer. The session probe performs a real right-click.
-  desktop_smoke=0
+  menu_ready=0
   for attempt in $(seq 1 120); do
+    if grep -Fq 'ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_VISIBLE' "$log"; then
+      menu_ready=1
+      break
+    fi
+    if grep -Fq 'ALPHA_DESKTOP_SMOKE_FAILED' "$log"; then
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( menu_ready == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó la apertura del menú contextual mediante clic derecho" >&2
+    grep -Ein 'ALPHA_DESKTOP_SMOKE|alpha-desktop-smoke|PCMANFM_DESKTOP|TINT2_WINDOW|OPENBOX_CONFIG' "$log" | tail -n 120 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-context-menu.ppm"; then
+    echo "[FAIL] QEMU $mode no pudo capturar el menú contextual abierto" >&2
+    stop_qemu
+    return 1
+  fi
+  menu_ocr=$(tesseract "$LOG_DIR/$mode-context-menu.ppm" stdout --psm 11 2>/dev/null || true)
+  if ! printf '%s\\n' "$menu_ocr" | grep -Eiq 'ALPHA[[:space:]]+OS'; then
+    echo "[FAIL] QEMU $mode capturó una ventana emergente, pero OCR no reconoció el menú ALPHA OS" >&2
+    printf '%s\\n' "$menu_ocr" >&2
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode capturó y reconoció el menú contextual ALPHA OS"
+  desktop_smoke=0
+  for attempt in $(seq 1 60); do
     if grep -Fq 'ALPHA_DESKTOP_SMOKE_READY' "$log"; then
       desktop_smoke=1
       break
@@ -199,19 +230,19 @@ PYMON
     sleep 2
   done
   if (( desktop_smoke == 0 )); then
-    echo "[FAIL] QEMU $mode no confirmó PCManFM, launcher e interacción del menú contextual" >&2
+    echo "[FAIL] QEMU $mode no confirmó la recuperación automática de PCManFM" >&2
     grep -Ein 'ALPHA_DESKTOP_SMOKE|alpha-desktop-smoke|PCMANFM_DESKTOP|TINT2_WINDOW|OPENBOX_CONFIG' "$log" | tail -n 120 >&2 || true
     stop_qemu
     return 1
   fi
-  for marker in ALPHA_DESKTOP_SMOKE_PCMANFM_VISIBLE ALPHA_DESKTOP_SMOKE_TINT2_VISIBLE ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_VISIBLE ALPHA_DESKTOP_SMOKE_PCMANFM_RECOVERED; do
+  for marker in ALPHA_DESKTOP_SMOKE_PCMANFM_VISIBLE ALPHA_DESKTOP_SMOKE_TINT2_VISIBLE ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT ALPHA_DESKTOP_SMOKE_PCMANFM_RECOVERED; do
     grep -Fq "$marker" "$log" || {
       echo "[FAIL] QEMU $mode no registró $marker" >&2
       stop_qemu
       return 1
     }
   done
-  echo "[PASS] QEMU $mode confirmó PCManFM visible, launcher de escritorio y menú contextual real"
+  echo "[PASS] QEMU $mode confirmó PCManFM, panel tint2, launcher y recuperación de PCManFM"
   # Keep a visual snapshot as supporting evidence. Some QEMU display backends
   # expose a black screendump after DRM modesetting even when Xorg/Openbox run;
   # the session marker remains the authoritative boot assertion.
@@ -221,6 +252,14 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode mostró un framebuffer gráfico no negro después del inicio de Openbox"
+  desktop_ocr=$(tesseract "$LOG_DIR/$mode-openbox-desktop.ppm" stdout --psm 11 2>/dev/null || true)
+  if ! printf '%s\\n' "$desktop_ocr" | grep -Eiq 'ALPHA[[:space:]]+Assistant'; then
+    echo "[FAIL] QEMU $mode no pudo reconocer el icono/etiqueta ALPHA Assistant en el escritorio" >&2
+    printf '%s\\n' "$desktop_ocr" >&2
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode reconoció visualmente el lanzador ALPHA Assistant en el escritorio"
   stop_qemu
   echo "[PASS] QEMU $mode completó el arranque hasta el escritorio Openbox"
   return 0
