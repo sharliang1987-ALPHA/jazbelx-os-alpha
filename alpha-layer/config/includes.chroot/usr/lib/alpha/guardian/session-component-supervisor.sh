@@ -22,7 +22,7 @@ probe_x11() {
             "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_WM_PROBE_UNAVAILABLE"
         else
             wm_id=$("$TIMEOUT" 5 "$XPROP" -root _NET_SUPPORTING_WM_CHECK 2>/dev/null |
-                sed -n 's/.*window id # \\(0x[0-9a-fA-F]*\\).*/\\1/p')
+                sed -n 's/.*window id # \(0x[0-9a-fA-F]*\).*/\1/p')
             if [ -n "$wm_id" ] && "$TIMEOUT" 5 "$XPROP" -id "$wm_id" _NET_WM_NAME 2>/dev/null | grep -qi '"Openbox'; then
                 "$LOGGER" -t alpha-session-supervisor "OPENBOX_WM_OK"
             else
