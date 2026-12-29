@@ -257,8 +257,9 @@ if "lightdm.service" not in guardian_policy.read_text(encoding="utf-8"):
     fail("La política Guardian no supervisa LightDM")
 if "NetworkManager.service" in guardian_policy.read_text(encoding="utf-8"):
     fail("Guardian no debe reiniciar automáticamente NetworkManager en esta versión")
-if "alpha-guardian.service" not in guardian_unit.read_text(encoding="utf-8"):
-    fail("Unidad systemd Guardian inválida")
+guardian_unit_contract = guardian_unit.read_text(encoding="utf-8")
+if "ExecStart=/usr/bin/python3 /usr/lib/alpha/guardian/guardian.py" not in guardian_unit_contract or "WantedBy=multi-user.target" not in guardian_unit_contract:
+    fail("Unidad systemd Guardian inválida: faltan daemon o habilitación multi-user")
 print("[PASS] ALPHA GUARDIAN inicia antes del gestor gráfico, diagnostica el escritorio y registra recuperaciones limitadas")
 
 
