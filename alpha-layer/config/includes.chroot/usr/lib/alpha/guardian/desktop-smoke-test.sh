@@ -54,6 +54,14 @@ for attempt in $(seq 1 90); do
 done
 [ -n "$pcmanfm_window" ] || fail "pcmanfm-desktop-window-not-visible"
 log "ALPHA_DESKTOP_SMOKE_PCMANFM_VISIBLE window=$pcmanfm_window"
+tint2_window=""
+for attempt in $(seq 1 30); do
+    tint2_window=$(find_visible_window tint2 2>/dev/null || true)
+    [ -n "$tint2_window" ] && break
+    sleep 2
+done
+[ -n "$tint2_window" ] || fail "tint2-panel-window-not-visible"
+log "ALPHA_DESKTOP_SMOKE_TINT2_VISIBLE window=$tint2_window"
 [ -s "$launcher" ] || fail "desktop-launcher-disappeared"
 log "ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT"
 
