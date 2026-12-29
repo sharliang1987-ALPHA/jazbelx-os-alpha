@@ -92,7 +92,8 @@ for marker in ("ALPHA_GUARDIAN_SMOKE_INJECTED", "ALPHA_GUARDIAN_SMOKE_SESSION_SU
                "ALPHA_GUARDIAN_SMOKE_REENTRY"):
     if marker not in smoke_text:
         fail(f"Falta la prueba de recuperación Guardian: {marker}")
-for marker in ("desktop_incomplete", "repair_requested", "ALPHA_OS_OPENBOX_SESSION_READY"):
+for marker in ("desktop_incomplete", "repair_requested", "ALPHA_GUARDIAN_SMOKE_SESSION_SUPERVISOR_STOPPED",
+               "ALPHA_OS_OPENBOX_SESSION_READY"):
     if marker not in qemu_test:
         fail(f"QEMU no verifica recuperación Guardian: {marker}")
 if "show_wm_menu=1" not in autostart_text or "desktop-items-0.conf" not in autostart_text:
