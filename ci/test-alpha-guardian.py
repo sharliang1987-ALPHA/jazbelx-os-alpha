@@ -123,10 +123,10 @@ class GuardianPolicyTests(unittest.TestCase):
         restart.assert_not_called()
 
     def test_desktop_process_snapshot_requires_openbox_autostart_marker(self):
-        with patch.object(guardian, "process_present", side_effect=[True, True, False]), \\
-             patch.object(guardian, "openbox_session_status", return_value="ready"), \\
-             patch.object(guardian, "openbox_wm_status", return_value="ready"), \\
-             patch.object(guardian, "x11_probe_status", return_value="responsive"), \\
+        with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
+             patch.object(guardian, "openbox_session_status", return_value="ready"), \
+             patch.object(guardian, "openbox_wm_status", return_value="ready"), \
+             patch.object(guardian, "x11_probe_status", return_value="responsive"), \
              patch.object(guardian, "tint2_window_status", return_value="visible"):
             self.assertEqual(guardian.desktop_snapshot(), {
                 "xorg": True, "openbox": True, "openbox_autostart": "ready", "openbox_wm": "ready",
@@ -260,7 +260,7 @@ class GuardianPolicyTests(unittest.TestCase):
         missing = {"MESSAGE": "TINT2_WINDOW_MISSING", "__REALTIME_TIMESTAMP": "100000000"}
         visible = {"MESSAGE": "TINT2_WINDOW_VISIBLE", "__REALTIME_TIMESTAMP": "100000000"}
         one_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing), "stderr": ""})()
-        two_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing) + "\\n" + json.dumps(missing), "stderr": ""})()
+        two_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing) + "\n" + json.dumps(missing), "stderr": ""})()
         unavailable = type("Result", (), {"returncode": 0, "stdout": json.dumps({"MESSAGE": "TINT2_WINDOW_PROBE_UNAVAILABLE", "__REALTIME_TIMESTAMP": "100000000"}), "stderr": ""})()
         with patch.object(guardian, "_run", side_effect=[one_missing, two_missing, unavailable]):
             self.assertEqual(guardian.tint2_window_status(stale_after=60, now=105), "unknown")
