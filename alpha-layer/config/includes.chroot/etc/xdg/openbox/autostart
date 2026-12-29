@@ -5,8 +5,10 @@ fi
 if command -v nm-applet >/dev/null 2>&1; then
   nm-applet &
 fi
-if command -v tint2 >/dev/null 2>&1; then
-  tint2 &
+# Keep panel recovery inside the graphical user session. Guardian must
+# never launch a GUI process as root or restart LightDM for a panel-only fault.
+if [ -x /usr/lib/alpha/guardian/session-component-supervisor.sh ]; then
+  /usr/lib/alpha/guardian/session-component-supervisor.sh >/dev/null 2>&1 &
 fi
 # PolicyKit authentication agent for Openbox (pkexec approval dialogs).
 if command -v lxpolkit >/dev/null 2>&1; then
