@@ -209,6 +209,10 @@ if not session_supervisor.is_file():
 session_supervisor_text = session_supervisor.read_text(encoding="utf-8")
 if "TINT2_START" not in session_supervisor_text or "TINT2_EXIT" not in session_supervisor_text or "sleep" not in session_supervisor_text:
     fail("El supervisor de sesión no contiene el ciclo acotado de recuperación de tint2")
+if "X11_PROBE_OK" not in session_supervisor_text or "X11_PROBE_FAILED" not in session_supervisor_text or '"$TIMEOUT" 5 "$XSET" q' not in session_supervisor_text:
+    fail("El supervisor no comprueba la capacidad de respuesta del servidor X11 con timeout")
+if "x11-xserver-utils" not in overlay_packages:
+    fail("Falta x11-xserver-utils, requerido por la comprobación xset del servidor X11")
 if "session-component-supervisor.sh" not in overlay_autostart or "/bin/sh" not in overlay_autostart:
     fail("Openbox no inicia el supervisor de tint2 dentro de la sesión del usuario")
 shell_check = subprocess.run(["/bin/sh", "-n", str(session_supervisor)], capture_output=True, text=True, check=False)
