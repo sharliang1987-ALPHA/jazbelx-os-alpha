@@ -76,9 +76,23 @@ geometry=$(xdotool getdisplaygeometry 2>/dev/null) || fail "display-geometry-una
 width=$(printf '%s\n' "$geometry" | awk '{print $1}')
 height=$(printf '%s\n' "$geometry" | awk '{print $2}')
 case "$width:$height" in *[!0-9:]*|:*|*:) fail "invalid-display-geometry";; esac
-x=$((width - 24))
-y=$((height - 24))
-xdotool mousemove --sync "$x" "$y" click 3 || fail "right-click-input-failed"
+# Do not click the lower-right corner: tint2 occupies that region and
+# would receive the event instead of the desktop root. Use an unobstructed
+# right-side desktop point, away from the left-aligned desktop icons.
+x=$((width - 96))
+y=$((height / 2))
+[ "$x" -gt 0 ] && [ "$y" -gt 0 ] || fail "invalid-desktop-click-point"
+xdotool mousemove --sync "$x" "$y" || fail "right-click-pointer-move-failed"
+# Confirm the pointer is not over the panel before sending the right-click.
+pointer=$(xdotool getmouselocation --shell 2>/dev/null) || fail "pointer-location-unavailable"
+pointer_window=$(printf '%s\\n' "$pointer" | sed -n 's/^WINDOW=//p')
+pointer_class=$("$XPROP" -id "$pointer_window" WM_CLASS 2>/dev/null || true)
+if printf '%s\\n' "$pointer_class" | grep -qi 'tint2'; then
+    x=$((width / 2))
+    y=$((height / 2))
+    xdotool mousemove --sync "$x" "$y" || fail "fallback-pointer-move-failed"
+fi
+xdotool click 3 || fail "right-click-input-failed"
 sleep 2
 "$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | sort -u > "$after_file" || fail "window-tree-after-failed"
 menu_found=0
