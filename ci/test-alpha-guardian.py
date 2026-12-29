@@ -129,10 +129,11 @@ class GuardianPolicyTests(unittest.TestCase):
              patch.object(guardian, "display_output_status", return_value="ready"), \
              patch.object(guardian, "openbox_config_status", return_value="valid"), \
              patch.object(guardian, "x11_probe_status", return_value="responsive"), \
-             patch.object(guardian, "tint2_window_status", return_value="visible"):
+             patch.object(guardian, "tint2_window_status", return_value="visible"), \\
+             patch.object(guardian, "pcmanfm_desktop_status", return_value="visible"):
             self.assertEqual(guardian.desktop_snapshot(), {
                 "xorg": True, "openbox": True, "openbox_autostart": "ready", "openbox_wm": "ready",
-                "openbox_config": "valid", "display_output": "ready", "x11_probe": "responsive", "tint2": False, "tint2_window": "visible"
+                "openbox_config": "valid", "display_output": "ready", "x11_probe": "responsive", "tint2": False, "tint2_window": "visible", "pcmanfm_desktop": "visible"
             })
 
     def test_desktop_incomplete_event_is_not_repeated_every_poll(self):
@@ -353,6 +354,34 @@ class GuardianPolicyTests(unittest.TestCase):
             result = guardian.check_desktop(policy, elapsed=240)
         self.assertEqual(result["status"], "recovery-attempted")
         restart.assert_called_once_with("lightdm.service", 2, "desktop-components-missing:x11_probe")
+
+    def test_pcmanfm_desktop_status_requires_recent_mapped_desktop_evidence(self):
+        visible = {"MESSAGE": "PCMANFM_DESKTOP_VISIBLE", "__REALTIME_TIMESTAMP": "100000000"}
+        missing = {"MESSAGE": "PCMANFM_DESKTOP_MISSING", "__REALTIME_TIMESTAMP": "100000000"}
+        unavailable = {"MESSAGE": "PCMANFM_DESKTOP_PROBE_UNAVAILABLE", "__REALTIME_TIMESTAMP": "100000000"}
+        one_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing), "stderr": ""})()
+        two_missing = type("Result", (), {"returncode": 0, "stdout": json.dumps(missing) + "\\n" + json.dumps(missing), "stderr": ""})()
+        ok = type("Result", (), {"returncode": 0, "stdout": json.dumps(visible), "stderr": ""})()
+        unknown = type("Result", (), {"returncode": 0, "stdout": json.dumps(unavailable), "stderr": ""})()
+        with patch.object(guardian, "_run", side_effect=[one_missing, two_missing, ok, unknown]):
+            self.assertEqual(guardian.pcmanfm_desktop_status(now=105), "unknown")
+            self.assertEqual(guardian.pcmanfm_desktop_status(now=105), "missing")
+            self.assertEqual(guardian.pcmanfm_desktop_status(now=105), "visible")
+            self.assertEqual(guardian.pcmanfm_desktop_status(now=105), "unknown")
+
+    def test_missing_pcmanfm_desktop_triggers_bounded_recovery(self):
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "ready",
+                    "openbox_wm": "ready", "display_output": "ready", "openbox_config": "valid",
+                    "x11_probe": "responsive", "tint2": True, "tint2_window": "visible",
+                    "pcmanfm_desktop": "missing"}
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \\
+             patch.object(guardian, "collect_graphics_diagnostics", return_value={"xorg": "ok"}), \\
+             patch.object(guardian, "restart_unit", return_value="restart-requested") as restart:
+            result = guardian.check_desktop(policy, elapsed=240)
+        self.assertEqual(result["status"], "recovery-attempted")
+        restart.assert_called_once_with("lightdm.service", 2, "desktop-components-missing:pcmanfm_desktop")
+
     def test_invalid_json_policy_is_rejected(self):
         policy = Path(self.temp.name) / "policy.json"
         policy.write_text("{invalid")
