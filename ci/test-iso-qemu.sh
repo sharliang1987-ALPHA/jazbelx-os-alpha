@@ -235,7 +235,7 @@ PYMON
     stop_qemu
     return 1
   fi
-  for marker in ALPHA_DESKTOP_SMOKE_PCMANFM_VISIBLE ALPHA_DESKTOP_SMOKE_TINT2_VISIBLE ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT ALPHA_DESKTOP_SMOKE_PCMANFM_RECOVERED; do
+  for marker in ALPHA_DESKTOP_SMOKE_PCMANFM_VISIBLE ALPHA_DESKTOP_SMOKE_TINT2_VISIBLE ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT ALPHA_ASSISTANT_SMOKE_WINDOW_VISIBLE ALPHA_DESKTOP_SMOKE_PCMANFM_RECOVERED; do
     grep -Fq "$marker" "$log" || {
       echo "[FAIL] QEMU $mode no registró $marker" >&2
       stop_qemu
@@ -252,14 +252,15 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode mostró un framebuffer gráfico no negro después del inicio de Openbox"
-  desktop_ocr=$(tesseract "$LOG_DIR/$mode-openbox-desktop.ppm" stdout --psm 11 2>/dev/null || true)
-  if ! printf '%s\n' "$desktop_ocr" | grep -Eiq 'ALPHA[[:space:]]+Assistant'; then
-    echo "[FAIL] QEMU $mode no pudo reconocer el icono/etiqueta ALPHA Assistant en el escritorio" >&2
-    printf '%s\n' "$desktop_ocr" >&2
+  # The guest-side probe launches /usr/bin/alpha-assistant and verifies its
+  # actual visible Tk window. OCR of a desktop label is not an application test.
+  if ! grep -Fq 'ALPHA_ASSISTANT_SMOKE_WINDOW_VISIBLE' "$log"; then
+    echo "[FAIL] QEMU $mode no confirmó la ventana real de ALPHA ASSISTANT" >&2
+    grep -Ein 'ALPHA_ASSISTANT_SMOKE|assistant-smoke|alpha-assistant' "$log" | tail -n 100 >&2 || true
     stop_qemu
     return 1
   fi
-  echo "[PASS] QEMU $mode reconoció visualmente el lanzador ALPHA Assistant en el escritorio"
+  echo "[PASS] QEMU $mode ejecutó ALPHA ASSISTANT y confirmó su ventana gráfica real"
   # The QEMU-only smoke probe now disables its session supervisor and PCManFM.
   # Require Guardian to detect stale desktop heartbeats, restart LightDM, and
   # bring the second live desktop session back successfully.
