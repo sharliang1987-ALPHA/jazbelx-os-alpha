@@ -158,6 +158,13 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode confirmó ALPHA_OS_OPENBOX_SESSION_READY en el journal serie"
+  if ! grep -Eiq 'Started alpha-guardian\.service|Started ALPHA Guardian' "$log"; then
+    echo "[FAIL] QEMU $mode no confirmó el inicio real de alpha-guardian.service" >&2
+    grep -Ein 'alpha-guardian|guardian' "$log" | tail -n 80 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode confirmó Guardian iniciado antes del escritorio"
   live_media_ready=0
   for attempt in $(seq 1 30); do
     if grep -Fq 'ALPHA_LIVE_MEDIA_SQUASHFS_READY' "$log"; then
@@ -180,11 +187,12 @@ PYMON
   # Keep a visual snapshot as supporting evidence. Some QEMU display backends
   # expose a black screendump after DRM modesetting even when Xorg/Openbox run;
   # the session marker remains the authoritative boot assertion.
-  if capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" 2>&1 | tee "$LOG_DIR/$mode-desktop-capture.log"; then
-    echo "[PASS] QEMU $mode guardó una captura gráfica posterior al inicio de Openbox"
-  else
-    echo "[WARN] QEMU $mode no ofreció una captura gráfica legible; el arranque se valida por el marcador real de Openbox"
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" 2>&1 | tee "$LOG_DIR/$mode-desktop-capture.log"; then
+    echo "[FAIL] QEMU $mode no mostró un escritorio gráfico visible; no se acepta solo el marcador de sesión" >&2
+    stop_qemu
+    return 1
   fi
+  echo "[PASS] QEMU $mode mostró un framebuffer gráfico no negro después del inicio de Openbox"
   stop_qemu
   echo "[PASS] QEMU $mode completó el arranque hasta el escritorio Openbox"
   return 0
