@@ -95,9 +95,11 @@ for wid in $(comm -13 "$before_file" "$after_file"); do
         break
     fi
 done
-xdotool key Escape >/dev/null 2>&1 || true
 [ "$menu_found" -eq 1 ] || fail "right-click-root-menu-not-visible"
 log "ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_VISIBLE"
+# Leave the real popup open briefly so the host can capture and OCR it.
+sleep 4
+xdotool key Escape >/dev/null 2>&1 || true
 
 # Inject one bounded component failure: terminate PCManFM and require the
 # session supervisor to recreate its desktop window without restarting LightDM.
