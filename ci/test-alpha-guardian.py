@@ -120,6 +120,26 @@ class GuardianPolicyTests(unittest.TestCase):
         events = [call.args[0] for call in report.call_args_list]
         self.assertEqual(events.count("desktop_incomplete"), 1)
 
+    def test_openbox_journal_status_distinguishes_missing_from_unavailable(self):
+        unavailable = type("Result", (), {"returncode": 1, "stdout": "", "stderr": "journal unavailable"})()
+        missing = type("Result", (), {"returncode": 0, "stdout": "no matching entries", "stderr": ""})()
+        ready = type("Result", (), {"returncode": 0, "stdout": "ALPHA_OS_OPENBOX_SESSION_READY", "stderr": ""})()
+        with patch.object(guardian, "_run", side_effect=[unavailable, missing, ready]):
+            self.assertEqual(guardian.openbox_session_status(), "unknown")
+            self.assertEqual(guardian.openbox_session_status(), "missing")
+            self.assertEqual(guardian.openbox_session_status(), "ready")
+
+    def test_uncertain_desktop_diagnostic_is_reported_only_once(self):
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "unknown", "tint2": True}
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
+             patch.object(guardian, "report") as report:
+            guardian.check_desktop(policy, elapsed=240)
+            guardian.check_desktop(policy, elapsed=255)
+        self.assertEqual(
+            [call.args[0] for call in report.call_args_list].count("desktop_diagnostic_uncertain"), 1
+        )
+
     def test_unknown_openbox_journal_does_not_restart_lightdm(self):
         policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2}
         snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "unknown", "tint2": True}
