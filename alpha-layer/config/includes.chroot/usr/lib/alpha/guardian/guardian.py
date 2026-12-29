@@ -179,9 +179,11 @@ def x11_probe_status(stale_after: int = 60, now: float | None = None) -> str:
         ])
     except (OSError, subprocess.SubprocessError):
         return "unknown"
+    lines = [line for line in (result.stdout or "").splitlines() if line.strip()]
+    if result.returncode == 1 and not lines and not (result.stderr or "").strip():
+        return "missing"
     if result.returncode != 0:
         return "unknown"
-    lines = [line for line in (result.stdout or "").splitlines() if line.strip()]
     if not lines:
         return "missing"
     try:
