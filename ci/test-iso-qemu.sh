@@ -184,6 +184,34 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode confirmó el medio Live y el SquashFS en /run/live/medium/live/filesystem.squashfs"
+  # Require guest-side interaction evidence, not merely a running window manager
+  # or a non-black framebuffer. The session probe performs a real right-click.
+  desktop_smoke=0
+  for attempt in $(seq 1 120); do
+    if grep -Fq 'ALPHA_DESKTOP_SMOKE_READY' "$log"; then
+      desktop_smoke=1
+      break
+    fi
+    if grep -Fq 'ALPHA_DESKTOP_SMOKE_FAILED' "$log"; then
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( desktop_smoke == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó PCManFM, launcher e interacción del menú contextual" >&2
+    grep -Ein 'ALPHA_DESKTOP_SMOKE|alpha-desktop-smoke|PCMANFM_DESKTOP|TINT2_WINDOW|OPENBOX_CONFIG' "$log" | tail -n 120 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  for marker in ALPHA_DESKTOP_SMOKE_PCMANFM_VISIBLE ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_VISIBLE; do
+    grep -Fq "$marker" "$log" || {
+      echo "[FAIL] QEMU $mode no registró $marker" >&2
+      stop_qemu
+      return 1
+    }
+  done
+  echo "[PASS] QEMU $mode confirmó PCManFM visible, launcher de escritorio y menú contextual real"
   # Keep a visual snapshot as supporting evidence. Some QEMU display backends
   # expose a black screendump after DRM modesetting even when Xorg/Openbox run;
   # the session marker remains the authoritative boot assertion.
