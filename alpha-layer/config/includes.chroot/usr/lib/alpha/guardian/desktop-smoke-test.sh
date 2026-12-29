@@ -28,8 +28,7 @@ chmod 0755 "$launcher" || fail "desktop-launcher-not-created"
 
 find_visible_window() {
     wanted="$1"
-    tree=$("$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null) || return 1
-    ids=$(printf '%s\n' "$tree" | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p')
+    ids=$("$XDOTOOL" search --onlyvisible --class "$wanted" 2>/dev/null) || return 1
     for wid in $ids; do
         class=$("$TIMEOUT" 3 "$XPROP" -id "$wid" WM_CLASS 2>/dev/null) || continue
         printf '%s\n' "$class" | grep -qi "$wanted" || continue
@@ -43,6 +42,7 @@ find_visible_window() {
 
 XPROP=$(command -v xprop)
 XWININFO=$(command -v xwininfo)
+XDOTOOL=$(command -v xdotool)
 TIMEOUT=$(command -v timeout)
 log "ALPHA_DESKTOP_SMOKE_STARTED"
 # Wait for the session supervisor to create a real PCManFM desktop window.
