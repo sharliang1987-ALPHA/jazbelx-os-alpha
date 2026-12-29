@@ -156,7 +156,13 @@ def report(event: str, **details: Any) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
-    delivery = _notify_alpha(record)
+    try:
+        from guardian_bridge import enqueue
+        enqueue(record)
+        delivery = "durably-queued-awaiting-alpha-ack"
+    except Exception as exc:
+        LOG.exception("Guardian event queue persistence failed: %s", str(exc)[:200])
+        delivery = "queue-persistence-failed"
     LOG.info("%s severity=%s alpha_delivery=%s event_id=%s %s", event, record["severity"],
              delivery, record["event_id"], json.dumps(details, ensure_ascii=False, sort_keys=True))
 
@@ -611,6 +617,11 @@ def main() -> int:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         LOG.critical("invalid Guardian policy; refusing to run: %s", exc)
         return 2
+    try:
+        from guardian_bridge import start as start_bridge
+        start_bridge()
+    except Exception:
+        LOG.exception("Guardian bridge failed to start; durable queue remains active")
     report("guardian_started", units=policy["units"], desktop_boot_grace_seconds=policy["desktop_boot_grace_seconds"])
     while True:
         run_once(policy)
