@@ -242,7 +242,7 @@ class GuardianPolicyTests(unittest.TestCase):
     def test_openbox_config_failure_requires_two_consecutive_observations(self):
         failed = {"MESSAGE": "OPENBOX_CONFIG_FAILED", "__REALTIME_TIMESTAMP": "100000000"}
         one = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed), "stderr": ""})()
-        two = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed) + "\\n" + json.dumps(failed), "stderr": ""})()
+        two = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed) + "\n" + json.dumps(failed), "stderr": ""})()
         with patch.object(guardian, "_run", side_effect=[one, two]):
             self.assertEqual(guardian.openbox_config_status(stale_after=120, now=105), "unknown")
             self.assertEqual(guardian.openbox_config_status(stale_after=120, now=105), "invalid")
