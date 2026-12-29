@@ -54,8 +54,21 @@ def _run_systemctl(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def unit_state(unit: str) -> str:
+    """Distinguish a healthy/inactive unit from a systemd query failure."""
     result = _run_systemctl("is-failed", unit)
-    return "failed" if result.returncode == 0 else "not-failed"
+    if result.returncode == 0:
+        return "failed"
+    state = _run_systemctl("show", unit, "--property=LoadState", "--property=ActiveState", "--value")
+    if state.returncode != 0:
+        return "unknown"
+    values = [line.strip() for line in (state.stdout or "").splitlines() if line.strip()]
+    if len(values) != 2 or values[0] not in {"loaded", "masked", "not-found", "error"}:
+        return "unknown"
+    if values[1] == "failed":
+        return "failed"
+    if values[0] == "loaded" and values[1] in {"active", "inactive", "activating", "deactivating"}:
+        return "not-failed"
+    return "unknown"
 
 
 def _state_path(unit: str) -> Path:
@@ -117,7 +130,11 @@ def restart_unit(unit: str, max_restarts_per_hour: int, reason: str, now: float 
 
 
 def repair_failed_unit(unit: str, max_restarts_per_hour: int, now: float | None = None) -> str:
-    if unit_state(unit) != "failed":
+    state = unit_state(unit)
+    if state == "unknown":
+        report("diagnostic_error", component=unit, error="systemd-state-unknown")
+        return "diagnostic-error"
+    if state != "failed":
         return "healthy-or-not-failed"
     report("service_failed", unit=unit)
     return restart_unit(unit, max_restarts_per_hour, "systemd-reports-failed", now)
@@ -164,6 +181,17 @@ def collect_graphics_diagnostics() -> dict[str, str]:
             diagnostics[name] = output[-3500:] if output else "no-journal-output"
         except (OSError, subprocess.SubprocessError) as exc:
             diagnostics[name] = "diagnostic-unavailable:" + str(exc)[:300]
+    # Debian/Xorg may write its primary diagnostics to a file rather than journald.
+    try:
+        xorg_log = Path("/var/log/Xorg.0.log")
+        if xorg_log.is_file():
+            with xorg_log.open("rb") as handle:
+                handle.seek(max(0, xorg_log.stat().st_size - 3500))
+                diagnostics["xorg_file"] = handle.read(3500).decode("utf-8", errors="replace")
+        else:
+            diagnostics["xorg_file"] = "no-Xorg.0.log"
+    except OSError as exc:
+        diagnostics["xorg_file"] = "diagnostic-unavailable:" + str(exc)[:300]
     return diagnostics
 
 
