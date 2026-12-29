@@ -125,7 +125,7 @@ class GuardianPolicyTests(unittest.TestCase):
     def test_desktop_process_snapshot_requires_openbox_autostart_marker(self):
         with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
              patch.object(guardian, "openbox_session_status", return_value="ready"), \
-             patch.object(guardian, "openbox_wm_status", return_value="ready"), \\
+             patch.object(guardian, "openbox_wm_status", return_value="ready"), \
              patch.object(guardian, "display_output_status", return_value="ready"), \
              patch.object(guardian, "openbox_config_status", return_value="valid"), \
              patch.object(guardian, "x11_probe_status", return_value="responsive"), \
