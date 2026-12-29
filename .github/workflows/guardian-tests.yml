@@ -12,6 +12,7 @@ on:
       - "ci/test-alpha-openbox.py"
       - "alpha-layer/config/includes.chroot/etc/xdg/openbox/**"
       - "ci/validate-alpha-preflight.py"
+      - "ci/test-iso-qemu.sh"
       - ".github/workflows/guardian-tests.yml"
   pull_request:
     paths:
@@ -22,6 +23,7 @@ on:
       - "ci/test-alpha-openbox.py"
       - "alpha-layer/config/includes.chroot/etc/xdg/openbox/**"
       - "ci/validate-alpha-preflight.py"
+      - "ci/test-iso-qemu.sh"
       - ".github/workflows/guardian-tests.yml"
   workflow_dispatch:
 
