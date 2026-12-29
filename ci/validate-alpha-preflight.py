@@ -68,6 +68,7 @@ core = core_path.read_text(encoding="utf-8")
 hardware = active_lines(hardware_path.read_text(encoding="utf-8")).splitlines()
 greeter = greeter_path.read_text(encoding="utf-8")
 qemu_test = TEST.read_text(encoding="utf-8")
+workflow = WORKFLOW.read_text(encoding="utf-8")
 if "validate-efi-pe.py" not in qemu_test:
     fail("La prueba QEMU no utiliza el validador PE EFI independiente")
 print("[PASS] QEMU delega la validación PE EFI al validador probado")
@@ -107,7 +108,6 @@ try:
 except (OSError, subprocess.CalledProcessError) as exc:
     fail(f"Error de sintaxis en la prueba gráfica de sesión: {exc}")
 print("[PASS] Prueba gráfica: PCManFM visible, launcher, clic derecho y menú contextual")
-workflow = WORKFLOW.read_text(encoding="utf-8")
 lightdm_overlay_path = OVERLAY / "config/includes.chroot/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf"
 if not lightdm_overlay_path.is_file():
     fail("Falta el override LightDM de Alpha")
