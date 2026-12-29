@@ -39,5 +39,16 @@ class OpenboxConfigTests(unittest.TestCase):
         labels = {n.attrib.get("label") for n in self.menu.findall(".//menu:item", NS)}
         self.assertTrue({"Terminal", "Archivos", "Ejecutar aplicación", "Recargar escritorio"}.issubset(labels))
 
+
+    def test_pcmanfm_is_installed_and_supervised_as_desktop(self):
+        packages = (ROOT.parents[3] / "package-lists/alpha-core.list.chroot").read_text(encoding="utf-8")
+        supervisor = (ROOT.parents[4] / "usr/lib/alpha/guardian/session-component-supervisor.sh").read_text(encoding="utf-8")
+        autostart = (ROOT / "autostart").read_text(encoding="utf-8")
+        self.assertIn("pcmanfm", packages.split())
+        self.assertIn('"$PCMANFM" --desktop --profile=alpha', supervisor)
+        self.assertIn("probe_pcmanfm_desktop", supervisor)
+        self.assertIn("PCMANFM_DESKTOP_VISIBLE", supervisor)
+        self.assertIn("session-component-supervisor.sh", autostart)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
