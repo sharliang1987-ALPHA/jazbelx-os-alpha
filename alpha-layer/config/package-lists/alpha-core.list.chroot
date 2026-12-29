@@ -17,6 +17,7 @@ xdg-utils
 x11-xserver-utils
 x11-utils
 xdotool
+procps
 feh
 user-setup
 # Target-system account elevation and bootloader/cryptographic support.
