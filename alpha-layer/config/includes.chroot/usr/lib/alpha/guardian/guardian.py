@@ -175,7 +175,7 @@ def x11_probe_status(stale_after: int = 60, now: float | None = None) -> str:
     try:
         result = _run([
             "/usr/bin/journalctl", "-b", "-t", "alpha-session-supervisor",
-            "--grep", "X11_PROBE_(OK|FAILED)", "-n", "2", "--output=json", "--no-pager",
+            "--grep", "X11_PROBE_(OK|FAILED|UNAVAILABLE)", "-n", "2", "--output=json", "--no-pager",
         ])
     except (OSError, subprocess.SubprocessError):
         return "unknown"
@@ -200,6 +200,8 @@ def x11_probe_status(stale_after: int = 60, now: float | None = None) -> str:
         return "stale"
     if message == "X11_PROBE_OK":
         return "responsive"
+    if message == "X11_PROBE_UNAVAILABLE":
+        return "unknown"
     # One failed request may be transient. Require two consecutive failures
     # before allowing Guardian to consider a LightDM recovery.
     if message == "X11_PROBE_FAILED":
