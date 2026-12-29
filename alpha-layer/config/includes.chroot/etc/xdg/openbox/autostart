@@ -14,6 +14,12 @@ fi
 if [ -f /usr/lib/alpha/guardian/session-component-supervisor.sh ]; then
   /bin/sh /usr/lib/alpha/guardian/session-component-supervisor.sh >/dev/null 2>&1 &
 fi
+# Run a non-destructive acceptance probe as the desktop user. It checks the
+# real PCManFM desktop window, installs a visible launcher, and clicks the
+# configured Openbox root-menu binding; it never requests root privileges.
+if [ -f /usr/lib/alpha/guardian/desktop-smoke-test.sh ]; then
+  /bin/sh /usr/lib/alpha/guardian/desktop-smoke-test.sh >/dev/null 2>&1 &
+fi
 # PolicyKit authentication agent for Openbox (pkexec approval dialogs).
 if command -v lxpolkit >/dev/null 2>&1; then
   lxpolkit &
