@@ -1,7 +1,8 @@
 [Unit]
-Description=ALPHA GUARDIAN - bounded system health and recovery
+Description=ALPHA GUARDIAN - early boot and graphical session recovery
 Documentation=https://github.com/sharliang1987-ALPHA/jazbelx-os-alpha
-After=basic.target
+After=basic.target systemd-journald.service
+Before=display-manager.service
 Wants=basic.target
 
 [Service]
