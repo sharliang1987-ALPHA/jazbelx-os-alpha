@@ -85,8 +85,8 @@ menu_text = menu_path.read_text(encoding="utf-8")
 rc_text = rc_path.read_text(encoding="utf-8")
 if "desktop-smoke-test.sh" not in autostart_text or "ALPHA_DESKTOP_SMOKE_READY" not in smoke_text:
     fail("La sesión Openbox no ejecuta ni reporta la prueba gráfica real")
-if "xdotool" not in active_lines(core):
-    fail("Falta xdotool para probar interacción real de ratón en la sesión")
+if "xdotool" not in active_lines(core) or "procps" not in active_lines(core):
+    fail("Faltan xdotool/procps para probar interacción y recuperación de la sesión")
 if "tesseract-ocr" not in workflow or "tesseract" not in qemu_test:
     fail("La prueba QEMU no tiene OCR instalado para verificar visualmente menú e icono de escritorio")
 if '<context name="Root">' not in rc_text or '<mousebind button="Right" action="Press">' not in rc_text or '<menu>root-menu</menu>' not in rc_text:
