@@ -7,3 +7,5 @@ Guardian display-output recovery + non-black Openbox fallback. Build from curren
 Publish verified ISO directly to GitHub Releases to bypass exhausted Actions artifact storage. Guardian desktop-output recovery and BIOS/UEFI framebuffer validation.
 
 Guardian probe latency correction: targeted xdotool window lookups replace full X11 window-tree scans; build and QEMU BIOS/UEFI acceptance requested.
+
+Preflight updated to enforce targeted visible-window lookups for PCManFM and tint2.
