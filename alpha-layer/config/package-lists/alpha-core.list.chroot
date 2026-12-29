@@ -16,6 +16,7 @@ fonts-noto-core
 xdg-utils
 x11-xserver-utils
 x11-utils
+xdotool
 feh
 user-setup
 # Target-system account elevation and bootloader/cryptographic support.
