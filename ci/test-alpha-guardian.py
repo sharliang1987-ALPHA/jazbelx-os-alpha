@@ -103,6 +103,25 @@ class GuardianPolicyTests(unittest.TestCase):
         self.assertEqual(result, "restart-failed")
         self.assertEqual(guardian._read_attempts("lightdm.service", 2001.0), [2000.0])
 
+    def test_process_inspection_error_is_unknown_not_missing(self):
+        error = type("Result", (), {"returncode": 2, "stdout": "", "stderr": "pgrep: error"})()
+        missing = type("Result", (), {"returncode": 1, "stdout": "", "stderr": ""})()
+        present = type("Result", (), {"returncode": 0, "stdout": "123", "stderr": ""})()
+        with patch.object(guardian, "_run", side_effect=[error, missing, present]):
+            self.assertEqual(guardian.process_present("openbox"), "unknown")
+            self.assertIs(guardian.process_present("openbox"), False)
+            self.assertIs(guardian.process_present("openbox"), True)
+
+    def test_process_inspection_unknown_prevents_desktop_restart(self):
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
+        snapshot = {"xorg": "unknown", "openbox": True, "openbox_autostart": "ready",
+                    "openbox_wm": "ready", "x11_probe": "responsive", "tint2": True}
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \\
+             patch.object(guardian, "restart_unit") as restart:
+            result = guardian.check_desktop(policy, elapsed=240)
+        self.assertEqual(result["status"], "diagnostic-uncertain")
+        restart.assert_not_called()
+
     def test_desktop_process_snapshot_requires_openbox_autostart_marker(self):
         with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
              patch.object(guardian, "openbox_session_status", return_value="ready"), \
