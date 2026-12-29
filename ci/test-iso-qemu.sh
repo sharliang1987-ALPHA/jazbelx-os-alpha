@@ -260,6 +260,44 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode reconoció visualmente el lanzador ALPHA Assistant en el escritorio"
+  # The QEMU-only smoke probe now disables its session supervisor and PCManFM.
+  # Require Guardian to detect stale desktop heartbeats, restart LightDM, and
+  # bring the second live desktop session back successfully.
+  guardian_recovered=0
+  for attempt in $(seq 1 150); do
+    if grep -Fq 'ALPHA_GUARDIAN_SMOKE_INJECTED' "$log" &&
+       grep -Fq 'desktop_incomplete' "$log" &&
+       grep -E 'repair_requested.*lightdm\.service' "$log" >/dev/null; then
+      guardian_recovered=1
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( guardian_recovered == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó que Guardian recuperara LightDM tras perder el supervisor gráfico" >&2
+    grep -Ein 'ALPHA_GUARDIAN_SMOKE|desktop_incomplete|repair_requested|repair_failed|alpha-guardian' "$log" | tail -n 160 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  session_reentered=0
+  for attempt in $(seq 1 90); do
+    sessions=$(grep -Fc 'ALPHA_OS_OPENBOX_SESSION_READY' "$log" || true)
+    smoke_runs=$(grep -Fc 'ALPHA_DESKTOP_SMOKE_READY' "$log" || true)
+    if (( sessions >= 2 && smoke_runs >= 2 )); then
+      session_reentered=1
+      break
+    fi
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if (( session_reentered == 0 )); then
+    echo "[FAIL] QEMU $mode Guardian reinició LightDM, pero el escritorio no volvió a estar listo" >&2
+    grep -Ein 'ALPHA_OS_OPENBOX_SESSION_READY|ALPHA_DESKTOP_SMOKE|lightdm|alpha-guardian' "$log" | tail -n 180 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode Guardian detectó el fallo, reinició LightDM y recuperó la segunda sesión gráfica"
   stop_qemu
   echo "[PASS] QEMU $mode completó el arranque hasta el escritorio Openbox"
   return 0
