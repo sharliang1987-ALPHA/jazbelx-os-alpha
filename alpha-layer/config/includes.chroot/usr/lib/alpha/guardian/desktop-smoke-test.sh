@@ -124,6 +124,16 @@ if [ ! -e "$guardian_sentinel" ]; then
         kill "$pid" 2>/dev/null || true
     done
     pkill -x pcmanfm 2>/dev/null || true
+    supervisor_stopped=0
+    for attempt in $(seq 1 15); do
+        remaining=$(pgrep -f '[/]usr/lib/alpha/guardian/session-component-supervisor.sh' 2>/dev/null || true)
+        if [ -z "$remaining" ]; then
+            supervisor_stopped=1
+            break
+        fi
+        sleep 1
+    done
+    [ "$supervisor_stopped" -eq 1 ] || fail "guardian-smoke-supervisor-did-not-stop"
     log "ALPHA_GUARDIAN_SMOKE_SESSION_SUPERVISOR_STOPPED"
     # Guardian must detect stale desktop probes and restart LightDM. This
     # session process intentionally remains alive until LightDM tears it down.
