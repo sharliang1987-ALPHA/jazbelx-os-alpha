@@ -94,10 +94,11 @@ if command -v lxpolkit >/dev/null 2>&1; then
   lxpolkit >>"$SESSION_LOG" 2>&1 &
 fi
 
-if [ -r /run/live/medium/live/filesystem.squashfs ]; then
-  log "ALPHA_LIVE_MEDIA_SQUASHFS_READY"
+LIVE_MEDIA_SQUASHFS="/run/live/medium/live/filesystem.squashfs"
+if [ -r "$LIVE_MEDIA_SQUASHFS" ]; then
+  log "ALPHA_LIVE_MEDIA_SQUASHFS_READY path=$LIVE_MEDIA_SQUASHFS"
 else
-  log "WARN: ALPHA_LIVE_MEDIA_SQUASHFS_MISSING"
+  log "WARN: ALPHA_LIVE_MEDIA_SQUASHFS_MISSING path=$LIVE_MEDIA_SQUASHFS"
 fi
 
 if [ "$pcfm_ok" -eq 1 ] && [ "$tint2_ok" -eq 1 ]; then
