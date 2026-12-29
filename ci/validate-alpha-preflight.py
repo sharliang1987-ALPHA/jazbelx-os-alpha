@@ -190,15 +190,29 @@ if "python3" not in overlay_packages or "systemd-sysv" not in source_packages:
     fail("La imagen no declara Python 3 y systemd-sysv, requeridos por Guardian")
 if "999-alpha-guardian.hook.chroot" not in workflow or "install -m 0755" not in workflow:
     fail("El workflow no instala el hook ejecutable de habilitación de Guardian")
-if "StateDirectory=alpha-guardian" not in guardian_unit.read_text(encoding="utf-8") or "NoNewPrivileges=true" not in guardian_unit.read_text(encoding="utf-8"):
+guardian_unit_text = guardian_unit.read_text(encoding="utf-8")
+guardian_policy_text = guardian_policy.read_text(encoding="utf-8")
+guardian_daemon_text = guardian_script.read_text(encoding="utf-8")
+if "StateDirectory=alpha-guardian" not in guardian_unit_text or "NoNewPrivileges=true" not in guardian_unit_text:
     fail("La unidad Guardian perdió su aislamiento o directorio de estado administrado")
+if "Before=display-manager.service" not in guardian_unit_text:
+    fail("Guardian no está ordenado antes del gestor gráfico")
+if '"desktop_boot_grace_seconds": 180' not in guardian_policy_text:
+    fail("La política Guardian no define la ventana de arranque gráfico")
+for marker in ("def desktop_snapshot", "def check_desktop", "def report", "pgrep", "desktop-components-missing"):
+    if marker not in guardian_daemon_text:
+        fail(f"Guardian no contiene la supervisión/reporte gráfico esperados: {marker}")
+guardian_tests = (Path(__file__).resolve().parent / "test-alpha-guardian.py").read_text(encoding="utf-8")
+for marker in ("test_desktop_boot_grace_prevents_premature_recovery", "test_missing_desktop_triggers_bounded_lightdm_recovery_after_grace", "test_desktop_recovery_cooldown_prevents_restart_loop"):
+    if marker not in guardian_tests:
+        fail(f"Falta prueba de Guardian: {marker}")
 if "lightdm.service" not in guardian_policy.read_text(encoding="utf-8"):
     fail("La política Guardian no supervisa LightDM")
 if "NetworkManager.service" in guardian_policy.read_text(encoding="utf-8"):
     fail("Guardian no debe reiniciar automáticamente NetworkManager en esta versión")
 if "alpha-guardian.service" not in guardian_unit.read_text(encoding="utf-8"):
     fail("Unidad systemd Guardian inválida")
-print("[PASS] ALPHA GUARDIAN está completo, aislado y habilitado dentro del sistema destino")
+print("[PASS] ALPHA GUARDIAN inicia antes del gestor gráfico, diagnostica el escritorio y registra recuperaciones limitadas")
 
 
 # Secure Boot auto-selected signed shim/GRUB in the previous build. For this
