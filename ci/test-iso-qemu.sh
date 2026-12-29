@@ -210,9 +210,9 @@ PYMON
     return 1
   fi
   menu_ocr=$(tesseract "$LOG_DIR/$mode-context-menu.ppm" stdout --psm 11 2>/dev/null || true)
-  if ! printf '%s\\n' "$menu_ocr" | grep -Eiq 'ALPHA[[:space:]]+OS'; then
+  if ! printf '%s\n' "$menu_ocr" | grep -Eiq 'ALPHA[[:space:]]+OS'; then
     echo "[FAIL] QEMU $mode capturó una ventana emergente, pero OCR no reconoció el menú ALPHA OS" >&2
-    printf '%s\\n' "$menu_ocr" >&2
+    printf '%s\n' "$menu_ocr" >&2
     stop_qemu
     return 1
   fi
@@ -253,9 +253,9 @@ PYMON
   fi
   echo "[PASS] QEMU $mode mostró un framebuffer gráfico no negro después del inicio de Openbox"
   desktop_ocr=$(tesseract "$LOG_DIR/$mode-openbox-desktop.ppm" stdout --psm 11 2>/dev/null || true)
-  if ! printf '%s\\n' "$desktop_ocr" | grep -Eiq 'ALPHA[[:space:]]+Assistant'; then
+  if ! printf '%s\n' "$desktop_ocr" | grep -Eiq 'ALPHA[[:space:]]+Assistant'; then
     echo "[FAIL] QEMU $mode no pudo reconocer el icono/etiqueta ALPHA Assistant en el escritorio" >&2
-    printf '%s\\n' "$desktop_ocr" >&2
+    printf '%s\n' "$desktop_ocr" >&2
     stop_qemu
     return 1
   fi
