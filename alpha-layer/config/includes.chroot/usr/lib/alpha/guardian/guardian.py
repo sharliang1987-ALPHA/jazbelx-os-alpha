@@ -116,7 +116,7 @@ def _event_severity(event: str) -> str:
 def _notify_alpha(record: dict[str, Any]) -> str:
     """Deliver immediately to ALPHA's local event socket; durable spool is the fallback."""
     endpoint = Path("/run/alpha/guardian-events.sock")
-    payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+    payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
     try:
         if not endpoint.exists():
             return "queued-no-listener"
@@ -143,7 +143,7 @@ def report(event: str, **details: Any) -> None:
     path = STATE_DIR / "guardian-report.jsonl"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
-        os.write(fd, (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8"))
+        os.write(fd, (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
         os.fsync(fd)
     finally:
         os.close(fd)
