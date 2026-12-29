@@ -375,7 +375,7 @@ class GuardianPolicyTests(unittest.TestCase):
                     "openbox_wm": "ready", "display_output": "ready", "openbox_config": "valid",
                     "x11_probe": "responsive", "tint2": True, "tint2_window": "visible",
                     "pcmanfm_desktop": "missing"}
-        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \\
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
              patch.object(guardian, "collect_graphics_diagnostics", return_value={"xorg": "ok"}), \
              patch.object(guardian, "restart_unit", return_value="restart-requested") as restart:
             result = guardian.check_desktop(policy, elapsed=240)
