@@ -406,7 +406,7 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
     snapshot = desktop_snapshot(policy.get("x11_probe_stale_seconds", 60))
     unknown = [name for name, value in snapshot.items() if value == "unknown"]
     missing = [name for name, value in snapshot.items()
-               if value is False or value in {"missing", "stale", "unresponsive"}]
+               if value is False or value in {"missing", "stale", "unresponsive", "invalid"}]
     previous = _read_desktop_state()
     if unknown:
         reason = "desktop-diagnostic-uncertain:" + ",".join(unknown)
