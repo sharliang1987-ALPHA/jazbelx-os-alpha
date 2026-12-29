@@ -9,6 +9,8 @@ on:
       - "alpha-layer/config/includes.chroot/etc/systemd/system/alpha-guardian.service"
       - "alpha-layer/config/includes.chroot/etc/alpha-guardian/policy.json"
       - "ci/test-alpha-guardian.py"
+      - "ci/test-alpha-openbox.py"
+      - "alpha-layer/config/includes.chroot/etc/xdg/openbox/**"
       - "ci/validate-alpha-preflight.py"
       - ".github/workflows/guardian-tests.yml"
   pull_request:
@@ -40,6 +42,7 @@ jobs:
         run: |
           python3 -m py_compile \
             ci/test-alpha-guardian.py \
+            ci/test-alpha-openbox.py \
             ci/validate-alpha-preflight.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/guardian.py
 
@@ -50,6 +53,9 @@ jobs:
 
       - name: Run Guardian regression tests
         run: python3 ci/test-alpha-guardian.py -v
+
+      - name: Run Openbox desktop configuration regression tests
+        run: python3 ci/test-alpha-openbox.py
 
       - name: Validate policy JSON and systemd unit invariants
         run: |
