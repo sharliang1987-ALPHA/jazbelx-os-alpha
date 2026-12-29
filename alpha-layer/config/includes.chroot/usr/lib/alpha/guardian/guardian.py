@@ -114,26 +114,29 @@ def _event_severity(event: str) -> str:
 
 
 def _notify_alpha(record: dict[str, Any]) -> str:
-    """Deliver immediately to ALPHA's local event socket; durable spool is the fallback."""
+    """Best-effort datagram handoff; sendto is NOT an acknowledgement from ALPHA."""
     endpoint = Path("/run/alpha/guardian-events.sock")
-    payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
+    payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
     try:
         if not endpoint.exists():
             return "queued-no-listener"
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
             channel.settimeout(0.25)
             channel.sendto(payload, str(endpoint))
-        return "delivered"
+        # Datagram send success proves only local kernel acceptance. No receiver
+        # identity, durable commit, or application-level ACK is established.
+        return "sent-unacknowledged"
     except (OSError, TimeoutError) as exc:
         LOG.warning("ALPHA event delivery deferred: %s", str(exc)[:200])
         return "queued-delivery-error"
 
 
 def report(event: str, **details: Any) -> None:
-    """Persist a structured incident and push it to ALPHA without blocking Guardian."""
+    """Persist a structured incident before attempting an unacknowledged handoff."""
     STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     record = {
         "schema": "alpha.guardian.event.v1",
+        "event_id": __import__("uuid").uuid4().hex,
         "timestamp": time.time(),
         "event": event,
         "severity": _event_severity(event),
@@ -143,13 +146,19 @@ def report(event: str, **details: Any) -> None:
     path = STATE_DIR / "guardian-report.jsonl"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
-        os.write(fd, (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+        payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+        view = memoryview(payload)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise OSError("short write while persisting Guardian event")
+            view = view[written:]
         os.fsync(fd)
     finally:
         os.close(fd)
     delivery = _notify_alpha(record)
-    LOG.info("%s severity=%s alpha_delivery=%s %s", event, record["severity"],
-             delivery, json.dumps(details, ensure_ascii=False, sort_keys=True))
+    LOG.info("%s severity=%s alpha_delivery=%s event_id=%s %s", event, record["severity"],
+             delivery, record["event_id"], json.dumps(details, ensure_ascii=False, sort_keys=True))
 
 
 def restart_unit(unit: str, max_restarts_per_hour: int, reason: str, now: float | None = None) -> str:
