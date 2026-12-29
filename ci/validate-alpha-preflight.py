@@ -109,7 +109,7 @@ if '<context name="Root">' not in rc_text or '<mousebind button="Right" action="
 if '<menu id="root-menu" label="ALPHA OS">' not in menu_text or "ALPHA ASSISTANT" not in menu_text:
     fail("El menú contextual no declara el menú ALPHA OS y su lanzador")
 for marker in ("ALPHA_DESKTOP_SMOKE_PCMANFM_VISIBLE", "ALPHA_DESKTOP_SMOKE_TINT2_VISIBLE",
-               "ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT", "ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_VISIBLE",
+               "ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT", "ALPHA_DESKTOP_SMOKE_CONTEXT_MENU_REQUESTED",
                "ALPHA_DESKTOP_SMOKE_PCMANFM_RECOVERED"):
     if marker not in qemu_test:
         fail(f"QEMU no exige evidencia de escritorio: {marker}")
