@@ -11,3 +11,4 @@ Guardian probe latency correction: targeted xdotool window lookups replace full 
 Preflight updated to enforce targeted visible-window lookups for PCManFM and tint2.
 
 Guardian probe latency v0.2 preflight alignment; rebuild corrected candidate only after static checks. 2026-12-29T18:45Z.
+# Rebuild: validate real ALPHA Assistant UI window and Guardian recovery independently of OCR.
