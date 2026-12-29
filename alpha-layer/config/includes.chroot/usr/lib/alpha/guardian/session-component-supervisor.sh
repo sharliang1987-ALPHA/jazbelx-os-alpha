@@ -54,7 +54,7 @@ probe_x11() {
         "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_CONFIG_FAILED"
     fi
     while :; do
-        if [ -z "$XSET" || [ -z "$TIMEOUT" ]; then
+        if [ -z "$XSET" ] || [ -z "$TIMEOUT" ]; then
             "$LOGGER" -p user.err -t alpha-session-supervisor "X11_PROBE_UNAVAILABLE"
         elif "$TIMEOUT" 5 "$XSET" q >/dev/null 2>&1; then
             "$LOGGER" -t alpha-session-supervisor "X11_PROBE_OK"
