@@ -178,17 +178,23 @@ guardian_script = OVERLAY / "config/includes.chroot/usr/lib/alpha/guardian/guard
 guardian_policy = OVERLAY / "config/includes.chroot/etc/alpha-guardian/policy.json"
 guardian_unit = OVERLAY / "config/includes.chroot/etc/systemd/system/alpha-guardian.service"
 guardian_preset = OVERLAY / "config/includes.chroot/etc/systemd/system-preset/90-alpha-guardian.preset"
-if not all(path.is_file() for path in (guardian_script, guardian_policy, guardian_unit, guardian_preset)):
-    fail("ALPHA GUARDIAN incompleto: falta daemon, política, unidad systemd o preset")
+guardian_hook = OVERLAY / "config/hooks/live/999-alpha-guardian.hook.chroot"
+if not all(path.is_file() for path in (guardian_script, guardian_policy, guardian_unit, guardian_preset, guardian_hook)):
+    fail("ALPHA GUARDIAN incompleto: falta daemon, política, unidad, preset o hook de habilitación")
 if "enable alpha-guardian.service" not in guardian_preset.read_text(encoding="utf-8"):
-    fail("El preset systemd no habilita ALPHA GUARDIAN")
+    fail("El preset systemd no documenta la habilitación de ALPHA GUARDIAN")
+hook_text = guardian_hook.read_text(encoding="utf-8")
+if "systemctl enable alpha-guardian.service" not in hook_text or "systemctl is-enabled alpha-guardian.service" not in hook_text:
+    fail("El hook live-build no habilita y verifica ALPHA GUARDIAN")
+if "999-alpha-guardian.hook.chroot" not in workflow or "install -m 0755" not in workflow:
+    fail("El workflow no instala el hook ejecutable de habilitación de Guardian")
 if "lightdm.service" not in guardian_policy.read_text(encoding="utf-8"):
     fail("La política Guardian no supervisa LightDM")
 if "NetworkManager.service" in guardian_policy.read_text(encoding="utf-8"):
     fail("Guardian no debe reiniciar automáticamente NetworkManager en esta versión")
 if "alpha-guardian.service" not in guardian_unit.read_text(encoding="utf-8"):
     fail("Unidad systemd Guardian inválida")
-print("[PASS] ALPHA GUARDIAN está completo y habilitado mediante preset systemd")
+print("[PASS] ALPHA GUARDIAN está completo y live-build instala un hook que lo habilita y verifica")
 
 
 # Secure Boot auto-selected signed shim/GRUB in the previous build. For this
