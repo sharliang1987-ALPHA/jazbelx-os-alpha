@@ -87,7 +87,7 @@ jobs:
           # (Microsoft/Azure) are irrelevant to this build and can stall the job.
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
             -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file mtools isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file mtools isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb tesseract-ocr grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
           # live-build is a shell/Perl tool. Install the Debian Trixie .deb directly
           # after satisfying its small dependency set; do not let apt replace Ubuntu GRUB.
           wget -q https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb -O /tmp/live-build-trixie.deb
