@@ -207,7 +207,7 @@ class GuardianPolicyTests(unittest.TestCase):
 
     def test_openbox_wm_failure_requires_two_consecutive_failures(self):
         first = {"MESSAGE": "OPENBOX_WM_FAILED", "__REALTIME_TIMESTAMP": "100000000"}
-        result = type("Result", (), {"returncode": 0, "stdout": json.dumps(first) + "\\n" + json.dumps(first), "stderr": ""})()
+        result = type("Result", (), {"returncode": 0, "stdout": json.dumps(first) + "\n" + json.dumps(first), "stderr": ""})()
         with patch.object(guardian, "_run", return_value=result):
             self.assertEqual(guardian.openbox_wm_status(stale_after=60, now=105), "missing")
 
