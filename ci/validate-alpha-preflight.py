@@ -200,7 +200,9 @@ if "Before=display-manager.service" not in guardian_unit_text:
     fail("Guardian no está ordenado antes del gestor gráfico")
 if '"desktop_boot_grace_seconds": 180' not in guardian_policy_text:
     fail("La política Guardian no define la ventana de arranque gráfico")
-for marker in ("def desktop_snapshot", "def check_desktop", "def report", "def openbox_session_ready", "def openbox_session_status", "diagnostic-uncertain", "def collect_graphics_diagnostics", "def unit_state", "systemd-state-unknown", "xorg_file", "desktop_recovered", "desktop-components-missing", "journalctl"):
+if '"x11_probe_stale_seconds": 60' not in guardian_policy_text:
+    fail("La política Guardian no define la vigencia máxima del heartbeat X11")
+for marker in ("def x11_probe_status", "X11_PROBE_(OK|FAILED)", 'desktop_snapshot(policy["x11_probe_stale_seconds"])', "def desktop_snapshot", "def check_desktop", "def report", "def openbox_session_ready", "def openbox_session_status", "diagnostic-uncertain", "def collect_graphics_diagnostics", "def unit_state", "systemd-state-unknown", "xorg_file", "desktop_recovered", "desktop-components-missing", "journalctl"):
     if marker not in guardian_daemon_text:
         fail(f"Guardian no contiene la supervisión/reporte gráfico esperados: {marker}")
 session_supervisor = OVERLAY / "config/includes.chroot/usr/lib/alpha/guardian/session-component-supervisor.sh"
@@ -222,7 +224,7 @@ print("[PASS] Supervisor tint2 con sintaxis válida y ejecución dentro de la se
 if "ALPHA_OS_OPENBOX_SESSION_READY" not in guardian_daemon_text or "ALPHA_OS_OPENBOX_SESSION_READY" not in overlay_autostart:
     fail("Guardian y autostart no comparten la prueba de inicio real de Openbox")
 guardian_tests = (Path(__file__).resolve().parent / "test-alpha-guardian.py").read_text(encoding="utf-8")
-for marker in ("test_desktop_boot_grace_prevents_premature_recovery", "test_missing_desktop_triggers_bounded_lightdm_recovery_after_grace", "test_desktop_recovery_cooldown_prevents_restart_loop", "test_desktop_incomplete_event_is_not_repeated_every_poll", "test_desktop_process_snapshot_requires_openbox_autostart_marker", "test_systemd_unknown_state_is_not_treated_as_healthy", "test_unknown_systemd_state_does_not_trigger_restart", "test_openbox_journal_status_distinguishes_missing_from_unavailable", "test_uncertain_desktop_diagnostic_is_reported_only_once", "test_unknown_openbox_journal_does_not_restart_lightdm", "test_tint2_only_failure_does_not_restart_lightdm"):
+for marker in ("test_desktop_boot_grace_prevents_premature_recovery", "test_missing_desktop_triggers_bounded_lightdm_recovery_after_grace", "test_desktop_recovery_cooldown_prevents_restart_loop", "test_desktop_incomplete_event_is_not_repeated_every_poll", "test_desktop_process_snapshot_requires_openbox_autostart_marker", "test_systemd_unknown_state_is_not_treated_as_healthy", "test_unknown_systemd_state_does_not_trigger_restart", "test_openbox_journal_status_distinguishes_missing_from_unavailable", "test_uncertain_desktop_diagnostic_is_reported_only_once", "test_unknown_openbox_journal_does_not_restart_lightdm", "test_tint2_only_failure_does_not_restart_lightdm", "test_x11_probe_status_parses_recent_success", "test_x11_probe_status_detects_failure_and_stale_heartbeat", "test_x11_probe_journal_error_is_unknown_not_failure", "test_unresponsive_x11_triggers_bounded_graphical_recovery"):
     if marker not in guardian_tests:
         fail(f"Falta prueba de Guardian: {marker}")
 if "lightdm.service" not in guardian_policy.read_text(encoding="utf-8"):
