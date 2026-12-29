@@ -114,4 +114,25 @@ done
 [ -n "$recovered_window" ] || fail "pcmanfm-supervisor-recovery-failed"
 log "ALPHA_DESKTOP_SMOKE_PCMANFM_RECOVERED window=$recovered_window"
 log "ALPHA_DESKTOP_SMOKE_READY"
+
+# QEMU-only end-to-end Guardian test. The autostart caller gates this script
+# on DMI sys_vendor=QEMU; never inject faults on physical machines.
+guardian_sentinel=/tmp/alpha-desktop-smoke-guardian-injected
+if [ ! -e "$guardian_sentinel" ]; then
+    # Give the host enough time to capture the healthy desktop before injection.
+    sleep 20
+    supervisor_pids=$(pgrep -f '[/]usr/lib/alpha/guardian/session-component-supervisor.sh' 2>/dev/null || true)
+    [ -n "$supervisor_pids" ] || fail "guardian-smoke-supervisor-not-found"
+    : > "$guardian_sentinel" || fail "guardian-smoke-sentinel-failed"
+    log "ALPHA_GUARDIAN_SMOKE_INJECTED"
+    for pid in $supervisor_pids; do
+        kill "$pid" 2>/dev/null || true
+    done
+    pkill -x pcmanfm 2>/dev/null || true
+    log "ALPHA_GUARDIAN_SMOKE_SESSION_SUPERVISOR_STOPPED"
+    # Guardian must detect stale desktop probes and restart LightDM. This
+    # session process intentionally remains alive until LightDM tears it down.
+    while :; do sleep 5; done
+fi
+log "ALPHA_GUARDIAN_SMOKE_REENTRY"
 exit 0
