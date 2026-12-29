@@ -122,7 +122,7 @@ class GuardianPolicyTests(unittest.TestCase):
 
     def test_openbox_journal_status_distinguishes_missing_from_unavailable(self):
         unavailable = type("Result", (), {"returncode": 1, "stdout": "", "stderr": "journal unavailable"})()
-        missing = type("Result", (), {"returncode": 0, "stdout": "no matching entries", "stderr": ""})()
+        missing = type("Result", (), {"returncode": 1, "stdout": "", "stderr": ""})()
         ready = type("Result", (), {"returncode": 0, "stdout": "ALPHA_OS_OPENBOX_SESSION_READY", "stderr": ""})()
         with patch.object(guardian, "_run", side_effect=[unavailable, missing, ready]):
             self.assertEqual(guardian.openbox_session_status(), "unknown")
