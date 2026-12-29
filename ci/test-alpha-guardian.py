@@ -129,7 +129,7 @@ class GuardianPolicyTests(unittest.TestCase):
              patch.object(guardian, "display_output_status", return_value="ready"), \
              patch.object(guardian, "openbox_config_status", return_value="valid"), \
              patch.object(guardian, "x11_probe_status", return_value="responsive"), \
-             patch.object(guardian, "tint2_window_status", return_value="visible"), \\
+             patch.object(guardian, "tint2_window_status", return_value="visible"), \
              patch.object(guardian, "pcmanfm_desktop_status", return_value="visible"):
             self.assertEqual(guardian.desktop_snapshot(), {
                 "xorg": True, "openbox": True, "openbox_autostart": "ready", "openbox_wm": "ready",
