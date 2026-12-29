@@ -42,6 +42,7 @@ class GuardianPolicyTests(unittest.TestCase):
         for values in [
             {"units": ["lightdm.service"], "max_restarts_per_hour": 99},
             {"units": ["lightdm.service"], "desktop_boot_grace_seconds": 1},
+            {"units": ["lightdm.service"], "x11_probe_stale_seconds": 5},
         ]:
             policy.write_text(json.dumps(values))
             with self.assertRaises(ValueError):
@@ -104,7 +105,8 @@ class GuardianPolicyTests(unittest.TestCase):
 
     def test_desktop_process_snapshot_requires_openbox_autostart_marker(self):
         with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
-             patch.object(guardian, "openbox_session_status", return_value="ready"):
+             patch.object(guardian, "openbox_session_status", return_value="ready"), \
+             patch.object(guardian, "x11_probe_status", return_value="responsive"):
             self.assertEqual(guardian.desktop_snapshot(), {
                 "xorg": True, "openbox": True, "openbox_autostart": "ready",
                 "x11_probe": "responsive", "tint2": False
