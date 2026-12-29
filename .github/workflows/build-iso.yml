@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-amd64:
@@ -375,6 +375,25 @@ jobs:
           mapfile -t isos < <(find . -maxdepth 1 -type f \( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \) -print)
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
+
+      # Publish the verified ISO directly as a GitHub Release asset.
+      # This path does not consume Actions artifact storage quota.
+      - name: Publish validated ISO release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: alpha-os-0.2.0-rc.227
+          name: JAZBELX OS Alpha 0.2.0 RC 227
+          body: |
+            Candidata de desarrollo con Guardian: supervisión de salida gráfica,
+            recuperación limitada de LightDM y fondo de emergencia Openbox.
+            BIOS y UEFI validados en QEMU. La validación en hardware físico
+            sigue pendiente. SHA-256 incluido.
+          prerelease: true
+          draft: false
+          files: |
+            jazbelx-os-alpha/build/*.iso
+            jazbelx-os-alpha/build/*.iso.sha256
 
       # Keep the large ISO only when build, media validation, and BIOS/UEFI
       # QEMU boot checks all pass. Failed attempts must not consume gigabytes.
