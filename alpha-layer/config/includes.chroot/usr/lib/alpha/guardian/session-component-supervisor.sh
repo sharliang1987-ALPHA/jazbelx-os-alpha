@@ -45,6 +45,32 @@ probe_tint2_window() {
     "$LOGGER" -p user.warning -t alpha-session-supervisor "TINT2_WINDOW_MISSING"
 }
 
+probe_display_output() {
+    if [ -z "$XRANDR" ] || [ -z "$TIMEOUT" ]; then
+        "$LOGGER" -p user.err -t alpha-session-supervisor "DISPLAY_OUTPUT_PROBE_UNAVAILABLE"
+        return
+    fi
+    output=$("$TIMEOUT" 5 "$XRANDR" --query 2>/dev/null) || {
+        "$LOGGER" -p user.err -t alpha-session-supervisor "DISPLAY_OUTPUT_FAILED query-error"
+        return
+    }
+    if ! printf '%s\\n' "$output" | grep -q ' connected'; then
+        # A disconnected output may be a transient modeset race; request the
+        # kernel's preferred mode once before declaring the display unavailable.
+        "$TIMEOUT" 5 "$XRANDR" --auto >/dev/null 2>&1 || true
+        output=$("$TIMEOUT" 5 "$XRANDR" --query 2>/dev/null) || {
+            "$LOGGER" -p user.err -t alpha-session-supervisor "DISPLAY_OUTPUT_FAILED retry-query-error"
+            return
+        }
+    fi
+    if printf '%s\\n' "$output" | grep -q ' connected' &&
+       printf '%s\\n' "$output" | grep -Eq '^[[:space:]]+[0-9]+x[0-9]+.*\\*'; then
+        "$LOGGER" -t alpha-session-supervisor "DISPLAY_OUTPUT_OK"
+    else
+        "$LOGGER" -p user.err -t alpha-session-supervisor "DISPLAY_OUTPUT_FAILED no-active-connected-mode"
+    fi
+}
+
 probe_x11() {
     while :; do
         if [ -z "$OPENBOX" ] || [ -z "$TIMEOUT" ]; then
@@ -54,6 +80,7 @@ probe_x11() {
         else
             "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_CONFIG_FAILED"
         fi
+        probe_display_output
         if [ -z "$XSET" ] || [ -z "$TIMEOUT" ]; then
             "$LOGGER" -p user.err -t alpha-session-supervisor "X11_PROBE_UNAVAILABLE"
         elif "$TIMEOUT" 5 "$XSET" q >/dev/null 2>&1; then
