@@ -258,8 +258,8 @@ if not session_supervisor.is_file():
 session_supervisor_text = session_supervisor.read_text(encoding="utf-8")
 if not all(marker in session_supervisor_text for marker in (
     "probe_tint2_window", "TINT2_WINDOW_VISIBLE", "TINT2_WINDOW_NOT_VISIBLE",
-    "TINT2_WINDOW_MISSING", "TINT2_WINDOW_PROBE_UNAVAILABLE", "xwininfo",
-    '"$TIMEOUT" 5 "$XWININFO" -root -tree',
+    "TINT2_WINDOW_MISSING", "TINT2_WINDOW_PROBE_UNAVAILABLE", "xdotool",
+    'search --onlyvisible --class tint2',
     'window_tree=$(',
     'window_ids=$(printf'
 )):
