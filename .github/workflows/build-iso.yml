@@ -323,6 +323,8 @@ jobs:
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-update-policy.py"
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-update-engine.py"
           python3 "$GITHUB_WORKSPACE/ci/test-agent-registry.py"
+          python3 "$GITHUB_WORKSPACE/ci/test-alpha-guardian.py"
+          python3 -m py_compile "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/guardian/guardian.py"
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-github-intake.py"
           python3 "$GITHUB_WORKSPACE/ci/test-cloud-adapter.py"
           python3 "$GITHUB_WORKSPACE/ci/test-assistant-client.py"
