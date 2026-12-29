@@ -184,17 +184,21 @@ if not all(path.is_file() for path in (guardian_script, guardian_policy, guardia
 if "enable alpha-guardian.service" not in guardian_preset.read_text(encoding="utf-8"):
     fail("El preset systemd no documenta la habilitación de ALPHA GUARDIAN")
 hook_text = guardian_hook.read_text(encoding="utf-8")
-if "systemctl enable alpha-guardian.service" not in hook_text or "systemctl is-enabled alpha-guardian.service" not in hook_text:
-    fail("El hook live-build no habilita y verifica ALPHA GUARDIAN")
+if "systemctl --root=/ enable alpha-guardian.service" not in hook_text or "test -L /etc/systemd/system/multi-user.target.wants/alpha-guardian.service" not in hook_text:
+    fail("El hook live-build no habilita y verifica el enlace de Guardian en el sistema destino")
+if "python3" not in overlay_packages or "systemd-sysv" not in source_packages:
+    fail("La imagen no declara Python 3 y systemd-sysv, requeridos por Guardian")
 if "999-alpha-guardian.hook.chroot" not in workflow or "install -m 0755" not in workflow:
     fail("El workflow no instala el hook ejecutable de habilitación de Guardian")
+if "StateDirectory=alpha-guardian" not in guardian_unit.read_text(encoding="utf-8") or "NoNewPrivileges=true" not in guardian_unit.read_text(encoding="utf-8"):
+    fail("La unidad Guardian perdió su aislamiento o directorio de estado administrado")
 if "lightdm.service" not in guardian_policy.read_text(encoding="utf-8"):
     fail("La política Guardian no supervisa LightDM")
 if "NetworkManager.service" in guardian_policy.read_text(encoding="utf-8"):
     fail("Guardian no debe reiniciar automáticamente NetworkManager en esta versión")
 if "alpha-guardian.service" not in guardian_unit.read_text(encoding="utf-8"):
     fail("Unidad systemd Guardian inválida")
-print("[PASS] ALPHA GUARDIAN está completo y live-build instala un hook que lo habilita y verifica")
+print("[PASS] ALPHA GUARDIAN está completo, aislado y habilitado dentro del sistema destino")
 
 
 # Secure Boot auto-selected signed shim/GRUB in the previous build. For this
