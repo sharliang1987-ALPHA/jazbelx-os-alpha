@@ -200,7 +200,7 @@ if "Before=display-manager.service" not in guardian_unit_text:
     fail("Guardian no está ordenado antes del gestor gráfico")
 if '"desktop_boot_grace_seconds": 180' not in guardian_policy_text:
     fail("La política Guardian no define la ventana de arranque gráfico")
-for marker in ("def desktop_snapshot", "def check_desktop", "def report", "def openbox_session_ready", "def collect_graphics_diagnostics", "def unit_state", "systemd-state-unknown", "xorg_file", "desktop_recovered", "desktop-components-missing", "journalctl"):
+for marker in ("def desktop_snapshot", "def check_desktop", "def report", "def openbox_session_ready", "def openbox_session_status", "diagnostic-uncertain", "def collect_graphics_diagnostics", "def unit_state", "systemd-state-unknown", "xorg_file", "desktop_recovered", "desktop-components-missing", "journalctl"):
     if marker not in guardian_daemon_text:
         fail(f"Guardian no contiene la supervisión/reporte gráfico esperados: {marker}")
 session_supervisor = OVERLAY / "config/includes.chroot/usr/lib/alpha/guardian/session-component-supervisor.sh"
@@ -218,7 +218,7 @@ print("[PASS] Supervisor tint2 con sintaxis válida y ejecución dentro de la se
 if "ALPHA_OS_OPENBOX_SESSION_READY" not in guardian_daemon_text or "ALPHA_OS_OPENBOX_SESSION_READY" not in overlay_autostart:
     fail("Guardian y autostart no comparten la prueba de inicio real de Openbox")
 guardian_tests = (Path(__file__).resolve().parent / "test-alpha-guardian.py").read_text(encoding="utf-8")
-for marker in ("test_desktop_boot_grace_prevents_premature_recovery", "test_missing_desktop_triggers_bounded_lightdm_recovery_after_grace", "test_desktop_recovery_cooldown_prevents_restart_loop", "test_desktop_incomplete_event_is_not_repeated_every_poll", "test_desktop_process_snapshot_requires_openbox_autostart_marker", "test_systemd_unknown_state_is_not_treated_as_healthy", "test_unknown_systemd_state_does_not_trigger_restart", "test_tint2_only_failure_does_not_restart_lightdm"):
+for marker in ("test_desktop_boot_grace_prevents_premature_recovery", "test_missing_desktop_triggers_bounded_lightdm_recovery_after_grace", "test_desktop_recovery_cooldown_prevents_restart_loop", "test_desktop_incomplete_event_is_not_repeated_every_poll", "test_desktop_process_snapshot_requires_openbox_autostart_marker", "test_systemd_unknown_state_is_not_treated_as_healthy", "test_unknown_systemd_state_does_not_trigger_restart", "test_unknown_openbox_journal_does_not_restart_lightdm", "test_tint2_only_failure_does_not_restart_lightdm"):
     if marker not in guardian_tests:
         fail(f"Falta prueba de Guardian: {marker}")
 if "lightdm.service" not in guardian_policy.read_text(encoding="utf-8"):
