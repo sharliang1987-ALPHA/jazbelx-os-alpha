@@ -269,6 +269,7 @@ PYMON
     smoke_runs=$(grep -Fc 'ALPHA_DESKTOP_SMOKE_READY' "$log" || true)
     if grep -Fq 'ALPHA_GUARDIAN_SMOKE_INJECTED' "$log" &&
        grep -Fq 'ALPHA_GUARDIAN_SMOKE_SESSION_SUPERVISOR_STOPPED' "$log" &&
+       grep -Fq 'ALPHA_GUARDIAN_SMOKE_REENTRY' "$log" &&
        (( sessions >= 2 && smoke_runs >= 2 )); then
       guardian_recovered=1
       break
