@@ -7,6 +7,7 @@ import logging
 import os
 import subprocess
 import time
+import socket
 from pathlib import Path
 from typing import Any
 
@@ -100,17 +101,55 @@ def _write_attempts(unit: str, attempts: list[float]) -> None:
     temporary.replace(path)
 
 
+def _event_severity(event: str) -> str:
+    if event in {"repair_failed", "repair_verification_failed", "diagnostic_error",
+                 "desktop_incomplete", "guardian_crash"}:
+        return "critical"
+    if event in {"service_failed", "desktop_component_degraded", "repair_blocked",
+                 "desktop_diagnostic_uncertain"}:
+        return "warning"
+    if event in {"repair_requested", "desktop_recovered"}:
+        return "recovery"
+    return "info"
+
+
+def _notify_alpha(record: dict[str, Any]) -> str:
+    """Deliver immediately to ALPHA's local event socket; durable spool is the fallback."""
+    endpoint = Path("/run/alpha/guardian-events.sock")
+    payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+    try:
+        if not endpoint.exists():
+            return "queued-no-listener"
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
+            channel.settimeout(0.25)
+            channel.sendto(payload, str(endpoint))
+        return "delivered"
+    except (OSError, TimeoutError) as exc:
+        LOG.warning("ALPHA event delivery deferred: %s", str(exc)[:200])
+        return "queued-delivery-error"
+
+
 def report(event: str, **details: Any) -> None:
-    """Append a private, machine-readable incident/recovery record."""
+    """Persist a structured incident and push it to ALPHA without blocking Guardian."""
     STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
-    record = {"timestamp": time.time(), "event": event, **details}
+    record = {
+        "schema": "alpha.guardian.event.v1",
+        "timestamp": time.time(),
+        "event": event,
+        "severity": _event_severity(event),
+        "source": "guardian",
+        **details,
+    }
     path = STATE_DIR / "guardian-report.jsonl"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
-        os.write(fd, (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+        os.write(fd, (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8"))
+        os.fsync(fd)
     finally:
         os.close(fd)
-    LOG.info("%s %s", event, json.dumps(details, ensure_ascii=False, sort_keys=True))
+    delivery = _notify_alpha(record)
+    LOG.info("%s severity=%s alpha_delivery=%s %s", event, record["severity"],
+             delivery, json.dumps(details, ensure_ascii=False, sort_keys=True))
 
 
 def restart_unit(unit: str, max_restarts_per_hour: int, reason: str, now: float | None = None) -> str:
