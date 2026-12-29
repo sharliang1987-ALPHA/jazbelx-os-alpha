@@ -125,13 +125,14 @@ class GuardianPolicyTests(unittest.TestCase):
     def test_desktop_process_snapshot_requires_openbox_autostart_marker(self):
         with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
              patch.object(guardian, "openbox_session_status", return_value="ready"), \
-             patch.object(guardian, "openbox_wm_status", return_value="ready"), \
+             patch.object(guardian, "openbox_wm_status", return_value="ready"),
+             patch.object(guardian, "display_output_status", return_value="ready"), \
              patch.object(guardian, "openbox_config_status", return_value="valid"), \
              patch.object(guardian, "x11_probe_status", return_value="responsive"), \
              patch.object(guardian, "tint2_window_status", return_value="visible"):
             self.assertEqual(guardian.desktop_snapshot(), {
                 "xorg": True, "openbox": True, "openbox_autostart": "ready", "openbox_wm": "ready",
-                "openbox_config": "valid", "x11_probe": "responsive", "tint2": False, "tint2_window": "visible"
+                "openbox_config": "valid", "display_output": "ready", "x11_probe": "responsive", "tint2": False, "tint2_window": "visible"
             })
 
     def test_desktop_incomplete_event_is_not_repeated_every_poll(self):
@@ -243,6 +244,30 @@ class GuardianPolicyTests(unittest.TestCase):
             result = guardian.check_desktop(policy, elapsed=240)
         self.assertEqual(result["status"], "recovery-cooldown")
         restart.assert_not_called()
+
+    def test_display_output_status_requires_two_consecutive_failures(self):
+        failed = {"MESSAGE": "DISPLAY_OUTPUT_FAILED", "__REALTIME_TIMESTAMP": "100000000"}
+        unavailable = {"MESSAGE": "DISPLAY_OUTPUT_PROBE_UNAVAILABLE", "__REALTIME_TIMESTAMP": "100000000"}
+        one = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed), "stderr": ""})()
+        two = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed) + "\\n" + json.dumps(failed), "stderr": ""})()
+        unknown = type("Result", (), {"returncode": 0, "stdout": json.dumps(unavailable), "stderr": ""})()
+        with patch.object(guardian, "_run", side_effect=[one, two, unknown]):
+            self.assertEqual(guardian.display_output_status(stale_after=60, now=105), "unknown")
+            self.assertEqual(guardian.display_output_status(stale_after=60, now=105), "missing")
+            self.assertEqual(guardian.display_output_status(stale_after=60, now=105), "unknown")
+
+    def test_missing_active_display_output_triggers_bounded_recovery(self):
+        policy = {"desktop_boot_grace_seconds": 180, "max_restarts_per_hour": 2, "x11_probe_stale_seconds": 60}
+        snapshot = {"xorg": True, "openbox": True, "openbox_autostart": "ready",
+                    "openbox_wm": "ready", "display_output": "missing",
+                    "openbox_config": "valid", "x11_probe": "responsive",
+                    "tint2": True, "tint2_window": "visible"}
+        with patch.object(guardian, "desktop_snapshot", return_value=snapshot), \
+             patch.object(guardian, "collect_graphics_diagnostics", return_value={"xorg": "no active output"}), \
+             patch.object(guardian, "restart_unit", return_value="restart-requested") as restart:
+            result = guardian.check_desktop(policy, elapsed=240)
+        self.assertEqual(result["status"], "recovery-attempted")
+        restart.assert_called_once_with("lightdm.service", 2, "desktop-components-missing:display_output")
 
     def test_openbox_config_status_accepts_recent_reconfigure(self):
         entry = {"MESSAGE": "OPENBOX_CONFIG_OK", "__REALTIME_TIMESTAMP": "100000000"}
