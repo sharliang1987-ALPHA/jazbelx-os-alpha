@@ -2,6 +2,7 @@
 """Preflight de configuración heredada y overlay Alpha; no modifica el ZIP."""
 from pathlib import Path
 import re
+import subprocess
 import sys
 import zipfile
 
@@ -202,10 +203,22 @@ if '"desktop_boot_grace_seconds": 180' not in guardian_policy_text:
 for marker in ("def desktop_snapshot", "def check_desktop", "def report", "def openbox_session_ready", "def collect_graphics_diagnostics", "def unit_state", "systemd-state-unknown", "xorg_file", "desktop_recovered", "desktop-components-missing", "journalctl"):
     if marker not in guardian_daemon_text:
         fail(f"Guardian no contiene la supervisión/reporte gráfico esperados: {marker}")
+session_supervisor = OVERLAY / "config/includes.chroot/usr/lib/alpha/guardian/session-component-supervisor.sh"
+if not session_supervisor.is_file():
+    fail("Falta el supervisor de componentes dentro de la sesión Openbox")
+session_supervisor_text = session_supervisor.read_text(encoding="utf-8")
+if "TINT2_START" not in session_supervisor_text or "TINT2_EXIT" not in session_supervisor_text or "sleep" not in session_supervisor_text:
+    fail("El supervisor de sesión no contiene el ciclo acotado de recuperación de tint2")
+if "session-component-supervisor.sh" not in overlay_autostart or "/bin/sh" not in overlay_autostart:
+    fail("Openbox no inicia el supervisor de tint2 dentro de la sesión del usuario")
+shell_check = subprocess.run(["/bin/sh", "-n", str(session_supervisor)], capture_output=True, text=True, check=False)
+if shell_check.returncode != 0:
+    fail("El supervisor de sesión contiene errores de sintaxis: " + shell_check.stderr.strip())
+print("[PASS] Supervisor tint2 con sintaxis válida y ejecución dentro de la sesión Openbox")
 if "ALPHA_OS_OPENBOX_SESSION_READY" not in guardian_daemon_text or "ALPHA_OS_OPENBOX_SESSION_READY" not in overlay_autostart:
     fail("Guardian y autostart no comparten la prueba de inicio real de Openbox")
 guardian_tests = (Path(__file__).resolve().parent / "test-alpha-guardian.py").read_text(encoding="utf-8")
-for marker in ("test_desktop_boot_grace_prevents_premature_recovery", "test_missing_desktop_triggers_bounded_lightdm_recovery_after_grace", "test_desktop_recovery_cooldown_prevents_restart_loop", "test_desktop_incomplete_event_is_not_repeated_every_poll", "test_desktop_process_snapshot_requires_openbox_autostart_marker", "test_systemd_unknown_state_is_not_treated_as_healthy", "test_unknown_systemd_state_does_not_trigger_restart"):
+for marker in ("test_desktop_boot_grace_prevents_premature_recovery", "test_missing_desktop_triggers_bounded_lightdm_recovery_after_grace", "test_desktop_recovery_cooldown_prevents_restart_loop", "test_desktop_incomplete_event_is_not_repeated_every_poll", "test_desktop_process_snapshot_requires_openbox_autostart_marker", "test_systemd_unknown_state_is_not_treated_as_healthy", "test_unknown_systemd_state_does_not_trigger_restart", "test_tint2_only_failure_does_not_restart_lightdm"):
     if marker not in guardian_tests:
         fail(f"Falta prueba de Guardian: {marker}")
 if "lightdm.service" not in guardian_policy.read_text(encoding="utf-8"):
