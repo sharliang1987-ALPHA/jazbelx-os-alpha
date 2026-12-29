@@ -126,6 +126,7 @@ class GuardianPolicyTests(unittest.TestCase):
         with patch.object(guardian, "process_present", side_effect=[True, True, False]), \
              patch.object(guardian, "openbox_session_status", return_value="ready"), \
              patch.object(guardian, "openbox_wm_status", return_value="ready"), \
+             patch.object(guardian, "openbox_config_status", return_value="valid"), \
              patch.object(guardian, "x11_probe_status", return_value="responsive"), \
              patch.object(guardian, "tint2_window_status", return_value="visible"):
             self.assertEqual(guardian.desktop_snapshot(), {
@@ -231,6 +232,20 @@ class GuardianPolicyTests(unittest.TestCase):
             result = guardian.check_desktop(policy, elapsed=240)
         self.assertEqual(result["status"], "recovery-cooldown")
         restart.assert_not_called()
+
+    def test_openbox_config_status_accepts_recent_reconfigure(self):
+        entry = {"MESSAGE": "OPENBOX_CONFIG_OK", "__REALTIME_TIMESTAMP": "100000000"}
+        result = type("Result", (), {"returncode": 0, "stdout": json.dumps(entry), "stderr": ""})()
+        with patch.object(guardian, "_run", return_value=result):
+            self.assertEqual(guardian.openbox_config_status(stale_after=120, now=105), "valid")
+
+    def test_openbox_config_failure_requires_two_consecutive_observations(self):
+        failed = {"MESSAGE": "OPENBOX_CONFIG_FAILED", "__REALTIME_TIMESTAMP": "100000000"}
+        one = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed), "stderr": ""})()
+        two = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed) + "\\n" + json.dumps(failed), "stderr": ""})()
+        with patch.object(guardian, "_run", side_effect=[one, two]):
+            self.assertEqual(guardian.openbox_config_status(stale_after=120, now=105), "unknown")
+            self.assertEqual(guardian.openbox_config_status(stale_after=120, now=105), "invalid")
 
     def test_openbox_wm_status_requires_recent_ewmh_success(self):
         entry = {"MESSAGE": "OPENBOX_WM_OK", "__REALTIME_TIMESTAMP": "100000000"}
