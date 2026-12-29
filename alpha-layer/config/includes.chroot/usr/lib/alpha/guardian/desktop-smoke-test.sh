@@ -65,13 +65,23 @@ log "ALPHA_DESKTOP_SMOKE_TINT2_VISIBLE window=$tint2_window"
 [ -s "$launcher" ] || fail "desktop-launcher-disappeared"
 log "ALPHA_DESKTOP_SMOKE_LAUNCHER_PRESENT"
 
-# The configured Openbox root binding must open the actual root menu on a
-# right-click. Compare mapped top-level windows before/after the real input.
+# Openbox creates its menu window at startup and maps it only when invoked.
+# Compare VIEWABLE windows, not newly allocated XIDs; otherwise a correctly
+# opened pre-existing menu is invisible to the old new-window-only assertion.
 "$TIMEOUT" 5 openbox --reconfigure >/dev/null 2>&1 || fail "openbox-reconfigure-failed"
 before_file=$(mktemp) || fail "window-tree-temp-failed"
 after_file=$(mktemp) || fail "window-tree-temp-failed"
 trap 'rm -f "$before_file" "$after_file"' EXIT HUP INT TERM
-"$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | sort -u > "$before_file" || fail "window-tree-before-failed"
+visible_window_ids() {
+    tree=$("$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null) || return 1
+    ids=$(printf '%s\n' "$tree" | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p')
+    for wid in $ids; do
+        info=$("$TIMEOUT" 3 "$XWININFO" -id "$wid" 2>/dev/null) || continue
+        printf '%s\n' "$info" | grep -q 'Map State: IsViewable' || continue
+        printf '%s\n' "$wid"
+    done | sort -u
+}
+visible_window_ids > "$before_file" || fail "window-tree-before-failed"
 geometry=$(xdotool getdisplaygeometry 2>/dev/null) || fail "display-geometry-unavailable"
 width=$(printf '%s\n' "$geometry" | awk '{print $1}')
 height=$(printf '%s\n' "$geometry" | awk '{print $2}')
@@ -94,7 +104,7 @@ if printf '%s\\n' "$pointer_class" | grep -qi 'tint2'; then
 fi
 xdotool click 3 || fail "right-click-input-failed"
 sleep 2
-"$TIMEOUT" 5 "$XWININFO" -root -tree 2>/dev/null | sed -n 's/^[[:space:]]*\(0x[0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | sort -u > "$after_file" || fail "window-tree-after-failed"
+visible_window_ids > "$after_file" || fail "window-tree-after-failed"
 menu_found=0
 for wid in $(comm -13 "$before_file" "$after_file"); do
     info=$("$TIMEOUT" 3 "$XWININFO" -id "$wid" 2>/dev/null) || continue
