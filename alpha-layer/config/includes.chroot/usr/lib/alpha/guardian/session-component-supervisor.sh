@@ -46,14 +46,14 @@ probe_tint2_window() {
 }
 
 probe_x11() {
-    if [ -z "$OPENBOX" ] || [ -z "$TIMEOUT" ]; then
-        "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_CONFIG_PROBE_UNAVAILABLE"
-    elif "$TIMEOUT" 5 "$OPENBOX" --reconfigure >/dev/null 2>&1; then
-        "$LOGGER" -t alpha-session-supervisor "OPENBOX_CONFIG_OK"
-    else
-        "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_CONFIG_FAILED"
-    fi
     while :; do
+        if [ -z "$OPENBOX" ] || [ -z "$TIMEOUT" ]; then
+            "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_CONFIG_PROBE_UNAVAILABLE"
+        elif "$TIMEOUT" 5 "$OPENBOX" --reconfigure >/dev/null 2>&1; then
+            "$LOGGER" -t alpha-session-supervisor "OPENBOX_CONFIG_OK"
+        else
+            "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_CONFIG_FAILED"
+        fi
         if [ -z "$XSET" ] || [ -z "$TIMEOUT" ]; then
             "$LOGGER" -p user.err -t alpha-session-supervisor "X11_PROBE_UNAVAILABLE"
         elif "$TIMEOUT" 5 "$XSET" q >/dev/null 2>&1; then
