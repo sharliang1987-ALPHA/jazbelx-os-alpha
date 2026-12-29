@@ -9,6 +9,7 @@ XSET=$(command -v xset 2>/dev/null || true)
 TIMEOUT=$(command -v timeout 2>/dev/null || true)
 XPROP=$(command -v xprop 2>/dev/null || true)
 XWININFO=$(command -v xwininfo 2>/dev/null || true)
+OPENBOX=$(command -v openbox 2>/dev/null || true)
 
 probe_tint2_window() {
     if [ -z "$XPROP" ] || [ -z "$XWININFO" ] || [ -z "$TIMEOUT" ]; then
@@ -45,8 +46,15 @@ probe_tint2_window() {
 }
 
 probe_x11() {
+    if [ -z "$OPENBOX" ] || [ -z "$TIMEOUT" ]; then
+        "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_CONFIG_PROBE_UNAVAILABLE"
+    elif "$TIMEOUT" 5 "$OPENBOX" --reconfigure >/dev/null 2>&1; then
+        "$LOGGER" -t alpha-session-supervisor "OPENBOX_CONFIG_OK"
+    else
+        "$LOGGER" -p user.err -t alpha-session-supervisor "OPENBOX_CONFIG_FAILED"
+    fi
     while :; do
-        if [ -z "$XSET" ] || [ -z "$TIMEOUT" ]; then
+        if [ -z "$XSET" || [ -z "$TIMEOUT" ]; then
             "$LOGGER" -p user.err -t alpha-session-supervisor "X11_PROBE_UNAVAILABLE"
         elif "$TIMEOUT" 5 "$XSET" q >/dev/null 2>&1; then
             "$LOGGER" -t alpha-session-supervisor "X11_PROBE_OK"
