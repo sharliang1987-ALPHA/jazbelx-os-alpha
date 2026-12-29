@@ -128,25 +128,83 @@ def process_present(name: str) -> bool:
     return result.returncode == 0
 
 
+def openbox_session_ready() -> bool:
+    """Require the marker emitted by ALPHA's actual Openbox autostart."""
+    result = _run([
+        "/usr/bin/journalctl", "-b", "-t", "alpha-os-openbox",
+        "--grep", "ALPHA_OS_OPENBOX_SESSION_READY", "-n", "1", "--no-pager",
+    ])
+    return result.returncode == 0 and "ALPHA_OS_OPENBOX_SESSION_READY" in (result.stdout or "")
+
+
 def desktop_snapshot() -> dict[str, bool]:
-    """Check observable graphical-session processes without assuming LightDM=desktop."""
+    """Combine process presence with proof that Openbox autostart executed."""
+    xorg = process_present("Xorg") or process_present("Xorg.wrap")
+    openbox = process_present("openbox")
+    tint2 = process_present("tint2")
     return {
-        "xorg": process_present("Xorg") or process_present("Xorg.wrap"),
-        "openbox": process_present("openbox"),
-        "tint2": process_present("tint2"),
+        "xorg": xorg,
+        "openbox": openbox,
+        "openbox_autostart": openbox_session_ready(),
+        "tint2": tint2,
     }
+
+
+def collect_graphics_diagnostics() -> dict[str, str]:
+    """Collect bounded read-only evidence; never execute repair commands from logs."""
+    diagnostics: dict[str, str] = {}
+    commands = {
+        "lightdm": ["/usr/bin/journalctl", "-b", "-u", "lightdm.service", "-n", "35", "--no-pager"],
+        "xorg": ["/usr/bin/journalctl", "-b", "-t", "Xorg", "-n", "35", "--no-pager"],
+    }
+    for name, argv in commands.items():
+        try:
+            result = _run(argv, timeout=10)
+            output = (result.stdout or result.stderr or "").strip()
+            diagnostics[name] = output[-3500:] if output else "no-journal-output"
+        except (OSError, subprocess.SubprocessError) as exc:
+            diagnostics[name] = "diagnostic-unavailable:" + str(exc)[:300]
+    return diagnostics
+
+
+def _desktop_state_path() -> Path:
+    return STATE_DIR / "desktop-state.json"
+
+
+def _read_desktop_state() -> str | None:
+    try:
+        value = json.loads(_desktop_state_path().read_text(encoding="utf-8")).get("status")
+        return value if isinstance(value, str) else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _write_desktop_state(status: str) -> None:
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = _desktop_state_path()
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps({"status": status}) + "\n", encoding="utf-8")
+    os.chmod(temp, 0o600)
+    temp.replace(path)
 
 
 def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[str, Any]:
     age = time.monotonic() - BOOT_MONOTONIC if elapsed is None else elapsed
     snapshot = desktop_snapshot()
     missing = [name for name, present in snapshot.items() if not present]
+    previous = _read_desktop_state()
     if not missing:
+        if previous not in (None, "ready"):
+            report("desktop_recovered", components=snapshot, recovered_from=previous)
+        _write_desktop_state("ready")
         return {"status": "ready", "components": snapshot}
     if age < policy["desktop_boot_grace_seconds"]:
+        _write_desktop_state("booting")
         return {"status": "booting", "components": snapshot, "missing": missing}
     reason = "desktop-components-missing:" + ",".join(missing)
-    report("desktop_incomplete", components=snapshot, missing=missing, boot_age_seconds=int(age))
+    if previous != reason:
+        report("desktop_incomplete", components=snapshot, missing=missing, boot_age_seconds=int(age))
+        _write_desktop_state(reason)
     # Avoid repeatedly restarting LightDM while the previous recovery is settling.
     cooldown_path = STATE_DIR / "desktop-recovery.json"
     now = time.time()
@@ -156,6 +214,8 @@ def check_desktop(policy: dict[str, Any], elapsed: float | None = None) -> dict[
         last_attempt = 0.0
     if now - last_attempt < 120:
         return {"status": "recovery-cooldown", "components": snapshot, "missing": missing}
+    diagnostics = collect_graphics_diagnostics()
+    report("desktop_diagnostics", diagnostics=diagnostics)
     STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     temp = cooldown_path.with_suffix(".tmp")
     temp.write_text(json.dumps({"last_attempt": now}) + "\n", encoding="utf-8")
