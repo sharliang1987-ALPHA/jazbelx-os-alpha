@@ -2,7 +2,8 @@
 import asyncio, json, logging, re, socket
 from pathlib import Path
 
-SOCKET='/run/alpha-guardian/bridge.sock'\nLOG=logging.getLogger(__name__)
+SOCKET='/run/alpha-guardian/bridge.sock'
+LOG=logging.getLogger(__name__)
 
 def _request(data):
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
@@ -30,5 +31,6 @@ async def run_guardian_receiver(archive,owner_id):
     while True:
         try: await asyncio.to_thread(_sync_once,archive,owner_id)
         except asyncio.CancelledError: raise
-        except Exception:\n            LOG.exception('Guardian incident synchronization failed; events remain queued for retry')
+        except Exception:
+            LOG.exception('Guardian incident synchronization failed; events remain queued for retry')
         await asyncio.sleep(5)
