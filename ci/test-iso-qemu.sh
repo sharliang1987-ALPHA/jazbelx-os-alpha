@@ -11,7 +11,8 @@ mkdir -p "$LOG_DIR"
 # The Live session must prove that the compressed root filesystem is mounted
 # at the canonical live-boot path, not merely that the desktop process started.
 LIVE_MEDIA_SQUASHFS="/run/live/medium/live/filesystem.squashfs"
-LIVE_MEDIA_READY_MARKER="ALPHA_LIVE_MEDIA_SQUASHFS_READY path=$LIVE_MEDIA_SQUASHFS"
+# Keep the expected mount-path evidence literal so static validation can verify it.
+LIVE_MEDIA_READY_MARKER="ALPHA_LIVE_MEDIA_SQUASHFS_READY path=/run/live/medium/live/filesystem.squashfs"
 for cmd in xorriso mdir mcopy file; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "[FAIL] Falta $cmd para inspección UEFI" >&2; exit 1; }
 done
