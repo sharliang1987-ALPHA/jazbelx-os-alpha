@@ -59,6 +59,8 @@ jobs:
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-hardware.list.chroot" build/config/package-lists/alpha-hardware.list.chroot
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/config/package-lists/alpha-installer.list.chroot" build/config/package-lists/alpha-installer.list.chroot
           cp -a "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/." build/config/includes.chroot/
+          install -d build/config/hooks/live
+          install -m 0755 "$GITHUB_WORKSPACE/alpha-layer/config/hooks/live/999-alpha-guardian.hook.chroot" build/config/hooks/live/999-alpha-guardian.hook.chroot
           install -d build/config/includes.chroot/usr/share/pixmaps
           install -m 0644 "$GITHUB_WORKSPACE/alpha-layer/branding/alpha-mark.svg" build/config/includes.chroot/usr/share/pixmaps/alpha-mark.svg
           echo "Capa de producto Alpha aplicada al árbol de construcción."
