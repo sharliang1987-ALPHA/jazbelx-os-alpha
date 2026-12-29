@@ -208,7 +208,7 @@ class GuardianPolicyTests(unittest.TestCase):
     def test_x11_probe_status_detects_failure_and_stale_heartbeat(self):
         failed = {"MESSAGE": "X11_PROBE_FAILED", "__REALTIME_TIMESTAMP": "100000000"}
         stale = {"MESSAGE": "X11_PROBE_OK", "__REALTIME_TIMESTAMP": "100000000"}
-        failed_result = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed), "stderr": ""})()
+        failed_result = type("Result", (), {"returncode": 0, "stdout": json.dumps(failed) + "\\n" + json.dumps(failed), "stderr": ""})()
         stale_result = type("Result", (), {"returncode": 0, "stdout": json.dumps(stale), "stderr": ""})()
         with patch.object(guardian, "_run", side_effect=[failed_result, stale_result]):
             self.assertEqual(guardian.x11_probe_status(stale_after=60, now=105), "unresponsive")
