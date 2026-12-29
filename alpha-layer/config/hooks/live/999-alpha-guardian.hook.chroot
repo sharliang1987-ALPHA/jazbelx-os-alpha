@@ -1,0 +1,5 @@
+#!/bin/sh
+# Enable ALPHA GUARDIAN inside the live-build chroot.
+set -eu
+systemctl enable alpha-guardian.service
+systemctl is-enabled alpha-guardian.service
