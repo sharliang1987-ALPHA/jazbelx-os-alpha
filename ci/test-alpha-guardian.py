@@ -108,7 +108,7 @@ class GuardianPolicyTests(unittest.TestCase):
              patch.object(guardian, "openbox_session_status", return_value="ready"), \
              patch.object(guardian, "x11_probe_status", return_value="responsive"):
             self.assertEqual(guardian.desktop_snapshot(), {
-                "xorg": True, "openbox": True, "openbox_autostart": "ready",
+                "xorg": True, "openbox": True, "openbox_autostart": "ready", "openbox_wm": "ready",
                 "x11_probe": "responsive", "tint2": False
             })
 
@@ -198,6 +198,18 @@ class GuardianPolicyTests(unittest.TestCase):
             result = guardian.check_desktop(policy, elapsed=240)
         self.assertEqual(result["status"], "recovery-cooldown")
         restart.assert_not_called()
+
+    def test_openbox_wm_status_requires_recent_ewmh_success(self):
+        entry = {"MESSAGE": "OPENBOX_WM_OK", "__REALTIME_TIMESTAMP": "100000000"}
+        result = type("Result", (), {"returncode": 0, "stdout": json.dumps(entry), "stderr": ""})()
+        with patch.object(guardian, "_run", return_value=result):
+            self.assertEqual(guardian.openbox_wm_status(stale_after=60, now=105), "ready")
+
+    def test_openbox_wm_failure_requires_two_consecutive_failures(self):
+        first = {"MESSAGE": "OPENBOX_WM_FAILED", "__REALTIME_TIMESTAMP": "100000000"}
+        result = type("Result", (), {"returncode": 0, "stdout": json.dumps(first) + "\\n" + json.dumps(first), "stderr": ""})()
+        with patch.object(guardian, "_run", return_value=result):
+            self.assertEqual(guardian.openbox_wm_status(stale_after=60, now=105), "missing")
 
     def test_x11_probe_status_parses_recent_success(self):
         entry = {"MESSAGE": "X11_PROBE_OK", "__REALTIME_TIMESTAMP": "100000000"}
