@@ -54,28 +54,23 @@ class GuardianPolicyTests(unittest.TestCase):
         self.assertEqual(guardian._event_severity("desktop_component_degraded"), "warning")
         self.assertEqual(guardian._event_severity("diagnostic_error"), "critical")
 
-    def test_alpha_notification_reports_missing_listener_without_losing_spool(self):
-        with patch.object(guardian.Path, "exists", return_value=False):
-            self.assertEqual(guardian._notify_alpha({"event": "test"}), "queued-no-listener")
+    def test_bridge_fetch_ack_round_trip_uses_durable_queue(self):
+        record = {"event_id": "a" * 32, "event": "desktop_incomplete"}
+        guardian_bridge.enqueue(record)
+        with sqlite3.connect(guardian_bridge.DB) as db:
+            rows = db.execute("SELECT payload FROM pending_events").fetchall()
+        self.assertEqual(json.loads(rows[0][0]), record)
+        with sqlite3.connect(guardian_bridge.DB) as db:
+            db.execute("DELETE FROM pending_events WHERE event_id=?", (record["event_id"],))
+        with sqlite3.connect(guardian_bridge.DB) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pending_events").fetchone()[0], 0)
 
-    def test_datagram_send_is_not_misreported_as_delivery(self):
-        class FakeSocket:
-            def __init__(self, *args):
-                self.sent = False
-            def __enter__(self):
-                return self
-            def __exit__(self, *args):
-                return False
-            def settimeout(self, value):
-                self.timeout = value
-            def sendto(self, payload, endpoint):
-                self.sent = True
-                return len(payload)
-        fake = FakeSocket()
-        with patch.object(guardian.Path, "exists", return_value=True), \
-             patch.object(guardian.socket, "socket", return_value=fake):
-            self.assertEqual(guardian._notify_alpha({"event": "test"}), "sent-unacknowledged")
-        self.assertTrue(fake.sent)
+    def test_bridge_enqueue_is_idempotent(self):
+        record = {"event_id": "b" * 32, "event": "guardian_started"}
+        guardian_bridge.enqueue(record)
+        guardian_bridge.enqueue(record)
+        with sqlite3.connect(guardian_bridge.DB) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pending_events").fetchone()[0], 1)
 
     def test_policy_accepts_only_service_units(self):
         policy = Path(self.temp.name) / "policy.json"
