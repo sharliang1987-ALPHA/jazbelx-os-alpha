@@ -9,3 +9,5 @@ Publish verified ISO directly to GitHub Releases to bypass exhausted Actions art
 Guardian probe latency correction: targeted xdotool window lookups replace full X11 window-tree scans; build and QEMU BIOS/UEFI acceptance requested.
 
 Preflight updated to enforce targeted visible-window lookups for PCManFM and tint2.
+
+Guardian probe latency v0.2 preflight alignment; rebuild corrected candidate only after static checks. 2026-12-29T18:45Z.
