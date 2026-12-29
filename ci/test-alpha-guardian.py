@@ -46,6 +46,21 @@ class GuardianPolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guardian.load_policy(policy)
 
+    def test_systemd_unknown_state_is_not_treated_as_healthy(self):
+        failed_query = type("Result", (), {"returncode": 1, "stdout": "", "stderr": ""})()
+        show_error = type("Result", (), {"returncode": 1, "stdout": "", "stderr": "systemd unavailable"})()
+        with patch.object(guardian, "_run_systemctl", side_effect=[failed_query, show_error]):
+            self.assertEqual(guardian.unit_state("lightdm.service"), "unknown")
+
+    def test_unknown_systemd_state_does_not_trigger_restart(self):
+        with patch.object(guardian, "unit_state", return_value="unknown"), \
+             patch.object(guardian, "restart_unit") as restart, \
+             patch.object(guardian, "report") as report:
+            result = guardian.repair_failed_unit("lightdm.service", 2, now=1000)
+        self.assertEqual(result, "diagnostic-error")
+        restart.assert_not_called()
+        report.assert_called_once_with("diagnostic_error", component="lightdm.service", error="systemd-state-unknown")
+
     def test_healthy_service_is_not_restarted(self):
         with patch.object(guardian, "unit_state", return_value="not-failed"), \
              patch.object(guardian, "_run_systemctl") as command:
