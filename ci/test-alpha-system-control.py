@@ -15,7 +15,7 @@ class GuardianControllerTests(unittest.TestCase):
     def make_proc(self, root, pid, argv):
         entry = Path(root) / str(pid)
         entry.mkdir()
-        (entry / "cmdline").write_bytes(b"\\0".join(os.fsencode(item) for item in argv) + b"\\0")
+        (entry / "cmdline").write_bytes(bytes([0]).join(os.fsencode(item) for item in argv) + bytes([0]))
         return entry
 
     def test_detects_exact_guardian_process_for_current_user(self):
@@ -59,6 +59,23 @@ class GuardianControllerTests(unittest.TestCase):
             result = controller.ensure_running()
             self.assertEqual(result["state"], "already_running")
             self.assertEqual(calls, [])
+
+    def test_successful_start_is_verified_against_proc(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            guardian = Path(tmp) / "guardian"
+            guardian.write_text("#!/bin/sh\\nsleep 10\\n", encoding="utf-8")
+            proc = Path(tmp) / "proc"
+            proc.mkdir()
+            def start(command, **kwargs):
+                self.make_proc(proc, 5151, command)
+                return object()
+            controller = module.GuardianController(
+                guardian, proc_root=proc, lock_path=Path(tmp) / "lock",
+                log_path=Path(tmp) / "wake.log", popen=start, sleep=lambda _seconds: None,
+            )
+            result = controller.ensure_running()
+            self.assertEqual(result["state"], "started")
+            self.assertTrue(result["running"])
 
     def test_start_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
