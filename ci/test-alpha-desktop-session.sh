@@ -3,6 +3,7 @@ set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 OVERLAY="$ROOT/alpha-layer/config/includes.chroot"
 LOG_DIR="$(mktemp -d)"
+export LOG_DIR
 TEST_HOME="$LOG_DIR/home"
 GUARDIAN="$OVERLAY/usr/local/libexec/alpha-desktop-guardian"
 AUTOSTART="$TEST_HOME/.config/openbox/autostart"
