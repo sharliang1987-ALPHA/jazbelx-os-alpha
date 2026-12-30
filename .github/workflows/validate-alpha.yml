@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n ci/validate-project-runtime.sh ci/test-runtime-validator.sh
-          bash -n ci/test-iso-qemu.sh
+          bash -n ci/test-iso-qemu.sh ci/test-alpha-desktop-session.sh
           python3 -m py_compile ci/validate-alpha-preflight.py ci/validate-efi-pe.py ci/test-efi-pe.py
           python3 ci/test-efi-pe.py
           python3 ci/test-alpha-update-policy.py
@@ -91,6 +91,19 @@ jobs:
           bash ci/test-runtime-validator.sh
           bash -n jazbelx-os-alpha/scripts/build-iso.sh jazbelx-os-alpha/scripts/sync-desktop.sh
           /bin/sh -n jazbelx-os-alpha/build/auto/config jazbelx-os-alpha/build/auto/build jazbelx-os-alpha/build/auto/clean
+
+      - name: Install graphical session test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=2 update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb openbox pcmanfm tint2 x11-utils dbus-x11
+
+      - name: Test live desktop and Guardian recovery in Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a dbus-run-session -- bash ci/test-alpha-desktop-session.sh
 
       - name: Test native build and repository acquisition engines
         shell: bash
