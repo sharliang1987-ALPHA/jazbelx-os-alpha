@@ -9,6 +9,29 @@ AUTOSTART="$TEST_HOME/.config/openbox/autostart"
 export HOME="$TEST_HOME"
 export XDG_CONFIG_HOME="$HOME/.config"
 export ALPHA_TINT2_CONFIG="$OVERLAY/etc/xdg/tint2/tint2rc"
+export ALPHA_GUARDIAN_PATH="$GUARDIAN"
+export ALPHA_SYSTEM_CONTROL_PATH="$OVERLAY/usr/lib/alpha"
+mkdir -p "$LOG_DIR/bin"
+cat > "$LOG_DIR/bin/assistant-stub.py" <<'PY'
+import os
+import sys
+import tkinter as tk
+sys.path.insert(0, os.environ["ALPHA_SYSTEM_CONTROL_PATH"])
+from system_control import GuardianController
+root = tk.Tk()
+root.title("ALPHA ASSISTANT — ALPHA OS")
+root.geometry("640x420")
+root.update_idletasks()
+GuardianController().ensure_running()
+root.after(120000, root.destroy)
+root.mainloop()
+PY
+cat > "$LOG_DIR/bin/alpha-assistant" <<'SH'
+#!/bin/bash
+exec -a /usr/lib/alpha/assistant_app.py /usr/bin/python3 "$LOG_DIR/bin/assistant-stub.py"
+SH
+chmod +x "$LOG_DIR/bin/alpha-assistant"
+export PATH="$LOG_DIR/bin:$PATH"
 mkdir -p "$HOME/.config/openbox" "$HOME/.config/pcmanfm/alpha" "$HOME/Desktop"
 cp "$OVERLAY/etc/skel/.config/pcmanfm/alpha/pcmanfm.conf" "$HOME/.config/pcmanfm/alpha/pcmanfm.conf"
 cp "$OVERLAY"/etc/skel/Desktop/ALPHA-*.desktop "$HOME/Desktop/"
@@ -23,6 +46,8 @@ OPENBOX_PID=""
 cleanup() {
   pkill -u "$UID" -x pcmanfm 2>/dev/null || true
   pkill -u "$UID" -x tint2 2>/dev/null || true
+  pkill -u "$UID" -f '[/]usr/lib/alpha/assistant_app.py' 2>/dev/null || true
+  pkill -u "$UID" -f '[/]alpha-desktop-guardian' 2>/dev/null || true
   [[ -n "$OPENBOX_PID" ]] && kill "$OPENBOX_PID" 2>/dev/null || true
   rm -rf "$LOG_DIR"
 }
@@ -59,6 +84,22 @@ wait_for_visible_windows || {
   exit 1
 }
 echo "[PASS] Openbox ejecutó autostart y X11 muestra PCManFM y tint2"
+assistant_ready=0
+for _ in $(seq 1 30); do
+  tree="$(window_tree)"
+  if printf '%s\\n' "$tree" | grep -qi 'ALPHA ASSISTANT' && pgrep -a -u "$UID" -f '[/]alpha-desktop-guardian' >/dev/null 2>&1; then
+    assistant_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$assistant_ready" -ne 1 ]]; then
+  echo "[FAIL] Assistant no abrió su ventana o no despertó Guardian"
+  window_tree
+  cat /tmp/alpha-guardian-wake.log 2>/dev/null || true
+  exit 1
+fi
+echo "[PASS] ALPHA ASSISTANT abrió su ventana y despertó Guardian"
 for launcher in ALPHA-ASSISTANT.desktop ALPHA-SYSTEM-MANAGER.desktop ALPHA-COMMAND-CENTER.desktop; do
   test -s "$HOME/Desktop/$launcher" || { echo "[FAIL] Falta lanzador: $launcher"; exit 1; }
 done
