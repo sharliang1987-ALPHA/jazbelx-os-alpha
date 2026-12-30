@@ -6,9 +6,15 @@ LOG_TAG="alpha-desktop-guardian"
 USER_ID="$(id -u)"
 log() { logger -t "$LOG_TAG" -- "$1" 2>/dev/null || true; }
 has_process() { pgrep -u "$USER_ID" -f "$1" >/dev/null 2>&1; }
+display_ready() {
+  [ -n "${DISPLAY:-}" ] || return 1
+  [ -S "/tmp/.X11-unix/X${DISPLAY#:}" ] || return 1
+  command -v xset >/dev/null 2>&1 || return 1
+  xset -display "$DISPLAY" q >/dev/null 2>&1
+}
 start_desktop() {
   if ! has_process 'pcmanfm.*--desktop'; then
-    log "REPAIR: PCManFM desktop missing; starting in DISPLAY=${DISPLAY:-unset}"
+    log "REPAIR: PCManFM desktop missing; starting in DISPLAY=$DISPLAY"
     pcmanfm --desktop --profile=alpha >>/tmp/alpha-pcmanfm-desktop.log 2>&1 &
     sleep 2
     if has_process 'pcmanfm.*--desktop'; then log "OK: PCManFM desktop process recovered"; else log "FAIL: PCManFM desktop did not remain running"; fi
@@ -25,11 +31,11 @@ start_panel() {
 log "START: Guardian attached to DISPLAY=${DISPLAY:-unset}, user=$USER_ID"
 sleep 3
 while :; do
-  if [ -n "${DISPLAY:-}" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#:}" ]; then
+  if display_ready; then
     start_desktop
     start_panel
   else
-    log "WAIT: X display not ready; no blind restart attempted"
+    log "WAIT: X display unavailable; recovery deferred"
   fi
   sleep 8
 done
