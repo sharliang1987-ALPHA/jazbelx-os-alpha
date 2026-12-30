@@ -73,7 +73,9 @@ fi
 # Start ALPHA ASSISTANT without blocking completion of the desktop session.
 # Its own readiness is reported asynchronously and checked independently by QEMU.
 if command -v alpha-assistant >/dev/null 2>&1; then
-  alpha-assistant >/tmp/alpha-assistant.log 2>&1 &
+  # Mirror stdout/stderr to both the persistent guest log and the journal.
+  # The journal is forwarded to the QEMU serial console for actionable CI failures.
+  alpha-assistant 2>&1 | tee -a /tmp/alpha-assistant.log | logger -t alpha-assistant &
   assistant_pid=$!
   echo "$assistant_pid" >"/run/user/$(id -u)/alpha-assistant.pid" 2>/dev/null || true
   logger -t alpha-assistant "ALPHA_ASSISTANT_PROCESS_STARTED pid=$assistant_pid"
