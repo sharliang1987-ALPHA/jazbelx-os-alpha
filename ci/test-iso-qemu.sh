@@ -39,7 +39,7 @@ while time.time() < deadline:
         time.sleep(0.2)
         try: s.recv(4096)
         except (socket.timeout, BlockingIOError): pass
-        s.sendall(("screendump " + output + "\\n").encode())
+        s.sendall(("screendump " + output + "\n").encode())
         time.sleep(0.5)
         try: response = s.recv(4096).decode(errors="replace")
         except (socket.timeout, BlockingIOError): response = ""
@@ -47,7 +47,7 @@ while time.time() < deadline:
         if os.path.isfile(output) and os.path.getsize(output) > 1000:
             data = open(output, "rb").read()
             import re
-            match = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
+            match = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
             if not match:
                 print("[FAIL] Captura no es un PPM P6 válido: " + output)
                 sys.exit(1)
