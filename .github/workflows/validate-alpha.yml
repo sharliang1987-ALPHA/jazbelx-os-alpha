@@ -130,6 +130,7 @@ jobs:
           python3 ci/test-activity-log.py
           python3 ci/test-command-center.py
           python3 ci/test-alpha-memory-desktop.py
+          python3 ci/test-alpha-desktop-guardian.py
           python3 ci/test-agent-runtime.py
           python3 ci/test-alpha-memory-gateway.py
           python3 ci/test-alpha-memory-archive.py
