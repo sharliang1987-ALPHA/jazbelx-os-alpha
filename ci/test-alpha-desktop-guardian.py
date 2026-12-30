@@ -9,6 +9,7 @@ autostart = (OVERLAY / "etc/xdg/openbox/autostart").read_text(encoding="utf-8")
 guardian = (OVERLAY / "usr/local/libexec/alpha-desktop-guardian").read_text(encoding="utf-8")
 pcmanfm = (OVERLAY / "etc/skel/.config/pcmanfm/alpha/pcmanfm.conf").read_text(encoding="utf-8")
 tint2 = (OVERLAY / "etc/xdg/tint2/tint2rc").read_text(encoding="utf-8")
+icon = OVERLAY / "usr/share/icons/hicolor/scalable/apps/alpha-mark.svg"
 launcher_names = ("ALPHA-ASSISTANT.desktop", "ALPHA-SYSTEM-MANAGER.desktop", "ALPHA-COMMAND-CENTER.desktop")
 launchers = {name: (OVERLAY / "etc/skel/Desktop" / name).read_text(encoding="utf-8") for name in launcher_names}
 
@@ -18,13 +19,14 @@ checks = {
     "PCManFM starts in desktop-management mode with a dedicated profile": "pcmanfm --desktop --profile=alpha" in autostart and "[desktop]" in pcmanfm,
     "First login provisions desktop launchers": '"$HOME/Desktop/$launcher"' in autostart and "chmod +x" in autostart,
     "All three ALPHA desktop launchers are packaged": all(name in launchers for name in launcher_names) and "Exec=alpha-assistant" in launchers["ALPHA-ASSISTANT.desktop"] and "Exec=/usr/bin/python3 /usr/lib/alpha/system_manager_ui.py" in launchers["ALPHA-SYSTEM-MANAGER.desktop"] and "Exec=/usr/bin/python3 /usr/lib/alpha/command_center.py" in launchers["ALPHA-COMMAND-CENTER.desktop"],
+    "Shared ALPHA launcher icon is installed": icon.is_file() and "<svg" in icon.read_text(encoding="utf-8"),
     "Openbox starts the real ALPHA Assistant interface": "alpha-assistant >/tmp/alpha-assistant.log" in autostart,
     "Guardian is started inside the graphical session": "alpha-desktop-guardian" in autostart,
     "Guardian parses supported X display formats": 'unix:*) display_number="${DISPLAY#unix:}"' in guardian and ':*) display_number="${DISPLAY#:}"' in guardian,
     "Guardian checks the X socket and responds to the display": '"/tmp/.X11-unix/X$display_number"' in guardian and 'xset -display "$DISPLAY" q' in guardian,
     "Guardian detects missing PCManFM desktop by process arguments": 'pgrep -a -u "$USER_ID" -x pcmanfm' in guardian and "grep -F -- '--desktop'" in guardian,
     "Guardian restores PCManFM with alpha profile": "pcmanfm --desktop --profile=alpha" in guardian,
-    "Guardian detects and restores tint2": "panel_running()" in guardian and "REPAIR: tint2 missing; restarting" in guardian,
+    "Guardian detects and restores tint2 with ALPHA configuration": "panel_running()" in guardian and "REPAIR: tint2 missing; restarting" in guardian and "tint2 -c /etc/xdg/tint2/tint2rc" in guardian,
     "Guardian records desktop recovery outcomes": "OK: PCManFM desktop recovered" in guardian and "FAIL: PCManFM desktop did not remain running" in guardian,
     "Guardian records panel recovery outcomes": "OK: tint2 recovered" in guardian and "FAIL: tint2 did not remain running" in guardian,
     "Guardian supervises and recovers ALPHA Assistant": "assistant_running()" in guardian and "start_assistant" in guardian and "REPAIR: ALPHA ASSISTANT missing; starting" in guardian,
