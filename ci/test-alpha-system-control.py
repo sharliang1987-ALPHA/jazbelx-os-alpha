@@ -29,6 +29,45 @@ class LocalCommandRoutingTests(unittest.TestCase):
         self.assertIsNone(module.classify_system_command("Explícame cómo funciona Linux"))
 
 
+    def test_routes_existing_alpha_management_tools(self):
+        self.assertEqual(module.classify_system_command("Abre el administrador del sistema"), "open_system_manager")
+        self.assertEqual(module.classify_system_command("Abre Command Center"), "open_command_center")
+        self.assertEqual(module.classify_system_command("Abre el monitor del sistema"), "open_system_monitor")
+
+
+class AlphaToolLauncherTests(unittest.TestCase):
+    def test_only_registered_tools_can_be_opened(self):
+        controller = module.DesktopController(tool_paths={})
+        with self.assertRaises(module.SystemControlError):
+            controller.open_alpha_tool("arbitrary_script")
+
+    def test_missing_tool_is_reported(self):
+        controller = module.DesktopController(tool_paths={"system_manager": ("/missing/tool.py", "system manager")})
+        result = controller.open_alpha_tool("system_manager")
+        self.assertEqual(result["state"], "missing")
+
+    def test_tool_launch_is_verified_by_visible_x11_window(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "manager.py"
+            script.write_text("pass\\n", encoding="utf-8")
+            class RunningProcess:
+                returncode = None
+                def poll(self):
+                    return None
+            calls = []
+            def runner(*args, **kwargs):
+                calls.append(args[0])
+                return type("Result", (), {"returncode": 0, "stdout": "ALPHA SYSTEM MANAGER"})()
+            controller = module.DesktopController(
+                runner=runner, popen=lambda *args, **kwargs: RunningProcess(),
+                sleep=lambda _seconds: None,
+                tool_paths={"system_manager": (str(script), "system manager")},
+            )
+            result = controller.open_alpha_tool("system_manager")
+            self.assertEqual(result["state"], "verified")
+            self.assertEqual(calls[0], ["xwininfo", "-root", "-tree"])
+
+
 class GuardianControllerTests(unittest.TestCase):
     def make_proc(self, root, pid, argv):
         entry = Path(root) / str(pid)
