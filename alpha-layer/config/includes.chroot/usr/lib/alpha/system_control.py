@@ -6,6 +6,7 @@ import os
 import subprocess
 import time
 import stat
+import sys
 import unicodedata
 from pathlib import Path
 from typing import Callable
@@ -26,6 +27,7 @@ def is_system_related_request(message: str) -> bool:
         "guardian", "sistema", "escritorio", "barra", "tint2", "pcmanfm",
         "servicio", "servicios", "red", "wifi", "internet", "disco",
         "memoria", "cpu", "ram", "reinicia", "repara", "diagnostico",
+        "actualizaciones", "administrador", "monitor", "command center",
         "recupera", "activa", "inicia", "proceso",
     )
     return any(term in normalized for term in terms)
@@ -35,6 +37,13 @@ def classify_system_command(message: str) -> str | None:
     """Map explicit, bounded Spanish system commands to registered local actions."""
     normalized = unicodedata.normalize("NFKD", str(message).lower())
     normalized = "".join(char for char in normalized if not unicodedata.combining(char))
+    if any(term in normalized for term in ("administrador del sistema", "gestor de actualizaciones", "system manager")) and any(word in normalized for word in ("abre", "abrir", "inicia", "muestra")):
+        return "open_system_manager"
+    if "command center" in normalized or "centro de comandos" in normalized:
+        if any(word in normalized for word in ("abre", "abrir", "inicia", "muestra")):
+            return "open_command_center"
+    if "monitor" in normalized and any(word in normalized for word in ("abre", "abrir", "inicia", "muestra")):
+        return "open_system_monitor"
     if "guardian" in normalized:
         if any(word in normalized for word in ("despierta", "inicia", "activa", "levanta", "enciende")):
             return "guardian_wake"
@@ -193,6 +202,46 @@ class DesktopController:
             except (OSError, subprocess.TimeoutExpired) as exc:
                 checks[name] = {"active": False, "detail": str(exc)[:300]}
         return checks
+
+    def open_alpha_tool(self, tool: str) -> dict:
+        """Launch only installed ALPHA desktop tools and verify their X11 window."""
+        tools = {
+            "system_manager": ("/usr/lib/alpha/system_manager_ui.py", "system manager"),
+            "command_center": ("/usr/lib/alpha/command_center.py", "command center"),
+            "system_monitor": ("/usr/lib/alpha/system_monitor.py", "alpha system monitor"),
+        }
+        if tool not in tools:
+            raise SystemControlError("Herramienta ALPHA no permitida.")
+        script, marker = tools[tool]
+        path = Path(script)
+        if not path.is_file():
+            return {"state": "missing", "tool": tool, "message": f"No existe el módulo ALPHA: {path}"}
+        try:
+            process = self._popen(
+                [sys.executable, str(path)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, env=os.environ.copy(),
+                close_fds=True, start_new_session=True,
+            )
+        except OSError as exc:
+            return {"state": "failed", "tool": tool, "message": f"No se pudo abrir {tool}: {exc}"}
+        for _ in range(10):
+            if process.poll() is not None:
+                return {"state": "failed", "tool": tool,
+                        "message": f"{tool} terminó antes de mostrar su ventana (código {process.returncode})."}
+            try:
+                windows = self._runner(
+                    ["xwininfo", "-root", "-tree"],
+                    capture_output=True, text=True, timeout=2, check=False,
+                )
+                if windows.returncode == 0 and marker in windows.stdout.lower():
+                    return {"state": "verified", "tool": tool,
+                            "message": f"{tool} abierto y ventana detectada en X11."}
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            self._sleep(0.5)
+        return {"state": "unverified", "tool": tool,
+                "message": f"Se inició {tool}, pero no se verificó su ventana en X11."}
 
     def restart_component(self, component: str) -> dict:
         if component == "tint2":
