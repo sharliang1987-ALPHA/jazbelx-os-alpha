@@ -94,6 +94,7 @@ class AlphaAssistant:
         ttk.Button(tool_controls, text="Gestor de actualizaciones", command=lambda: self.open_alpha_tool("system_manager")).pack(side="left")
         ttk.Button(tool_controls, text="Command Center", command=lambda: self.open_alpha_tool("command_center")).pack(side="left", padx=(8, 0))
         ttk.Button(tool_controls, text="Monitor del sistema", command=lambda: self.open_alpha_tool("system_monitor")).pack(side="left", padx=(8, 0))
+        ttk.Button(tool_controls, text="Resumen del sistema", command=self.show_system_overview).pack(side="left", padx=(8, 0))
         ttk.Button(tool_controls, text="Estado de red", command=self.show_network_status).pack(side="left", padx=(8, 0))
         ttk.Button(tool_controls, text="Reiniciar red", command=self.restart_network_manager).pack(side="left", padx=(8, 0))
         self.github_button = ttk.Button(controls, text="Importar GitHub", command=self.import_github_repository)
@@ -417,6 +418,8 @@ class AlphaAssistant:
                 self.open_alpha_tool("command_center")
             elif intent == "open_system_monitor":
                 self.open_alpha_tool("system_monitor")
+            elif intent == "system_overview":
+                self.show_system_overview()
             elif intent == "network_status":
                 self.show_network_status()
             elif intent == "restart_network_manager":
@@ -461,6 +464,8 @@ class AlphaAssistant:
             self.open_alpha_tool("command_center")
         elif action == "open_system_monitor":
             self.open_alpha_tool("system_monitor")
+        elif action == "system_overview":
+            self.show_system_overview()
         elif action == "network_status":
             self.show_network_status()
         elif action == "restart_network_manager":
