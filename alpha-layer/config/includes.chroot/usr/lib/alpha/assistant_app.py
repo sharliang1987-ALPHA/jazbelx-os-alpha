@@ -94,6 +94,8 @@ class AlphaAssistant:
         ttk.Button(tool_controls, text="Gestor de actualizaciones", command=lambda: self.open_alpha_tool("system_manager")).pack(side="left")
         ttk.Button(tool_controls, text="Command Center", command=lambda: self.open_alpha_tool("command_center")).pack(side="left", padx=(8, 0))
         ttk.Button(tool_controls, text="Monitor del sistema", command=lambda: self.open_alpha_tool("system_monitor")).pack(side="left", padx=(8, 0))
+        ttk.Button(tool_controls, text="Estado de red", command=self.show_network_status).pack(side="left", padx=(8, 0))
+        ttk.Button(tool_controls, text="Reiniciar red", command=self.restart_network_manager).pack(side="left", padx=(8, 0))
         self.github_button = ttk.Button(controls, text="Importar GitHub", command=self.import_github_repository)
         self.github_button.pack(side="left", padx=(8, 0))
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
@@ -175,6 +177,71 @@ class AlphaAssistant:
         self._append("RECUPERACIÓN", result.get("message", "Sin resultado."))
         log_activity("Recuperación de escritorio " + result.get("state", "unknown"),
                      "success" if result.get("state") == "verified" else "warning")
+
+    def open_alpha_tool(self, tool):
+        labels = {
+            "system_manager": "Administrador de actualizaciones",
+            "command_center": "Command Center",
+            "system_monitor": "Monitor del sistema",
+        }
+        label = labels.get(tool, "herramienta ALPHA")
+        self.status.configure(text=f"● Abriendo {label}…", foreground="#ffbf69")
+        def worker():
+            try:
+                result = self.desktop.open_alpha_tool(tool)
+            except (OSError, RuntimeError) as exc:
+                result = {"state": "failed", "tool": tool, "message": str(exc)}
+            self.root.after(0, lambda: self._alpha_tool_ready(result, label))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _alpha_tool_ready(self, result, label):
+        verified = result.get("state") == "verified"
+        self.status.configure(
+            text=("● " + label + " abierto y verificado") if verified else ("● " + label + " no verificado"),
+            foreground="#5eead4" if verified else "#ff6b6b",
+        )
+        self._append("HERRAMIENTA ALPHA", result.get("message", "Sin resultado."))
+        log_activity("Apertura de herramienta " + result.get("tool", "unknown") + ": " + result.get("state", "unknown"),
+                     "success" if verified else "warning")
+
+    def show_network_status(self):
+        self.status.configure(text="● Consultando estado de red…", foreground="#ffbf69")
+        def worker():
+            result = self.desktop.network_status()
+            self.root.after(0, lambda: self._network_status_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _network_status_ready(self, result):
+        details = result.get("details", {})
+        lines = []
+        for name, item in details.items():
+            lines.append(name + ": " + (item.get("output") or "No disponible"))
+        self._append("ESTADO DE RED", "\n".join(lines) or "No se obtuvo información de red.")
+        self.status.configure(text="● Estado de red consultado", foreground="#5eead4")
+        log_activity("Diagnóstico de red local completado", "success")
+
+    def restart_network_manager(self):
+        if not messagebox.askyesno(
+            "Reiniciar conexión de red",
+            "La conexión puede interrumpirse temporalmente. Se solicitará autorización administrativa mediante PolicyKit. ¿Continuar?",
+            parent=self.root,
+        ):
+            return
+        self.status.configure(text="● Solicitando autorización para reiniciar red…", foreground="#ffbf69")
+        def worker():
+            result = self.desktop.restart_network_manager()
+            self.root.after(0, lambda: self._network_restart_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _network_restart_ready(self, result):
+        verified = result.get("state") == "verified"
+        self.status.configure(
+            text="● NetworkManager activo y verificado" if verified else "● Red no verificada",
+            foreground="#5eead4" if verified else "#ff6b6b",
+        )
+        self._append("RECUPERACIÓN DE RED", result.get("message", "Sin resultado."))
+        log_activity("Reinicio NetworkManager: " + result.get("state", "unknown"),
+                     "success" if verified else "warning")
 
     def run_diagnostics(self):
         self.status.configure(text="● Ejecutando diagnóstico local…", foreground="#ffbf69")
@@ -350,6 +417,10 @@ class AlphaAssistant:
                 self.open_alpha_tool("command_center")
             elif intent == "open_system_monitor":
                 self.open_alpha_tool("system_monitor")
+            elif intent == "network_status":
+                self.show_network_status()
+            elif intent == "restart_network_manager":
+                self.restart_network_manager()
             return
         log_activity("Solicitud enviada a ALPHA AGENT; contenido omitido por privacidad")
         self.status.configure(text="● ALPHA AGENT pensando…", foreground="#ffbf69")
@@ -390,6 +461,10 @@ class AlphaAssistant:
             self.open_alpha_tool("command_center")
         elif action == "open_system_monitor":
             self.open_alpha_tool("system_monitor")
+        elif action == "network_status":
+            self.show_network_status()
+        elif action == "restart_network_manager":
+            self.restart_network_manager()
         else:
             self._append("ALPHA", "No se ejecutó ninguna operación del sistema.")
 
