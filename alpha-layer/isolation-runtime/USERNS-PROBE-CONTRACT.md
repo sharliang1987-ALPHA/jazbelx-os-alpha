@@ -1,6 +1,33 @@
 # User namespace probe — implementation contract
 
-**Status: specification only. No active probe code is enabled.**
+**Status: partially implemented in Rust; the active capability probe is not a workload sandbox and does not authorize execution.** The implementation is in `alpha-layer/isolation-runtime/src/userns_probe.rs`, dispatched by `src/main.rs` through the fixed `probe-userns` CLI mode and a private child-mode argument.
+
+## Implemented behavior
+
+The current code:
+- refuses to start when effective UID is 0;
+- resolves and validates the current executable, then re-executes that helper as one private child;
+- arms `PR_SET_PDEATHSIG(SIGKILL)` before child namespace/protocol work and checks the expected parent PID;
+- creates only a user namespace in the child;
+- writes `deny` to setgroups and exact one-ID UID/GID mappings for the invoking user's real IDs;
+- reads back UID/GID maps, setgroups state, and distinct user namespace identity;
+- uses bounded protocol frames, readiness polling, a monotonic startup deadline, and bounded child cleanup/reaping;
+- reports stable probe states and distinguishes an unconfirmed child reap as supervisor failure.
+
+The implementation is capability evidence only. It does not create cgroups, mount filesystems, install seccomp, supervise workload process trees, or authorize BUILD ENGINE / ALPHA AGENT execution.
+
+## Remaining verification
+
+Source presence is not proof of kernel behavior. The following still require execution evidence on a disposable real Linux environment:
+- successful user namespace creation and exact mappings under the intended unprivileged ALPHA service identity;
+- namespaces disabled or denied by kernel/LSM/seccomp policy;
+- UID/GID mapping failures and setgroups restrictions;
+- parent-death race and parent termination after arming;
+- malformed/short child frames and startup timeout;
+- bounded cleanup and child reaping on every failure path;
+- behavior when the child cannot be reaped within the cleanup deadline.
+
+Do not mark the probe operational until these tests have run and their kernel/environment details and results are recorded.
 
 ## Purpose
 
@@ -61,7 +88,7 @@ The probe must never write global sysctls, change host ownership, create cgroups
 
 ## API contract
 
-The future Rust API is `probe_user_namespace() -> ProbeResult`. The result contains only:
+The Rust API is `probe_user_namespace() -> ProbeResult`. The result contains:
 - `state`: available, unavailable, error, timed_out, supervisor_failure;
 - `reason_code`: stable machine-readable code;
 - `evidence`: bounded, non-sensitive diagnostic;
