@@ -45,6 +45,8 @@ def classify_system_command(message: str) -> str | None:
             return "open_command_center"
     if "monitor" in normalized and any(word in normalized for word in ("abre", "abrir", "inicia", "muestra")):
         return "open_system_monitor"
+    if any(term in normalized for term in ("resumen del sistema", "estado general", "recursos del equipo", "estado del equipo", "uso de recursos")):
+        return "system_overview"
     if any(term in normalized for term in ("estado de red", "revisa la red", "conectividad", "estado de wifi", "estado de internet")):
         return "network_status"
     if any(term in normalized for term in ("reinicia la red", "reinicia networkmanager", "repara la conexion", "restablece la red")):
@@ -213,6 +215,36 @@ class DesktopController:
             except (OSError, subprocess.TimeoutExpired) as exc:
                 checks[name] = {"active": False, "detail": str(exc)[:300]}
         return checks
+
+    def system_overview(self) -> dict:
+        """Collect bounded, read-only resource, storage, process and service health data."""
+        commands = {
+            "uptime": ["/usr/bin/uptime"],
+            "memory": ["/usr/bin/free", "-h"],
+            "storage": ["/usr/bin/df", "-h", "-x", "tmpfs", "-x", "devtmpfs"],
+            "top_processes": ["/usr/bin/ps", "-eo", "pid,comm,%cpu,%mem", "--sort=-%cpu"],
+            "failed_services": ["/usr/bin/systemctl", "--no-pager", "--plain", "--failed"],
+        }
+        details = {}
+        for name, command in commands.items():
+            try:
+                result = self._runner(
+                    command, capture_output=True, text=True, timeout=8, check=False,
+                )
+                output = (result.stdout or result.stderr or "").strip()
+                if name == "top_processes":
+                    output = "\\n".join(output.splitlines()[:9])
+                details[name] = {
+                    "available": result.returncode == 0,
+                    "output": output[:5000],
+                    "returncode": result.returncode,
+                }
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                details[name] = {
+                    "available": False, "output": str(exc)[:500],
+                    "returncode": None,
+                }
+        return {"state": "read", "details": details}
 
     def network_status(self) -> dict:
         """Read network-manager and interface state using fixed, non-mutating commands."""
