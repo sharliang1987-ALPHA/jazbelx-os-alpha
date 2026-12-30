@@ -229,7 +229,7 @@ class AlphaAssistant:
         failures = []
         for name, item in details.items():
             output = item.get("output") or "No disponible"
-            sections.append(labels.get(name, name.upper()) + "\\n" + output)
+            sections.append(labels.get(name, name.upper()) + "\n" + output)
             if not item.get("available"):
                 failures.append(name)
         report = "\\n\\n".join(sections) or "No se obtuvo información del sistema."
