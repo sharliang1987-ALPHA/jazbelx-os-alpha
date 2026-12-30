@@ -1,4 +1,11 @@
-# ALPHA OS panel
+# ALPHA OS tint2 configuration
+# Background 1: main panel
+rounded = 8
+border_width = 1
+background_color = #101827 92
+border_color = #20d9f2 70
+
+# Panel layout: Launchers, taskbar, system tray, clock
 panel_monitor = all
 panel_position = bottom center horizontal
 panel_size = 100% 42
@@ -10,22 +17,30 @@ panel_dock = 0
 panel_layer = top
 panel_shrink = 0
 panel_items = LTSC
+
+# Application launchers
 launcher_icon_size = 24
 launcher_padding = 5 3 5
 launcher_background_id = 0
+launcher_tooltip = 1
+startup_notifications = 1
 launcher_item_app = /usr/share/applications/alpha-assistant.desktop
 launcher_item_app = /usr/share/applications/alpha-system-manager.desktop
+
+# Task list
 taskbar_mode = single_desktop
 taskbar_padding = 4 2 4
 taskbar_background_id = 0
+
+# System tray
 systray_padding = 6 4 6
+systray_background_id = 0
+
+# Clock
 time1_format = %H:%M
 time1_font = DejaVu Sans 10
 time2_format = %a %d %b
 time2_font = DejaVu Sans 7
 clock_font_color = #eaf4ff 100
 clock_padding = 8 0
-background_color = #101827 92
-rounded = 8
-border_width = 1
-border_color = #20d9f2 70
+clock_background_id = 0
