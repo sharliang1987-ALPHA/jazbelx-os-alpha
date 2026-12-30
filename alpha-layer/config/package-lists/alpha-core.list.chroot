@@ -27,6 +27,7 @@ grub-efi-amd64-bin
 efibootmgr
 python3
 python3-tk
+x11-utils
 accountsservice
 polkitd
 pkexec
