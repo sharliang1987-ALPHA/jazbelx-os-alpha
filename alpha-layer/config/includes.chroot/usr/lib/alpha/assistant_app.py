@@ -347,7 +347,8 @@ class AlphaAssistant:
                 result = self.agent.import_github_repository(repository_url.strip(), self.model_id, ref.strip())
                 self.root.after(0, lambda: self._github_import_ready(result))
             except (AgentRuntimeError, AssistantError) as exc:
-                self.root.after(0, lambda: self._github_import_failed(str(exc)))
+                reason = str(exc)
+                self.root.after(0, lambda: self._github_import_failed(reason))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -400,7 +401,8 @@ class AlphaAssistant:
                 models = self.client.models()
                 self.root.after(0, lambda: self._models_ready(models))
             except AssistantError as exc:
-                self.root.after(0, lambda: self._connection_failed(str(exc)))
+                reason = str(exc)
+                self.root.after(0, lambda: self._connection_failed(reason))
         threading.Thread(target=worker, daemon=True).start()
 
     def _models_ready(self, models):
@@ -477,7 +479,8 @@ class AlphaAssistant:
                 answer = self.agent.chat(prompt, self.model_id, use_memory=self.memory_var.get())
                 self.root.after(0, lambda: self._response_ready(answer))
             except (AgentRuntimeError, AssistantError) as exc:
-                self.root.after(0, lambda: self._agent_failed(str(exc)))
+                reason = str(exc)
+                self.root.after(0, lambda: self._agent_failed(reason))
         threading.Thread(target=worker, daemon=True).start()
 
     def _execute_system_action(self, plan):
