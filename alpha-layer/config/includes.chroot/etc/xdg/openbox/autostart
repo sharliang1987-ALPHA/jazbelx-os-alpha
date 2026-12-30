@@ -1,5 +1,5 @@
 # ALPHA OS desktop session
-# Seed the per-user PCManFM profile and real desktop launchers on first login.
+# Provision the user's desktop configuration and launchers before starting the assistant.
 mkdir -p "$HOME/.config/pcmanfm/alpha" "$HOME/Desktop"
 if [ ! -s "$HOME/.config/pcmanfm/alpha/pcmanfm.conf" ] && [ -r /etc/skel/.config/pcmanfm/alpha/pcmanfm.conf ]; then
   cp /etc/skel/.config/pcmanfm/alpha/pcmanfm.conf "$HOME/.config/pcmanfm/alpha/pcmanfm.conf"
@@ -11,16 +11,8 @@ for launcher in ALPHA-ASSISTANT.desktop ALPHA-SYSTEM-MANAGER.desktop ALPHA-COMMA
 done
 chmod +x "$HOME"/Desktop/ALPHA-*.desktop 2>/dev/null || true
 
-# Start the control surface before optional desktop decoration or AI engines.
-# Assistant is a local diagnostic console and must remain useful without Jan.
-if command -v alpha-assistant >/dev/null 2>&1; then
-  alpha-assistant >/tmp/alpha-assistant.log 2>&1 &
-  echo $! >/run/user/$(id -u)/alpha-assistant.pid 2>/dev/null || true
-fi
-# Guardian is independent of the assistant window and supervises the X session.
-if [ -x /usr/local/libexec/alpha-desktop-guardian ]; then
-  /usr/local/libexec/alpha-desktop-guardian >/tmp/alpha-desktop-guardian.log 2>&1 &
-fi
+# Start graphical desktop components first. Assistant is deliberately delayed
+# until PCManFM and tint2 have mapped their windows in the real X session.
 if command -v lxpolkit >/dev/null 2>&1; then lxpolkit & fi
 if command -v feh >/dev/null 2>&1 && [ -r /usr/share/backgrounds/alpha-os-wallpaper.png ]; then
   feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png &
@@ -31,6 +23,60 @@ if command -v pcmanfm >/dev/null 2>&1; then
 fi
 if command -v tint2 >/dev/null 2>&1; then
   tint2 -c /etc/xdg/tint2/tint2rc >/tmp/alpha-tint2.log 2>&1 &
+fi
+
+desktop_visible=0
+if command -v xwininfo >/dev/null 2>&1; then
+  for attempt in $(seq 1 45); do
+    tree="$(xwininfo -root -tree 2>/dev/null || true)"
+    if printf '%s\n' "$tree" | grep -qi 'pcmanfm' && printf '%s\n' "$tree" | grep -qi 'tint2'; then
+      desktop_visible=1
+      break
+    fi
+    sleep 1
+  done
+else
+  # The package profile installs x11-utils; this fallback keeps boot diagnosable
+  # if a locally modified image omitted it.
+  sleep 5
+  if pgrep -u "$(id -u)" -x pcmanfm >/dev/null 2>&1 && pgrep -u "$(id -u)" -x tint2 >/dev/null 2>&1; then
+    desktop_visible=1
+  fi
+fi
+if [ "$desktop_visible" -eq 1 ]; then
+  logger -t alpha-os-openbox "ALPHA_OS_DESKTOP_VISIBLE"
+else
+  logger -p user.err -t alpha-os-openbox "ALPHA_OS_DESKTOP_NOT_VISIBLE"
+fi
+
+# ALPHA ASSISTANT enters only after the desktop visibility check. It owns
+# Guardian activation and retries if Guardian later disappears.
+if command -v alpha-assistant >/dev/null 2>&1; then
+  alpha-assistant >/tmp/alpha-assistant.log 2>&1 &
+  echo $! >"/run/user/$(id -u)/alpha-assistant.pid" 2>/dev/null || true
+  assistant_visible=0
+  if command -v xwininfo >/dev/null 2>&1; then
+    for attempt in $(seq 1 25); do
+      tree="$(xwininfo -root -tree 2>/dev/null || true)"
+      if printf '%s\n' "$tree" | grep -qi 'ALPHA ASSISTANT'; then
+        assistant_visible=1
+        break
+      fi
+      sleep 1
+    done
+  else
+    sleep 3
+    if pgrep -a -u "$(id -u)" -f '[/]usr/lib/alpha/assistant_app.py' >/dev/null 2>&1; then
+      assistant_visible=1
+    fi
+  fi
+  if [ "$assistant_visible" -eq 1 ]; then
+    logger -t alpha-assistant "ALPHA_ASSISTANT_WINDOW_VISIBLE"
+  else
+    logger -p user.err -t alpha-assistant "ALPHA_ASSISTANT_WINDOW_NOT_VISIBLE"
+  fi
+else
+  logger -p user.err -t alpha-assistant "ALPHA_ASSISTANT_EXECUTABLE_MISSING"
 fi
 
 if [ -r /run/live/medium/live/filesystem.squashfs ]; then
