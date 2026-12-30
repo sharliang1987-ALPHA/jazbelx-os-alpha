@@ -2,3 +2,4 @@ Controlled ISO rebuild: validate LightDM autologin diagnostics, preserve Xorg ev
 Controlled rebuild 2026-12-30T04:00Z: wait for desktop rendering after Openbox session marker, capture serial/Xorg diagnostics if still black, and keep BIOS+UEFI visual gate.
 Controlled ISO build request from feature/alpha-assistant-system-control after desktop Guardian and X11 visibility fixes. Request 2026-12-30T.
 Controlled ISO build request after synchronizing the feature-branch workflow trigger. 2026-12-30T.
+QEMU monitor screenshot capture and PPM validation corrected. 2026-12-30.
