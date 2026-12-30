@@ -80,6 +80,9 @@ if "includes.binary/boot/grub/fonts/unicode.pf2" not in workflow:
 if '/usr/share/grub/unicode.pf2' not in workflow:
     fail("El workflow no utiliza la fuente Unicode suministrada por grub-common")
 print("[PASS] El workflow incorpora y QEMU verifica la fuente GRUB UEFI en la ruta exacta")
+if "if: success() && github.ref == 'refs/heads/main'" not in workflow:
+    fail("Los builds de ramas de trabajo no están protegidos contra sobrescritura de releases")
+print("[PASS] Solo main puede publicar o reemplazar una release ISO")
 workflow = WORKFLOW.read_text(encoding="utf-8")
 lightdm_overlay_path = OVERLAY / "config/includes.chroot/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf"
 if not lightdm_overlay_path.is_file():
