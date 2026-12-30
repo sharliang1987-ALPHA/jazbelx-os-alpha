@@ -12,7 +12,7 @@ checks = {
     "Openbox starts PCManFM desktop with alpha profile": "pcmanfm --desktop --profile=alpha" in autostart,
     "Openbox starts tint2": "tint2" in autostart,
     "Guardian is started inside the graphical session": "alpha-desktop-guardian" in autostart,
-    "Guardian parses supported X display formats": 'unix:*) display_number="${DISPLAY#unix:}"' in guardian and '":*) display_number="${DISPLAY#:}"' in guardian,
+    "Guardian parses supported X display formats": 'unix:*) display_number="${DISPLAY#unix:}"' in guardian and ':*) display_number="${DISPLAY#:}"' in guardian,
     "Guardian checks the X socket and responds to the display": '"/tmp/.X11-unix/X$display_number"' in guardian and 'xset -display "$DISPLAY" q' in guardian,
     "Guardian detects missing PCManFM desktop by process arguments": 'pgrep -a -u "$USER_ID" -x pcmanfm' in guardian and "grep -F -- '--desktop'" in guardian,
     "Guardian restores PCManFM with alpha profile": "pcmanfm --desktop --profile=alpha" in guardian,
