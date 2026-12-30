@@ -167,8 +167,8 @@ if re.search(r"(?m)^\s*log-level\s*=", diagnostics_config):
 print("[PASS] Sin opciones LightDM no reconocidas en el overlay")
 require(r"(?m)^\s*xserver-command\s*=.*-logfile /var/log/Xorg\.0\.log.*-logverbose 6",
         diagnostics_config, "Xorg conserva su registro detallado")
-require(r"(?m)^\s*greeter-setup-script\s*=\s*/bin/sh /usr/local/libexec/alpha-boot-diagnostics\s*$",
-        diagnostics_config, "LightDM ejecuta el diagnóstico antes del GTK Greeter")
+require(r"(?m)^\s*session-setup-script\s*=\s*/bin/sh /usr/local/libexec/alpha-boot-diagnostics\s*$",
+        diagnostics_config, "LightDM ejecuta el diagnóstico en la sesión Live con autologin")
 if "ALPHA BOOT DIAGNOSTICS BEGIN" not in diagnostics_script or "Xorg.0.log" not in diagnostics_script or "lightdm.service" not in diagnostics_script:
     fail("El script de diagnóstico no recopila los registros de Xorg y LightDM")
 print("[PASS] El script de diagnóstico recopila Xorg/LightDM para la consola serie")
