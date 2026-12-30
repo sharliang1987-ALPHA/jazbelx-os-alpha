@@ -13,6 +13,7 @@ icon = OVERLAY / "usr/share/icons/hicolor/scalable/apps/alpha-mark.svg"
 launcher_names = ("ALPHA-ASSISTANT.desktop", "ALPHA-SYSTEM-MANAGER.desktop", "ALPHA-COMMAND-CENTER.desktop")
 launchers = {name: (OVERLAY / "etc/skel/Desktop" / name).read_text(encoding="utf-8") for name in launcher_names}
 session_test = (ROOT / "ci/test-alpha-desktop-session.sh").read_text(encoding="utf-8")
+qemu_test = (ROOT / "ci/test-iso-qemu.sh").read_text(encoding="utf-8")
 
 checks = {
     "Openbox starts PCManFM desktop with alpha profile": "pcmanfm --desktop --profile=alpha" in autostart,
@@ -40,6 +41,7 @@ checks = {
     "Xvfb test launches the real Openbox autostart integration": 'openbox-session >"$LOG_DIR/openbox-session.log" 2>&1 &' in session_test and 'etc/xdg/openbox/autostart' in session_test,
     "Xvfb test verifies mapped X11 desktop and panel windows": "xwininfo -root -tree" in session_test and "wait_for_visible_windows" in session_test,
     "Xvfb test verifies Guardian restores visible windows after process loss": "Guardian restauró ventanas visibles" in session_test,
+    "BIOS and UEFI tests require visible desktop and Assistant windows": "ALPHA_OS_DESKTOP_VISIBLE" in qemu_test and "ALPHA_ASSISTANT_WINDOW_VISIBLE" in qemu_test and "ALPHA_ASSISTANT_WINDOW_NOT_VISIBLE" in qemu_test,
 }
 for label, ok in checks.items():
     print(f"[{'PASS' if ok else 'FAIL'}] {label}")
