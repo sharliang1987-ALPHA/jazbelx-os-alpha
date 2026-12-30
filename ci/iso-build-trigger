@@ -1,1 +1,1 @@
-Controlled ISO build request: physical-boot diagnostic entry added; normal boot parameters unchanged. Request 2026-12-16T06:30Z.
+Controlled ISO build request: rebuild from main after desktop and Guardian recovery integration; run ISO validation and BIOS/UEFI QEMU checks. Request 2026-12-30T.
