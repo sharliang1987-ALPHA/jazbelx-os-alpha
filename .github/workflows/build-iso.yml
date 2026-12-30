@@ -398,6 +398,7 @@ jobs:
             jazbelx-os-alpha/build/qemu-logs/
           if-no-files-found: warn
           retention-days: 14
+        continue-on-error: true
 
       # Publish the ISO as a release asset, not an Actions artifact:
       # release assets are independent of the exhausted Actions artifact quota.
@@ -420,6 +421,31 @@ jobs:
             gh release create "$ISO_RELEASE_TAG" "$iso" "$checksum" \
               --title "ALPHA OS 0.2.0 RC.228" \
               --notes "Build reproducible desde main. Incluye las correcciones de escritorio y Guardian. SHA-256 incluido. BIOS/UEFI QEMU y validación visual deben pasar en este flujo."
+          else
+            gh release upload "$ISO_RELEASE_TAG" "$iso" "$checksum" --clobber
+          fi
+          gh release view "$ISO_RELEASE_TAG" --json url,assets
+
+      # Feature builds publish a prerelease asset; this path is independent of Actions artifact storage.
+      - name: Publish verified feature ISO and checksum as a prerelease
+        if: success() && github.ref == 'refs/heads/feature/alpha-assistant-system-control'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISO_RELEASE_TAG: alpha-os-0.2.0-rc.228-feature
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t isos < <(find jazbelx-os-alpha/build -maxdepth 1 -type f -name '*.iso' -print)
+          test "${#isos[@]}" -eq 1
+          iso="${isos[0]}"
+          test -s "$iso"
+          checksum="$iso.sha256"
+          test -s "$checksum"
+          if ! gh release view "$ISO_RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$ISO_RELEASE_TAG" "$iso" "$checksum" \
+              --title "ALPHA OS 0.2.0 RC.228 — Feature verification" \
+              --prerelease \
+              --notes "Candidata de verificación de la rama feature/alpha-assistant-system-control. BIOS y UEFI deben superar la prueba QEMU con escritorio y ALPHA ASSISTANT visibles. SHA-256 incluido. No es una versión de producción ni implica validación en hardware físico."
           else
             gh release upload "$ISO_RELEASE_TAG" "$iso" "$checksum" --clobber
           fi
