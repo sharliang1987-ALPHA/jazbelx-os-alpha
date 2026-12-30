@@ -99,10 +99,12 @@ class GuardianControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             guardian = Path(tmp) / "guardian"
             guardian.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            proc = Path(tmp) / "proc"
+            proc.mkdir()
             def fail(*args, **kwargs):
                 raise OSError("simulated spawn failure")
             controller = module.GuardianController(
-                guardian, proc_root=Path(tmp) / "proc", lock_path=Path(tmp) / "lock",
+                guardian, proc_root=proc, lock_path=Path(tmp) / "lock",
                 log_path=Path(tmp) / "wake.log", popen=fail,
             )
             result = controller.ensure_running()
