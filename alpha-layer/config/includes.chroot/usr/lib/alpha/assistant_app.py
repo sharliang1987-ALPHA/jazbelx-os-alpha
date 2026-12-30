@@ -13,7 +13,7 @@ from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
 from agent_runtime import AgentRuntime, AgentRuntimeError
 from memory_window import MemoryWindow
 from activity_log import record_event
-from system_control import DesktopController, GuardianController, classify_system_command
+from system_control import DesktopController, GuardianController, classify_system_command, is_system_related_request
 
 
 def log_activity(message: str, severity: str = "info") -> None:
@@ -345,11 +345,36 @@ class AlphaAssistant:
         self._append("ALPHA", "Iniciando núcleo y procesando solicitud…")
         def worker():
             try:
+                if is_system_related_request(prompt):
+                    try:
+                        plan = self.client.plan_system_action(prompt, self.model_id)
+                    except AssistantError:
+                        plan = {"action": "none", "reason": ""}
+                    if plan["action"] != "none":
+                        self.root.after(0, lambda: self._execute_system_action(plan))
+                        return
                 answer = self.agent.chat(prompt, self.model_id, use_memory=self.memory_var.get())
                 self.root.after(0, lambda: self._response_ready(answer))
             except (AgentRuntimeError, AssistantError) as exc:
                 self.root.after(0, lambda: self._agent_failed(str(exc)))
         threading.Thread(target=worker, daemon=True).start()
+
+    def _execute_system_action(self, plan):
+        action = plan.get("action", "none")
+        reason = plan.get("reason", "")
+        self._append("ALPHA · PLAN DE SISTEMA", reason or "Acción local seleccionada.")
+        if action == "guardian_check":
+            self.check_guardian()
+        elif action == "guardian_wake":
+            self.wake_guardian()
+        elif action == "system_diagnostics":
+            self.run_diagnostics()
+        elif action == "restart_tint2":
+            self.recover_desktop_component("tint2")
+        elif action == "restart_pcmanfm":
+            self.recover_desktop_component("pcmanfm")
+        else:
+            self._append("ALPHA", "No se ejecutó ninguna operación del sistema.")
 
     def _agent_failed(self, reason):
         self.chat.configure(state="normal")
