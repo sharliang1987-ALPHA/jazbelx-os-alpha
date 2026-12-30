@@ -11,25 +11,13 @@ export HOME="$TEST_HOME"
 export XDG_CONFIG_HOME="$HOME/.config"
 export ALPHA_TINT2_CONFIG="$OVERLAY/etc/xdg/tint2/tint2rc"
 export ALPHA_GUARDIAN_PATH="$GUARDIAN"
-export ALPHA_SYSTEM_CONTROL_PATH="$OVERLAY/usr/lib/alpha"
+export ALPHA_ASSISTANT_SOURCE="$OVERLAY/usr/lib/alpha/assistant_app.py"
 mkdir -p "$LOG_DIR/bin"
-cat > "$LOG_DIR/bin/assistant-stub.py" <<'PY'
-import os
-import sys
-import tkinter as tk
-sys.path.insert(0, os.environ["ALPHA_SYSTEM_CONTROL_PATH"])
-from system_control import GuardianController
-root = tk.Tk()
-root.title("ALPHA ASSISTANT — ALPHA OS")
-root.geometry("640x420")
-root.update_idletasks()
-GuardianController().ensure_running()
-root.after(120000, root.destroy)
-root.mainloop()
-PY
+# Run the actual packaged ALPHA ASSISTANT source, not a mock window. The argv0
+# alias preserves Guardian's production process-detection contract in this test.
 cat > "$LOG_DIR/bin/alpha-assistant" <<'SH'
 #!/bin/bash
-exec -a /usr/lib/alpha/assistant_app.py /usr/bin/python3 "$LOG_DIR/bin/assistant-stub.py"
+exec -a /usr/lib/alpha/assistant_app.py /usr/bin/python3 "$ALPHA_ASSISTANT_SOURCE"
 SH
 chmod +x "$LOG_DIR/bin/alpha-assistant"
 export PATH="$LOG_DIR/bin:$PATH"
