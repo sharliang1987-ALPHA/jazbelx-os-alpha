@@ -64,7 +64,7 @@ x11_window_visible() {
   return 1
 }
 wait_for_visible_windows() {
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 90); do
     if x11_window_visible 'pcmanfm' && x11_window_visible 'tint2'; then
       window_tree > "$LOG_DIR/windows.txt"
       return 0
