@@ -195,11 +195,13 @@ PYMON
   for attempt in $(seq 1 150); do
     if grep -Fq 'ALPHA_OS_DESKTOP_NOT_VISIBLE' "$log"; then
       echo "[FAIL] QEMU $mode: PCManFM/tint2 no llegaron a ventanas visibles" >&2
+      dump_boot_diagnostics
       stop_qemu
       return 1
     fi
     if grep -Fq 'ALPHA_ASSISTANT_WINDOW_NOT_VISIBLE' "$log"; then
       echo "[FAIL] QEMU $mode: ALPHA ASSISTANT no llegó a mostrarse" >&2
+      dump_boot_diagnostics
       stop_qemu
       return 1
     fi
