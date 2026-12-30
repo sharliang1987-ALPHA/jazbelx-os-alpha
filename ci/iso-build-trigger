@@ -1,1 +1,1 @@
-Controlled ISO build request: rebuild from main after desktop and Guardian recovery integration; run ISO validation and BIOS/UEFI QEMU checks. Request 2026-12-30T.
+Controlled ISO rebuild: publish through GitHub Release assets, bypass Actions artifact quota, and require visible post-login desktop screenshots in BIOS and UEFI QEMU. Request 2026-12-30T2.
