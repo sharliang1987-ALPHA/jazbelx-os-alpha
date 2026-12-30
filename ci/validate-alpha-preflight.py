@@ -72,6 +72,13 @@ print("[PASS] La prueba gráfica espera el renderizado del escritorio y no falla
 if "validate-efi-pe.py" not in qemu_test:
     fail("La prueba QEMU no utiliza el validador PE EFI independiente")
 print("[PASS] QEMU delega la validación PE EFI al validador probado")
+if "/boot/grub/fonts/unicode.pf2" not in qemu_test:
+    fail("La prueba QEMU no verifica la fuente Unicode en la ruta requerida por GRUB UEFI")
+if "includes.binary/boot/grub/fonts/unicode.pf2" not in workflow:
+    fail("El workflow no incorpora la fuente Unicode al sistema de archivos de arranque de la ISO")
+if '/usr/share/grub/unicode.pf2' not in workflow:
+    fail("El workflow no utiliza la fuente Unicode suministrada por grub-common")
+print("[PASS] El workflow incorpora y QEMU verifica la fuente GRUB UEFI en la ruta exacta")
 workflow = WORKFLOW.read_text(encoding="utf-8")
 lightdm_overlay_path = OVERLAY / "config/includes.chroot/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf"
 if not lightdm_overlay_path.is_file():
