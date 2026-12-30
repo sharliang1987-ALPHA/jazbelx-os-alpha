@@ -30,13 +30,13 @@ fi
 x11_window_visible() {
   pattern="$1"
   command -v xwininfo >/dev/null 2>&1 || return 1
-  tree="$(xwininfo -root -tree 2>/dev/null || true)"
+  tree="$(timeout 2s xwininfo -root -tree 2>/dev/null || true)"
   while IFS= read -r line; do
     id="$(printf '%s\n' "$line" | awk '{print $1}')"
     case "$id" in
       0x*)
         if printf '%s\n' "$line" | grep -qi -- "$pattern"; then
-          info="$(xwininfo -id "$id" 2>/dev/null || true)"
+          info="$(timeout 2s xwininfo -id "$id" 2>/dev/null || true)"
           if printf '%s\n' "$info" | grep -q 'Map State: IsViewable'; then return 0; fi
         fi
         ;;
@@ -71,32 +71,45 @@ else
   logger -p user.err -t alpha-os-openbox "ALPHA_OS_DESKTOP_NOT_VISIBLE"
 fi
 
-# ALPHA ASSISTANT enters only after the desktop visibility check. It owns
-# Guardian activation and retries if Guardian later disappears.
+# Start ALPHA ASSISTANT without blocking completion of the desktop session.
+# Its own readiness is reported asynchronously and checked independently by QEMU.
 if command -v alpha-assistant >/dev/null 2>&1; then
   alpha-assistant >/tmp/alpha-assistant.log 2>&1 &
-  echo $! >"/run/user/$(id -u)/alpha-assistant.pid" 2>/dev/null || true
-  assistant_visible=0
-  if command -v xwininfo >/dev/null 2>&1; then
-    for attempt in $(seq 1 25); do
-      tree="$(xwininfo -root -tree 2>/dev/null || true)"
-      if x11_window_visible 'ALPHA ASSISTANT'; then
-        assistant_visible=1
-        break
-      fi
-      sleep 1
-    done
-  else
-    sleep 3
-    if pgrep -a -u "$(id -u)" -f '[/]usr/lib/alpha/assistant_app.py' >/dev/null 2>&1; then
-      assistant_visible=1
+  assistant_pid=$!
+  echo "$assistant_pid" >"/run/user/$(id -u)/alpha-assistant.pid" 2>/dev/null || true
+  (
+    assistant_visible=0
+    if command -v xwininfo >/dev/null 2>&1; then
+      for attempt in $(seq 1 20); do
+        if x11_window_visible 'ALPHA ASSISTANT'; then
+          assistant_visible=1
+          break
+        fi
+        if ! kill -0 "$assistant_pid" 2>/dev/null; then
+          break
+        fi
+        sleep 1
+      done
+    else
+      for attempt in $(seq 1 10); do
+        if pgrep -a -u "$(id -u)" -f '[/]usr/lib/alpha/assistant_app.py' >/dev/null 2>&1; then
+          assistant_visible=1
+          break
+        fi
+        sleep 1
+      done
     fi
-  fi
-  if [ "$assistant_visible" -eq 1 ]; then
-    logger -t alpha-assistant "ALPHA_ASSISTANT_WINDOW_VISIBLE"
-  else
-    logger -p user.err -t alpha-assistant "ALPHA_ASSISTANT_WINDOW_NOT_VISIBLE"
-  fi
+    if [ "$assistant_visible" -eq 1 ]; then
+      logger -t alpha-assistant "ALPHA_ASSISTANT_WINDOW_VISIBLE"
+    else
+      logger -p user.err -t alpha-assistant "ALPHA_ASSISTANT_WINDOW_NOT_VISIBLE"
+      if [ -s /tmp/alpha-assistant.log ]; then
+        tail -n 40 /tmp/alpha-assistant.log | while IFS= read -r line; do
+          logger -p user.err -t alpha-assistant -- "$line"
+        done
+      fi
+    fi
+  ) </dev/null >/dev/null 2>&1 &
 else
   logger -p user.err -t alpha-assistant "ALPHA_ASSISTANT_EXECUTABLE_MISSING"
 fi
@@ -106,6 +119,7 @@ if [ -r /run/live/medium/live/filesystem.squashfs ]; then
 else
   logger -p user.err -t alpha-os-live-media "ALPHA_LIVE_MEDIA_SQUASHFS_MISSING"
 fi
+# This marker means the desktop session is alive; Assistant has its own marker.
 logger -t alpha-os-openbox "ALPHA_OS_OPENBOX_SESSION_READY"
 if [ -x /usr/bin/python3 ] && [ -f /usr/lib/alpha/activity_log.py ]; then
   /usr/bin/python3 /usr/lib/alpha/activity_log.py system openbox "Sesión gráfica Openbox iniciada" >/dev/null 2>&1 || true
