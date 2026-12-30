@@ -76,10 +76,11 @@ if command -v alpha-assistant >/dev/null 2>&1; then
   alpha-assistant >/tmp/alpha-assistant.log 2>&1 &
   assistant_pid=$!
   echo "$assistant_pid" >"/run/user/$(id -u)/alpha-assistant.pid" 2>/dev/null || true
+  logger -t alpha-assistant "ALPHA_ASSISTANT_PROCESS_STARTED pid=$assistant_pid"
   (
     assistant_visible=0
     if command -v xwininfo >/dev/null 2>&1; then
-      for attempt in $(seq 1 20); do
+      for attempt in $(seq 1 90); do
         if x11_window_visible 'ALPHA ASSISTANT'; then
           assistant_visible=1
           break
