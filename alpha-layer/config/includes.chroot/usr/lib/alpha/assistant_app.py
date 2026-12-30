@@ -205,6 +205,42 @@ class AlphaAssistant:
         log_activity("Apertura de herramienta " + result.get("tool", "unknown") + ": " + result.get("state", "unknown"),
                      "success" if verified else "warning")
 
+    def show_system_overview(self):
+        self.status.configure(text="● Analizando recursos y servicios…", foreground="#ffbf69")
+        def worker():
+            try:
+                result = self.desktop.system_overview()
+            except (OSError, RuntimeError) as exc:
+                result = {"state": "failed", "details": {"error": {"available": False, "output": str(exc)}}}
+            self.root.after(0, lambda: self._system_overview_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _system_overview_ready(self, result):
+        details = result.get("details", {})
+        labels = {
+            "uptime": "TIEMPO ACTIVO",
+            "memory": "MEMORIA",
+            "storage": "ALMACENAMIENTO",
+            "top_processes": "PROCESOS PRINCIPALES (CPU)",
+            "failed_services": "SERVICIOS FALLIDOS",
+            "error": "ERROR",
+        }
+        sections = []
+        failures = []
+        for name, item in details.items():
+            output = item.get("output") or "No disponible"
+            sections.append(labels.get(name, name.upper()) + "\\n" + output)
+            if not item.get("available"):
+                failures.append(name)
+        report = "\\n\\n".join(sections) or "No se obtuvo información del sistema."
+        self._append("RESUMEN DEL SISTEMA", report)
+        if failures:
+            self.status.configure(text="● Resumen parcial: herramientas no disponibles", foreground="#ffbf69")
+            log_activity("Resumen de sistema parcial: " + ", ".join(failures), "warning")
+        else:
+            self.status.configure(text="● Resumen del sistema completado", foreground="#5eead4")
+            log_activity("Resumen de recursos y servicios completado", "success")
+
     def show_network_status(self):
         self.status.configure(text="● Consultando estado de red…", foreground="#ffbf69")
         def worker():
