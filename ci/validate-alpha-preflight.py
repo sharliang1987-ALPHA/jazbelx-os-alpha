@@ -66,6 +66,9 @@ core = core_path.read_text(encoding="utf-8")
 hardware = active_lines(hardware_path.read_text(encoding="utf-8")).splitlines()
 greeter = greeter_path.read_text(encoding="utf-8")
 qemu_test = TEST.read_text(encoding="utf-8")
+if 'wait-visible' not in qemu_test or 'time.time() + (90 if wait_visible else 20)' not in qemu_test:
+    fail("La prueba QEMU debe esperar hasta 90 segundos a que el escritorio termine de dibujarse")
+print("[PASS] La prueba gráfica espera el renderizado del escritorio y no falla por una captura prematura")
 if "validate-efi-pe.py" not in qemu_test:
     fail("La prueba QEMU no utiliza el validador PE EFI independiente")
 print("[PASS] QEMU delega la validación PE EFI al validador probado")
