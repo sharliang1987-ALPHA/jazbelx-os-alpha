@@ -101,7 +101,6 @@ class JanClient:
             ],
             "stream": False,
             "temperature": 0,
-            "response_format": {"type": "json_object"},
         })
         choices = result.get("choices")
         if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
