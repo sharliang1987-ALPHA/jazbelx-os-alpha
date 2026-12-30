@@ -46,6 +46,10 @@ class AssistantClientTests(unittest.TestCase):
         result = module.parse_system_action_response('{"action":"restart_network_manager","reason":"Reiniciar la red con autorización."}')
         self.assertEqual(result["action"], "restart_network_manager")
 
+    def test_system_action_parser_accepts_read_only_system_overview(self):
+        result = module.parse_system_action_response('{"action":"system_overview","reason":"Consultar recursos y servicios."}')
+        self.assertEqual(result["action"], "system_overview")
+
     def test_system_action_parser_rejects_unregistered_command(self):
         with self.assertRaises(module.AssistantError):
             module.parse_system_action_response('{"action":"shell","reason":"ejecutar comando"}')
