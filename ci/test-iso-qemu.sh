@@ -22,6 +22,13 @@ mdir -i "$EFI_IMAGE" ::/EFI/BOOT/ | tee "$LOG_DIR/efi-directory.txt"
 mcopy -i "$EFI_IMAGE" ::/EFI/BOOT/BOOTX64.EFI "$EFI_LOADER"
 python3 "$SCRIPT_DIR/validate-efi-pe.py" "$EFI_LOADER"
 file "$EFI_LOADER" | tee "$LOG_DIR/efi-loader-file.txt"
+# The EFI GRUB configuration resolves its prefix to /boot/grub on the ISO.
+# Verify the exact font path that failed in run #262 before launching QEMU.
+GRUB_FONT="$LOG_DIR/unicode.pf2"
+xorriso -osirrox on -indev "$ISO" -extract /boot/grub/fonts/unicode.pf2 "$GRUB_FONT" >/dev/null 2>&1
+[[ -s "$GRUB_FONT" ]] || { echo "[FAIL] Falta /boot/grub/fonts/unicode.pf2 en la ISO" >&2; exit 1; }
+echo "[PASS] Fuente UEFI presente en /boot/grub/fonts/unicode.pf2"
+file "$GRUB_FONT" | tee "$LOG_DIR/grub-font-file.txt"
 sha256sum "$EFI_LOADER" | tee "$LOG_DIR/efi-loader.sha256"
 capture_screen() {
   local socket="$1" output="$2"
