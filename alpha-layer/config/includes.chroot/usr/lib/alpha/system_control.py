@@ -184,10 +184,16 @@ class DesktopController:
         runner: Callable = subprocess.run,
         popen: Callable = subprocess.Popen,
         sleep: Callable[[float], None] = time.sleep,
+        tool_paths: dict | None = None,
     ):
         self._runner = runner
         self._popen = popen
         self._sleep = sleep
+        self.tool_paths = tool_paths or {
+            "system_manager": ("/usr/lib/alpha/system_manager_ui.py", "system manager"),
+            "command_center": ("/usr/lib/alpha/command_center.py", "command center"),
+            "system_monitor": ("/usr/lib/alpha/system_monitor.py", "alpha system monitor"),
+        }
 
     def status(self) -> dict:
         checks = {}
@@ -205,14 +211,9 @@ class DesktopController:
 
     def open_alpha_tool(self, tool: str) -> dict:
         """Launch only installed ALPHA desktop tools and verify their X11 window."""
-        tools = {
-            "system_manager": ("/usr/lib/alpha/system_manager_ui.py", "system manager"),
-            "command_center": ("/usr/lib/alpha/command_center.py", "command center"),
-            "system_monitor": ("/usr/lib/alpha/system_monitor.py", "alpha system monitor"),
-        }
-        if tool not in tools:
+        if tool not in self.tool_paths:
             raise SystemControlError("Herramienta ALPHA no permitida.")
-        script, marker = tools[tool]
+        script, marker = self.tool_paths[tool]
         path = Path(script)
         if not path.is_file():
             return {"state": "missing", "tool": tool, "message": f"No existe el módulo ALPHA: {path}"}
