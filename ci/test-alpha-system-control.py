@@ -35,6 +35,11 @@ class LocalCommandRoutingTests(unittest.TestCase):
         self.assertEqual(module.classify_system_command("Abre el monitor del sistema"), "open_system_monitor")
 
 
+    def test_routes_network_status_and_recovery(self):
+        self.assertEqual(module.classify_system_command("Revisa la red"), "network_status")
+        self.assertEqual(module.classify_system_command("Reinicia NetworkManager"), "restart_network_manager")
+
+
 class AlphaToolLauncherTests(unittest.TestCase):
     def test_only_registered_tools_can_be_opened(self):
         controller = module.DesktopController(tool_paths={})
@@ -45,6 +50,38 @@ class AlphaToolLauncherTests(unittest.TestCase):
         controller = module.DesktopController(tool_paths={"system_manager": ("/missing/tool.py", "system manager")})
         result = controller.open_alpha_tool("system_manager")
         self.assertEqual(result["state"], "missing")
+
+    def test_network_status_uses_only_fixed_read_commands(self):
+        calls = []
+        def runner(command, **kwargs):
+            calls.append(command)
+            return type("Result", (), {"returncode": 0, "stdout": "connected:full", "stderr": ""})()
+        controller = module.DesktopController(runner=runner)
+        result = controller.network_status()
+        self.assertEqual(result["state"], "read")
+        self.assertEqual(calls[0], ["nmcli", "-t", "-f", "STATE,CONNECTIVITY", "general"])
+        self.assertEqual(calls[1], ["ip", "-brief", "address"])
+
+    def test_network_restart_requires_successful_polkit_and_verifies_service(self):
+        calls = []
+        def runner(command, **kwargs):
+            calls.append(command)
+            if command[0] == "pkexec":
+                return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+            if command[0] == "/usr/bin/systemctl":
+                return type("Result", (), {"returncode": 0, "stdout": "active", "stderr": ""})()
+            return type("Result", (), {"returncode": 0, "stdout": "full", "stderr": ""})()
+        controller = module.DesktopController(runner=runner)
+        result = controller.restart_network_manager()
+        self.assertEqual(result["state"], "verified")
+        self.assertEqual(calls[0], ["pkexec", "/usr/bin/systemctl", "restart", "NetworkManager.service"])
+
+    def test_network_restart_reports_polkit_denial(self):
+        def runner(command, **kwargs):
+            return type("Result", (), {"returncode": 126, "stdout": "", "stderr": "authorization cancelled"})()
+        result = module.DesktopController(runner=runner).restart_network_manager()
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("authorization cancelled", result["message"])
 
     def test_tool_launch_is_verified_by_visible_x11_window(self):
         with tempfile.TemporaryDirectory() as tmp:
