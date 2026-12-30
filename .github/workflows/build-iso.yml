@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   # Controlled one-shot build trigger: only changes to this marker start an ISO build.
   push:
-    branches: [main]
+    branches: [main, feature/alpha-assistant-system-control]
     paths:
       - 'ci/iso-build-trigger'
 
