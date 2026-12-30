@@ -50,7 +50,6 @@ EOF
 desktop_visible=0
 if command -v xwininfo >/dev/null 2>&1; then
   for attempt in $(seq 1 45); do
-    tree="$(xwininfo -root -tree 2>/dev/null || true)"
     if x11_window_visible 'pcmanfm' && x11_window_visible 'tint2'; then
       desktop_visible=1
       break
