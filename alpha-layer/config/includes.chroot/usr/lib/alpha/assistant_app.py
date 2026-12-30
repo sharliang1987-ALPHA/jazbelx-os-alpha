@@ -89,6 +89,11 @@ class AlphaAssistant:
         self.guardian_wake_button.pack(side="left", padx=(8, 0))
         ttk.Button(system_controls, text="Reiniciar barra", command=lambda: self.recover_desktop_component("tint2")).pack(side="left", padx=(8, 0))
         ttk.Button(system_controls, text="Recuperar escritorio", command=lambda: self.recover_desktop_component("pcmanfm")).pack(side="left", padx=(8, 0))
+        tool_controls = ttk.Frame(self.root, padding=(12, 0, 12, 8))
+        tool_controls.pack(fill="x")
+        ttk.Button(tool_controls, text="Gestor de actualizaciones", command=lambda: self.open_alpha_tool("system_manager")).pack(side="left")
+        ttk.Button(tool_controls, text="Command Center", command=lambda: self.open_alpha_tool("command_center")).pack(side="left", padx=(8, 0))
+        ttk.Button(tool_controls, text="Monitor del sistema", command=lambda: self.open_alpha_tool("system_monitor")).pack(side="left", padx=(8, 0))
         self.github_button = ttk.Button(controls, text="Importar GitHub", command=self.import_github_repository)
         self.github_button.pack(side="left", padx=(8, 0))
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
@@ -339,6 +344,12 @@ class AlphaAssistant:
                 self.recover_desktop_component("tint2")
             elif intent == "restart_pcmanfm":
                 self.recover_desktop_component("pcmanfm")
+            elif intent == "open_system_manager":
+                self.open_alpha_tool("system_manager")
+            elif intent == "open_command_center":
+                self.open_alpha_tool("command_center")
+            elif intent == "open_system_monitor":
+                self.open_alpha_tool("system_monitor")
             return
         log_activity("Solicitud enviada a ALPHA AGENT; contenido omitido por privacidad")
         self.status.configure(text="● ALPHA AGENT pensando…", foreground="#ffbf69")
@@ -373,6 +384,12 @@ class AlphaAssistant:
             self.recover_desktop_component("tint2")
         elif action == "restart_pcmanfm":
             self.recover_desktop_component("pcmanfm")
+        elif action == "open_system_manager":
+            self.open_alpha_tool("system_manager")
+        elif action == "open_command_center":
+            self.open_alpha_tool("command_center")
+        elif action == "open_system_monitor":
+            self.open_alpha_tool("system_monitor")
         else:
             self._append("ALPHA", "No se ejecutó ninguna operación del sistema.")
 
