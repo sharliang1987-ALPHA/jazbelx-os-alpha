@@ -1,35 +1,40 @@
 #!/bin/sh
-# ALPHA Desktop Guardian: session-scoped recovery for the visible desktop.
-# Started by Openbox autostart; inherits DISPLAY and XAUTHORITY.
+# Session-scoped supervisor; only runs inside the authenticated X session.
 set -u
 LOG_TAG="alpha-desktop-guardian"
 USER_ID="$(id -u)"
 log() { logger -t "$LOG_TAG" -- "$1" 2>/dev/null || true; }
-has_process() { pgrep -u "$USER_ID" -f "$1" >/dev/null 2>&1; }
+desktop_running() {
+  pgrep -a -u "$USER_ID" -x pcmanfm 2>/dev/null | grep -F -- '--desktop' >/dev/null
+}
+panel_running() { pgrep -u "$USER_ID" -x tint2 >/dev/null 2>&1; }
 display_ready() {
   [ -n "${DISPLAY:-}" ] || return 1
-  [ -S "/tmp/.X11-unix/X${DISPLAY#:}" ] || return 1
-  command -v xset >/dev/null 2>&1 || return 1
-  xset -display "$DISPLAY" q >/dev/null 2>&1
+  case "$DISPLAY" in
+    :*) display_number="${DISPLAY#:}"; display_number="${display_number%%.*}" ;;
+    unix:*) display_number="${DISPLAY#unix:}"; display_number="${display_number%%.*}" ;;
+    *) return 1 ;;
+  esac
+  [ -S "/tmp/.X11-unix/X$display_number" ] || return 1
+  command -v xset >/dev/null 2>&1 && xset -display "$DISPLAY" q >/dev/null 2>&1
 }
 start_desktop() {
-  if ! has_process 'pcmanfm.*--desktop'; then
-    log "REPAIR: PCManFM desktop missing; starting in DISPLAY=$DISPLAY"
+  if ! desktop_running; then
+    log "REPAIR: PCManFM desktop missing; starting"
     pcmanfm --desktop --profile=alpha >>/tmp/alpha-pcmanfm-desktop.log 2>&1 &
     sleep 2
-    if has_process 'pcmanfm.*--desktop'; then log "OK: PCManFM desktop process recovered"; else log "FAIL: PCManFM desktop did not remain running"; fi
+    if desktop_running; then log "OK: PCManFM desktop recovered"; else log "FAIL: PCManFM desktop did not remain running"; fi
   fi
 }
 start_panel() {
-  if ! has_process '(^|/)tint2([[:space:]]|$)'; then
-    log "REPAIR: tint2 panel missing; restarting"
+  if ! panel_running; then
+    log "REPAIR: tint2 missing; restarting"
     tint2 >>/tmp/alpha-tint2.log 2>&1 &
     sleep 1
-    if has_process '(^|/)tint2([[:space:]]|$)'; then log "OK: tint2 panel recovered"; else log "FAIL: tint2 did not remain running"; fi
+    if panel_running; then log "OK: tint2 recovered"; else log "FAIL: tint2 did not remain running"; fi
   fi
 }
-log "START: Guardian attached to DISPLAY=${DISPLAY:-unset}, user=$USER_ID"
-sleep 3
+log "START: Guardian attached to DISPLAY=${DISPLAY:-unset}"
 while :; do
   if display_ready; then
     start_desktop
@@ -37,5 +42,5 @@ while :; do
   else
     log "WAIT: X display unavailable; recovery deferred"
   fi
-  sleep 8
+  sleep 5
 done
