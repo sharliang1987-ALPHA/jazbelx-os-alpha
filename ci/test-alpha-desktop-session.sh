@@ -27,14 +27,14 @@ cleanup() {
   rm -rf "$LOG_DIR"
 }
 trap cleanup EXIT
-for bin in openbox pcmanfm tint2 xset pgrep xwininfo; do
+for bin in openbox-session pcmanfm tint2 xset pgrep xwininfo; do
   command -v "$bin" >/dev/null || { echo "[FAIL] Falta dependencia: $bin"; exit 1; }
 done
 sh -n "$GUARDIAN"
 sh -n "$AUTOSTART"
 # This is the integration boundary that previously was not exercised:
 # Openbox itself must discover and execute the installed autostart file.
-openbox >"$LOG_DIR/openbox.log" 2>&1 &
+openbox-session >"$LOG_DIR/openbox-session.log" 2>&1 &
 OPENBOX_PID=$!
 window_tree() { xwininfo -root -tree 2>/dev/null || true; }
 wait_for_visible_windows() {
@@ -55,7 +55,7 @@ wait_for_visible_windows || {
   echo "--- Guardian ---"; cat /tmp/alpha-desktop-guardian.log 2>/dev/null || true
   echo "--- PCManFM ---"; cat /tmp/alpha-pcmanfm-desktop.log 2>/dev/null || true
   echo "--- tint2 ---"; cat /tmp/alpha-tint2.log 2>/dev/null || true
-  echo "--- Openbox ---"; cat "$LOG_DIR/openbox.log"
+  echo "--- Openbox ---"; cat "$LOG_DIR/openbox-session.log"
   exit 1
 }
 echo "[PASS] Openbox ejecutó autostart y X11 muestra PCManFM y tint2"
