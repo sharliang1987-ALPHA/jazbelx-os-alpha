@@ -1,54 +1,74 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-GUARDIAN="$ROOT/alpha-layer/config/includes.chroot/usr/local/libexec/alpha-desktop-guardian"
+OVERLAY="$ROOT/alpha-layer/config/includes.chroot"
 LOG_DIR="$(mktemp -d)"
-GUARDIAN_LOG="$LOG_DIR/guardian.log"
-export ALPHA_TINT2_CONFIG="$ROOT/alpha-layer/config/includes.chroot/etc/xdg/tint2/tint2rc"
-mkdir -p "$HOME/.config/pcmanfm/alpha" "$HOME/Desktop"
-cp "$ROOT/alpha-layer/config/includes.chroot/etc/skel/.config/pcmanfm/alpha/pcmanfm.conf" "$HOME/.config/pcmanfm/alpha/pcmanfm.conf"
-cp "$ROOT"/alpha-layer/config/includes.chroot/etc/skel/Desktop/ALPHA-*.desktop "$HOME/Desktop/"
+TEST_HOME="$LOG_DIR/home"
+GUARDIAN="$OVERLAY/usr/local/libexec/alpha-desktop-guardian"
+AUTOSTART="$TEST_HOME/.config/openbox/autostart"
+export HOME="$TEST_HOME"
+export XDG_CONFIG_HOME="$HOME/.config"
+export ALPHA_TINT2_CONFIG="$OVERLAY/etc/xdg/tint2/tint2rc"
+mkdir -p "$HOME/.config/openbox" "$HOME/.config/pcmanfm/alpha" "$HOME/Desktop"
+cp "$OVERLAY/etc/skel/.config/pcmanfm/alpha/pcmanfm.conf" "$HOME/.config/pcmanfm/alpha/pcmanfm.conf"
+cp "$OVERLAY"/etc/skel/Desktop/ALPHA-*.desktop "$HOME/Desktop/"
+# Run the packaged Openbox autostart, redirecting only image paths that belong
+# to the installed ISO into this repository overlay for the isolated CI test.
+sed \
+  -e "s|/etc/skel|$OVERLAY/etc/skel|g" \
+  -e "s|/usr/local/libexec/alpha-desktop-guardian|$GUARDIAN|g" \
+  "$OVERLAY/etc/xdg/openbox/autostart" > "$AUTOSTART"
+chmod +x "$AUTOSTART"
+OPENBOX_PID=""
 cleanup() {
   pkill -u "$UID" -x pcmanfm 2>/dev/null || true
   pkill -u "$UID" -x tint2 2>/dev/null || true
-  rm -f "$HOME/Desktop"/ALPHA-*.desktop "$HOME/.config/pcmanfm/alpha/pcmanfm.conf"
-  [[ -n "${GUARDIAN_PID:-}" ]] && kill "$GUARDIAN_PID" 2>/dev/null || true
-  [[ -n "${OPENBOX_PID:-}" ]] && kill "$OPENBOX_PID" 2>/dev/null || true
+  [[ -n "$OPENBOX_PID" ]] && kill "$OPENBOX_PID" 2>/dev/null || true
   rm -rf "$LOG_DIR"
 }
 trap cleanup EXIT
-for bin in Xvfb openbox pcmanfm tint2 xset pgrep; do
+for bin in openbox pcmanfm tint2 xset pgrep xwininfo; do
   command -v "$bin" >/dev/null || { echo "[FAIL] Falta dependencia: $bin"; exit 1; }
 done
 sh -n "$GUARDIAN"
-openbox >/dev/null 2>&1 &
+sh -n "$AUTOSTART"
+# This is the integration boundary that previously was not exercised:
+# Openbox itself must discover and execute the installed autostart file.
+openbox >"$LOG_DIR/openbox.log" 2>&1 &
 OPENBOX_PID=$!
-sleep 2
-/bin/sh "$GUARDIAN" >"$GUARDIAN_LOG" 2>&1 &
-GUARDIAN_PID=$!
-wait_for_pcmanfm() {
-  for _ in $(seq 1 20); do
-    pgrep -a -u "$UID" -x pcmanfm 2>/dev/null | grep -F -- '--desktop' >/dev/null && return 0
+window_tree() { xwininfo -root -tree 2>/dev/null || true; }
+wait_for_visible_windows() {
+  for _ in $(seq 1 30); do
+    tree="$(window_tree)"
+    if printf '%s\n' "$tree" | grep -qi 'pcmanfm' && printf '%s\n' "$tree" | grep -qi 'tint2'; then
+      printf '%s\n' "$tree" > "$LOG_DIR/windows.txt"
+      return 0
+    fi
     sleep 1
   done
   return 1
 }
-wait_for_tint2() {
-  for _ in $(seq 1 20); do
-    pgrep -u "$UID" -x tint2 >/dev/null 2>&1 && return 0
-    sleep 1
-  done
-  return 1
+wait_for_visible_windows || {
+  echo "[FAIL] Openbox no presentó ventanas visibles de PCManFM y tint2"
+  echo "--- árbol X11 ---"; window_tree
+  echo "--- autostart ---"; cat "$AUTOSTART"
+  echo "--- Guardian ---"; cat /tmp/alpha-desktop-guardian.log 2>/dev/null || true
+  echo "--- PCManFM ---"; cat /tmp/alpha-pcmanfm-desktop.log 2>/dev/null || true
+  echo "--- tint2 ---"; cat /tmp/alpha-tint2.log 2>/dev/null || true
+  echo "--- Openbox ---"; cat "$LOG_DIR/openbox.log"
+  exit 1
 }
-wait_for_pcmanfm || { echo "[FAIL] PCManFM no inició"; cat "$GUARDIAN_LOG"; cat /tmp/alpha-pcmanfm-desktop.log 2>/dev/null || true; exit 1; }
-wait_for_tint2 || { echo "[FAIL] tint2 no inició"; cat "$GUARDIAN_LOG"; cat /tmp/alpha-tint2.log 2>/dev/null || true; exit 1; }
-echo "[PASS] PCManFM y tint2 iniciaron dentro de Xvfb"
+echo "[PASS] Openbox ejecutó autostart y X11 muestra PCManFM y tint2"
 for launcher in ALPHA-ASSISTANT.desktop ALPHA-SYSTEM-MANAGER.desktop ALPHA-COMMAND-CENTER.desktop; do
-  test -s "$HOME/Desktop/$launcher" || { echo "[FAIL] Falta icono/lanzador: $launcher"; exit 1; }
+  test -s "$HOME/Desktop/$launcher" || { echo "[FAIL] Falta lanzador: $launcher"; exit 1; }
 done
-echo "[PASS] Los tres lanzadores están instalados en Desktop"
+echo "[PASS] Los tres lanzadores existen en el escritorio del usuario"
 pkill -u "$UID" -x pcmanfm
 pkill -u "$UID" -x tint2
-wait_for_pcmanfm || { echo "[FAIL] Guardian no recuperó PCManFM"; cat "$GUARDIAN_LOG"; exit 1; }
-wait_for_tint2 || { echo "[FAIL] Guardian no recuperó tint2"; cat "$GUARDIAN_LOG"; exit 1; }
-echo "[PASS] Guardian recuperó PCManFM y tint2 tras terminarlos"
+wait_for_visible_windows || {
+  echo "[FAIL] Guardian no restauró ventanas visibles tras matar PCManFM y tint2"
+  cat /tmp/alpha-desktop-guardian.log 2>/dev/null || true
+  window_tree
+  exit 1
+}
+echo "[PASS] Guardian restauró ventanas visibles de PCManFM y tint2"
