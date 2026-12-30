@@ -101,14 +101,13 @@ run_boot() {
     kill -- "-$qemu_pid" 2>/dev/null || kill "$qemu_pid" 2>/dev/null || true
     wait "$qemu_pid" 2>/dev/null || true
   }
-  sleep 8
+  # Do not make a screenshot of the firmware/GRUB menu a boot prerequisite.
+  # QEMU's SDL framebuffer can remain black briefly under Xvfb even while the
+  # virtual machine is running normally. Send ENTER through the monitor first;
+  # validate the real LightDM/Openbox session and its visible desktop below.
+  sleep 3
   if kill -0 "$qemu_pid" 2>/dev/null; then
-    if ! capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm"; then
-      echo "[FAIL] QEMU $mode no permitió capturar el menú inicial" >&2
-      stop_qemu
-      return 1
-    fi
-    echo "[INFO] Enviando ENTER al menú de arranque $mode"
+    echo "[INFO] Enviando ENTER al menú de arranque $mode (captura inicial informativa)"
     python3 - "$monitor" <<'PYMON'
 import socket, sys, time
 path = sys.argv[1]
@@ -123,6 +122,8 @@ try: print(s.recv(4096).decode(errors="replace").strip())
 except socket.timeout: pass
 s.close()
 PYMON
+    capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm" wait-visible ||
+      echo "[WARN] QEMU $mode no entregó captura inicial; se continuará con validación de arranque real."
   fi
   echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."
   # Wait for LightDM's actual systemd start marker on the guest serial log.
