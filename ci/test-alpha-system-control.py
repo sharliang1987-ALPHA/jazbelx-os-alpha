@@ -60,7 +60,7 @@ class AlphaToolLauncherTests(unittest.TestCase):
         calls = []
         def runner(command, **kwargs):
             calls.append(command)
-            output = "header\\n" + "\\n".join(f"process-{i}" for i in range(12))
+            output = "header\n" + "\n".join(f"process-{i}" for i in range(12))
             return type("Result", (), {"returncode": 0, "stdout": output, "stderr": ""})()
         result = module.DesktopController(runner=runner).system_overview()
         self.assertEqual(result["state"], "read")
