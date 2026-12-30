@@ -6,6 +6,7 @@ import os
 import subprocess
 import time
 import stat
+import unicodedata
 from pathlib import Path
 from typing import Callable
 
@@ -15,6 +16,26 @@ WAKE_LOG = Path("/tmp/alpha-guardian-wake.log")
 
 class SystemControlError(RuntimeError):
     """A requested local system operation could not be completed."""
+
+
+def classify_system_command(message: str) -> str | None:
+    """Map explicit, bounded Spanish system commands to registered local actions."""
+    normalized = unicodedata.normalize("NFKD", str(message).lower())
+    normalized = "".join(char for char in normalized if not unicodedata.combining(char))
+    if "guardian" in normalized:
+        if any(word in normalized for word in ("despierta", "inicia", "activa", "levanta", "enciende")):
+            return "guardian_wake"
+        if any(word in normalized for word in ("comprueba", "verifica", "revisa", "estado", "funciona")):
+            return "guardian_check"
+    if any(term in normalized for term in ("diagnostico", "revisa el sistema", "estado del sistema", "revisa mi equipo")):
+        return "system_diagnostics"
+    if "tint2" in normalized or "barra" in normalized:
+        if any(word in normalized for word in ("reinicia", "recupera", "restaura", "repara")):
+            return "restart_tint2"
+    if "pcmanfm" in normalized or "escritorio" in normalized:
+        if any(word in normalized for word in ("reinicia", "recupera", "restaura", "repara")):
+            return "restart_pcmanfm"
+    return None
 
 
 class GuardianController:
