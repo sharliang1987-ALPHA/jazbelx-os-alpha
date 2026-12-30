@@ -177,14 +177,15 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode confirmó el medio Live y el SquashFS en /run/live/medium/live/filesystem.squashfs"
-  # Keep a visual snapshot as supporting evidence. Some QEMU display backends
-  # expose a black screendump after DRM modesetting even when Xorg/Openbox run;
-  # the session marker remains the authoritative boot assertion.
-  if capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" 2>&1 | tee "$LOG_DIR/$mode-desktop-capture.log"; then
-    echo "[PASS] QEMU $mode guardó una captura gráfica posterior al inicio de Openbox"
-  else
-    echo "[WARN] QEMU $mode no ofreció una captura gráfica legible; el arranque se valida por el marcador real de Openbox"
+  # The user-facing failure was a blank desktop. A session marker alone
+  # does not prove that the graphical desktop is actually visible. Require a
+  # non-black post-login screenshot before declaring the ISO validated.
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" 2>&1 | tee "$LOG_DIR/$mode-desktop-capture.log"; then
+    echo "[FAIL] QEMU $mode llegó a Openbox, pero la pantalla del escritorio no es visible" >&2
+    stop_qemu
+    return 1
   fi
+  echo "[PASS] QEMU $mode capturó el escritorio visible después del inicio de Openbox"
   stop_qemu
   echo "[PASS] QEMU $mode completó el arranque hasta el escritorio Openbox"
   return 0
