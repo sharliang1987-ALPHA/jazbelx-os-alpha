@@ -120,7 +120,7 @@ class GuardianController:
                 return {"state": "status_unknown", "running": False,
                         "message": current.get("message", "No se pudo verificar /proc; no se inicia Guardian para evitar duplicados.")}
             if current["running"]:
-                return {"state": "already_running", **current,
+                return {**current, "state": "already_running",
                         "message": "Guardian ya estaba activo; no se creó otra instancia."}
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
             with self.log_path.open("a", encoding="utf-8") as output:
@@ -145,7 +145,7 @@ class GuardianController:
             if verified["running"]:
                 with self.log_path.open("a", encoding="utf-8") as output:
                     output.write(f"OK Guardian active pids={verified['pids']}\n")
-                return {"state": "started", **verified,
+                return {**verified, "state": "started",
                         "message": "Guardian iniciado y verificado en ejecución."}
             with self.log_path.open("a", encoding="utf-8") as output:
                 output.write("FAIL Guardian exited or did not appear in /proc\n")
