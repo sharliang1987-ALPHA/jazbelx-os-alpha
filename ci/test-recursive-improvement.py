@@ -4,7 +4,7 @@ import unittest
 import sys
 from pathlib import Path
 
-MODULE = Path(__file__).resolve().parents[1] / "config/includes.chroot/usr/lib/alpha/recursive_improvement.py"
+MODULE = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/recursive_improvement.py"
 spec = importlib.util.spec_from_file_location("recursive_improvement", MODULE)
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
