@@ -32,12 +32,12 @@ x11_window_visible() {
   command -v xwininfo >/dev/null 2>&1 || return 1
   tree="$(xwininfo -root -tree 2>/dev/null || true)"
   while IFS= read -r line; do
-    id="$(printf '%s\\n' "$line" | awk '{print $1}')"
+    id="$(printf '%s\n' "$line" | awk '{print $1}')"
     case "$id" in
       0x*)
-        if printf '%s\\n' "$line" | grep -qi -- "$pattern"; then
+        if printf '%s\n' "$line" | grep -qi -- "$pattern"; then
           info="$(xwininfo -id "$id" 2>/dev/null || true)"
-          if printf '%s\\n' "$info" | grep -q 'Map State: IsViewable'; then return 0; fi
+          if printf '%s\n' "$info" | grep -q 'Map State: IsViewable'; then return 0; fi
         fi
         ;;
     esac
@@ -51,7 +51,7 @@ desktop_visible=0
 if command -v xwininfo >/dev/null 2>&1; then
   for attempt in $(seq 1 45); do
     tree="$(xwininfo -root -tree 2>/dev/null || true)"
-    if printf '%s\n' "$tree" | grep -qi 'pcmanfm' && printf '%s\n' "$tree" | grep -qi 'tint2'; then
+    if x11_window_visible 'pcmanfm' && x11_window_visible 'tint2'; then
       desktop_visible=1
       break
     fi
@@ -80,7 +80,7 @@ if command -v alpha-assistant >/dev/null 2>&1; then
   if command -v xwininfo >/dev/null 2>&1; then
     for attempt in $(seq 1 25); do
       tree="$(xwininfo -root -tree 2>/dev/null || true)"
-      if printf '%s\n' "$tree" | grep -qi 'ALPHA ASSISTANT'; then
+      if x11_window_visible 'ALPHA ASSISTANT'; then
         assistant_visible=1
         break
       fi
