@@ -28,6 +28,7 @@ def is_system_related_request(message: str) -> bool:
         "servicio", "servicios", "red", "wifi", "internet", "disco",
         "memoria", "cpu", "ram", "reinicia", "repara", "diagnostico",
         "actualizaciones", "administrador", "monitor", "command center",
+        "networkmanager", "conectividad", "wifi", "conexion",
         "recupera", "activa", "inicia", "proceso",
     )
     return any(term in normalized for term in terms)
@@ -44,6 +45,10 @@ def classify_system_command(message: str) -> str | None:
             return "open_command_center"
     if "monitor" in normalized and any(word in normalized for word in ("abre", "abrir", "inicia", "muestra")):
         return "open_system_monitor"
+    if any(term in normalized for term in ("estado de red", "revisa la red", "conectividad", "estado de wifi", "estado de internet")):
+        return "network_status"
+    if any(term in normalized for term in ("reinicia la red", "reinicia networkmanager", "repara la conexion", "restablece la red")):
+        return "restart_network_manager"
     if "guardian" in normalized:
         if any(word in normalized for word in ("despierta", "inicia", "activa", "levanta", "enciende")):
             return "guardian_wake"
@@ -208,6 +213,53 @@ class DesktopController:
             except (OSError, subprocess.TimeoutExpired) as exc:
                 checks[name] = {"active": False, "detail": str(exc)[:300]}
         return checks
+
+    def network_status(self) -> dict:
+        """Read network-manager and interface state using fixed, non-mutating commands."""
+        details = {}
+        for key, command in (
+            ("network_manager", ["nmcli", "-t", "-f", "STATE,CONNECTIVITY", "general"]),
+            ("interfaces", ["ip", "-brief", "address"]),
+        ):
+            try:
+                result = self._runner(command, capture_output=True, text=True, timeout=5, check=False)
+                details[key] = {
+                    "available": result.returncode == 0,
+                    "output": (result.stdout or result.stderr or "").strip()[:2000],
+                }
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                details[key] = {"available": False, "output": str(exc)[:500]}
+        return {"state": "read", "details": details}
+
+    def restart_network_manager(self) -> dict:
+        """Restart only NetworkManager through polkit, then verify service state."""
+        try:
+            result = self._runner(
+                ["pkexec", "/usr/bin/systemctl", "restart", "NetworkManager.service"],
+                capture_output=True, text=True, timeout=60, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"state": "failed", "message": f"No se pudo solicitar la autorización o reiniciar la red: {exc}"}
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "Operación cancelada o denegada.").strip()
+            return {"state": "failed", "message": f"NetworkManager no se reinició: {detail[-1000:]}"}
+        try:
+            active = self._runner(
+                ["/usr/bin/systemctl", "is-active", "NetworkManager.service"],
+                capture_output=True, text=True, timeout=5, check=False,
+            )
+            connectivity = self._runner(
+                ["nmcli", "-t", "-f", "CONNECTIVITY", "general"],
+                capture_output=True, text=True, timeout=5, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"state": "unverified", "message": f"El reinicio fue solicitado, pero no se pudo verificar: {exc}"}
+        if active.returncode == 0 and active.stdout.strip() == "active":
+            state = connectivity.stdout.strip() if connectivity.returncode == 0 else "no disponible"
+            return {"state": "verified",
+                    "message": f"NetworkManager está activo otra vez. Conectividad reportada por nmcli: {state}."}
+        return {"state": "unverified",
+                "message": "Se autorizó el reinicio, pero NetworkManager no aparece activo al verificarlo."}
 
     def open_alpha_tool(self, tool: str) -> dict:
         """Launch only installed ALPHA desktop tools and verify their X11 window."""
