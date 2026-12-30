@@ -26,6 +26,8 @@ checks = {
     "Assistant exposes a local system diagnostic action": "Diagnóstico del sistema" in (OVERLAY / "usr/lib/alpha/assistant_app.py").read_text(encoding="utf-8") and "system_diagnostics.py" in (OVERLAY / "usr/lib/alpha/assistant_app.py").read_text(encoding="utf-8"),
     "Openbox starts the real ALPHA Assistant interface after desktop readiness": "alpha-assistant >/tmp/alpha-assistant.log" in autostart and "ALPHA_ASSISTANT_WINDOW_VISIBLE" in autostart,
     "Assistant owns Guardian wake and periodic recovery": "GuardianController" in (OVERLAY / "usr/lib/alpha/assistant_app.py").read_text(encoding="utf-8") and "ensure_running" in (OVERLAY / "usr/lib/alpha/system_control.py").read_text(encoding="utf-8"),
+    "Assistant routes explicit system commands without requiring Jan": "classify_system_command" in (OVERLAY / "usr/lib/alpha/assistant_app.py").read_text(encoding="utf-8") and "guardian_wake" in (OVERLAY / "usr/lib/alpha/system_control.py").read_text(encoding="utf-8"),
+    "Desktop recovery requires a visible X11 window for success": 'state": "verified"' in (OVERLAY / "usr/lib/alpha/system_control.py").read_text(encoding="utf-8") and "xwininfo" in (OVERLAY / "usr/lib/alpha/system_control.py").read_text(encoding="utf-8"),
     "Guardian parses supported X display formats": 'unix:*) display_number="${DISPLAY#unix:}"' in guardian and ':*) display_number="${DISPLAY#:}"' in guardian,
     "Guardian checks the X socket and responds to the display": '"/tmp/.X11-unix/X$display_number"' in guardian and 'xset -display "$DISPLAY" q' in guardian,
     "Guardian detects missing PCManFM desktop by process arguments": 'pgrep -a -u "$USER_ID" -x pcmanfm' in guardian and "grep -F -- '--desktop'" in guardian,
