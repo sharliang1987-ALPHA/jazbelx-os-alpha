@@ -233,7 +233,7 @@ class DesktopController:
                 )
                 output = (result.stdout or result.stderr or "").strip()
                 if name == "top_processes":
-                    output = "\\n".join(output.splitlines()[:9])
+                    output = "\n".join(output.splitlines()[:9])
                 details[name] = {
                     "available": result.returncode == 0,
                     "output": output[:5000],
