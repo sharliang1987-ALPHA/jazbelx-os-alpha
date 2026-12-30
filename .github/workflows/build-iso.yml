@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-amd64:
@@ -370,30 +370,27 @@ jobs:
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
 
-      # Keep the large ISO only when build, media validation, and BIOS/UEFI
-      # QEMU boot checks all pass. Failed attempts must not consume gigabytes.
-      - name: Upload validated ISO and checksum
+      # Publish the ISO as a release asset, not an Actions artifact:
+      # release assets are independent of the exhausted Actions artifact quota.
+      - name: Publish validated ISO and checksum as a GitHub release
         if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: jazbelx-os-alpha-0.2-iso
-          path: |
-            jazbelx-os-alpha/build/*.iso
-            jazbelx-os-alpha/build/*.iso.sha256
-          if-no-files-found: error
-          retention-days: 3
-
-      # On failures, retain only compact evidence needed to diagnose the boot.
-      - name: Upload compact boot diagnostics
-        if: failure()
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: jazbelx-os-alpha-0.2-boot-diagnostics
-          path: |
-            jazbelx-os-alpha/build/qemu-logs/*.log
-            jazbelx-os-alpha/build/qemu-logs/*.ppm
-            jazbelx-os-alpha/build/build.log
-            jazbelx-os-alpha/build-attempt-*.log
-          if-no-files-found: warn
-          retention-days: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISO_RELEASE_TAG: alpha-os-0.2.0-rc.228
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t isos < <(find jazbelx-os-alpha/build -maxdepth 1 -type f -name '*.iso' -print)
+          test "${#isos[@]}" -eq 1
+          iso="${isos[0]}"
+          test -s "$iso"
+          checksum="$iso.sha256"
+          test -s "$checksum"
+          if ! gh release view "$ISO_RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$ISO_RELEASE_TAG" "$iso" "$checksum" \
+              --title "ALPHA OS 0.2.0 RC.228" \
+              --notes "Build reproducible desde main. Incluye las correcciones de escritorio y Guardian. SHA-256 incluido. BIOS/UEFI QEMU y validación visual deben pasar en este flujo."
+          else
+            gh release upload "$ISO_RELEASE_TAG" "$iso" "$checksum" --clobber
+          fi
+          gh release view "$ISO_RELEASE_TAG" --json url,assets
