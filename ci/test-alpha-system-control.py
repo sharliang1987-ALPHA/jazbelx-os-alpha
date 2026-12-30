@@ -1,0 +1,79 @@
+"""Regression tests for ALPHA OS local system control and Guardian wake."""
+import importlib.util
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+SOURCE = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/system_control.py"
+spec = importlib.util.spec_from_file_location("alpha_system_control", SOURCE)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+class GuardianControllerTests(unittest.TestCase):
+    def make_proc(self, root, pid, argv):
+        entry = Path(root) / str(pid)
+        entry.mkdir()
+        (entry / "cmdline").write_bytes(b"\\0".join(os.fsencode(item) for item in argv) + b"\\0")
+        return entry
+
+    def test_detects_exact_guardian_process_for_current_user(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = "/tmp/alpha-desktop-guardian"
+            self.make_proc(tmp, 4242, ["/bin/sh", path])
+            controller = module.GuardianController(path, proc_root=tmp)
+            self.assertEqual(controller.status()["pids"], [4242])
+
+    def test_does_not_match_similarly_named_process(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.make_proc(tmp, 4242, ["/bin/sh", "/tmp/alpha-desktop-guardian-copy"])
+            controller = module.GuardianController("/tmp/alpha-desktop-guardian", proc_root=tmp)
+            self.assertFalse(controller.status()["running"])
+
+    def test_missing_guardian_is_reported_without_spawn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = []
+            controller = module.GuardianController(
+                Path(tmp) / "missing", proc_root=Path(tmp) / "proc",
+                lock_path=Path(tmp) / "lock", log_path=Path(tmp) / "wake.log",
+                popen=lambda *args, **kwargs: calls.append(args),
+            )
+            result = controller.ensure_running()
+            self.assertEqual(result["state"], "missing")
+            self.assertEqual(calls, [])
+
+    def test_existing_guardian_is_not_duplicated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            guardian = Path(tmp) / "guardian"
+            guardian.write_text("#!/bin/sh\\nsleep 10\\n", encoding="utf-8")
+            proc = Path(tmp) / "proc"
+            proc.mkdir()
+            self.make_proc(proc, 4242, ["/bin/sh", str(guardian)])
+            calls = []
+            controller = module.GuardianController(
+                guardian, proc_root=proc, lock_path=Path(tmp) / "lock",
+                log_path=Path(tmp) / "wake.log",
+                popen=lambda *args, **kwargs: calls.append(args),
+            )
+            result = controller.ensure_running()
+            self.assertEqual(result["state"], "already_running")
+            self.assertEqual(calls, [])
+
+    def test_start_failure_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            guardian = Path(tmp) / "guardian"
+            guardian.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            def fail(*args, **kwargs):
+                raise OSError("simulated spawn failure")
+            controller = module.GuardianController(
+                guardian, proc_root=Path(tmp) / "proc", lock_path=Path(tmp) / "lock",
+                log_path=Path(tmp) / "wake.log", popen=fail,
+            )
+            result = controller.ensure_running()
+            self.assertEqual(result["state"], "start_failed")
+            self.assertFalse(result["running"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
