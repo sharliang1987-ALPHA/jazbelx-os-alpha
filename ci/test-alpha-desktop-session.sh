@@ -50,7 +50,7 @@ sh -n "$AUTOSTART"
 # Openbox itself must discover and execute the installed autostart file.
 openbox-session >"$LOG_DIR/openbox-session.log" 2>&1 &
 OPENBOX_PID=$!
-window_tree() { xwininfo -root -tree 2>/dev/null || true; }
+window_tree() { timeout 2s xwininfo -root -tree 2>/dev/null || true; }
 x11_window_visible() {
   local pattern="$1" tree line id info
   tree="$(window_tree)"
@@ -58,7 +58,7 @@ x11_window_visible() {
     id="$(awk '{print $1}' <<<"$line")"
     [[ "$id" == 0x* ]] || continue
     grep -qi -- "$pattern" <<<"$line" || continue
-    info="$(xwininfo -id "$id" 2>/dev/null || true)"
+    info="$(timeout 2s xwininfo -id "$id" 2>/dev/null || true)"
     grep -q 'Map State: IsViewable' <<<"$info" && return 0
   done <<<"$tree"
   return 1
