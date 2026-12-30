@@ -3,6 +3,7 @@ plymouth-themes
 lightdm
 lightdm-gtk-greeter
 openbox
+pcmanfm
 tint2
 rofi
 network-manager
@@ -13,6 +14,7 @@ wireplumber
 fonts-dejavu-core
 fonts-noto-core
 xdg-utils
+xdg-user-dirs
 feh
 user-setup
 # Target-system account elevation and bootloader/cryptographic support.
@@ -20,8 +22,8 @@ sudo
 cryptsetup
 cryptsetup-initramfs
 keyutils
-grub-pc-bin
-grub-efi-amd64-bin
+ngrub-pc-bin
+ngrub-efi-amd64-bin
 efibootmgr
 python3
 python3-tk
