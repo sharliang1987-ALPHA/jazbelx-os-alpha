@@ -144,7 +144,7 @@ while time.time() < deadline:
         s.connect(path)
         try: s.recv(4096)
         except socket.timeout: pass
-        s.sendall(b"sendkey ret\\n")
+        s.sendall(b"sendkey ret\n")
         time.sleep(0.2)
         try: print(s.recv(4096).decode(errors="replace").strip())
         except socket.timeout: pass
