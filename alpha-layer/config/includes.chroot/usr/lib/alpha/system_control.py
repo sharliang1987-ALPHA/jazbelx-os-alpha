@@ -5,6 +5,7 @@ import fcntl
 import os
 import subprocess
 import time
+import stat
 from pathlib import Path
 from typing import Callable
 
@@ -42,8 +43,8 @@ class GuardianController:
         matches: list[int] = []
         try:
             entries = list(self.proc_root.iterdir())
-        except OSError:
-            return matches
+        except OSError as exc:
+            raise SystemControlError(f"No se pudo inspeccionar /proc: {exc}") from exc
         for entry in entries:
             if not entry.name.isdigit():
                 continue
@@ -59,7 +60,11 @@ class GuardianController:
         return matches
 
     def status(self) -> dict:
-        pids = self._matching_pids()
+        try:
+            pids = self._matching_pids()
+        except SystemControlError as exc:
+            return {"state": "unknown", "running": None, "pids": [],
+                    "guardian_path": str(self.guardian_path), "message": str(exc)}
         return {
             "state": "active" if pids else "stopped",
             "running": bool(pids),
@@ -75,10 +80,24 @@ class GuardianController:
             return {"state": "permission_error", "running": False,
                     "message": "No hay permiso de lectura para el ejecutable de Guardian."}
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+            fd = os.open(self.lock_path, flags, 0o600)
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or stat.S_IMODE(info.st_mode) & 0o077):
+                os.close(fd)
+                return {"state": "permission_error", "running": False,
+                        "message": "El archivo de bloqueo de Guardian no supera la validación de seguridad."}
+        except OSError as exc:
+            return {"state": "start_failed", "running": False,
+                    "message": f"No se pudo preparar el bloqueo de Guardian: {exc}"}
         with os.fdopen(fd, "r+") as lock:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             current = self.status()
+            if current["running"] is None:
+                return {"state": "status_unknown", "running": False,
+                        "message": current.get("message", "No se pudo verificar /proc; no se inicia Guardian para evitar duplicados.")}
             if current["running"]:
                 return {"state": "already_running", **current,
                         "message": "Guardian ya estaba activo; no se creó otra instancia."}
