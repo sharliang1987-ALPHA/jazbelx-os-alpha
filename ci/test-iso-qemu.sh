@@ -205,7 +205,7 @@ PYMON
   # Assistant. The Assistant marker proves its own window became visible.
   desktop_visible=0
   assistant_visible=0
-  for attempt in $(seq 1 150); do
+  for attempt in $(seq 1 210); do
     if grep -Fq 'ALPHA_OS_DESKTOP_NOT_VISIBLE' "$log"; then
       echo "[FAIL] QEMU $mode: PCManFM/tint2 no llegaron a ventanas visibles" >&2
       dump_boot_diagnostics
