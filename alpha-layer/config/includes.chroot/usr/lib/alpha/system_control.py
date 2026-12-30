@@ -1,0 +1,160 @@
+"""Local, bounded control plane for ALPHA OS desktop and Guardian."""
+from __future__ import annotations
+
+import fcntl
+import os
+import subprocess
+import time
+from pathlib import Path
+from typing import Callable
+
+GUARDIAN_PATH = Path("/usr/local/libexec/alpha-desktop-guardian")
+WAKE_LOG = Path("/tmp/alpha-guardian-wake.log")
+
+
+class SystemControlError(RuntimeError):
+    """A requested local system operation could not be completed."""
+
+
+class GuardianController:
+    """Inspect and start the session Guardian without creating duplicate instances."""
+
+    def __init__(
+        self,
+        guardian_path: str | os.PathLike = GUARDIAN_PATH,
+        *,
+        proc_root: str | os.PathLike = "/proc",
+        lock_path: str | os.PathLike | None = None,
+        log_path: str | os.PathLike = WAKE_LOG,
+        popen: Callable = subprocess.Popen,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.guardian_path = Path(guardian_path)
+        self.proc_root = Path(proc_root)
+        uid = os.getuid()
+        self.lock_path = Path(lock_path or f"/tmp/alpha-guardian-wake-{uid}.lock")
+        self.log_path = Path(log_path)
+        self._popen = popen
+        self._sleep = sleep
+
+    def _matching_pids(self) -> list[int]:
+        expected = str(self.guardian_path).encode()
+        matches: list[int] = []
+        try:
+            entries = list(self.proc_root.iterdir())
+        except OSError:
+            return matches
+        for entry in entries:
+            if not entry.name.isdigit():
+                continue
+            try:
+                if entry.stat().st_uid != os.getuid():
+                    continue
+                raw = (entry / "cmdline").read_bytes()
+            except (OSError, PermissionError):
+                continue
+            argv = [part for part in raw.split(b"\\0") if part]
+            if expected in argv:
+                matches.append(int(entry.name))
+        return matches
+
+    def status(self) -> dict:
+        pids = self._matching_pids()
+        return {
+            "state": "active" if pids else "stopped",
+            "running": bool(pids),
+            "pids": pids,
+            "guardian_path": str(self.guardian_path),
+        }
+
+    def ensure_running(self) -> dict:
+        if not self.guardian_path.is_file():
+            return {"state": "missing", "running": False,
+                    "message": f"No existe Guardian: {self.guardian_path}"}
+        if not os.access(self.guardian_path, os.R_OK):
+            return {"state": "permission_error", "running": False,
+                    "message": "No hay permiso de lectura para el ejecutable de Guardian."}
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            with os.fdopen(fd, "r+") as lock:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+                current = self.status()
+                if current["running"]:
+                    return {"state": "already_running", **current,
+                            "message": "Guardian ya estaba activo; no se creó otra instancia."}
+                self.log_path.parent.mkdir(parents=True, exist_ok=True)
+                with self.log_path.open("a", encoding="utf-8") as output:
+                    output.write(f"START attempt uid={os.getuid()} time={time.time():.3f}\\n")
+                    output.flush()
+                    try:
+                        self._popen(
+                            ["/bin/sh", str(self.guardian_path)],
+                            stdin=subprocess.DEVNULL,
+                            stdout=output,
+                            stderr=subprocess.STDOUT,
+                            env=os.environ.copy(),
+                            close_fds=True,
+                            start_new_session=True,
+                        )
+                    except OSError as exc:
+                        output.write(f"FAIL spawn: {type(exc).__name__}: {exc}\\n")
+                        return {"state": "start_failed", "running": False,
+                                "message": f"No se pudo iniciar Guardian: {exc}"}
+                self._sleep(0.6)
+                verified = self.status()
+                if verified["running"]:
+                    with self.log_path.open("a", encoding="utf-8") as output:
+                        output.write(f"OK Guardian active pids={verified['pids']}\\n")
+                    return {"state": "started", **verified,
+                            "message": "Guardian iniciado y verificado en ejecución."}
+                with self.log_path.open("a", encoding="utf-8") as output:
+                    output.write("FAIL Guardian exited or did not appear in /proc\\n")
+                return {"state": "start_unverified", "running": False,
+                        "message": "Se solicitó el inicio, pero Guardian no permaneció activo."}
+        finally:
+            # fd ownership transfers to fdopen above; if an exception occurred before
+            # that transfer, close the raw descriptor.
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+class DesktopController:
+    """Only exposes bounded, user-session desktop recovery operations."""
+
+    def __init__(self, *, runner: Callable = subprocess.run):
+        self._runner = runner
+
+    def status(self) -> dict:
+        checks = {}
+        for name, args in (
+            ("pcmanfm_desktop", ["pgrep", "-a", "-u", str(os.getuid()), "-x", "pcmanfm"]),
+            ("tint2", ["pgrep", "-u", str(os.getuid()), "-x", "tint2"]),
+            ("openbox", ["pgrep", "-u", str(os.getuid()), "-x", "openbox"]),
+        ):
+            try:
+                result = self._runner(args, capture_output=True, text=True, timeout=3, check=False)
+                checks[name] = {"active": result.returncode == 0, "detail": result.stdout.strip()[:500]}
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                checks[name] = {"active": False, "detail": str(exc)[:300]}
+        return checks
+
+    def restart_component(self, component: str) -> dict:
+        if component == "tint2":
+            command = ["pkill", "-u", str(os.getuid()), "-x", "tint2"]
+            start = ["tint2", "-c", "/etc/xdg/tint2/tint2rc"]
+        elif component == "pcmanfm":
+            command = ["pkill", "-u", str(os.getuid()), "-x", "pcmanfm"]
+            start = ["pcmanfm", "--desktop", "--profile=alpha"]
+        else:
+            raise SystemControlError("Componente no permitido para recuperación automática.")
+        try:
+            self._runner(command, capture_output=True, text=True, timeout=3, check=False)
+            subprocess.Popen(start, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, close_fds=True, start_new_session=True)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"state": "failed", "component": component, "message": str(exc)}
+        return {"state": "requested", "component": component,
+                "message": "Reinicio solicitado; la visibilidad debe verificarse en la sesión gráfica."}
