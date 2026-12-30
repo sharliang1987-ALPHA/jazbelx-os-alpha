@@ -38,6 +38,10 @@ class AssistantClientTests(unittest.TestCase):
         result = module.parse_system_action_response('{"action":"guardian_wake","reason":"El usuario pidió despertar Guardian."}')
         self.assertEqual(result["action"], "guardian_wake")
 
+    def test_system_action_parser_accepts_system_manager_tool(self):
+        result = module.parse_system_action_response('{"action":"open_system_manager","reason":"Abrir el administrador de actualizaciones."}')
+        self.assertEqual(result["action"], "open_system_manager")
+
     def test_system_action_parser_rejects_unregistered_command(self):
         with self.assertRaises(module.AssistantError):
             module.parse_system_action_response('{"action":"shell","reason":"ejecutar comando"}')
