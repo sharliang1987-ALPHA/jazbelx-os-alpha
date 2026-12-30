@@ -29,7 +29,8 @@ def validate_base_url(base_url: str) -> str:
 SYSTEM_ACTIONS = {
     "none", "guardian_check", "guardian_wake", "system_diagnostics",
     "restart_tint2", "restart_pcmanfm", "open_system_manager",
-    "open_command_center", "open_system_monitor",
+    "open_command_center", "open_system_monitor", "network_status",
+    "restart_network_manager",
 }
 
 
@@ -87,7 +88,9 @@ class JanClient:
             "Eres el planificador de operaciones locales de ALPHA OS. "
             "Selecciona una sola acción de esta lista cerrada: "
             "none, guardian_check, guardian_wake, system_diagnostics, restart_tint2, restart_pcmanfm, "
-            "open_system_manager, open_command_center, open_system_monitor. "
+            "open_system_manager, open_command_center, open_system_monitor, network_status, "
+            "restart_network_manager. "
+            "La acción restart_network_manager necesita confirmación humana y autorización polkit. "
             "Solo elige una acción si el usuario pidió explícitamente realizarla. "
             "Para peticiones de explicación, conversación o cambios no incluidos, usa none. "
             "No propongas comandos, rutas, parámetros, scripts, permisos ni acciones adicionales. "
