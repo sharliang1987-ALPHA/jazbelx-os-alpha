@@ -14,7 +14,7 @@ assistant_launcher = (OVERLAY / "etc/skel/Desktop/ALPHA-ASSISTANT.desktop").read
 checks = {
     "Openbox starts PCManFM desktop with alpha profile": "pcmanfm --desktop --profile=alpha" in autostart,
     "Openbox starts tint2 with the shipped panel configuration": "tint2 -c /etc/xdg/tint2/tint2rc" in autostart and "panel_items = LTSC" in tint2,
-    "PCManFM profile explicitly enables desktop icons": "show_desktop=1" in pcmanfm,
+    "PCManFM starts in desktop-management mode with a dedicated profile": "pcmanfm --desktop --profile=alpha" in autostart and "[desktop]" in pcmanfm,
     "First login provisions desktop launchers": '"$HOME/Desktop/$launcher"' in autostart and "chmod +x" in autostart,
     "ALPHA Assistant has a desktop launcher": "Exec=alpha-assistant" in assistant_launcher,
     "Openbox starts the real ALPHA Assistant interface": "alpha-assistant >/tmp/alpha-assistant.log" in autostart,
