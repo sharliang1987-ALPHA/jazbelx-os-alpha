@@ -11,6 +11,24 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+class LocalCommandRoutingTests(unittest.TestCase):
+    def test_routes_guardian_wake_without_model(self):
+        self.assertEqual(module.classify_system_command("Despierta a Guardian"), "guardian_wake")
+
+    def test_routes_guardian_status(self):
+        self.assertEqual(module.classify_system_command("Comprueba si Guardian funciona"), "guardian_check")
+
+    def test_routes_system_diagnostics(self):
+        self.assertEqual(module.classify_system_command("Haz un diagnóstico del sistema"), "system_diagnostics")
+
+    def test_routes_only_explicit_desktop_repairs(self):
+        self.assertEqual(module.classify_system_command("Reinicia la barra"), "restart_tint2")
+        self.assertEqual(module.classify_system_command("Recupera el escritorio"), "restart_pcmanfm")
+
+    def test_unknown_requests_are_not_executed_as_system_commands(self):
+        self.assertIsNone(module.classify_system_command("Explícame cómo funciona Linux"))
+
+
 class GuardianControllerTests(unittest.TestCase):
     def make_proc(self, root, pid, argv):
         entry = Path(root) / str(pid)
