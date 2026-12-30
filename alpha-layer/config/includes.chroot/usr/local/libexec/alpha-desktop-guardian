@@ -1,0 +1,35 @@
+#!/bin/sh
+# ALPHA Desktop Guardian: session-scoped recovery for the visible desktop.
+# Started by Openbox autostart; inherits DISPLAY and XAUTHORITY.
+set -u
+LOG_TAG="alpha-desktop-guardian"
+USER_ID="$(id -u)"
+log() { logger -t "$LOG_TAG" -- "$1" 2>/dev/null || true; }
+has_process() { pgrep -u "$USER_ID" -f "$1" >/dev/null 2>&1; }
+start_desktop() {
+  if ! has_process 'pcmanfm.*--desktop'; then
+    log "REPAIR: PCManFM desktop missing; starting in DISPLAY=${DISPLAY:-unset}"
+    pcmanfm --desktop --profile=alpha >>/tmp/alpha-pcmanfm-desktop.log 2>&1 &
+    sleep 2
+    if has_process 'pcmanfm.*--desktop'; then log "OK: PCManFM desktop process recovered"; else log "FAIL: PCManFM desktop did not remain running"; fi
+  fi
+}
+start_panel() {
+  if ! has_process '(^|/)tint2([[:space:]]|$)'; then
+    log "REPAIR: tint2 panel missing; restarting"
+    tint2 >>/tmp/alpha-tint2.log 2>&1 &
+    sleep 1
+    if has_process '(^|/)tint2([[:space:]]|$)'; then log "OK: tint2 panel recovered"; else log "FAIL: tint2 did not remain running"; fi
+  fi
+}
+log "START: Guardian attached to DISPLAY=${DISPLAY:-unset}, user=$USER_ID"
+sleep 3
+while :; do
+  if [ -n "${DISPLAY:-}" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#:}" ]; then
+    start_desktop
+    start_panel
+  else
+    log "WAIT: X display not ready; no blind restart attempted"
+  fi
+  sleep 8
+done
