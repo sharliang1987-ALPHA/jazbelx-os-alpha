@@ -41,7 +41,7 @@ def parse_system_action_response(content: str) -> dict:
     if not isinstance(value, dict) or set(value) != {"action", "reason"}:
         raise AssistantError("El plan de control del sistema no coincide con el contrato permitido.")
     action, reason = value.get("action"), value.get("reason")
-    if action not in SYSTEM_ACTIONS or not isinstance(reason, str) or len(reason) > 500:
+    if not isinstance(action, str) or action not in SYSTEM_ACTIONS or not isinstance(reason, str) or len(reason) > 500:
         raise AssistantError("El plan contiene una acción no autorizada o una explicación inválida.")
     return {"action": action, "reason": reason}
 
