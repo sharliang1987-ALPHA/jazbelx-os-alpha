@@ -103,7 +103,8 @@ class AlphaAssistant:
                 report = result.stdout.strip() or result.stderr.strip() or "El diagnóstico no produjo salida."
                 self.root.after(0, lambda: self._diagnostics_ready(report, result.returncode))
             except (OSError, subprocess.TimeoutExpired) as exc:
-                self.root.after(0, lambda: self._diagnostics_ready(f"No se pudo completar el diagnóstico: {exc}", 1))
+                reason = str(exc)
+                self.root.after(0, lambda: self._diagnostics_ready(f"No se pudo completar el diagnóstico: {reason}", 1))
         threading.Thread(target=worker, daemon=True).start()
 
     def _diagnostics_ready(self, report, returncode):
