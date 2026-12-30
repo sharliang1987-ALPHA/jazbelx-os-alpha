@@ -42,6 +42,10 @@ class AssistantClientTests(unittest.TestCase):
         with self.assertRaises(module.AssistantError):
             module.parse_system_action_response('{"action":"shell","reason":"ejecutar comando"}')
 
+    def test_system_action_parser_rejects_non_string_action(self):
+        with self.assertRaises(module.AssistantError):
+            module.parse_system_action_response('{"action":[],"reason":"malformed"}')
+
     def test_system_action_parser_rejects_extra_fields(self):
         with self.assertRaises(module.AssistantError):
             module.parse_system_action_response('{"action":"guardian_wake","reason":"ok","command":"rm -rf /"}')
