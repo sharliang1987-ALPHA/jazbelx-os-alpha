@@ -76,7 +76,7 @@ echo "[PASS] Openbox ejecutó autostart y X11 muestra PCManFM y tint2"
 assistant_ready=0
 for _ in $(seq 1 30); do
   tree="$(window_tree)"
-  if printf '%s\\n' "$tree" | grep -qi 'ALPHA ASSISTANT' && pgrep -a -u "$UID" -f '[/]alpha-desktop-guardian' >/dev/null 2>&1; then
+  if x11_window_visible 'ALPHA ASSISTANT' && pgrep -a -u "$UID" -f '[/]alpha-desktop-guardian' >/dev/null 2>&1; then
     assistant_ready=1
     break
   fi
