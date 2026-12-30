@@ -232,7 +232,7 @@ class AlphaAssistant:
             sections.append(labels.get(name, name.upper()) + "\n" + output)
             if not item.get("available"):
                 failures.append(name)
-        report = "\\n\\n".join(sections) or "No se obtuvo información del sistema."
+        report = "\n\n".join(sections) or "No se obtuvo información del sistema."
         self._append("RESUMEN DEL SISTEMA", report)
         if failures:
             self.status.configure(text="● Resumen parcial: herramientas no disponibles", foreground="#ffbf69")
