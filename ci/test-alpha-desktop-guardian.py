@@ -7,10 +7,17 @@ ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = ROOT / "alpha-layer/config/includes.chroot"
 autostart = (OVERLAY / "etc/xdg/openbox/autostart").read_text(encoding="utf-8")
 guardian = (OVERLAY / "usr/local/libexec/alpha-desktop-guardian").read_text(encoding="utf-8")
+pcmanfm = (OVERLAY / "etc/skel/.config/pcmanfm/alpha/pcmanfm.conf").read_text(encoding="utf-8")
+tint2 = (OVERLAY / "etc/xdg/tint2/tint2rc").read_text(encoding="utf-8")
+assistant_launcher = (OVERLAY / "etc/skel/Desktop/ALPHA-ASSISTANT.desktop").read_text(encoding="utf-8")
 
 checks = {
     "Openbox starts PCManFM desktop with alpha profile": "pcmanfm --desktop --profile=alpha" in autostart,
-    "Openbox starts tint2": "tint2" in autostart,
+    "Openbox starts tint2 with the shipped panel configuration": "tint2 -c /etc/xdg/tint2/tint2rc" in autostart and "panel_items = LTSC" in tint2,
+    "PCManFM profile explicitly enables desktop icons": "show_desktop=1" in pcmanfm,
+    "First login provisions desktop launchers": '"$HOME/Desktop/$launcher"' in autostart and "chmod +x" in autostart,
+    "ALPHA Assistant has a desktop launcher": "Exec=alpha-assistant" in assistant_launcher,
+    "Openbox starts the real ALPHA Assistant interface": "alpha-assistant >/tmp/alpha-assistant.log" in autostart,
     "Guardian is started inside the graphical session": "alpha-desktop-guardian" in autostart,
     "Guardian parses supported X display formats": 'unix:*) display_number="${DISPLAY#unix:}"' in guardian and ':*) display_number="${DISPLAY#:}"' in guardian,
     "Guardian checks the X socket and responds to the display": '"/tmp/.X11-unix/X$display_number"' in guardian and 'xset -display "$DISPLAY" q' in guardian,
@@ -19,7 +26,7 @@ checks = {
     "Guardian detects and restores tint2": "panel_running()" in guardian and "REPAIR: tint2 missing; restarting" in guardian,
     "Guardian records desktop recovery outcomes": "OK: PCManFM desktop recovered" in guardian and "FAIL: PCManFM desktop did not remain running" in guardian,
     "Guardian records panel recovery outcomes": "OK: tint2 recovered" in guardian and "FAIL: tint2 did not remain running" in guardian,
-    "Guardian retries periodically": "sleep 5" in guardian,
+    "Guardian supervises and recovers ALPHA Assistant": "assistant_running()" in guardian and "start_assistant" in guardian and "REPAIR: ALPHA ASSISTANT missing; starting" in guardian,\n    "Guardian retries periodically": "sleep 5" in guardian,
 }
 for label, ok in checks.items():
     print(f"[{'PASS' if ok else 'FAIL'}] {label}")
