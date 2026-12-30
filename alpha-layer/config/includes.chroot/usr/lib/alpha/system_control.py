@@ -18,6 +18,19 @@ class SystemControlError(RuntimeError):
     """A requested local system operation could not be completed."""
 
 
+def is_system_related_request(message: str) -> bool:
+    """Return whether a message should be offered to the constrained system-action planner."""
+    normalized = unicodedata.normalize("NFKD", str(message).lower())
+    normalized = "".join(char for char in normalized if not unicodedata.combining(char))
+    terms = (
+        "guardian", "sistema", "escritorio", "barra", "tint2", "pcmanfm",
+        "servicio", "servicios", "red", "wifi", "internet", "disco",
+        "memoria", "cpu", "ram", "reinicia", "repara", "diagnostico",
+        "recupera", "activa", "inicia", "proceso",
+    )
+    return any(term in normalized for term in terms)
+
+
 def classify_system_command(message: str) -> str | None:
     """Map explicit, bounded Spanish system commands to registered local actions."""
     normalized = unicodedata.normalize("NFKD", str(message).lower())
