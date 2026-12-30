@@ -5,9 +5,14 @@ fi
 if command -v nm-applet >/dev/null 2>&1; then
   nm-applet &
 fi
-if command -v tint2 >/dev/null 2>&1; then
-  tint2 &
+if command -v pcmanfm >/dev/null 2>&1; then
+  pcmanfm --desktop --profile=alpha >/tmp/alpha-pcmanfm-desktop.log 2>&1 &
 fi
+if command -v tint2 >/dev/null 2>&1; then
+  tint2 >/tmp/alpha-tint2.log 2>&1 &
+fi
+# Guardian supervises the desktop from inside this real X session.
+/bin/sh /usr/local/libexec/alpha-desktop-guardian >/tmp/alpha-desktop-guardian.log 2>&1 &
 # PolicyKit authentication agent for Openbox (pkexec approval dialogs).
 if command -v lxpolkit >/dev/null 2>&1; then
   lxpolkit &
