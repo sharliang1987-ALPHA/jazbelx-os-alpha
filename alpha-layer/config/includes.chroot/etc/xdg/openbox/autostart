@@ -11,27 +11,26 @@ for launcher in ALPHA-ASSISTANT.desktop ALPHA-SYSTEM-MANAGER.desktop ALPHA-COMMA
 done
 chmod +x "$HOME"/Desktop/ALPHA-*.desktop 2>/dev/null || true
 
+# Start the control surface before optional desktop decoration or AI engines.
+# Assistant is a local diagnostic console and must remain useful without Jan.
+if command -v alpha-assistant >/dev/null 2>&1; then
+  alpha-assistant >/tmp/alpha-assistant.log 2>&1 &
+  echo $! >/run/user/$(id -u)/alpha-assistant.pid 2>/dev/null || true
+fi
+# Guardian is independent of the assistant window and supervises the X session.
+if [ -x /usr/local/libexec/alpha-desktop-guardian ]; then
+  /usr/local/libexec/alpha-desktop-guardian >/tmp/alpha-desktop-guardian.log 2>&1 &
+fi
+if command -v lxpolkit >/dev/null 2>&1; then lxpolkit & fi
 if command -v feh >/dev/null 2>&1 && [ -r /usr/share/backgrounds/alpha-os-wallpaper.png ]; then
   feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png &
 fi
-if command -v nm-applet >/dev/null 2>&1; then
-  nm-applet &
-fi
+if command -v nm-applet >/dev/null 2>&1; then nm-applet & fi
 if command -v pcmanfm >/dev/null 2>&1; then
   pcmanfm --desktop --profile=alpha >/tmp/alpha-pcmanfm-desktop.log 2>&1 &
 fi
 if command -v tint2 >/dev/null 2>&1; then
   tint2 -c /etc/xdg/tint2/tint2rc >/tmp/alpha-tint2.log 2>&1 &
-fi
-# Launch the actual ALPHA ASSISTANT interface at login; it starts ALPHA AGENT
-# locally when a model is selected and the first request is sent.
-if command -v alpha-assistant >/dev/null 2>&1; then
-  alpha-assistant >/tmp/alpha-assistant.log 2>&1 &
-fi
-# Guardian supervises the desktop from inside this real X session.
-/bin/sh /usr/local/libexec/alpha-desktop-guardian >/tmp/alpha-desktop-guardian.log 2>&1 &
-if command -v lxpolkit >/dev/null 2>&1; then
-  lxpolkit &
 fi
 
 if [ -r /run/live/medium/live/filesystem.squashfs ]; then
