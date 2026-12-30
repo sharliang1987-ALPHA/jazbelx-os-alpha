@@ -159,13 +159,13 @@ class AlphaAssistant:
         threading.Thread(target=worker, daemon=True).start()
 
     def _desktop_recovery_ready(self, result):
-        if result.get("state") == "requested":
-            self.status.configure(text="● Reinicio solicitado; falta verificar visibilidad", foreground="#ffbf69")
+        if result.get("state") == "verified":
+            self.status.configure(text="● Escritorio recuperado y verificado", foreground="#5eead4")
         else:
-            self.status.configure(text="● Recuperación fallida", foreground="#ff6b6b")
+            self.status.configure(text="● Recuperación no verificada", foreground="#ff6b6b")
         self._append("RECUPERACIÓN", result.get("message", "Sin resultado."))
         log_activity("Recuperación de escritorio " + result.get("state", "unknown"),
-                     "success" if result.get("state") == "requested" else "warning")
+                     "success" if result.get("state") == "verified" else "warning")
 
     def run_diagnostics(self):
         self.status.configure(text="● Ejecutando diagnóstico local…", foreground="#ffbf69")
