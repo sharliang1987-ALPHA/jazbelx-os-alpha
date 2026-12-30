@@ -34,6 +34,30 @@ class AssistantClientTests(unittest.TestCase):
         with self.assertRaises(module.AssistantError):
             client.chat([{"role": "user", "content": "hola"}], "")
 
+    def test_system_action_parser_accepts_allowlisted_action(self):
+        result = module.parse_system_action_response('{"action":"guardian_wake","reason":"El usuario pidió despertar Guardian."}')
+        self.assertEqual(result["action"], "guardian_wake")
+
+    def test_system_action_parser_rejects_unregistered_command(self):
+        with self.assertRaises(module.AssistantError):
+            module.parse_system_action_response('{"action":"shell","reason":"ejecutar comando"}')
+
+    def test_system_action_parser_rejects_extra_fields(self):
+        with self.assertRaises(module.AssistantError):
+            module.parse_system_action_response('{"action":"guardian_wake","reason":"ok","command":"rm -rf /"}')
+
+    def test_model_planner_uses_fixed_action_contract(self):
+        client = module.JanClient()
+        calls = []
+        client._request = lambda path, payload: (
+            calls.append((path, payload)) or
+            {"choices": [{"message": {"content": '{"action":"system_diagnostics","reason":"El usuario pidió revisar el sistema."}'}}]}
+        )
+        result = client.plan_system_action("Revisa mi equipo", "local-model")
+        self.assertEqual(result["action"], "system_diagnostics")
+        self.assertEqual(calls[0][0], "/chat/completions")
+        self.assertEqual(calls[0][1]["temperature"], 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
