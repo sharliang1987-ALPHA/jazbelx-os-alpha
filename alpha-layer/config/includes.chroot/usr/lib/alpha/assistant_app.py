@@ -13,6 +13,7 @@ from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
 from agent_runtime import AgentRuntime, AgentRuntimeError
 from memory_window import MemoryWindow
 from activity_log import record_event
+from system_control import DesktopController, GuardianController, classify_system_command, is_system_related_request
 
 
 def log_activity(message: str, severity: str = "info") -> None:
@@ -41,12 +42,16 @@ class AlphaAssistant:
         self.root.configure(bg="#101522")
         self.client = JanClient(load_endpoint())
         self.agent = AgentRuntime(self.client.base_url)
+        self.guardian = GuardianController()
+        self.desktop = DesktopController()
         self.model_id = ""
         self._build()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         log_activity("Interfaz de Alpha Assistant iniciada")
         self._append("ALPHA", "Estoy listo. Conecta el motor local y selecciona un modelo. Al enviar tu primer mensaje iniciaré el núcleo ALPHA AGENT de forma local.")
         self.refresh_models()
+        self.root.after(1200, self.wake_guardian)
+        self.root.after(15000, self._guardian_watchdog)
 
     def _build(self):
         style = ttk.Style()
@@ -74,6 +79,24 @@ class AlphaAssistant:
         if not memory_installed:
             self.memory_toggle.configure(state="disabled")
         ttk.Button(controls, text="ALPHA MEMORY", command=self.open_memory).pack(side="left", padx=(8, 0))
+        system_controls = ttk.Frame(self.root, padding=(12, 0, 12, 8))
+        system_controls.pack(fill="x")
+        self.guardian_status = ttk.Label(system_controls, text="Guardian: comprobando…", foreground="#ffbf69")
+        self.guardian_status.pack(side="left", padx=(0, 12))
+        self.guardian_check_button = ttk.Button(system_controls, text="Comprobar Guardian", command=self.check_guardian)
+        self.guardian_check_button.pack(side="left")
+        self.guardian_wake_button = ttk.Button(system_controls, text="Despertar Guardian", command=self.wake_guardian)
+        self.guardian_wake_button.pack(side="left", padx=(8, 0))
+        ttk.Button(system_controls, text="Reiniciar barra", command=lambda: self.recover_desktop_component("tint2")).pack(side="left", padx=(8, 0))
+        ttk.Button(system_controls, text="Recuperar escritorio", command=lambda: self.recover_desktop_component("pcmanfm")).pack(side="left", padx=(8, 0))
+        tool_controls = ttk.Frame(self.root, padding=(12, 0, 12, 8))
+        tool_controls.pack(fill="x")
+        ttk.Button(tool_controls, text="Gestor de actualizaciones", command=lambda: self.open_alpha_tool("system_manager")).pack(side="left")
+        ttk.Button(tool_controls, text="Command Center", command=lambda: self.open_alpha_tool("command_center")).pack(side="left", padx=(8, 0))
+        ttk.Button(tool_controls, text="Monitor del sistema", command=lambda: self.open_alpha_tool("system_monitor")).pack(side="left", padx=(8, 0))
+        ttk.Button(tool_controls, text="Resumen del sistema", command=self.show_system_overview).pack(side="left", padx=(8, 0))
+        ttk.Button(tool_controls, text="Estado de red", command=self.show_network_status).pack(side="left", padx=(8, 0))
+        ttk.Button(tool_controls, text="Reiniciar red", command=self.restart_network_manager).pack(side="left", padx=(8, 0))
         self.github_button = ttk.Button(controls, text="Importar GitHub", command=self.import_github_repository)
         self.github_button.pack(side="left", padx=(8, 0))
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
@@ -89,6 +112,173 @@ class AlphaAssistant:
         ttk.Button(compose, text="Enviar", command=self.send).pack(side="left", padx=(8, 0))
         ttk.Label(self.root, text="Memoria continua activa: Alpha conserva conversaciones y operaciones; cada semana comprime el historial en archivos verificables.",
                   padding=(12, 0, 12, 10), foreground="#aab8ce").pack(anchor="w")
+
+    def _guardian_watchdog(self):
+        self.check_guardian(auto_wake=True)
+        self.root.after(15000, self._guardian_watchdog)
+
+    def check_guardian(self, auto_wake=False):
+        def worker():
+            result = self.guardian.status()
+            self.root.after(0, lambda: self._guardian_status_ready(result, auto_wake))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _guardian_status_ready(self, result, auto_wake=False):
+        if result.get("running"):
+            pids = ", ".join(map(str, result.get("pids", [])))
+            self.guardian_status.configure(text=f"Guardian: activo (PID {pids})", foreground="#5eead4")
+            if not auto_wake:
+                self._append("GUARDIAN", "Guardian está activo. No se inició otra instancia.")
+            return
+        self.guardian_status.configure(text="Guardian: detenido", foreground="#ffbf69")
+        if auto_wake:
+            self.wake_guardian()
+        else:
+            self._append("GUARDIAN", "Guardian no está ejecutándose.")
+
+    def wake_guardian(self):
+        self.guardian_wake_button.configure(state="disabled")
+        self.guardian_status.configure(text="Guardian: intentando iniciar…", foreground="#ffbf69")
+        def worker():
+            try:
+                result = self.guardian.ensure_running()
+            except (OSError, RuntimeError) as exc:
+                result = {"state": "start_failed", "running": False,
+                          "message": f"No se pudo comprobar o iniciar Guardian: {exc}"}
+            self.root.after(0, lambda: self._guardian_wake_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _guardian_wake_ready(self, result):
+        self.guardian_wake_button.configure(state="normal")
+        if result.get("running"):
+            self.guardian_status.configure(text="Guardian: activo", foreground="#5eead4")
+            log_activity("Guardian verificado activo: " + result.get("state", "unknown"), "success")
+        else:
+            self.guardian_status.configure(text="Guardian: " + result.get("state", "error"), foreground="#ff6b6b")
+            log_activity("Guardian no pudo iniciarse: " + result.get("state", "unknown"), "warning")
+        self._append("GUARDIAN", result.get("message", "No se recibió un resultado del controlador."))
+
+    def recover_desktop_component(self, component):
+        label = "barra tint2" if component == "tint2" else "escritorio PCManFM"
+        if not messagebox.askyesno("Recuperación del escritorio",
+            f"¿Confirmas reiniciar {label}? Las ventanas abiertas de ese componente pueden cerrarse.",
+            parent=self.root):
+            return
+        self.status.configure(text=f"● Recuperando {label}…", foreground="#ffbf69")
+        def worker():
+            result = self.desktop.restart_component(component)
+            self.root.after(0, lambda: self._desktop_recovery_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _desktop_recovery_ready(self, result):
+        if result.get("state") == "verified":
+            self.status.configure(text="● Escritorio recuperado y verificado", foreground="#5eead4")
+        else:
+            self.status.configure(text="● Recuperación no verificada", foreground="#ff6b6b")
+        self._append("RECUPERACIÓN", result.get("message", "Sin resultado."))
+        log_activity("Recuperación de escritorio " + result.get("state", "unknown"),
+                     "success" if result.get("state") == "verified" else "warning")
+
+    def open_alpha_tool(self, tool):
+        labels = {
+            "system_manager": "Administrador de actualizaciones",
+            "command_center": "Command Center",
+            "system_monitor": "Monitor del sistema",
+        }
+        label = labels.get(tool, "herramienta ALPHA")
+        self.status.configure(text=f"● Abriendo {label}…", foreground="#ffbf69")
+        def worker():
+            try:
+                result = self.desktop.open_alpha_tool(tool)
+            except (OSError, RuntimeError) as exc:
+                result = {"state": "failed", "tool": tool, "message": str(exc)}
+            self.root.after(0, lambda: self._alpha_tool_ready(result, label))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _alpha_tool_ready(self, result, label):
+        verified = result.get("state") == "verified"
+        self.status.configure(
+            text=("● " + label + " abierto y verificado") if verified else ("● " + label + " no verificado"),
+            foreground="#5eead4" if verified else "#ff6b6b",
+        )
+        self._append("HERRAMIENTA ALPHA", result.get("message", "Sin resultado."))
+        log_activity("Apertura de herramienta " + result.get("tool", "unknown") + ": " + result.get("state", "unknown"),
+                     "success" if verified else "warning")
+
+    def show_system_overview(self):
+        self.status.configure(text="● Analizando recursos y servicios…", foreground="#ffbf69")
+        def worker():
+            try:
+                result = self.desktop.system_overview()
+            except (OSError, RuntimeError) as exc:
+                result = {"state": "failed", "details": {"error": {"available": False, "output": str(exc)}}}
+            self.root.after(0, lambda: self._system_overview_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _system_overview_ready(self, result):
+        details = result.get("details", {})
+        labels = {
+            "uptime": "TIEMPO ACTIVO",
+            "memory": "MEMORIA",
+            "storage": "ALMACENAMIENTO",
+            "top_processes": "PROCESOS PRINCIPALES (CPU)",
+            "failed_services": "SERVICIOS FALLIDOS",
+            "error": "ERROR",
+        }
+        sections = []
+        failures = []
+        for name, item in details.items():
+            output = item.get("output") or "No disponible"
+            sections.append(labels.get(name, name.upper()) + "\n" + output)
+            if not item.get("available"):
+                failures.append(name)
+        report = "\n\n".join(sections) or "No se obtuvo información del sistema."
+        self._append("RESUMEN DEL SISTEMA", report)
+        if failures:
+            self.status.configure(text="● Resumen parcial: herramientas no disponibles", foreground="#ffbf69")
+            log_activity("Resumen de sistema parcial: " + ", ".join(failures), "warning")
+        else:
+            self.status.configure(text="● Resumen del sistema completado", foreground="#5eead4")
+            log_activity("Resumen de recursos y servicios completado", "success")
+
+    def show_network_status(self):
+        self.status.configure(text="● Consultando estado de red…", foreground="#ffbf69")
+        def worker():
+            result = self.desktop.network_status()
+            self.root.after(0, lambda: self._network_status_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _network_status_ready(self, result):
+        details = result.get("details", {})
+        lines = []
+        for name, item in details.items():
+            lines.append(name + ": " + (item.get("output") or "No disponible"))
+        self._append("ESTADO DE RED", "\n".join(lines) or "No se obtuvo información de red.")
+        self.status.configure(text="● Estado de red consultado", foreground="#5eead4")
+        log_activity("Diagnóstico de red local completado", "success")
+
+    def restart_network_manager(self):
+        if not messagebox.askyesno(
+            "Reiniciar conexión de red",
+            "La conexión puede interrumpirse temporalmente. Se solicitará autorización administrativa mediante PolicyKit. ¿Continuar?",
+            parent=self.root,
+        ):
+            return
+        self.status.configure(text="● Solicitando autorización para reiniciar red…", foreground="#ffbf69")
+        def worker():
+            result = self.desktop.restart_network_manager()
+            self.root.after(0, lambda: self._network_restart_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _network_restart_ready(self, result):
+        verified = result.get("state") == "verified"
+        self.status.configure(
+            text="● NetworkManager activo y verificado" if verified else "● Red no verificada",
+            foreground="#5eead4" if verified else "#ff6b6b",
+        )
+        self._append("RECUPERACIÓN DE RED", result.get("message", "Sin resultado."))
+        log_activity("Reinicio NetworkManager: " + result.get("state", "unknown"),
+                     "success" if verified else "warning")
 
     def run_diagnostics(self):
         self.status.configure(text="● Ejecutando diagnóstico local…", foreground="#ffbf69")
@@ -157,7 +347,8 @@ class AlphaAssistant:
                 result = self.agent.import_github_repository(repository_url.strip(), self.model_id, ref.strip())
                 self.root.after(0, lambda: self._github_import_ready(result))
             except (AgentRuntimeError, AssistantError) as exc:
-                self.root.after(0, lambda: self._github_import_failed(str(exc)))
+                reason = str(exc)
+                self.root.after(0, lambda: self._github_import_failed(reason))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -210,7 +401,8 @@ class AlphaAssistant:
                 models = self.client.models()
                 self.root.after(0, lambda: self._models_ready(models))
             except AssistantError as exc:
-                self.root.after(0, lambda: self._connection_failed(str(exc)))
+                reason = str(exc)
+                self.root.after(0, lambda: self._connection_failed(reason))
         threading.Thread(target=worker, daemon=True).start()
 
     def _models_ready(self, models):
@@ -239,21 +431,86 @@ class AlphaAssistant:
         prompt = self.entry.get("1.0", "end").strip()
         if not prompt:
             return
-        if not self.model_id:
-            messagebox.showinfo("ALPHA ASSISTANT", "No hay un modelo disponible. Abre Jan, carga un modelo e inicia la API local.")
+        intent = classify_system_command(prompt)
+        if intent is None and not self.model_id:
+            messagebox.showinfo("ALPHA ASSISTANT", "El motor de razonamiento no está disponible. Los comandos locales de Guardian, diagnóstico y recuperación siguen disponibles.")
             return
         self.entry.delete("1.0", "end")
         self._append("TÚ", prompt)
+        if intent:
+            log_activity("Comando local de sistema solicitado: " + intent)
+            self._append("ALPHA", "Voy a ejecutar una operación local permitida: " + intent.replace("_", " ") + ".")
+            if intent == "guardian_check":
+                self.check_guardian()
+            elif intent == "guardian_wake":
+                self.wake_guardian()
+            elif intent == "system_diagnostics":
+                self.run_diagnostics()
+            elif intent == "restart_tint2":
+                self.recover_desktop_component("tint2")
+            elif intent == "restart_pcmanfm":
+                self.recover_desktop_component("pcmanfm")
+            elif intent == "open_system_manager":
+                self.open_alpha_tool("system_manager")
+            elif intent == "open_command_center":
+                self.open_alpha_tool("command_center")
+            elif intent == "open_system_monitor":
+                self.open_alpha_tool("system_monitor")
+            elif intent == "system_overview":
+                self.show_system_overview()
+            elif intent == "network_status":
+                self.show_network_status()
+            elif intent == "restart_network_manager":
+                self.restart_network_manager()
+            return
         log_activity("Solicitud enviada a ALPHA AGENT; contenido omitido por privacidad")
         self.status.configure(text="● ALPHA AGENT pensando…", foreground="#ffbf69")
         self._append("ALPHA", "Iniciando núcleo y procesando solicitud…")
         def worker():
             try:
+                if is_system_related_request(prompt):
+                    try:
+                        plan = self.client.plan_system_action(prompt, self.model_id)
+                    except AssistantError:
+                        plan = {"action": "none", "reason": ""}
+                    if plan["action"] != "none":
+                        self.root.after(0, lambda: self._execute_system_action(plan))
+                        return
                 answer = self.agent.chat(prompt, self.model_id, use_memory=self.memory_var.get())
                 self.root.after(0, lambda: self._response_ready(answer))
             except (AgentRuntimeError, AssistantError) as exc:
-                self.root.after(0, lambda: self._agent_failed(str(exc)))
+                reason = str(exc)
+                self.root.after(0, lambda: self._agent_failed(reason))
         threading.Thread(target=worker, daemon=True).start()
+
+    def _execute_system_action(self, plan):
+        action = plan.get("action", "none")
+        reason = plan.get("reason", "")
+        self._append("ALPHA · PLAN DE SISTEMA", reason or "Acción local seleccionada.")
+        if action == "guardian_check":
+            self.check_guardian()
+        elif action == "guardian_wake":
+            self.wake_guardian()
+        elif action == "system_diagnostics":
+            self.run_diagnostics()
+        elif action == "restart_tint2":
+            self.recover_desktop_component("tint2")
+        elif action == "restart_pcmanfm":
+            self.recover_desktop_component("pcmanfm")
+        elif action == "open_system_manager":
+            self.open_alpha_tool("system_manager")
+        elif action == "open_command_center":
+            self.open_alpha_tool("command_center")
+        elif action == "open_system_monitor":
+            self.open_alpha_tool("system_monitor")
+        elif action == "system_overview":
+            self.show_system_overview()
+        elif action == "network_status":
+            self.show_network_status()
+        elif action == "restart_network_manager":
+            self.restart_network_manager()
+        else:
+            self._append("ALPHA", "No se ejecutó ninguna operación del sistema.")
 
     def _agent_failed(self, reason):
         self.chat.configure(state="normal")

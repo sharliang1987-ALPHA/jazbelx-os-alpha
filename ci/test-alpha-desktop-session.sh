@@ -3,12 +3,24 @@ set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 OVERLAY="$ROOT/alpha-layer/config/includes.chroot"
 LOG_DIR="$(mktemp -d)"
+export LOG_DIR
 TEST_HOME="$LOG_DIR/home"
 GUARDIAN="$OVERLAY/usr/local/libexec/alpha-desktop-guardian"
 AUTOSTART="$TEST_HOME/.config/openbox/autostart"
 export HOME="$TEST_HOME"
 export XDG_CONFIG_HOME="$HOME/.config"
 export ALPHA_TINT2_CONFIG="$OVERLAY/etc/xdg/tint2/tint2rc"
+export ALPHA_GUARDIAN_PATH="$GUARDIAN"
+export ALPHA_ASSISTANT_SOURCE="$OVERLAY/usr/lib/alpha/assistant_app.py"
+mkdir -p "$LOG_DIR/bin"
+# Run the actual packaged ALPHA ASSISTANT source, not a mock window. The argv0
+# alias preserves Guardian's production process-detection contract in this test.
+cat > "$LOG_DIR/bin/alpha-assistant" <<'SH'
+#!/bin/bash
+exec -a /usr/lib/alpha/assistant_app.py /usr/bin/python3 "$ALPHA_ASSISTANT_SOURCE"
+SH
+chmod +x "$LOG_DIR/bin/alpha-assistant"
+export PATH="$LOG_DIR/bin:$PATH"
 mkdir -p "$HOME/.config/openbox" "$HOME/.config/pcmanfm/alpha" "$HOME/Desktop"
 cp "$OVERLAY/etc/skel/.config/pcmanfm/alpha/pcmanfm.conf" "$HOME/.config/pcmanfm/alpha/pcmanfm.conf"
 cp "$OVERLAY"/etc/skel/Desktop/ALPHA-*.desktop "$HOME/Desktop/"
@@ -23,6 +35,8 @@ OPENBOX_PID=""
 cleanup() {
   pkill -u "$UID" -x pcmanfm 2>/dev/null || true
   pkill -u "$UID" -x tint2 2>/dev/null || true
+  pkill -u "$UID" -f '[/]usr/lib/alpha/assistant_app.py' 2>/dev/null || true
+  pkill -u "$UID" -f '[/]alpha-desktop-guardian' 2>/dev/null || true
   [[ -n "$OPENBOX_PID" ]] && kill "$OPENBOX_PID" 2>/dev/null || true
   rm -rf "$LOG_DIR"
 }
@@ -36,12 +50,23 @@ sh -n "$AUTOSTART"
 # Openbox itself must discover and execute the installed autostart file.
 openbox-session >"$LOG_DIR/openbox-session.log" 2>&1 &
 OPENBOX_PID=$!
-window_tree() { xwininfo -root -tree 2>/dev/null || true; }
+window_tree() { timeout 2s xwininfo -root -tree 2>/dev/null || true; }
+x11_window_visible() {
+  local pattern="$1" tree line id info
+  tree="$(window_tree)"
+  while IFS= read -r line; do
+    id="$(awk '{print $1}' <<<"$line")"
+    [[ "$id" == 0x* ]] || continue
+    grep -qi -- "$pattern" <<<"$line" || continue
+    info="$(timeout 2s xwininfo -id "$id" 2>/dev/null || true)"
+    grep -q 'Map State: IsViewable' <<<"$info" && return 0
+  done <<<"$tree"
+  return 1
+}
 wait_for_visible_windows() {
-  for _ in $(seq 1 30); do
-    tree="$(window_tree)"
-    if printf '%s\n' "$tree" | grep -qi 'pcmanfm' && printf '%s\n' "$tree" | grep -qi 'tint2'; then
-      printf '%s\n' "$tree" > "$LOG_DIR/windows.txt"
+  for _ in $(seq 1 90); do
+    if x11_window_visible 'pcmanfm' && x11_window_visible 'tint2'; then
+      window_tree > "$LOG_DIR/windows.txt"
       return 0
     fi
     sleep 1
@@ -59,6 +84,22 @@ wait_for_visible_windows || {
   exit 1
 }
 echo "[PASS] Openbox ejecutó autostart y X11 muestra PCManFM y tint2"
+assistant_ready=0
+for _ in $(seq 1 30); do
+  tree="$(window_tree)"
+  if x11_window_visible 'ALPHA ASSISTANT' && pgrep -a -u "$UID" -f '[/]alpha-desktop-guardian' >/dev/null 2>&1; then
+    assistant_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$assistant_ready" -ne 1 ]]; then
+  echo "[FAIL] Assistant no abrió su ventana o no despertó Guardian"
+  window_tree
+  cat /tmp/alpha-guardian-wake.log 2>/dev/null || true
+  exit 1
+fi
+echo "[PASS] ALPHA ASSISTANT abrió su ventana y despertó Guardian"
 for launcher in ALPHA-ASSISTANT.desktop ALPHA-SYSTEM-MANAGER.desktop ALPHA-COMMAND-CENTER.desktop; do
   test -s "$HOME/Desktop/$launcher" || { echo "[FAIL] Falta lanzador: $launcher"; exit 1; }
 done

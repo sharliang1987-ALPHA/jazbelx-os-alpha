@@ -22,6 +22,13 @@ mdir -i "$EFI_IMAGE" ::/EFI/BOOT/ | tee "$LOG_DIR/efi-directory.txt"
 mcopy -i "$EFI_IMAGE" ::/EFI/BOOT/BOOTX64.EFI "$EFI_LOADER"
 python3 "$SCRIPT_DIR/validate-efi-pe.py" "$EFI_LOADER"
 file "$EFI_LOADER" | tee "$LOG_DIR/efi-loader-file.txt"
+# The EFI GRUB configuration resolves its prefix to /boot/grub on the ISO.
+# Verify the exact font path that failed in run #262 before launching QEMU.
+GRUB_FONT="$LOG_DIR/unicode.pf2"
+xorriso -osirrox on -indev "$ISO" -extract /boot/grub/fonts/unicode.pf2 "$GRUB_FONT" >/dev/null 2>&1
+[[ -s "$GRUB_FONT" ]] || { echo "[FAIL] Falta /boot/grub/fonts/unicode.pf2 en la ISO" >&2; exit 1; }
+echo "[PASS] Fuente UEFI presente en /boot/grub/fonts/unicode.pf2"
+file "$GRUB_FONT" | tee "$LOG_DIR/grub-font-file.txt"
 sha256sum "$EFI_LOADER" | tee "$LOG_DIR/efi-loader.sha256"
 capture_screen() {
   local socket="$1" output="$2"
@@ -39,7 +46,7 @@ while time.time() < deadline:
         time.sleep(0.2)
         try: s.recv(4096)
         except (socket.timeout, BlockingIOError): pass
-        s.sendall(("screendump " + output + "\\n").encode())
+        s.sendall(("screendump " + output + "\n").encode())
         time.sleep(0.5)
         try: response = s.recv(4096).decode(errors="replace")
         except (socket.timeout, BlockingIOError): response = ""
@@ -47,7 +54,7 @@ while time.time() < deadline:
         if os.path.isfile(output) and os.path.getsize(output) > 1000:
             data = open(output, "rb").read()
             import re
-            match = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
+            match = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
             if not match:
                 print("[FAIL] Captura no es un PPM P6 válido: " + output)
                 sys.exit(1)
@@ -101,28 +108,57 @@ run_boot() {
     kill -- "-$qemu_pid" 2>/dev/null || kill "$qemu_pid" 2>/dev/null || true
     wait "$qemu_pid" 2>/dev/null || true
   }
+  dump_boot_diagnostics() {
+    echo "===== DIAGNÓSTICO QEMU $mode =====" >&2
+    echo "--- Estado de procesos QEMU ---" >&2
+    ps -o pid,ppid,stat,etime,args -p "$qemu_pid" >&2 || true
+    echo "--- Marcadores y errores del arranque ---" >&2
+    grep -Ein 'ALPHA_|Traceback|TclError|ImportError|ModuleNotFoundError|Exception|Error:|failed|fatal|segfault|killed process' "$log" | tail -n 240 >&2 || true
+    echo "--- Últimas 300 líneas seriales ---" >&2
+    tail -n 300 "$log" >&2 || true
+    echo "--- Últimas 100 líneas debugcon ---" >&2
+    tail -n 100 "$debug" >&2 || true
+    echo "--- Últimas 100 líneas de traza QEMU ---" >&2
+    tail -n 100 "$trace" >&2 || true
+    echo "--- Archivos de diagnóstico disponibles ---" >&2
+    ls -lh "$LOG_DIR/$mode".* "$LOG_DIR/$mode-"*.ppm 2>/dev/null >&2 || true
+  }
+  # Allow firmware time to enumerate the ISO before sending a key. A blind
+  # 3-second ENTER can race OVMF's boot manager and obscure the actual failure.
+  # Keep both pre- and post-key screenshots as diagnostics; neither is a pass
+  # condition because a non-black frame may still be firmware or GRUB.
   sleep 8
   if kill -0 "$qemu_pid" 2>/dev/null; then
-    if ! capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm"; then
-      echo "[FAIL] QEMU $mode no permitió capturar el menú inicial" >&2
-      stop_qemu
-      return 1
-    fi
-    echo "[INFO] Enviando ENTER al menú de arranque $mode"
+    capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm" ||
+      echo "[WARN] QEMU $mode no entregó captura pre-ENTER; se conservarán serial/debugcon/trace."
+    echo "[INFO] Enviando ENTER al menú de arranque $mode tras esperar la inicialización del firmware"
     python3 - "$monitor" <<'PYMON'
 import socket, sys, time
 path = sys.argv[1]
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.settimeout(3)
-s.connect(path)
-try: s.recv(4096)
-except socket.timeout: pass
-s.sendall(b"sendkey ret\n")
-time.sleep(0.2)
-try: print(s.recv(4096).decode(errors="replace").strip())
-except socket.timeout: pass
-s.close()
+deadline = time.time() + 20
+last_error = None
+while time.time() < deadline:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(3)
+    try:
+        s.connect(path)
+        try: s.recv(4096)
+        except socket.timeout: pass
+        s.sendall(b"sendkey ret\n")
+        time.sleep(0.2)
+        try: print(s.recv(4096).decode(errors="replace").strip())
+        except socket.timeout: pass
+        s.close()
+        break
+    except OSError as exc:
+        last_error = exc
+        s.close()
+        time.sleep(0.5)
+else:
+    raise SystemExit(f"No se pudo conectar al monitor QEMU para enviar ENTER: {last_error}")
 PYMON
+    capture_screen "$monitor" "$LOG_DIR/$mode-after-key.ppm" ||
+      echo "[WARN] QEMU $mode no entregó captura post-ENTER; se continuará con validación de arranque real."
   fi
   echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."
   # Wait for LightDM's actual systemd start marker on the guest serial log.
@@ -140,6 +176,7 @@ PYMON
     echo "[FAIL] QEMU $mode no registró el inicio real de lightdm.service" >&2
     echo "----- ÚLTIMAS 200 LÍNEAS SERIAL -----" >&2
     tail -n 200 "$log" >&2 || true
+    dump_boot_diagnostics
     stop_qemu
     return 1
   fi
@@ -159,10 +196,41 @@ PYMON
     echo "[FAIL] QEMU $mode no confirmó el inicio real de la sesión Openbox del usuario Live" >&2
     echo "----- EVIDENCIA LIGHTDM / OPENBOX -----" >&2
     grep -Ein 'lightdm|openbox|Xorg|session|authentication|failed|error' "$log" | tail -n 180 >&2 || true
+    dump_boot_diagnostics
     stop_qemu
     return 1
   fi
   echo "[PASS] QEMU $mode confirmó ALPHA_OS_OPENBOX_SESSION_READY en el journal serie"
+  # The desktop marker proves PCManFM/tint2 windows were mapped before
+  # Assistant. The Assistant marker proves its own window became visible.
+  desktop_visible=0
+  assistant_visible=0
+  for attempt in $(seq 1 210); do
+    if grep -Fq 'ALPHA_OS_DESKTOP_NOT_VISIBLE' "$log"; then
+      echo "[FAIL] QEMU $mode: PCManFM/tint2 no llegaron a ventanas visibles" >&2
+      dump_boot_diagnostics
+      stop_qemu
+      return 1
+    fi
+    if grep -Fq 'ALPHA_ASSISTANT_WINDOW_NOT_VISIBLE' "$log"; then
+      echo "[FAIL] QEMU $mode: ALPHA ASSISTANT no llegó a mostrarse" >&2
+      dump_boot_diagnostics
+      stop_qemu
+      return 1
+    fi
+    grep -Fq 'ALPHA_OS_DESKTOP_VISIBLE' "$log" && desktop_visible=1
+    grep -Fq 'ALPHA_ASSISTANT_WINDOW_VISIBLE' "$log" && assistant_visible=1
+    if (( desktop_visible == 1 && assistant_visible == 1 )); then break; fi
+    sleep 1
+  done
+  if (( desktop_visible == 0 || assistant_visible == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó escritorio visible y ventana de ALPHA ASSISTANT" >&2
+    grep -Ein 'ALPHA_OS_DESKTOP|ALPHA_ASSISTANT_WINDOW' "$log" | tail -n 80 >&2 || true
+    dump_boot_diagnostics
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode confirmó escritorio visible antes de ALPHA ASSISTANT"
   live_media_ready=0
   for attempt in $(seq 1 30); do
     if grep -Fq 'ALPHA_LIVE_MEDIA_SQUASHFS_READY' "$log"; then
@@ -178,6 +246,7 @@ PYMON
   if (( live_media_ready == 0 )); then
     echo "[FAIL] QEMU $mode no confirmó /run/live/medium/live/filesystem.squashfs" >&2
     grep -Ein 'ALPHA_LIVE_MEDIA|live/medium|filesystem.squashfs' "$log" | tail -n 80 >&2 || true
+    dump_boot_diagnostics
     stop_qemu
     return 1
   fi
@@ -191,6 +260,7 @@ PYMON
     grep -Ein 'ALPHA BOOT DIAGNOSTICS|Xorg|lightdm|openbox|pcmanfm|tint2|error|failed|\\(EE\\)' "$log" | tail -n 220 >&2 || true
     echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
     tail -n 160 "$log" >&2 || true
+    dump_boot_diagnostics
     stop_qemu
     return 1
   fi

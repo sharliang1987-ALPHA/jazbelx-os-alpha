@@ -103,6 +103,19 @@ jobs:
           grep -qx 'feh' alpha-layer/config/package-lists/alpha-core.list.chroot
           echo "[PASS] Wallpaper Alpha generado y feh declarado para el escritorio"
 
+      - name: Install the GRUB UEFI font in the ISO boot filesystem
+        shell: bash
+        run: |
+          set -euo pipefail
+          FONT_SOURCE="/usr/share/grub/unicode.pf2"
+          FONT_TARGET="jazbelx-os-alpha/build/config/includes.binary/boot/grub/fonts/unicode.pf2"
+          test -s "$FONT_SOURCE" || { echo "[FAIL] El paquete grub-common no instaló $FONT_SOURCE" >&2; exit 1; }
+          install -D -m 0644 "$FONT_SOURCE" "$FONT_TARGET"
+          test -s "$FONT_TARGET"
+          sha256sum "$FONT_SOURCE" "$FONT_TARGET"
+          cmp -s "$FONT_SOURCE" "$FONT_TARGET"
+          echo "[PASS] GRUB UEFI tendrá /boot/grub/fonts/unicode.pf2 en el sistema de archivos de arranque de la ISO"
+
       - name: Prepare Syslinux BIOS theme and adapt live-build configuration
         shell: bash
         working-directory: jazbelx-os-alpha
@@ -312,6 +325,7 @@ jobs:
           set -euo pipefail
           bash -n scripts/build-iso.sh
           bash -n scripts/sync-desktop.sh
+          bash -n "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh"
           /bin/sh -n build/auto/config
           /bin/sh -n build/auto/build
           /bin/sh -n build/auto/clean
@@ -326,6 +340,9 @@ jobs:
           python3 "$GITHUB_WORKSPACE/ci/test-alpha-github-intake.py"
           python3 "$GITHUB_WORKSPACE/ci/test-cloud-adapter.py"
           python3 "$GITHUB_WORKSPACE/ci/test-assistant-client.py"
+          python3 "$GITHUB_WORKSPACE/ci/test-alpha-system-control.py"
+          python3 "$GITHUB_WORKSPACE/ci/test-alpha-desktop-guardian.py"
+          python3 -m py_compile "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py" "$GITHUB_WORKSPACE/alpha-layer/config/includes.chroot/usr/lib/alpha/system_control.py"
           python3 "$GITHUB_WORKSPACE/ci/test-system-monitor.py"
           python3 "$GITHUB_WORKSPACE/ci/test-activity-log.py"
           python3 "$GITHUB_WORKSPACE/ci/test-command-center.py"
@@ -370,10 +387,24 @@ jobs:
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
 
+      - name: Preserve ISO, checksum, and BIOS/UEFI diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpha-os-iso-and-boot-diagnostics-${{ github.run_number }}
+          path: |
+            jazbelx-os-alpha/build/*.iso
+            jazbelx-os-alpha/build/*.iso.sha256
+            jazbelx-os-alpha/build/qemu-logs/
+          if-no-files-found: warn
+          retention-days: 14
+        continue-on-error: true
+
       # Publish the ISO as a release asset, not an Actions artifact:
       # release assets are independent of the exhausted Actions artifact quota.
       - name: Publish validated ISO and checksum as a GitHub release
-        if: success()
+        # Feature-branch builds are verification-only and must never replace a release asset.
+        if: success() && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           ISO_RELEASE_TAG: alpha-os-0.2.0-rc.228
@@ -390,6 +421,31 @@ jobs:
             gh release create "$ISO_RELEASE_TAG" "$iso" "$checksum" \
               --title "ALPHA OS 0.2.0 RC.228" \
               --notes "Build reproducible desde main. Incluye las correcciones de escritorio y Guardian. SHA-256 incluido. BIOS/UEFI QEMU y validación visual deben pasar en este flujo."
+          else
+            gh release upload "$ISO_RELEASE_TAG" "$iso" "$checksum" --clobber
+          fi
+          gh release view "$ISO_RELEASE_TAG" --json url,assets
+
+      # Feature builds publish a prerelease asset; this path is independent of Actions artifact storage.
+      - name: Publish verified feature ISO and checksum as a prerelease
+        if: success() && github.ref == 'refs/heads/feature/alpha-assistant-system-control'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISO_RELEASE_TAG: alpha-os-0.2.0-rc.228-feature
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t isos < <(find jazbelx-os-alpha/build -maxdepth 1 -type f -name '*.iso' -print)
+          test "${#isos[@]}" -eq 1
+          iso="${isos[0]}"
+          test -s "$iso"
+          checksum="$iso.sha256"
+          test -s "$checksum"
+          if ! gh release view "$ISO_RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$ISO_RELEASE_TAG" "$iso" "$checksum" \
+              --title "ALPHA OS 0.2.0 RC.228 — Feature verification" \
+              --prerelease \
+              --notes "Candidata de verificación de la rama feature/alpha-assistant-system-control. BIOS y UEFI deben superar la prueba QEMU con escritorio y ALPHA ASSISTANT visibles. SHA-256 incluido. No es una versión de producción ni implica validación en hardware físico."
           else
             gh release upload "$ISO_RELEASE_TAG" "$iso" "$checksum" --clobber
           fi

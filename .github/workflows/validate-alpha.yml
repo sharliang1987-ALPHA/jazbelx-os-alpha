@@ -2,7 +2,7 @@ name: Validate ALPHA OS before ISO
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/alpha-assistant-system-control]
     paths:
       - ".github/workflows/**"
       - "alpha-layer/**"
@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=2 update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb openbox pcmanfm tint2 x11-utils x11-xserver-utils dbus-x11
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb openbox pcmanfm tint2 x11-utils x11-xserver-utils dbus-x11 python3-tk
 
       - name: Test live desktop and Guardian recovery in Xvfb
         shell: bash
@@ -135,10 +135,14 @@ jobs:
           python3 ci/test-alpha-system-manager.py
           python3 ci/test-alpha-system-manager-ui.py
           python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/system_manager.py alpha-layer/config/includes.chroot/usr/lib/alpha/system_manager_ui.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/recursive_improvement.py ci/test-recursive-improvement.py
+          python3 ci/test-recursive-improvement.py
           python3 ci/test-agent-registry.py
           python3 ci/test-alpha-github-intake.py
           python3 ci/test-cloud-adapter.py
           python3 ci/test-assistant-client.py
+          python3 ci/test-alpha-system-control.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/system_control.py
           python3 ci/test-system-monitor.py
           python3 ci/test-activity-log.py
           python3 ci/test-command-center.py
