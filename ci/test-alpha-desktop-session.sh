@@ -51,11 +51,22 @@ sh -n "$AUTOSTART"
 openbox-session >"$LOG_DIR/openbox-session.log" 2>&1 &
 OPENBOX_PID=$!
 window_tree() { xwininfo -root -tree 2>/dev/null || true; }
+x11_window_visible() {
+  local pattern="$1" tree line id info
+  tree="$(window_tree)"
+  while IFS= read -r line; do
+    id="$(awk '{print $1}' <<<"$line")"
+    [[ "$id" == 0x* ]] || continue
+    grep -qi -- "$pattern" <<<"$line" || continue
+    info="$(xwininfo -id "$id" 2>/dev/null || true)"
+    grep -q 'Map State: IsViewable' <<<"$info" && return 0
+  done <<<"$tree"
+  return 1
+}
 wait_for_visible_windows() {
   for _ in $(seq 1 30); do
-    tree="$(window_tree)"
-    if printf '%s\n' "$tree" | grep -qi 'pcmanfm' && printf '%s\n' "$tree" | grep -qi 'tint2'; then
-      printf '%s\n' "$tree" > "$LOG_DIR/windows.txt"
+    if x11_window_visible 'pcmanfm' && x11_window_visible 'tint2'; then
+      window_tree > "$LOG_DIR/windows.txt"
       return 0
     fi
     sleep 1
