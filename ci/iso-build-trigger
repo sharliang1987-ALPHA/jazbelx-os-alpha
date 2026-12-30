@@ -6,3 +6,4 @@ QEMU monitor screenshot capture and PPM validation corrected. 2026-12-30.
 Controlled ISO build requested after correcting the premature QEMU framebuffer gate. 2026-12-30.
 Controlled ISO build to verify bounded Openbox/Assistant startup and GRUB UEFI unicode font in the actual ISO; feature branch is verification-only and cannot publish releases. Request 2026-12-30T06:30Z.
 Controlled ISO build triggered after adding always-uploaded ISO/checksum/QEMU diagnostics artifact. Feature branch verification only; no release. 2026-12-30T.
+Controlled ISO verification after QEMU firmware synchronization and monitor newline fix. 2026-12-30T09:31 local.
