@@ -28,7 +28,9 @@ capture_screen() {
   python3 - "$socket" "$output" "${3:-}" <<'PY'
 import socket, sys, time, os
 sock_path, output = sys.argv[1:3]
-deadline = time.time() + 20
+wait_visible = len(sys.argv) >= 4 and sys.argv[3] == "wait-visible"
+deadline = time.time() + (90 if wait_visible else 20)
+reported_black = False
 while time.time() < deadline:
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -37,7 +39,7 @@ while time.time() < deadline:
         time.sleep(0.2)
         try: s.recv(4096)
         except (socket.timeout, BlockingIOError): pass
-        s.sendall(("screendump " + output + "\n").encode())
+        s.sendall(("screendump " + output + "\\n").encode())
         time.sleep(0.5)
         try: response = s.recv(4096).decode(errors="replace")
         except (socket.timeout, BlockingIOError): response = ""
@@ -45,7 +47,7 @@ while time.time() < deadline:
         if os.path.isfile(output) and os.path.getsize(output) > 1000:
             data = open(output, "rb").read()
             import re
-            match = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
+            match = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
             if not match:
                 print("[FAIL] Captura no es un PPM P6 válido: " + output)
                 sys.exit(1)
@@ -53,10 +55,13 @@ while time.time() < deadline:
             stride = max(1, len(pixels) // 50000)
             nonblack = sum(value != 0 for value in pixels[::stride])
             if nonblack < 20:
-                print("[WARN] Captura negra; se conserva para diagnóstico: " + output)
-                if len(sys.argv) < 4 or sys.argv[3] != "allow-black":
+                if not reported_black:
+                    print("[WARN] Captura todavía negra; esperando a que el escritorio termine de dibujarse: " + output)
+                    reported_black = True
+                if not wait_visible:
                     sys.exit(1)
-                sys.exit(0)
+                time.sleep(2)
+                continue
             print("[PASS] Captura gráfica no negra: " + output)
             sys.exit(0)
         if "Error" in response:
@@ -64,7 +69,7 @@ while time.time() < deadline:
         time.sleep(1)
     except (OSError, TimeoutError):
         time.sleep(1)
-print("[FAIL] No se pudo capturar pantalla desde el monitor QEMU")
+print("[FAIL] No se obtuvo una captura gráfica no negra dentro del plazo de espera")
 sys.exit(1)
 PY
 }
@@ -180,8 +185,12 @@ PYMON
   # The user-facing failure was a blank desktop. A session marker alone
   # does not prove that the graphical desktop is actually visible. Require a
   # non-black post-login screenshot before declaring the ISO validated.
-  if ! capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" 2>&1 | tee "$LOG_DIR/$mode-desktop-capture.log"; then
-    echo "[FAIL] QEMU $mode llegó a Openbox, pero la pantalla del escritorio no es visible" >&2
+  if ! capture_screen "$monitor" "$LOG_DIR/$mode-openbox-desktop.ppm" wait-visible 2>&1 | tee "$LOG_DIR/$mode-desktop-capture.log"; then
+    echo "[FAIL] QEMU $mode llegó a Openbox, pero la pantalla siguió negra tras 90 segundos" >&2
+    echo "----- EVIDENCIA GRÁFICA / LIGHTDM / XORG -----" >&2
+    grep -Ein 'ALPHA BOOT DIAGNOSTICS|Xorg|lightdm|openbox|pcmanfm|tint2|error|failed|\\(EE\\)' "$log" | tail -n 220 >&2 || true
+    echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
+    tail -n 160 "$log" >&2 || true
     stop_qemu
     return 1
   fi
