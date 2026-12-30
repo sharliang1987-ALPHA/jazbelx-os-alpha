@@ -163,6 +163,33 @@ PYMON
     return 1
   fi
   echo "[PASS] QEMU $mode confirmó ALPHA_OS_OPENBOX_SESSION_READY en el journal serie"
+  # The desktop marker proves PCManFM/tint2 windows were mapped before
+  # Assistant. The Assistant marker proves its own window became visible.
+  desktop_visible=0
+  assistant_visible=0
+  for attempt in $(seq 1 30); do
+    if grep -Fq 'ALPHA_OS_DESKTOP_NOT_VISIBLE' "$log"; then
+      echo "[FAIL] QEMU $mode: PCManFM/tint2 no llegaron a ventanas visibles" >&2
+      stop_qemu
+      return 1
+    fi
+    if grep -Fq 'ALPHA_ASSISTANT_WINDOW_NOT_VISIBLE' "$log"; then
+      echo "[FAIL] QEMU $mode: ALPHA ASSISTANT no llegó a mostrarse" >&2
+      stop_qemu
+      return 1
+    fi
+    grep -Fq 'ALPHA_OS_DESKTOP_VISIBLE' "$log" && desktop_visible=1
+    grep -Fq 'ALPHA_ASSISTANT_WINDOW_VISIBLE' "$log" && assistant_visible=1
+    if (( desktop_visible == 1 && assistant_visible == 1 )); then break; fi
+    sleep 1
+  done
+  if (( desktop_visible == 0 || assistant_visible == 0 )); then
+    echo "[FAIL] QEMU $mode no confirmó escritorio visible y ventana de ALPHA ASSISTANT" >&2
+    grep -Ein 'ALPHA_OS_DESKTOP|ALPHA_ASSISTANT_WINDOW' "$log" | tail -n 80 >&2 || true
+    stop_qemu
+    return 1
+  fi
+  echo "[PASS] QEMU $mode confirmó escritorio visible antes de ALPHA ASSISTANT"
   live_media_ready=0
   for attempt in $(seq 1 30); do
     if grep -Fq 'ALPHA_LIVE_MEDIA_SQUASHFS_READY' "$log"; then
