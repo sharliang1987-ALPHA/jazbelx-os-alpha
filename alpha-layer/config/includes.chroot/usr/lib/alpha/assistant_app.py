@@ -66,6 +66,7 @@ class AlphaAssistant:
         self.model_box.pack(side="left", padx=8)
         self.model_box.bind("<<ComboboxSelected>>", self._select_model)
         ttk.Button(controls, text="Comprobar Jan", command=self.refresh_models).pack(side="left")
+        ttk.Button(controls, text="Diagnóstico del sistema", command=self.run_diagnostics).pack(side="left", padx=(8, 0))
         memory_installed = Path("/usr/bin/alpha-memory").is_file() and os.access("/usr/bin/alpha-memory", os.X_OK)
         self.memory_var = tk.BooleanVar(value=False)
         self.memory_toggle = ttk.Checkbutton(controls, text="Consultar registros ALPHA MEMORY", variable=self.memory_var)
@@ -88,6 +89,31 @@ class AlphaAssistant:
         ttk.Button(compose, text="Enviar", command=self.send).pack(side="left", padx=(8, 0))
         ttk.Label(self.root, text="Memoria continua activa: Alpha conserva conversaciones y operaciones; cada semana comprime el historial en archivos verificables.",
                   padding=(12, 0, 12, 10), foreground="#aab8ce").pack(anchor="w")
+
+    def run_diagnostics(self):
+        self.status.configure(text="● Ejecutando diagnóstico local…", foreground="#ffbf69")
+        self._append("SISTEMA", "Recopilando estado del equipo, almacenamiento, memoria, red, servicios y sesión gráfica. No se modifica el sistema.")
+        def worker():
+            try:
+                import subprocess
+                result = subprocess.run(
+                    ["/usr/bin/python3", "/usr/lib/alpha/system_diagnostics.py"],
+                    capture_output=True, text=True, timeout=45, check=False,
+                )
+                report = result.stdout.strip() or result.stderr.strip() or "El diagnóstico no produjo salida."
+                self.root.after(0, lambda: self._diagnostics_ready(report, result.returncode))
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                self.root.after(0, lambda: self._diagnostics_ready(f"No se pudo completar el diagnóstico: {exc}", 1))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _diagnostics_ready(self, report, returncode):
+        self._append("INFORME DE GUARDIAN", report)
+        if returncode == 0:
+            self.status.configure(text="● Diagnóstico completado", foreground="#5eead4")
+            log_activity("Diagnóstico local completado", "success")
+        else:
+            self.status.configure(text="● Diagnóstico con incidencias", foreground="#ffbf69")
+            log_activity("Diagnóstico local con incidencias", "warning")
 
     def open_memory(self):
         MemoryWindow(self.root)
