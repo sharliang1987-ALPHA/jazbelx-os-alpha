@@ -26,7 +26,7 @@ checks = {
     "Guardian checks the X socket and responds to the display": '"/tmp/.X11-unix/X$display_number"' in guardian and 'xset -display "$DISPLAY" q' in guardian,
     "Guardian detects missing PCManFM desktop by process arguments": 'pgrep -a -u "$USER_ID" -x pcmanfm' in guardian and "grep -F -- '--desktop'" in guardian,
     "Guardian restores PCManFM with alpha profile": "pcmanfm --desktop --profile=alpha" in guardian,
-    "Guardian detects and restores tint2 with ALPHA configuration": "panel_running()" in guardian and "REPAIR: tint2 missing; restarting" in guardian and "tint2 -c /etc/xdg/tint2/tint2rc" in guardian,
+    "Guardian detects and restores tint2 with ALPHA configuration": "panel_running()" in guardian and "REPAIR: tint2 missing; restarting" in guardian and 'tint2 -c "$TINT2_CONFIG"' in guardian,
     "Guardian records desktop recovery outcomes": "OK: PCManFM desktop recovered" in guardian and "FAIL: PCManFM desktop did not remain running" in guardian,
     "Guardian records panel recovery outcomes": "OK: tint2 recovered" in guardian and "FAIL: tint2 did not remain running" in guardian,
     "Guardian supervises and recovers ALPHA Assistant": "assistant_running()" in guardian and "start_assistant" in guardian and "REPAIR: ALPHA ASSISTANT missing; starting" in guardian,
