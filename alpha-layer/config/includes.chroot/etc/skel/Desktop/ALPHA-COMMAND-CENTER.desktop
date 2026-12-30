@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ALPHA COMMAND CENTER
+Comment=Centro de control de ALPHA OS
+Exec=/usr/bin/python3 /usr/lib/alpha/command_center.py
+Icon=alpha-mark
+Terminal=false
+Categories=System;Utility;
+StartupNotify=true

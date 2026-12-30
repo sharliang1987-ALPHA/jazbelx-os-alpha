@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ALPHA ASSISTANT
+Comment=Iniciar ALPHA ASSISTANT y el núcleo ALPHA AGENT
+Exec=alpha-assistant
+Icon=alpha-mark
+Terminal=false
+Categories=Utility;Chat;
+StartupNotify=true

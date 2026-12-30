@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ALPHA SYSTEM MANAGER
+Comment=Administrar y consultar el estado del sistema
+Exec=/usr/bin/python3 /usr/lib/alpha/system_manager_ui.py
+Icon=alpha-mark
+Terminal=false
+Categories=System;Settings;
+StartupNotify=true

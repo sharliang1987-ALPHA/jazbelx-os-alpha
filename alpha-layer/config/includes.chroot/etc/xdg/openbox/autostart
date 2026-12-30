@@ -1,19 +1,39 @@
 # ALPHA OS desktop session
-if command -v feh >/dev/null 2>&1; then
+# Seed the per-user PCManFM profile and real desktop launchers on first login.
+mkdir -p "$HOME/.config/pcmanfm/alpha" "$HOME/Desktop"
+if [ ! -s "$HOME/.config/pcmanfm/alpha/pcmanfm.conf" ] && [ -r /etc/skel/.config/pcmanfm/alpha/pcmanfm.conf ]; then
+  cp /etc/skel/.config/pcmanfm/alpha/pcmanfm.conf "$HOME/.config/pcmanfm/alpha/pcmanfm.conf"
+fi
+for launcher in ALPHA-ASSISTANT.desktop ALPHA-SYSTEM-MANAGER.desktop ALPHA-COMMAND-CENTER.desktop; do
+  if [ ! -e "$HOME/Desktop/$launcher" ] && [ -r "/etc/skel/Desktop/$launcher" ]; then
+    cp "/etc/skel/Desktop/$launcher" "$HOME/Desktop/$launcher"
+  fi
+done
+chmod +x "$HOME"/Desktop/ALPHA-*.desktop 2>/dev/null || true
+
+if command -v feh >/dev/null 2>&1 && [ -r /usr/share/backgrounds/alpha-os-wallpaper.png ]; then
   feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png &
 fi
 if command -v nm-applet >/dev/null 2>&1; then
   nm-applet &
 fi
-if command -v tint2 >/dev/null 2>&1; then
-  tint2 &
+if command -v pcmanfm >/dev/null 2>&1; then
+  pcmanfm --desktop --profile=alpha >/tmp/alpha-pcmanfm-desktop.log 2>&1 &
 fi
-# PolicyKit authentication agent for Openbox (pkexec approval dialogs).
+if command -v tint2 >/dev/null 2>&1; then
+  tint2 -c /etc/xdg/tint2/tint2rc >/tmp/alpha-tint2.log 2>&1 &
+fi
+# Launch the actual ALPHA ASSISTANT interface at login; it starts ALPHA AGENT
+# locally when a model is selected and the first request is sent.
+if command -v alpha-assistant >/dev/null 2>&1; then
+  alpha-assistant >/tmp/alpha-assistant.log 2>&1 &
+fi
+# Guardian supervises the desktop from inside this real X session.
+/bin/sh /usr/local/libexec/alpha-desktop-guardian >/tmp/alpha-desktop-guardian.log 2>&1 &
 if command -v lxpolkit >/dev/null 2>&1; then
   lxpolkit &
 fi
 
-# CI evidence: Openbox actually executed its desktop autostart.
 if [ -r /run/live/medium/live/filesystem.squashfs ]; then
   logger -t alpha-os-live-media "ALPHA_LIVE_MEDIA_SQUASHFS_READY"
 else

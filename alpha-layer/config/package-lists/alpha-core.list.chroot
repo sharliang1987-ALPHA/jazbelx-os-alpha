@@ -3,6 +3,7 @@ plymouth-themes
 lightdm
 lightdm-gtk-greeter
 openbox
+pcmanfm
 tint2
 rofi
 network-manager
@@ -13,6 +14,7 @@ wireplumber
 fonts-dejavu-core
 fonts-noto-core
 xdg-utils
+xdg-user-dirs
 feh
 user-setup
 # Target-system account elevation and bootloader/cryptographic support.
