@@ -32,7 +32,7 @@ checks = {
     "Guardian records panel recovery outcomes": "OK: tint2 recovered" in guardian and "FAIL: tint2 did not remain running" in guardian,
     "Guardian supervises and recovers ALPHA Assistant": "assistant_running()" in guardian and "start_assistant" in guardian and "REPAIR: ALPHA ASSISTANT missing; starting" in guardian,
     "Guardian retries periodically": "sleep 5" in guardian,
-    "Xvfb test launches the real Openbox autostart integration": "openbox >\"$LOG_DIR/openbox.log\" &" in session_test and 'etc/xdg/openbox/autostart' in session_test,
+    "Xvfb test launches the real Openbox autostart integration": "openbox-session >\"$LOG_DIR/openbox-session.log\" &" in session_test and 'etc/xdg/openbox/autostart' in session_test,
     "Xvfb test verifies mapped X11 desktop and panel windows": "xwininfo -root -tree" in session_test and "wait_for_visible_windows" in session_test,
     "Xvfb test verifies Guardian restores visible windows after process loss": "Guardian restauró ventanas visibles" in session_test,
 }
