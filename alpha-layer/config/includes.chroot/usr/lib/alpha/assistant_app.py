@@ -13,6 +13,7 @@ from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
 from agent_runtime import AgentRuntime, AgentRuntimeError
 from memory_window import MemoryWindow
 from activity_log import record_event
+from system_control import DesktopController, GuardianController
 
 
 def log_activity(message: str, severity: str = "info") -> None:
@@ -41,12 +42,16 @@ class AlphaAssistant:
         self.root.configure(bg="#101522")
         self.client = JanClient(load_endpoint())
         self.agent = AgentRuntime(self.client.base_url)
+        self.guardian = GuardianController()
+        self.desktop = DesktopController()
         self.model_id = ""
         self._build()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         log_activity("Interfaz de Alpha Assistant iniciada")
         self._append("ALPHA", "Estoy listo. Conecta el motor local y selecciona un modelo. Al enviar tu primer mensaje iniciaré el núcleo ALPHA AGENT de forma local.")
         self.refresh_models()
+        self.root.after(1200, self.wake_guardian)
+        self.root.after(15000, self._guardian_watchdog)
 
     def _build(self):
         style = ttk.Style()
@@ -74,6 +79,16 @@ class AlphaAssistant:
         if not memory_installed:
             self.memory_toggle.configure(state="disabled")
         ttk.Button(controls, text="ALPHA MEMORY", command=self.open_memory).pack(side="left", padx=(8, 0))
+        system_controls = ttk.Frame(self.root, padding=(12, 0, 12, 8))
+        system_controls.pack(fill="x")
+        self.guardian_status = ttk.Label(system_controls, text="Guardian: comprobando…", foreground="#ffbf69")
+        self.guardian_status.pack(side="left", padx=(0, 12))
+        self.guardian_check_button = ttk.Button(system_controls, text="Comprobar Guardian", command=self.check_guardian)
+        self.guardian_check_button.pack(side="left")
+        self.guardian_wake_button = ttk.Button(system_controls, text="Despertar Guardian", command=self.wake_guardian)
+        self.guardian_wake_button.pack(side="left", padx=(8, 0))
+        ttk.Button(system_controls, text="Reiniciar barra", command=lambda: self.recover_desktop_component("tint2")).pack(side="left", padx=(8, 0))
+        ttk.Button(system_controls, text="Recuperar escritorio", command=lambda: self.recover_desktop_component("pcmanfm")).pack(side="left", padx=(8, 0))
         self.github_button = ttk.Button(controls, text="Importar GitHub", command=self.import_github_repository)
         self.github_button.pack(side="left", padx=(8, 0))
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff", insertbackground="white",
@@ -89,6 +104,68 @@ class AlphaAssistant:
         ttk.Button(compose, text="Enviar", command=self.send).pack(side="left", padx=(8, 0))
         ttk.Label(self.root, text="Memoria continua activa: Alpha conserva conversaciones y operaciones; cada semana comprime el historial en archivos verificables.",
                   padding=(12, 0, 12, 10), foreground="#aab8ce").pack(anchor="w")
+
+    def _guardian_watchdog(self):
+        self.check_guardian(auto_wake=True)
+        self.root.after(15000, self._guardian_watchdog)
+
+    def check_guardian(self, auto_wake=False):
+        def worker():
+            result = self.guardian.status()
+            self.root.after(0, lambda: self._guardian_status_ready(result, auto_wake))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _guardian_status_ready(self, result, auto_wake=False):
+        if result.get("running"):
+            pids = ", ".join(map(str, result.get("pids", [])))
+            self.guardian_status.configure(text=f"Guardian: activo (PID {pids})", foreground="#5eead4")
+            if not auto_wake:
+                self._append("GUARDIAN", "Guardian está activo. No se inició otra instancia.")
+            return
+        self.guardian_status.configure(text="Guardian: detenido", foreground="#ffbf69")
+        if auto_wake:
+            self.wake_guardian()
+        else:
+            self._append("GUARDIAN", "Guardian no está ejecutándose.")
+
+    def wake_guardian(self):
+        self.guardian_wake_button.configure(state="disabled")
+        self.guardian_status.configure(text="Guardian: intentando iniciar…", foreground="#ffbf69")
+        def worker():
+            result = self.guardian.ensure_running()
+            self.root.after(0, lambda: self._guardian_wake_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _guardian_wake_ready(self, result):
+        self.guardian_wake_button.configure(state="normal")
+        if result.get("running"):
+            self.guardian_status.configure(text="Guardian: activo", foreground="#5eead4")
+            log_activity("Guardian verificado activo: " + result.get("state", "unknown"), "success")
+        else:
+            self.guardian_status.configure(text="Guardian: " + result.get("state", "error"), foreground="#ff6b6b")
+            log_activity("Guardian no pudo iniciarse: " + result.get("state", "unknown"), "warning")
+        self._append("GUARDIAN", result.get("message", "No se recibió un resultado del controlador."))
+
+    def recover_desktop_component(self, component):
+        label = "barra tint2" if component == "tint2" else "escritorio PCManFM"
+        if not messagebox.askyesno("Recuperación del escritorio",
+            f"¿Confirmas reiniciar {label}? Las ventanas abiertas de ese componente pueden cerrarse.",
+            parent=self.root):
+            return
+        self.status.configure(text=f"● Recuperando {label}…", foreground="#ffbf69")
+        def worker():
+            result = self.desktop.restart_component(component)
+            self.root.after(0, lambda: self._desktop_recovery_ready(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _desktop_recovery_ready(self, result):
+        if result.get("state") == "requested":
+            self.status.configure(text="● Reinicio solicitado; falta verificar visibilidad", foreground="#ffbf69")
+        else:
+            self.status.configure(text="● Recuperación fallida", foreground="#ff6b6b")
+        self._append("RECUPERACIÓN", result.get("message", "Sin resultado."))
+        log_activity("Recuperación de escritorio " + result.get("state", "unknown"),
+                     "success" if result.get("state") == "requested" else "warning")
 
     def run_diagnostics(self):
         self.status.configure(text="● Ejecutando diagnóstico local…", foreground="#ffbf69")
