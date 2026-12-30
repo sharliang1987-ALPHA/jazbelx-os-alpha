@@ -72,6 +72,7 @@ print("[PASS] La prueba gráfica espera el renderizado del escritorio y no falla
 if "validate-efi-pe.py" not in qemu_test:
     fail("La prueba QEMU no utiliza el validador PE EFI independiente")
 print("[PASS] QEMU delega la validación PE EFI al validador probado")
+workflow = WORKFLOW.read_text(encoding="utf-8")
 if "/boot/grub/fonts/unicode.pf2" not in qemu_test:
     fail("La prueba QEMU no verifica la fuente Unicode en la ruta requerida por GRUB UEFI")
 if "includes.binary/boot/grub/fonts/unicode.pf2" not in workflow:
