@@ -25,6 +25,28 @@ if command -v tint2 >/dev/null 2>&1; then
   tint2 -c /etc/xdg/tint2/tint2rc >/tmp/alpha-tint2.log 2>&1 &
 fi
 
+# xwininfo -root -tree lists child windows even when they are unmapped.
+# Require each matching window to report Map State: IsViewable.
+x11_window_visible() {
+  pattern="$1"
+  command -v xwininfo >/dev/null 2>&1 || return 1
+  tree="$(xwininfo -root -tree 2>/dev/null || true)"
+  while IFS= read -r line; do
+    id="$(printf '%s\\n' "$line" | awk '{print $1}')"
+    case "$id" in
+      0x*)
+        if printf '%s\\n' "$line" | grep -qi -- "$pattern"; then
+          info="$(xwininfo -id "$id" 2>/dev/null || true)"
+          if printf '%s\\n' "$info" | grep -q 'Map State: IsViewable'; then return 0; fi
+        fi
+        ;;
+    esac
+  done <<EOF
+$tree
+EOF
+  return 1
+}
+
 desktop_visible=0
 if command -v xwininfo >/dev/null 2>&1; then
   for attempt in $(seq 1 45); do
