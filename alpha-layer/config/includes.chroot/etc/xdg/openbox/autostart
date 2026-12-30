@@ -30,20 +30,15 @@ fi
 x11_window_visible() {
   pattern="$1"
   command -v xwininfo >/dev/null 2>&1 || return 1
-  tree="$(timeout 2s xwininfo -root -tree 2>/dev/null || true)"
-  while IFS= read -r line; do
-    id="$(printf '%s\n' "$line" | awk '{print $1}')"
-    case "$id" in
-      0x*)
-        if printf '%s\n' "$line" | grep -qi -- "$pattern"; then
-          info="$(timeout 2s xwininfo -id "$id" 2>/dev/null || true)"
-          if printf '%s\n' "$info" | grep -q 'Map State: IsViewable'; then return 0; fi
-        fi
-        ;;
-    esac
-  done <<EOF
-$tree
-EOF
+  tree="$(timeout 1s xwininfo -root -tree 2>/dev/null || true)"
+  id="$(printf '%s\n' "$tree" | awk -v pattern="$pattern" 'tolower($0) ~ tolower(pattern) {print $1; exit}')"
+  case "$id" in
+    0x*)
+      info="$(timeout 1s xwininfo -id "$id" 2>/dev/null || true)"
+      printf '%s\n' "$info" | grep -q 'Map State: IsViewable'
+      return $?
+      ;;
+  esac
   return 1
 }
 
@@ -82,7 +77,7 @@ if command -v alpha-assistant >/dev/null 2>&1; then
   (
     assistant_visible=0
     if command -v xwininfo >/dev/null 2>&1; then
-      for attempt in $(seq 1 90); do
+      for attempt in $(seq 1 45); do
         if x11_window_visible 'ALPHA ASSISTANT'; then
           assistant_visible=1
           break
