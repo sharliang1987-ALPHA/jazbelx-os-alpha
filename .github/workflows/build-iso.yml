@@ -325,6 +325,7 @@ jobs:
           set -euo pipefail
           bash -n scripts/build-iso.sh
           bash -n scripts/sync-desktop.sh
+          bash -n "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh"
           /bin/sh -n build/auto/config
           /bin/sh -n build/auto/build
           /bin/sh -n build/auto/clean
