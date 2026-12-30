@@ -8,6 +8,7 @@ desktop_running() {
   pgrep -a -u "$USER_ID" -x pcmanfm 2>/dev/null | grep -F -- '--desktop' >/dev/null
 }
 panel_running() { pgrep -u "$USER_ID" -x tint2 >/dev/null 2>&1; }
+assistant_running() { pgrep -a -u "$USER_ID" -f "[/]usr/lib/alpha/assistant_app.py" >/dev/null 2>&1; }
 display_ready() {
   [ -n "${DISPLAY:-}" ] || return 1
   case "$DISPLAY" in
@@ -34,11 +35,20 @@ start_panel() {
     if panel_running; then log "OK: tint2 recovered"; else log "FAIL: tint2 did not remain running"; fi
   fi
 }
+start_assistant() {
+  if command -v alpha-assistant >/dev/null 2>&1 && ! assistant_running; then
+    log "REPAIR: ALPHA ASSISTANT missing; starting"
+    alpha-assistant >>/tmp/alpha-assistant.log 2>&1 &
+    sleep 2
+    if assistant_running; then log "OK: ALPHA ASSISTANT recovered"; else log "FAIL: ALPHA ASSISTANT did not remain running"; fi
+  fi
+}
 log "START: Guardian attached to DISPLAY=${DISPLAY:-unset}"
 while :; do
   if display_ready; then
     start_desktop
     start_panel
+    start_assistant
   else
     log "WAIT: X display unavailable; recovery deferred"
   fi
