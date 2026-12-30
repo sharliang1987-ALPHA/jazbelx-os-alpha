@@ -123,29 +123,42 @@ run_boot() {
     echo "--- Archivos de diagnóstico disponibles ---" >&2
     ls -lh "$LOG_DIR/$mode".* "$LOG_DIR/$mode-"*.ppm 2>/dev/null >&2 || true
   }
-  # Do not make a screenshot of the firmware/GRUB menu a boot prerequisite.
-  # QEMU's SDL framebuffer can remain black briefly under Xvfb even while the
-  # virtual machine is running normally. Send ENTER through the monitor first;
-  # validate the real LightDM/Openbox session and its visible desktop below.
-  sleep 3
+  # Allow firmware time to enumerate the ISO before sending a key. A blind
+  # 3-second ENTER can race OVMF's boot manager and obscure the actual failure.
+  # Keep both pre- and post-key screenshots as diagnostics; neither is a pass
+  # condition because a non-black frame may still be firmware or GRUB.
+  sleep 8
   if kill -0 "$qemu_pid" 2>/dev/null; then
-    echo "[INFO] Enviando ENTER al menú de arranque $mode (captura inicial informativa)"
+    capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm" ||
+      echo "[WARN] QEMU $mode no entregó captura pre-ENTER; se conservarán serial/debugcon/trace."
+    echo "[INFO] Enviando ENTER al menú de arranque $mode tras esperar la inicialización del firmware"
     python3 - "$monitor" <<'PYMON'
 import socket, sys, time
 path = sys.argv[1]
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.settimeout(3)
-s.connect(path)
-try: s.recv(4096)
-except socket.timeout: pass
-s.sendall(b"sendkey ret\n")
-time.sleep(0.2)
-try: print(s.recv(4096).decode(errors="replace").strip())
-except socket.timeout: pass
-s.close()
+deadline = time.time() + 20
+last_error = None
+while time.time() < deadline:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(3)
+    try:
+        s.connect(path)
+        try: s.recv(4096)
+        except socket.timeout: pass
+        s.sendall(b"sendkey ret\\n")
+        time.sleep(0.2)
+        try: print(s.recv(4096).decode(errors="replace").strip())
+        except socket.timeout: pass
+        s.close()
+        break
+    except OSError as exc:
+        last_error = exc
+        s.close()
+        time.sleep(0.5)
+else:
+    raise SystemExit(f"No se pudo conectar al monitor QEMU para enviar ENTER: {last_error}")
 PYMON
-    capture_screen "$monitor" "$LOG_DIR/$mode-before-key.ppm" wait-visible ||
-      echo "[WARN] QEMU $mode no entregó captura inicial; se continuará con validación de arranque real."
+    capture_screen "$monitor" "$LOG_DIR/$mode-after-key.ppm" ||
+      echo "[WARN] QEMU $mode no entregó captura post-ENTER; se continuará con validación de arranque real."
   fi
   echo "[INFO] Validación visual activa: capturas PPM del monitor QEMU; no depende del journal serial."
   # Wait for LightDM's actual systemd start marker on the guest serial log.
