@@ -3,6 +3,7 @@
 set -u
 LOG_TAG="alpha-desktop-guardian"
 USER_ID="$(id -u)"
+TINT2_CONFIG="${ALPHA_TINT2_CONFIG:-/etc/xdg/tint2/tint2rc}"
 log() { logger -t "$LOG_TAG" -- "$1" 2>/dev/null || true; }
 desktop_running() {
   pgrep -a -u "$USER_ID" -x pcmanfm 2>/dev/null | grep -F -- '--desktop' >/dev/null
@@ -30,7 +31,7 @@ start_desktop() {
 start_panel() {
   if ! panel_running; then
     log "REPAIR: tint2 missing; restarting"
-    tint2 -c /etc/xdg/tint2/tint2rc >>/tmp/alpha-tint2.log 2>&1 &
+    tint2 -c "$TINT2_CONFIG" >>/tmp/alpha-tint2.log 2>&1 &
     sleep 1
     if panel_running; then log "OK: tint2 recovered"; else log "FAIL: tint2 did not remain running"; fi
   fi
