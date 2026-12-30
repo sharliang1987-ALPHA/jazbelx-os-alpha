@@ -108,6 +108,21 @@ run_boot() {
     kill -- "-$qemu_pid" 2>/dev/null || kill "$qemu_pid" 2>/dev/null || true
     wait "$qemu_pid" 2>/dev/null || true
   }
+  dump_boot_diagnostics() {
+    echo "===== DIAGNÓSTICO QEMU $mode =====" >&2
+    echo "--- Estado de procesos QEMU ---" >&2
+    ps -o pid,ppid,stat,etime,args -p "$qemu_pid" >&2 || true
+    echo "--- Marcadores y errores del arranque ---" >&2
+    grep -Ein 'ALPHA_|Traceback|TclError|ImportError|ModuleNotFoundError|Exception|Error:|failed|fatal|segfault|killed process' "$log" | tail -n 240 >&2 || true
+    echo "--- Últimas 300 líneas seriales ---" >&2
+    tail -n 300 "$log" >&2 || true
+    echo "--- Últimas 100 líneas debugcon ---" >&2
+    tail -n 100 "$debug" >&2 || true
+    echo "--- Últimas 100 líneas de traza QEMU ---" >&2
+    tail -n 100 "$trace" >&2 || true
+    echo "--- Archivos de diagnóstico disponibles ---" >&2
+    ls -lh "$LOG_DIR/$mode".* "$LOG_DIR/$mode-"*.ppm 2>/dev/null >&2 || true
+  }
   # Do not make a screenshot of the firmware/GRUB menu a boot prerequisite.
   # QEMU's SDL framebuffer can remain black briefly under Xvfb even while the
   # virtual machine is running normally. Send ENTER through the monitor first;
@@ -148,6 +163,7 @@ PYMON
     echo "[FAIL] QEMU $mode no registró el inicio real de lightdm.service" >&2
     echo "----- ÚLTIMAS 200 LÍNEAS SERIAL -----" >&2
     tail -n 200 "$log" >&2 || true
+    dump_boot_diagnostics
     stop_qemu
     return 1
   fi
@@ -167,6 +183,7 @@ PYMON
     echo "[FAIL] QEMU $mode no confirmó el inicio real de la sesión Openbox del usuario Live" >&2
     echo "----- EVIDENCIA LIGHTDM / OPENBOX -----" >&2
     grep -Ein 'lightdm|openbox|Xorg|session|authentication|failed|error' "$log" | tail -n 180 >&2 || true
+    dump_boot_diagnostics
     stop_qemu
     return 1
   fi
@@ -194,6 +211,7 @@ PYMON
   if (( desktop_visible == 0 || assistant_visible == 0 )); then
     echo "[FAIL] QEMU $mode no confirmó escritorio visible y ventana de ALPHA ASSISTANT" >&2
     grep -Ein 'ALPHA_OS_DESKTOP|ALPHA_ASSISTANT_WINDOW' "$log" | tail -n 80 >&2 || true
+    dump_boot_diagnostics
     stop_qemu
     return 1
   fi
@@ -213,6 +231,7 @@ PYMON
   if (( live_media_ready == 0 )); then
     echo "[FAIL] QEMU $mode no confirmó /run/live/medium/live/filesystem.squashfs" >&2
     grep -Ein 'ALPHA_LIVE_MEDIA|live/medium|filesystem.squashfs' "$log" | tail -n 80 >&2 || true
+    dump_boot_diagnostics
     stop_qemu
     return 1
   fi
@@ -226,6 +245,7 @@ PYMON
     grep -Ein 'ALPHA BOOT DIAGNOSTICS|Xorg|lightdm|openbox|pcmanfm|tint2|error|failed|\\(EE\\)' "$log" | tail -n 220 >&2 || true
     echo "----- ÚLTIMAS 160 LÍNEAS SERIAL -----" >&2
     tail -n 160 "$log" >&2 || true
+    dump_boot_diagnostics
     stop_qemu
     return 1
   fi
