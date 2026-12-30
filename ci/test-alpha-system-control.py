@@ -40,6 +40,11 @@ class LocalCommandRoutingTests(unittest.TestCase):
         self.assertEqual(module.classify_system_command("Reinicia NetworkManager"), "restart_network_manager")
 
 
+    def test_routes_system_overview_without_model(self):
+        self.assertEqual(module.classify_system_command("Dame un resumen del sistema"), "system_overview")
+        self.assertEqual(module.classify_system_command("Revisa el estado general del equipo"), "system_overview")
+
+
 class AlphaToolLauncherTests(unittest.TestCase):
     def test_only_registered_tools_can_be_opened(self):
         controller = module.DesktopController(tool_paths={})
@@ -50,6 +55,26 @@ class AlphaToolLauncherTests(unittest.TestCase):
         controller = module.DesktopController(tool_paths={"system_manager": ("/missing/tool.py", "system manager")})
         result = controller.open_alpha_tool("system_manager")
         self.assertEqual(result["state"], "missing")
+
+    def test_system_overview_uses_fixed_read_only_commands(self):
+        calls = []
+        def runner(command, **kwargs):
+            calls.append(command)
+            output = "header\\n" + "\\n".join(f"process-{i}" for i in range(12))
+            return type("Result", (), {"returncode": 0, "stdout": output, "stderr": ""})()
+        result = module.DesktopController(runner=runner).system_overview()
+        self.assertEqual(result["state"], "read")
+        self.assertEqual(len(calls), 5)
+        self.assertIn(["/usr/bin/systemctl", "--no-pager", "--plain", "--failed"], calls)
+        self.assertEqual(len(result["details"]["top_processes"]["output"].splitlines()), 9)
+        self.assertTrue(all(item["available"] for item in result["details"].values()))
+
+    def test_system_overview_reports_missing_tools_without_crashing(self):
+        def runner(command, **kwargs):
+            raise FileNotFoundError(command[0])
+        result = module.DesktopController(runner=runner).system_overview()
+        self.assertEqual(result["state"], "read")
+        self.assertTrue(all(not item["available"] for item in result["details"].values()))
 
     def test_network_status_uses_only_fixed_read_commands(self):
         calls = []
