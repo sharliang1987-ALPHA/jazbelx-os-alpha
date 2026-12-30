@@ -1,1 +1,1 @@
-Controlled ISO rebuild: publish through GitHub Release assets, bypass Actions artifact quota, and require visible post-login desktop screenshots in BIOS and UEFI QEMU. Request 2026-12-30T2.
+Controlled ISO rebuild: validate LightDM autologin diagnostics, preserve Xorg evidence, and require visible post-login desktop screenshots in BIOS and UEFI QEMU. Request 2026-12-30T3.
