@@ -13,7 +13,7 @@ from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
 from agent_runtime import AgentRuntime, AgentRuntimeError
 from memory_window import MemoryWindow
 from activity_log import record_event
-from system_control import DesktopController, GuardianController
+from system_control import DesktopController, GuardianController, classify_system_command
 
 
 def log_activity(message: str, severity: str = "info") -> None:
@@ -132,7 +132,11 @@ class AlphaAssistant:
         self.guardian_wake_button.configure(state="disabled")
         self.guardian_status.configure(text="Guardian: intentando iniciar…", foreground="#ffbf69")
         def worker():
-            result = self.guardian.ensure_running()
+            try:
+                result = self.guardian.ensure_running()
+            except (OSError, RuntimeError) as exc:
+                result = {"state": "start_failed", "running": False,
+                          "message": f"No se pudo comprobar o iniciar Guardian: {exc}"}
             self.root.after(0, lambda: self._guardian_wake_ready(result))
         threading.Thread(target=worker, daemon=True).start()
 
@@ -316,11 +320,26 @@ class AlphaAssistant:
         prompt = self.entry.get("1.0", "end").strip()
         if not prompt:
             return
-        if not self.model_id:
-            messagebox.showinfo("ALPHA ASSISTANT", "No hay un modelo disponible. Abre Jan, carga un modelo e inicia la API local.")
+        intent = classify_system_command(prompt)
+        if intent is None and not self.model_id:
+            messagebox.showinfo("ALPHA ASSISTANT", "El motor de razonamiento no está disponible. Los comandos locales de Guardian, diagnóstico y recuperación siguen disponibles.")
             return
         self.entry.delete("1.0", "end")
         self._append("TÚ", prompt)
+        if intent:
+            log_activity("Comando local de sistema solicitado: " + intent)
+            self._append("ALPHA", "Voy a ejecutar una operación local permitida: " + intent.replace("_", " ") + ".")
+            if intent == "guardian_check":
+                self.check_guardian()
+            elif intent == "guardian_wake":
+                self.wake_guardian()
+            elif intent == "system_diagnostics":
+                self.run_diagnostics()
+            elif intent == "restart_tint2":
+                self.recover_desktop_component("tint2")
+            elif intent == "restart_pcmanfm":
+                self.recover_desktop_component("pcmanfm")
+            return
         log_activity("Solicitud enviada a ALPHA AGENT; contenido omitido por privacidad")
         self.status.configure(text="● ALPHA AGENT pensando…", foreground="#ffbf69")
         self._append("ALPHA", "Iniciando núcleo y procesando solicitud…")
