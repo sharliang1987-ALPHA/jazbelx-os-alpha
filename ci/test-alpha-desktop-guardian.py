@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression checks for ALPHA live desktop startup and Guardian recovery."""
 from pathlib import Path
+import ast
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,8 +15,18 @@ launcher_names = ("ALPHA-ASSISTANT.desktop", "ALPHA-SYSTEM-MANAGER.desktop", "AL
 launchers = {name: (OVERLAY / "etc/skel/Desktop" / name).read_text(encoding="utf-8") for name in launcher_names}
 session_test = (ROOT / "ci/test-alpha-desktop-session.sh").read_text(encoding="utf-8")
 qemu_test = (ROOT / "ci/test-iso-qemu.sh").read_text(encoding="utf-8")
+assistant_source = (OVERLAY / "usr/lib/alpha/assistant_app.py").read_text(encoding="utf-8")
+assistant_tree = ast.parse(assistant_source)
+deferred_exception_capture = []
+for node in ast.walk(assistant_tree):
+    if isinstance(node, ast.ExceptHandler) and node.name:
+        for child in ast.walk(node):
+            if isinstance(child, ast.Lambda):
+                if any(isinstance(name, ast.Name) and name.id == node.name for name in ast.walk(child)):
+                    deferred_exception_capture.append((node.lineno, child.lineno, node.name))
 
 checks = {
+    "Tkinter callbacks do not capture cleared exception variables": not deferred_exception_capture,
     "Openbox starts PCManFM desktop with alpha profile": "pcmanfm --desktop --profile=alpha" in autostart,
     "Openbox starts tint2 with the shipped panel configuration": "tint2 -c /etc/xdg/tint2/tint2rc" in autostart and "panel_items = LTSC" in tint2,
     "PCManFM starts in desktop-management mode with a dedicated profile": "pcmanfm --desktop --profile=alpha" in autostart and "[desktop]" in pcmanfm,
