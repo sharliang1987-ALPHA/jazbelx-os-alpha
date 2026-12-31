@@ -64,7 +64,7 @@ class TTSContractTests(unittest.TestCase):
                     )
 
     def test_accepts_bounded_audio_chunk(self):
-        chunk = AudioChunk("req-1", 0, b"\\x00\\x01", final=True)
+        chunk = AudioChunk("req-1", 0, b"\x00\x01", final=True)
         self.assertTrue(chunk.final)
 
     def test_rejects_empty_oversized_or_misordered_chunks(self):
