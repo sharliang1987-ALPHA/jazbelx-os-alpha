@@ -99,8 +99,17 @@ class AgentRuntime:
     def start(self, model_id: str = NATIVE_ENGINE_ID):
         if model_id != NATIVE_ENGINE_ID:
             raise AgentRuntimeError("Este build solo permite el motor nativo de ALPHA.")
-        if self._process is not None and self._process.poll() is None:
-            return
+        if self._process is not None and self._process.poll() is None and self._port is not None:
+            try:
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{self._port}/health/ready", timeout=0.5
+                ) as response:
+                    health = json.loads(response.read(4096).decode("utf-8"))
+                if isinstance(health, dict) and health.get("status") == "ready" and health.get("engine") == NATIVE_ENGINE_ID:
+                    self._write_runtime_status()
+                    return
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError, UnicodeError):
+                pass
         self.close()
         self._prepare_directories()
         token = self._load_token()
