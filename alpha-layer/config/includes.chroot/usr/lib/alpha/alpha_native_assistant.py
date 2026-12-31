@@ -34,6 +34,9 @@ class AlphaNativeAssistant:
         self.voice = None
         self.voice_enabled = False
         self.voice_starting = False
+        self.voice_recovery_attempts = 0
+        self.voice_recovery_scheduled = False
+        self.voice_user_stopping = False
         self._build()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self._append("ALPHA", "Iniciando el núcleo nativo de ALPHA. No se utiliza Jan ni un proveedor externo.")
@@ -156,15 +159,21 @@ class AlphaNativeAssistant:
         if self.voice_starting:
             return
         if self.voice_enabled and self.voice is not None:
+            self.voice_enabled = False
+            self.voice_user_stopping = True
             try:
                 self.voice.stop()
             except VoiceError as exc:
+                self.voice_enabled = True
+                self.voice_user_stopping = False
                 self._append("VOZ", str(exc))
                 self._set_status("● Voz finalizando con demora", "#ffbf69")
                 return
-            self.voice_enabled = False
             self.voice_button.configure(text="Activar voz", state="normal")
             self._set_status("● Voz desactivada", "#aab8ce")
+            self.voice_user_stopping = False
+            self.voice_recovery_attempts = 0
+            self.voice_recovery_scheduled = False
             return
         self.voice = AlphaVoice(
             on_command=lambda command: self.root.after(0, lambda: self._submit_voice_command(command)),
@@ -193,6 +202,9 @@ class AlphaNativeAssistant:
             self._set_status("● Voz no disponible", "#ffbf69")
             return
         self.voice_enabled = True
+        self.voice_recovery_attempts = 0
+        self.voice_recovery_scheduled = False
+        self.voice_user_stopping = False
         self.voice_button.configure(text="Desactivar voz", state="normal")
         self._set_status("● Voz activa", "#5eead4")
 
@@ -200,13 +212,70 @@ class AlphaNativeAssistant:
         try:
             if not self.root.winfo_exists():
                 return
-            failed = status.startswith(("Voz no disponible:", "Error de voz:", "Escucha detenida."))
-            if failed:
-                self.voice_enabled = False
-                self.voice_button.configure(text="Activar voz")
-            self._set_status("● " + status, "#5eead4" if "Escuchando" in status else "#ffbf69")
+            failed = status.startswith(("Error de voz:", "Escucha detenida."))
+            if failed and self.voice_enabled and not self.voice_user_stopping:
+                self._set_status("● Fallo de audio; Guardian solicita recuperación", "#ffbf69")
+                self._schedule_voice_recovery()
+                return
+            self._set_status("● " + status, "#5eead4" if "Escuchando" in status or "Micrófono listo" in status else "#ffbf69")
         except tk.TclError:
             return
+
+    def _schedule_voice_recovery(self):
+        if self.voice_recovery_scheduled or not self.voice_enabled or self.voice_user_stopping:
+            return
+        if self.voice_recovery_attempts >= 3:
+            self.voice_enabled = False
+            self.voice_button.configure(text="Activar voz", state="normal")
+            self._append("GUARDIAN", "La recuperación de voz agotó 3 intentos. La escucha quedó desactivada; vuelve a activarla después de revisar el micrófono.")
+            log_activity("ALPHA Voice recovery exhausted", "error")
+            return
+        delays = (2000, 5000, 10000)
+        delay = delays[self.voice_recovery_attempts]
+        self.voice_recovery_attempts += 1
+        self.voice_recovery_scheduled = True
+        self._append("GUARDIAN", f"Reintentando el servicio de voz ({self.voice_recovery_attempts}/3)…")
+        self.root.after(delay, self._restart_voice_worker)
+
+    def _restart_voice_worker(self):
+        self.voice_recovery_scheduled = False
+        if not self.voice_enabled or self.voice_user_stopping:
+            return
+        previous = self.voice
+        if previous is not None and previous.active:
+            self._schedule_voice_recovery()
+            return
+        self.voice = AlphaVoice(
+            on_command=lambda command: self.root.after(0, lambda: self._submit_voice_command(command)),
+            on_status=lambda status: self.root.after(0, lambda: self._voice_status(status)),
+        )
+
+        def worker():
+            try:
+                self.voice.start()
+                self.root.after(0, self._voice_recovery_finished, None)
+            except VoiceError as exc:
+                reason = str(exc)
+                self.root.after(0, self._voice_recovery_finished, reason)
+
+        threading.Thread(target=worker, name="alpha-voice-recovery", daemon=True).start()
+
+    def _voice_recovery_finished(self, error):
+        if not self.voice_enabled or self.voice_user_stopping:
+            if self.voice is not None:
+                try:
+                    self.voice.stop()
+                except VoiceError:
+                    pass
+            return
+        if error:
+            self._append("GUARDIAN", "No se pudo recuperar la voz: " + error)
+            self._schedule_voice_recovery()
+            return
+        self.voice_recovery_attempts = 0
+        self._set_status("● Voz recuperada", "#5eead4")
+        self._append("GUARDIAN", "Micrófono y reconocimiento de voz recuperados.")
+        log_activity("ALPHA Voice recovered", "success")
 
     def _submit_voice_command(self, command):
         if not self.root.winfo_exists():
