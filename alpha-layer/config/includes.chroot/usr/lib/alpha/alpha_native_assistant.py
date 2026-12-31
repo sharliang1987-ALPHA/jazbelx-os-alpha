@@ -33,6 +33,7 @@ class AlphaNativeAssistant:
         self.busy = False
         self.voice = None
         self.voice_enabled = False
+        self.voice_starting = False
         self._build()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self._append("ALPHA", "Iniciando el núcleo nativo de ALPHA. No se utiliza Jan ni un proveedor externo.")
@@ -152,25 +153,48 @@ class AlphaNativeAssistant:
         log_activity("Native ALPHA request failed", "error")
 
     def toggle_voice(self):
+        if self.voice_starting:
+            return
         if self.voice_enabled and self.voice is not None:
-            self.voice.stop()
+            try:
+                self.voice.stop()
+            except VoiceError as exc:
+                self._append("VOZ", str(exc))
+                self._set_status("● Voz finalizando con demora", "#ffbf69")
+                return
             self.voice_enabled = False
-            self.voice_button.configure(text="Activar voz")
+            self.voice_button.configure(text="Activar voz", state="normal")
             self._set_status("● Voz desactivada", "#aab8ce")
             return
         self.voice = AlphaVoice(
             on_command=lambda command: self.root.after(0, lambda: self._submit_voice_command(command)),
             on_status=lambda status: self.root.after(0, lambda: self._voice_status(status)),
         )
-        try:
-            self.voice.start()
-        except VoiceError as exc:
-            self._append("VOZ", str(exc))
+        self.voice_starting = True
+        self.voice_button.configure(text="Iniciando voz…", state="disabled")
+        self._set_status("● Comprobando micrófono y modelo…", "#ffbf69")
+
+        def worker():
+            try:
+                self.voice.start()
+                self.root.after(0, self._voice_start_finished, None)
+            except VoiceError as exc:
+                reason = str(exc)
+                self.root.after(0, self._voice_start_finished, reason)
+
+        threading.Thread(target=worker, name="alpha-voice-start", daemon=True).start()
+
+    def _voice_start_finished(self, error):
+        self.voice_starting = False
+        if error:
+            self.voice_enabled = False
+            self.voice_button.configure(text="Activar voz", state="normal")
+            self._append("VOZ", error)
             self._set_status("● Voz no disponible", "#ffbf69")
             return
         self.voice_enabled = True
-        self.voice_button.configure(text="Desactivar voz")
-        self._set_status("● Iniciando escucha…", "#ffbf69")
+        self.voice_button.configure(text="Desactivar voz", state="normal")
+        self._set_status("● Voz activa", "#5eead4")
 
     def _voice_status(self, status):
         try:
