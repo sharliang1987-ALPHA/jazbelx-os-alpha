@@ -34,3 +34,9 @@ jobs:
       - name: Run ALPHA Guardian voice service host tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_alpha_voice_service_host.py' -v
+      - name: Run Guardian voice snapshot provider tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_voice_snapshot_provider.py' -v
+      - name: Run Guardian voice authorization gate tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_voice_gate.py' -v
