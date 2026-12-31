@@ -100,7 +100,14 @@ class GuardianUnixIPCServer:
             event = self._decode_event(raw)
             affected = self.adapter.handle_verified_event(event)
             if self.on_verified_event is not None:
-                self.on_verified_event(event, affected)
+                try:
+                    self.on_verified_event(event, affected)
+                except Exception:
+                    # Guardian has already invalidated the gate and interrupted
+                    # sessions. Report failed process revocation without
+                    # terminating the IPC accept loop.
+                    self._reply(connection, False, "revocation_failed", list(affected))
+                    return
             self._reply(connection, True, "accepted", list(affected))
         except (GuardianIPCError, GuardianEventError, OSError, ValueError, TypeError):
             self._reply(connection, False, "event_rejected")

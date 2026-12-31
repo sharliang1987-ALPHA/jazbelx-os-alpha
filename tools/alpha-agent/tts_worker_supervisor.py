@@ -76,6 +76,7 @@ class TTSWorkerSupervisor:
         self._lock = threading.RLock()
         self._active_process = None
         self._active_socket = None
+        self._revoked = False
 
     @property
     def active(self):
@@ -114,6 +115,11 @@ class TTSWorkerSupervisor:
                 pass
             process.wait()
 
+    @property
+    def revoked(self):
+        with self._lock:
+            return self._revoked
+
     def cancel_current(self):
         with self._lock:
             process, channel = self._active_process, self._active_socket
@@ -129,7 +135,9 @@ class TTSWorkerSupervisor:
             return True
 
     def revoke(self):
-        """Trusted Guardian callback: terminate the active worker process group."""
+        """Permanently revoke this one-session worker, including not-yet-started work."""
+        with self._lock:
+            self._revoked = True
         return self.cancel_current()
 
     def synthesize(self, request: SynthesisRequest, provider_id: str) -> Iterator[AudioChunk]:
@@ -141,6 +149,8 @@ class TTSWorkerSupervisor:
         if config is None:
             raise TTSWorkerError("provider is not allowlisted")
         with self._lock:
+            if self._revoked:
+                raise TTSWorkerError("TTS worker was permanently revoked")
             if self._active_process is not None and self._active_process.poll() is None:
                 raise TTSWorkerError("a TTS worker is already active")
             parent, child = socket.socketpair()

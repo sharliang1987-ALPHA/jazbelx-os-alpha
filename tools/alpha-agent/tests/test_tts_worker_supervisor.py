@@ -51,6 +51,12 @@ s.close()
         with self.assertRaises(TTSWorkerError):
             TTSWorkerSupervisor({"piper-tts": config})
 
+    def test_revoke_latches_worker_even_before_first_synthesis(self):
+        self.assertFalse(self.supervisor.revoke())
+        self.assertTrue(self.supervisor.revoked)
+        with self.assertRaises(TTSWorkerError):
+            list(self.supervisor.synthesize(SynthesisRequest("r", "Hola"), "piper-tts"))
+
     def test_request_text_limit_is_enforced(self):
         with self.assertRaises(TTSWorkerError):
             list(self.supervisor.synthesize(SynthesisRequest("r", "x"*4001), "piper-tts"))

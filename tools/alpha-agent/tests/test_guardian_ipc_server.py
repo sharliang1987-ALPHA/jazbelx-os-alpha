@@ -52,6 +52,14 @@ class GuardianUnixIPCServerTests(unittest.TestCase):
         self.assertEqual(len(self.verified_events), 1)
         self.assertEqual(self.verified_events[0][0].session_id, "session-1")
 
+    def test_revocation_callback_failure_is_reported_without_stopping_server(self):
+        self.server.on_verified_event = lambda event, affected: (_ for _ in ()).throw(RuntimeError("worker revoke failed"))
+        result = self.send(self.payload())
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["code"], "revocation_failed")
+        self.assertTrue(self.thread.is_alive())
+        self.assertEqual(self.session.state.value, "failed")
+
     def test_wrong_uid_rejected(self):
         self.server.expected_uid = os.getuid() + 1
         result = self.send(self.payload())
