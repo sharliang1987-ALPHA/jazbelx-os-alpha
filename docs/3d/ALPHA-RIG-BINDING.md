@@ -13,6 +13,7 @@ time-indexed `RigFrame` values.
 Each frame contains:
 - the validated rig identifier;
 - a non-negative offset in the audio-session timeline;
+- the symbolic gaze and gesture intents, preserved unchanged;
 - a sorted immutable tuple of blendshape name/value pairs.
 
 ## Composition
@@ -25,9 +26,11 @@ Each frame contains:
 - A speaking plan with no visemes still produces an expression frame.
 - Non-speaking plans cannot carry an audio session or viseme sequence.
 
-Only blendshape controls are emitted by this layer. Bone transforms, eye aim,
-head pose, and gesture animation remain separate future channels and cannot be
-inferred from a viseme mapping.
+Only blendshape control values are emitted by this layer. Gaze and gesture
+labels are preserved as symbolic intents but are not converted into eye, head,
+arm, or hand transforms. Bone transforms, eye aim, head pose, and gesture
+animation remain separate future channels and cannot be inferred from a viseme
+mapping.
 
 ## Safety and limitations
 
