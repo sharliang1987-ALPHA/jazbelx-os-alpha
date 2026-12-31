@@ -1,0 +1,13 @@
+{
+  "project": "ALPHA Agent 3D",
+  "reference_policy": "Original source images copied byte-for-byte; do not edit, regenerate, retouch, stylize, or replace.",
+  "archive": "alpha-agent-reference-photos-v0.1.zip",
+  "archive_sha256": "107ae9e3d65b8cd8b87ebfa44ef4ee7a39c9e20751100931eedfad0bb83c9998",
+  "images": [
+    {"filename":"664333.jpg","width":864,"height":1536,"bytes":94842,"sha256":"b165755c22620610fe98541b7e8771f5aae6899601b702f2e3415bd299382346","modified":false},
+    {"filename":"632869.jpg","width":1152,"height":1536,"bytes":78682,"sha256":"3f42c90a5bfe14577273c47172349c73ee93673e35cd7a1dd5b4a4f6c017d0b0","modified":false},
+    {"filename":"607320.jpg","width":1152,"height":1536,"bytes":173452,"sha256":"ac050259a1247b141d033d50b06a83003c008b2e1e6c498d2b6e30eebda45cd0","modified":false},
+    {"filename":"594243.jpg","width":1152,"height":1536,"bytes":76836,"sha256":"cea7dd27beaaef525f2f93b041421d7d292750cd04f8ba1c4dadba6b0887bcae","modified":false},
+    {"filename":"581883.jpg","width":864,"height":1536,"bytes":61648,"sha256":"871a18fb6018de8c8591d17cfb794efbebcf42c9dac0e683dfb3a954bbb16817","modified":false}
+  ]
+}
