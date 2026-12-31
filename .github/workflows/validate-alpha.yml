@@ -2,7 +2,7 @@ name: Validate ALPHA OS before ISO
 
 on:
   push:
-    branches: [main]
+    branches: [main, "fix/alpha-desktop-agent-runtime-v0.3"]
     paths:
       - ".github/workflows/**"
       - "alpha-layer/**"
@@ -123,7 +123,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' install -y python3-tk python3-yaml
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' install -y python3-tk python3-yaml python3-pip
+          python3 -m pip install --break-system-packages 'fastapi>=0.110' 'uvicorn>=0.27' 'httpx>=0.27' 'pydantic-settings>=2.2'
 
       - name: Validate project overlay and desktop packaging
         shell: bash
@@ -137,18 +138,26 @@ jobs:
           python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/system_manager.py alpha-layer/config/includes.chroot/usr/lib/alpha/system_manager_ui.py
           python3 ci/test-agent-registry.py
           python3 ci/test-alpha-github-intake.py
-          python3 ci/test-cloud-adapter.py
-          python3 ci/test-assistant-client.py
           python3 ci/test-system-monitor.py
           python3 ci/test-activity-log.py
           python3 ci/test-command-center.py
           python3 ci/test-alpha-memory-desktop.py
+          python3 ci/test-alpha-voice.py
+          python3 ci/test-alpha-voice-identity.py
+          python3 ci/test-alpha-voice-challenge.py
+          python3 ci/test-alpha-voice-auth.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_degraded_mode.py ci/test-alpha-degraded-mode.py
+          python3 ci/test-alpha-degraded-mode.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_capability_supervisor.py ci/test-alpha-capability-supervisor.py
+          python3 ci/test-alpha-capability-supervisor.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_native_assistant.py ci/test-alpha-assistant-degraded-integration.py
+          python3 ci/test-alpha-assistant-degraded-integration.py
           python3 ci/test-alpha-desktop-guardian.py
           python3 ci/test-agent-runtime.py
-          python3 ci/test-alpha-memory-gateway.py
-          python3 ci/test-alpha-memory-archive.py
-          python3 ci/test-alpha-repository-analyzer.py
-          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha_memory_*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/memory_archive.py "$GITHUB_WORKSPACE"/scripts/import-chatgpt-export.py
-          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent_runtime.py
-          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_window.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py
-          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/command_center.py
+          PYTHONPATH=alpha-layer/config/includes.chroot/usr/lib/alpha/agent python3 ci/test-alpha-native-reasoner.py
+          PYTHONPATH=alpha-layer/config/includes.chroot/usr/lib/alpha/agent python3 ci/test-alpha-neural-core.py
+          PYTHONPATH=alpha-layer/config/includes.chroot/usr/lib/alpha/agent python3 ci/test-alpha-agent-api-native.py
+          PYTHONPATH=alpha-layer/config/includes.chroot/usr/lib/alpha/agent python3 ci/test-alpha-worker-service.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent_runtime.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_native_assistant.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice_identity.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice_challenge.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice_auth.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_native_assistant.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_window.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/command_center.py

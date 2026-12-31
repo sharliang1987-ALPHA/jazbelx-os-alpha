@@ -1,3 +1,3 @@
 #!/bin/sh
 set -eu
-exec /usr/bin/python3 /usr/lib/alpha/assistant_app.py "$@"
+exec /usr/bin/python3 /usr/lib/alpha/alpha_native_assistant.py "$@"

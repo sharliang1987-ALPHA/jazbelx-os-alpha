@@ -6,6 +6,9 @@ openbox
 pcmanfm
 tint2
 rofi
+x11-utils
+procps
+util-linux
 network-manager
 network-manager-gnome
 pipewire

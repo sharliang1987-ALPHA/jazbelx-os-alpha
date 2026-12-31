@@ -32,6 +32,7 @@ from .capabilities import capability_catalog
 from .workflow_store import WorkflowStore
 from .workflow_executor import run_workflow_step as execute_workflow_step
 from .sandbox import SandboxUnavailable
+from .worker_service import WorkerService
 from .recovery import classify_workflow_failure, recovery_context
 from .github_repository import (normalize_github_repository_url, GitHubRepositoryImporter, RepositoryImportError)
 from .repository_analyzer import RepositoryAnalyzer, RepositoryAnalysisError
@@ -44,6 +45,7 @@ permission_broker: PermissionBroker | None = None
 workflow_store: WorkflowStore | None = None
 alpha_memory_gateway: AlphaMemoryGateway | None = None
 memory_gateway_error: str | None = None
+worker_service: WorkerService | None = None
 
 
 def _remember_agent_event(owner_id: str, event_type: str, payload: dict) -> bool:
@@ -63,7 +65,7 @@ def _remember_agent_event(owner_id: str, event_type: str, payload: dict) -> bool
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global memory, memory_archive, task_queue, permission_broker, workflow_store, alpha_memory_gateway, memory_gateway_error
+    global memory, memory_archive, task_queue, permission_broker, workflow_store, alpha_memory_gateway, memory_gateway_error, worker_service
     settings.validate_runtime()
     memory = MemoryStore(settings.database_path)
     memory_archive = MemoryArchive(settings.database_path, Path(settings.database_path).parent / "memory-archive")
@@ -101,7 +103,12 @@ async def lifespan(app: FastAPI):
             except Exception as exc:
                 alpha_memory_gateway = None
                 memory_gateway_error = type(exc).__name__
+    worker_service = WorkerService(settings)
+    worker_service.start()
     yield
+    if worker_service is not None:
+        worker_service.stop()
+    worker_service = None
     memory = None
     memory_archive = None
     task_queue = None
@@ -479,8 +486,18 @@ async def live():
 
 @app.get("/health/ready")
 async def ready():
+    core_ready = memory is not None and memory_archive is not None and task_queue is not None
     return {
-        "status": "ready" if memory is not None and task_queue is not None else "not_ready"
+        "status": "ready" if core_ready else "not_ready",
+        "engine": "alpha-symbolic-0.1",
+        "provider": "native",
+        "components": {
+            "conversation_memory": "ready" if memory is not None else "not_ready",
+            "persistent_archive": "ready" if memory_archive is not None else "not_ready",
+            "task_queue": "ready" if task_queue is not None else "not_ready",
+            "worker": worker_service.snapshot() if worker_service is not None else {"state": "not_started"},
+            "alpha_memory": "ready" if alpha_memory_gateway is not None else ("disabled" if not settings.memory_enabled else "degraded"),
+        },
     }
 
 

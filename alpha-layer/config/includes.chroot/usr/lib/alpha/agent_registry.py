@@ -53,6 +53,8 @@ COMPONENTS = (
             "permission_broker.approval_gated",
         ],
         "status": "integrated_component",
+        "reasoning_engine": "alpha-symbolic-0.1",
+        "external_model_required": False,
     },
 )
 

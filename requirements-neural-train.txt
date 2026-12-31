@@ -1,0 +1,3 @@
+# Optional only: not installed in the base ALPHA OS image.
+# CPU wheel is sufficient for small-scale experiments; GPU builds must match the host CUDA runtime.
+torch>=2.2,<3

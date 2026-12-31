@@ -1,5 +1,8 @@
-"""Explicit local/cloud provider selection; never silently uploads prompts."""
-import httpx
+"""Explicit ALPHA-native provider selection.
+
+No remote fallback is permitted. The native symbolic engine is deterministic
+and bounded; optional model adapters are not selected by the default runtime.
+"""
 from .config import Settings
 
 
@@ -8,35 +11,10 @@ class ProviderError(RuntimeError):
 
 
 async def complete(settings: Settings, messages: list[dict[str, str]]) -> tuple[str, str]:
-    if settings.provider == "local":
-        base_url = settings.local_base_url.rstrip("/")
-        model = settings.local_model
-        headers: dict[str, str] = {}
-        provider_name = "local"
-    elif settings.provider == "cloud":
-        if not settings.cloud_enabled:
-            raise ProviderError("Cloud provider is disabled.")
-        base_url = settings.cloud_base_url.rstrip("/")
-        model = settings.cloud_model
-        headers = {"Authorization": f"Bearer {settings.cloud_api_key}"}
-        provider_name = "cloud"
-    else:
-        raise ProviderError("Unsupported provider.")
-
-    try:
-        async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
-            response = await client.post(
-                f"{base_url}/chat/completions",
-                headers=headers,
-                json={"model": model, "messages": messages, "temperature": 0.2},
-            )
-            response.raise_for_status()
-            payload = response.json()
-            answer = payload["choices"][0]["message"]["content"]
-            if not isinstance(answer, str) or not answer.strip():
-                raise ProviderError("The model returned an empty response.")
-            return answer.strip(), provider_name
-    except ProviderError:
-        raise
-    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
-        raise ProviderError(f"{provider_name} model is unavailable or returned an invalid response.") from exc
+    if settings.provider == "native":
+        from .native_reasoner import complete as native_complete
+        return await native_complete(messages, settings)
+    raise ProviderError(
+        "The configured ALPHA reasoning engine is unavailable. "
+        "External and third-party model providers are disabled in this build."
+    )

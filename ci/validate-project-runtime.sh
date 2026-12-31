@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-ROOT="${1:?Uso: validate-project-runtime.sh <directorio-del-proyecto>}"
+ROOT="$(cd -- "${1:?Uso: validate-project-runtime.sh <directorio-del-proyecto>}" && pwd)"
 fail() { echo "[FAIL] $*" >&2; exit 1; }
 pass() { echo "[PASS] $*"; }
 need_file() { [[ -s "$ROOT/$1" ]] || fail "Falta archivo: $1"; pass "Archivo presente: $1"; }
@@ -45,11 +45,22 @@ pass "Greeter GTK de LightDM configurado"
 for package in lightdm lightdm-gtk-greeter openbox dbus xserver-xorg live-boot live-config-systemd systemd-sysv linux-image-amd64 python3 python3-tk python3-fastapi python3-uvicorn python3-httpx python3-pydantic-settings python3-dotenv bubblewrap; do
   need_package "$package"
 done
+ALPHA_OVERLAY=""
+for candidate in "$ROOT/alpha-layer/config/includes.chroot" "${ROOT%/*}/alpha-layer/config/includes.chroot"; do
+  if [[ -s "$candidate/usr/lib/alpha/alpha_native_assistant.py" ]]; then
+    ALPHA_OVERLAY="$candidate"
+    break
+  fi
+done
+[[ -n "$ALPHA_OVERLAY" ]] || fail "Falta el asistente nativo en el overlay alpha-layer (se revisaron ambas ubicaciones del workspace)"
+ALPHA_NATIVE_ASSISTANT="$ALPHA_OVERLAY/usr/lib/alpha/alpha_native_assistant.py"
+pass "Asistente nativo presente en alpha-layer: $ALPHA_NATIVE_ASSISTANT"
+pass "Asistente nativo presente en alpha-layer"
 ALPHA_LAUNCHER="$ROOT/build/config/includes.chroot/usr/share/applications/alpha-assistant.desktop"
 grep -Eq '^Exec=alpha-assistant([[:space:]]|$)' "$ALPHA_LAUNCHER" || fail "La entrada de escritorio no invoca alpha-assistant"
 pass "Entrada de escritorio conectada a alpha-assistant"
-ALPHA_RUNTIME="$ROOT/build/config/includes.chroot/usr/bin/alpha-assistant"
-grep -Eq '^exec /usr/bin/python3 /usr/lib/alpha/assistant_app\.py([[:space:]]|$)' "$ALPHA_RUNTIME" || fail "El lanzador alpha-assistant no inicia assistant_app.py mediante Python"
+ALPHA_RUNTIME="$ALPHA_OVERLAY/usr/bin/alpha-assistant"
+grep -Eq '^exec /usr/bin/python3 /usr/lib/alpha/alpha_native_assistant\.py([[:space:]]|$)' "$ALPHA_RUNTIME" || fail "El lanzador alpha-assistant no inicia el núcleo nativo de ALPHA mediante Python"
 [[ -x "$ALPHA_RUNTIME" ]] || fail "El lanzador alpha-assistant no conserva permiso de ejecución"
 bash -n "$ALPHA_RUNTIME" || fail "El lanzador alpha-assistant contiene sintaxis inválida"
 pass "Lanzador ejecutable y conectado a ALPHA ASSISTANT"

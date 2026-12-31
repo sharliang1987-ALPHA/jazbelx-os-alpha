@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ALPHA Aplicaciones
+Comment=Abrir el menú de aplicaciones de ALPHA OS
+Exec=rofi -show drun
+Icon=applications-system
+Terminal=false
+Categories=System;Utility;
+StartupNotify=false
