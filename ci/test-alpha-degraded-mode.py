@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_degraded_mode.py"
 spec = importlib.util.spec_from_file_location("alpha_degraded_mode", MODULE)
 mode = importlib.util.module_from_spec(spec)
+import sys
+sys.modules[spec.name] = mode
 spec.loader.exec_module(mode)
 
 
