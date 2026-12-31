@@ -1,8 +1,4 @@
-"""Optional offline voice interface for the native ALPHA desktop assistant.
-
-Dependencies are deliberately optional: vosk, sounddevice and espeak-ng.
-This module never executes spoken text as a shell command.
-"""
+"""Optional offline voice interface with explicit audio-device preflight and lifecycle checks."""
 from __future__ import annotations
 
 import json
@@ -17,6 +13,21 @@ class VoiceError(RuntimeError):
     """Raised when the optional voice stack cannot be initialized."""
 
 
+def probe_audio_input(sounddevice) -> dict:
+    """Inspect the default capture device without recording or opening the microphone."""
+    try:
+        device = sounddevice.query_devices(kind="input")
+    except Exception as exc:
+        raise VoiceError(f"No se pudo consultar el micrófono: {exc}") from exc
+    if not device or int(device.get("max_input_channels", 0)) < 1:
+        raise VoiceError("No hay un dispositivo de entrada de audio disponible.")
+    return {
+        "name": str(device.get("name", "Micrófono predeterminado")),
+        "channels": int(device.get("max_input_channels", 0)),
+        "default_sample_rate": float(device.get("default_samplerate", 0) or 0),
+    }
+
+
 class AlphaVoice:
     def __init__(
         self,
@@ -25,46 +36,78 @@ class AlphaVoice:
         model_path: str = "/usr/share/alpha/voice-model",
         wake_word: str = "alpha",
         sample_rate: int = 16000,
+        startup_timeout: float = 12.0,
     ):
         self.on_command = on_command
         self.on_status = on_status or (lambda _status: None)
         self.model_path = Path(model_path)
         self.wake_word = wake_word.casefold()
         self.sample_rate = sample_rate
+        self.startup_timeout = max(1.0, float(startup_timeout))
         self._stop = threading.Event()
+        self._ready = threading.Event()
         self._thread: threading.Thread | None = None
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._active = False
+        self._startup_error: str | None = None
         self._armed = False
         self._armed_at = 0.0
+        self._device_info: dict | None = None
 
     @property
     def active(self) -> bool:
         with self._lock:
-            return self._active
+            return self._active and self._thread is not None and self._thread.is_alive()
+
+    @property
+    def device_info(self) -> dict | None:
+        with self._lock:
+            return dict(self._device_info) if self._device_info else None
 
     def start(self) -> None:
         with self._lock:
-            if self._active:
+            if self.active:
                 return
+            if self._thread is not None and self._thread.is_alive():
+                raise VoiceError("El servicio de voz anterior todavía está finalizando.")
             if not self.model_path.is_dir():
                 raise VoiceError(f"No se encontró el modelo Vosk: {self.model_path}")
+            try:
+                import sounddevice as sd
+                import vosk  # noqa: F401
+            except ImportError as exc:
+                raise VoiceError(f"Falta una dependencia opcional de voz: {exc.name}") from exc
+            self._device_info = probe_audio_input(sd)
             self._stop.clear()
-            self._active = True
-            self._thread = threading.Thread(target=self._listen, name="alpha-voice", daemon=True)
+            self._ready.clear()
+            self._startup_error = None
+            self._thread = threading.Thread(
+                target=self._listen, args=(sd,), name="alpha-voice", daemon=True
+            )
             self._thread.start()
 
-    def stop(self, timeout: float = 3.0) -> None:
+        if not self._ready.wait(self.startup_timeout):
+            self._stop.set()
+            raise VoiceError("El micrófono no pudo iniciar dentro del tiempo límite.")
+        if self._startup_error:
+            raise VoiceError(self._startup_error)
+        if not self.active:
+            raise VoiceError("El servicio de escucha terminó durante el arranque.")
+        self.on_status(f"Micrófono listo: {self._device_info['name']}. Escuchando «Alpha»…")
+
+    def stop(self, timeout: float = 5.0) -> None:
         self._stop.set()
         thread = self._thread
         if thread and thread.is_alive() and thread is not threading.current_thread():
             thread.join(timeout=max(0.1, timeout))
+        if thread and thread.is_alive():
+            raise VoiceError("El hilo de captura no se detuvo; Guardian debe mantenerlo en observación.")
         with self._lock:
             self._active = False
             self._thread = None
+            self._armed = False
 
     def speak(self, text: str) -> bool:
-        """Speak a response using espeak-ng; return False if unavailable."""
         message = str(text).strip()
         if not message:
             return False
@@ -78,41 +121,39 @@ class AlphaVoice:
         except (OSError, subprocess.TimeoutExpired):
             return False
 
-    def _listen(self) -> None:
+    def _listen(self, sd) -> None:
+        ready = False
         try:
             from vosk import KaldiRecognizer, Model
-            import sounddevice as sd
-        except ImportError as exc:
-            self._set_inactive()
-            self.on_status(f"Voz no disponible: falta dependencia opcional ({exc.name})")
-            return
-
-        try:
             model = Model(str(self.model_path))
             recognizer = KaldiRecognizer(model, self.sample_rate)
             recognizer.SetWords(False)
-            self.on_status("Escuchando «Alpha»…")
             with sd.RawInputStream(
                 samplerate=self.sample_rate, blocksize=8000, dtype="int16",
                 channels=1, callback=None,
             ) as stream:
+                with self._lock:
+                    self._active = True
+                ready = True
+                self._ready.set()
                 while not self._stop.is_set():
                     audio, overflowed = stream.read(4000)
                     if overflowed:
                         self.on_status("Aviso: el micrófono perdió algunos datos de audio.")
                     if recognizer.AcceptWaveform(bytes(audio)):
                         self._consume(recognizer.Result())
-                    else:
-                        self._consume_partial(recognizer.PartialResult())
-        except Exception as exc:  # device and model errors must not kill the desktop
-            self.on_status(f"Error de voz: {exc}")
+        except Exception as exc:
+            message = f"Error de voz: {exc}"
+            if not ready:
+                self._startup_error = message
+            else:
+                self.on_status(message)
         finally:
-            self._set_inactive()
+            self._stop.set()
+            with self._lock:
+                self._active = False
+            self._ready.set()
             self.on_status("Escucha detenida.")
-
-    def _consume_partial(self, payload: str) -> None:
-        # Partial text is intentionally ignored to avoid acting on unstable words.
-        return
 
     def _consume(self, payload: str) -> None:
         try:
@@ -125,7 +166,8 @@ class AlphaVoice:
             self._armed = False
         words = text.split()
         try:
-            index = next(i for i, word in enumerate(words) if word.strip(".,!?;:¿¡").casefold() == self.wake_word)
+            index = next(i for i, word in enumerate(words)
+                         if word.strip(".,!?;:¿¡").casefold() == self.wake_word)
         except StopIteration:
             if not self._armed:
                 return
@@ -139,7 +181,3 @@ class AlphaVoice:
                 self.on_status("Te escucho. Di tu orden.")
                 return
         self.on_command(command)
-
-    def _set_inactive(self) -> None:
-        with self._lock:
-            self._active = False
