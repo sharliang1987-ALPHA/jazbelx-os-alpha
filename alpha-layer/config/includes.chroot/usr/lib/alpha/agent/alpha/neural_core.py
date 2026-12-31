@@ -228,6 +228,7 @@ def load_checkpoint(path: str | Path, device: str = "cpu"):
         model.load_state_dict(payload["state_dict"], strict=True)
     except (KeyError, TypeError, ValueError, RuntimeError, NeuralCoreError) as exc:
         raise NeuralCoreError(f"Checkpoint structure is invalid: {type(exc).__name__}") from exc
+    attach_config(model, config)
     model.eval()
     return model, config
 
