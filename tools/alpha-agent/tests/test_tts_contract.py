@@ -1,7 +1,8 @@
 import unittest
 
 from tts_contract import (
-    AudioChunk, AudioFormat, SynthesisMetadata, SynthesisRequest, TTSContractError,\n    validate_audio_stream,
+    AudioChunk, AudioFormat, SynthesisMetadata, SynthesisRequest, TTSContractError,
+    validate_audio_stream,
 )
 
 
