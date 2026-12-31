@@ -185,6 +185,7 @@ class AlphaNativeAssistant:
             return
         if self.voice_enabled and self.voice is not None:
             self.voice_enabled = False
+            self._set_capability("voice", CapabilityHealth.unavailable, "voice stopped by user")
             self.voice_user_stopping = True
             try:
                 self.voice.stop()
@@ -204,6 +205,7 @@ class AlphaNativeAssistant:
             on_command=lambda command: self.root.after(0, lambda: self._submit_voice_command(command)),
             on_status=lambda status: self.root.after(0, lambda: self._voice_status(status)),
         )
+        self._set_capability("voice", CapabilityHealth.unavailable, "voice startup in progress")
         self.voice_starting = True
         self.voice_button.configure(text="Iniciando voz…", state="disabled")
         self._set_status("● Comprobando micrófono y modelo…", "#ffbf69")
