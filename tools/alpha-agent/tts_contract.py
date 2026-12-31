@@ -25,9 +25,9 @@ class AudioFormat:
             raise TTSContractError("sample_rate_hz must be an integer in [8000, 192000]")
         if type(self.channels) is not int or not 1 <= self.channels <= 2:
             raise TTSContractError("channels must be mono or stereo")
-        if self.encoding not in {"pcm_s16le", "pcm_f32le", "opus"}:
+        if not isinstance(self.encoding, str) or self.encoding not in {"pcm_s16le", "pcm_f32le", "opus"}:
             raise TTSContractError("unsupported audio encoding")
-        if self.container not in {"raw", "wav", "ogg"}:
+        if not isinstance(self.container, str) or self.container not in {"raw", "wav", "ogg"}:
             raise TTSContractError("unsupported audio container")
         if self.encoding == "opus" and self.container != "ogg":
             raise TTSContractError("opus audio must use the ogg container")
@@ -57,7 +57,7 @@ class SynthesisRequest:
 class SynthesisMetadata:
     request_id: str
     audio_format: AudioFormat
-    duration_ms: int
+    duration_ms: int | None
     codec: str
     provider_id: str
 
@@ -66,8 +66,10 @@ class SynthesisMetadata:
             raise TTSContractError("invalid synthesis request_id")
         if not isinstance(self.audio_format, AudioFormat):
             raise TTSContractError("audio_format must be AudioFormat")
-        if type(self.duration_ms) is not int or not 0 <= self.duration_ms <= 30 * 60 * 1000:
-            raise TTSContractError("duration_ms is outside the supported range")
+        if self.duration_ms is not None and (
+            type(self.duration_ms) is not int or not 0 <= self.duration_ms <= 30 * 60 * 1000
+        ):
+            raise TTSContractError("duration_ms must be None or an integer in the supported range")
         if not isinstance(self.codec, str) or not self.codec or len(self.codec) > 32:
             raise TTSContractError("codec must be non-empty and bounded")
         if not isinstance(self.provider_id, str) or not self.provider_id or len(self.provider_id) > 96:

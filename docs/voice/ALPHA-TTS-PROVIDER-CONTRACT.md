@@ -12,11 +12,17 @@ Keep ALPHA's voice identity independent from a specific TTS model. A provider ad
 
 - `SynthesisRequest`: bounded text, request ID, Mexican Spanish locale, and ALPHA voice profile ID.
 - `AudioFormat`: sample rate, channel count, encoding, and container validation.
-- `SynthesisMetadata`: request correlation, duration, codec, provider ID, and audio format.
+- `SynthesisMetadata`: request correlation, optional duration, codec, provider ID, and audio format.
 - `AudioChunk`: request correlation, monotonic sequence number, bounded non-empty bytes, and final-chunk marker.
 - `TTSProvider`: provider-neutral synthesis protocol.
 
 Chunk payloads are limited to 256 KiB. Synthesis text is limited to 20,000 characters. Supported sample rates are 8–192 kHz and output is mono or stereo.
+
+## Streaming metadata
+
+A provider may not know the final duration when it emits its first audio chunk. Therefore `duration_ms` accepts `None` while synthesis is in progress. The host must measure emitted PCM frames and calculate the final duration after the final chunk; it must not guess a duration or buffer the complete output solely to populate initial metadata.
+
+The provider contract returns metadata plus an iterable of chunks. The iterable may be lazy. Providers must preserve order, use sequence numbers starting at zero, emit exactly one final chunk for successful non-empty output, and stop promptly when the host closes or cancels iteration. The host must validate these stream invariants; the dataclasses validate individual records, not the complete stream.
 
 ## Security and lifecycle boundaries
 

@@ -32,6 +32,8 @@ class TTSContractTests(unittest.TestCase):
             (24000, 1, "unknown", "raw"),
             (24000, 1, "opus", "wav"),
             (24000, 1, "pcm_s16le", "ogg"),
+            (24000, 1, [], "raw"),
+            (24000, 1, "pcm_s16le", []),
         ]
         for args in cases:
             with self.subTest(args=args):
@@ -45,15 +47,24 @@ class TTSContractTests(unittest.TestCase):
         )
         self.assertEqual(metadata.duration_ms, 1200)
 
-    def test_rejects_boolean_duration(self):
-        with self.assertRaises(TTSContractError):
-            SynthesisMetadata(
-                "req-1", AudioFormat(24000, 1, "pcm_s16le", "raw"),
-                True, "pcm_s16le", "test-provider",
-            )
+    def test_streaming_metadata_allows_unknown_duration(self):
+        metadata = SynthesisMetadata(
+            "req-1", AudioFormat(24000, 1, "pcm_s16le", "raw"),
+            None, "pcm_s16le", "test-provider",
+        )
+        self.assertIsNone(metadata.duration_ms)
+
+    def test_rejects_invalid_duration_values(self):
+        for duration in (True, -1, 30 * 60 * 1000 + 1, "1200"):
+            with self.subTest(duration=duration):
+                with self.assertRaises(TTSContractError):
+                    SynthesisMetadata(
+                        "req-1", AudioFormat(24000, 1, "pcm_s16le", "raw"),
+                        duration, "pcm_s16le", "test-provider",
+                    )
 
     def test_accepts_bounded_audio_chunk(self):
-        chunk = AudioChunk("req-1", 0, b"\x00\x01", final=True)
+        chunk = AudioChunk("req-1", 0, b"\\x00\\x01", final=True)
         self.assertTrue(chunk.final)
 
     def test_rejects_empty_oversized_or_misordered_chunks(self):
