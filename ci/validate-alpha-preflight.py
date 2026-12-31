@@ -66,9 +66,9 @@ core = core_path.read_text(encoding="utf-8")
 hardware = active_lines(hardware_path.read_text(encoding="utf-8")).splitlines()
 greeter = greeter_path.read_text(encoding="utf-8")
 qemu_test = TEST.read_text(encoding="utf-8")
-if 's.sendall(("screendump " + output + "\\\\n").encode())' not in qemu_test:
+if 's.sendall(("screendump " + output + "\\n").encode())' not in qemu_test:
     fail("La captura QEMU debe terminar el comando screendump con un salto de línea real")
-if 'rb"P6\\\\s+' not in qemu_test or 'rb"P6\\\\\\\\s+' in qemu_test:
+if 'rb"P6\\s+' not in qemu_test or 'rb"P6\\\\s+' in qemu_test:
     fail("El parser PPM debe usar clases regex válidas, no barras invertidas duplicadas")
 print("[PASS] El monitor QEMU recibe screendump con newline y el parser PPM valida su cabecera")
 if 'wait-visible' not in qemu_test or 'time.time() + (90 if wait_visible else 20)' not in qemu_test:
