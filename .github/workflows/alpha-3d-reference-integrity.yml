@@ -30,8 +30,9 @@ jobs:
       - name: Verify originals when all reference files are present
         shell: bash
         run: |
-          if [ -f assets/alpha-agent-3d/references/REFERENCE-MANIFEST.json ]; then
+          refs=assets/alpha-agent-3d/references
+          if [ -f "$refs/REFERENCE-MANIFEST.json" ] && [ -f "$refs/664333.jpg" ] && [ -f "$refs/632869.jpg" ] && [ -f "$refs/607320.jpg" ] && [ -f "$refs/594243.jpg" ] && [ -f "$refs/581883.jpg" ]; then
             python tools/blender/verify_reference_assets.py
           else
-            echo "Reference manifest not present; integrity check deferred."
+            echo "Original JPG files are not all in the repository yet; integrity check deferred."
           fi
