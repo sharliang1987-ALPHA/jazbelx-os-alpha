@@ -111,6 +111,45 @@ class AlphaVoiceTests(unittest.TestCase):
         self.assertFalse(voice.active)
         self.assertFalse(worker.is_alive())
 
+    def test_shutdown_permanently_prevents_voice_restart(self):
+        voice = AlphaVoice(self.commands.append, self.statuses.append,
+                           model_path="/missing/model")
+        voice.shutdown()
+        with self.assertRaisesRegex(voice_module.VoiceError, "cerrado permanentemente"):
+            voice.start()
+        self.assertFalse(voice.active)
+
+    def test_shutdown_aborts_worker_and_is_idempotent(self):
+        import threading
+
+        class FakeStream:
+            def __init__(self, release):
+                self.release = release
+                self.abort_calls = 0
+
+            def abort(self):
+                self.abort_calls += 1
+                self.release.set()
+
+        voice = AlphaVoice(self.commands.append, self.statuses.append,
+                           model_path="/missing/model")
+        release = threading.Event()
+        worker = threading.Thread(target=release.wait, name="shutdown-alpha-capture")
+        stream = FakeStream(release)
+        voice._thread = worker
+        voice._stream = stream
+        voice._active = True
+        worker.start()
+
+        voice.shutdown(timeout=1.0)
+        voice.shutdown(timeout=1.0)
+
+        self.assertEqual(stream.abort_calls, 1)
+        self.assertIsNone(voice._thread)
+        self.assertFalse(voice.active)
+        self.assertFalse(worker.is_alive())
+        self.assertTrue(voice._shutdown_requested)
+
     def test_stop_keeps_reference_when_worker_does_not_exit(self):
         import threading
 
