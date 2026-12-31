@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = ROOT / "alpha-layer/config/includes.chroot"
 client = (OVERLAY / "usr/lib/alpha/memory_client.py").read_text(encoding="utf-8")
 window = (OVERLAY / "usr/lib/alpha/memory_window.py").read_text(encoding="utf-8")
-assistant = (OVERLAY / "usr/lib/alpha/assistant_app.py").read_text(encoding="utf-8")
+assistant = (OVERLAY / "usr/lib/alpha/alpha_native_assistant.py").read_text(encoding="utf-8")
 engine = (ROOT / "alpha-layer/alpha-memory/src/bin/alpha-memory.rs").read_text(encoding="utf-8")
 checks = {
     "desktop client pins executable path": 'Path("/usr/bin/alpha-memory")' in client,
