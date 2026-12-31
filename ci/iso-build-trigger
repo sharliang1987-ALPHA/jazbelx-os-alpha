@@ -4,3 +4,4 @@ Controlled ISO rebuild 2026-12-30: execute from Guardian branch after correcting
 QEMU initial-frame polling and failure diagnostics validated in workflow.
 
 Controlled rebuild 2026-12-31: fix QEMU monitor newline and PPM header parser; require preflight regression guard.
+\nControlled ISO rebuild 2026-12-31: embed GRUB unicode.pf2 in ISO binary tree and fail preflight if missing; addresses QEMU UEFI error.
