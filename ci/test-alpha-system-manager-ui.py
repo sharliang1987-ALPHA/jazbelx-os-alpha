@@ -31,7 +31,7 @@ class SystemManagerUITests(unittest.TestCase):
         self.assertRegex(
             autostart,
             r"(?m)^if command -v lxpolkit >/dev/null 2>&1; then "
-            r"lxpolkit(?:\s+[^\n;&]+)*\s+& fi$",
+            r"lxpolkit[^\\n]*\\s+& fi$",
         )
         self.assertIn("/tmp/alpha-lxpolkit.log", autostart)
 
