@@ -1,0 +1,104 @@
+# ALPHA Guardian — audio authority architecture
+
+**Status:** Architecture decision; implementation not yet present  
+**Scope:** Microphone capture, speech output, renderer access, consent, and revocation  
+**Branch:** `feat/alpha-digital-human-3d-v0.1`
+
+## Decision
+
+Do not turn the existing voice capability aggregator into an authority. It is a mapper from trusted policy inputs plus PipeWire availability into the existing `GuardianVoiceSnapshot` contract. It must never create consent, infer permission from device presence, or accept a user-interface boolean as proof of authorization.
+
+The production authority must be a separately supervised Guardian service with an operating-system identity distinct from the unprivileged ALPHA desktop process. The service is the only permitted publisher of voice authority snapshots and revocation events.
+
+## Existing boundary
+
+The repository currently contains:
+
+- A PipeWire probe that observes source and sink node availability.
+- A capability aggregator that combines those observations with a caller-supplied `GuardianVoiceAuthorityState`.
+- A snapshot store and Unix-socket receiver that check kernel peer credentials, message shape, sequence, generation, and freshness.
+- A voice gate and event adapter that fail closed and interrupt sessions on revocation.
+- A desktop voice controller that can use an injected runtime factory.
+
+The repository does not yet contain a production Guardian audio authority daemon, a trusted consent workflow, a packaged service identity/socket policy, or a proven operating-system enforcement path for microphone access. The desktop entry point does not inject a runtime factory.
+
+## Threat model and trust boundaries
+
+Treat the following as untrusted inputs:
+
+- A desktop process asking to enable voice.
+- A UI checkbox or client-provided `user_consent` value.
+- PipeWire device discovery results.
+- A snapshot received from a process that has not passed transport authentication.
+- A previously authorized snapshot after its expiry, session end, or revocation.
+
+A valid authority decision must be derived by Guardian from a live local user session, an explicit user authorization interaction, current service health, and the effective access-control state. The publisher must not accept a client-supplied assertion that consent or permission is already granted.
+
+## Proposed authority service
+
+### 1. Service identity and lifecycle
+
+- Run Guardian as a dedicated, non-login system service identity, separate from the ALPHA desktop UID and ordinary user processes.
+- Supervise it with systemd and apply filesystem, device, capability, and syscall restrictions appropriate to the selected audio backend.
+- Create runtime sockets beneath a root-owned, non-group/world-writable directory such as `/run/alpha-guardian/`.
+- Set socket ownership and mode explicitly. The ALPHA voice host must pin the expected Guardian UID; it must not accept the desktop UID as the publisher.
+- Fail closed if the service identity, runtime directory, socket ownership, or expected peer credentials cannot be verified.
+
+The exact UID/GID, unit hardening options, socket ACL, and package paths must be selected against the final Debian image and tested in the image build. They are intentionally not guessed in this architecture record.
+
+### 2. Consent and session binding
+
+- Resolve the requesting process to its active local logind session using kernel-provided sender credentials; do not trust a session ID supplied by the client.
+- Require an explicit, resource-specific authorization interaction for microphone capture and speech output. Consent must be scoped to the active user session and purpose.
+- Default to denied. Do not restore microphone consent across reboot or a new login session.
+- Record grant time, session identity, resource, policy generation, and expiry in Guardian-owned state.
+- A user denial, logout, session lock where policy requires suspension, service restart, or explicit revocation must invalidate the grant.
+- A new grant must advance the Guardian generation. Old snapshots and replayed grants must remain unusable.
+
+The trusted interaction mechanism must be selected and implemented with the desktop security model. A client-provided boolean, ordinary application dialog without an authenticated service decision, or cached test fixture is not sufficient proof.
+
+### 3. Operating-system enforcement
+
+A Guardian snapshot is a policy signal; it does not, by itself, prevent an arbitrary process under the same user account from opening a PipeWire capture stream.
+
+Before microphone permission can be marked effective, the implementation must demonstrate an enforcement mechanism that prevents unauthorized capture outside the ALPHA voice path. Evaluate the deployed PipeWire/WirePlumber policy and process isolation model, including whether a dedicated sandboxed voice worker identity is required.
+
+For speech output, route playback through the supervised ALPHA output worker and enforce the Guardian gate before synthesis and before PCM delivery. Device availability remains a separate observation from permission.
+
+If the selected PipeWire policy cannot enforce the required boundary, keep microphone capture unavailable rather than reporting a permission that is only advisory.
+
+### 4. Authenticated publication
+
+- Guardian alone publishes authority snapshots and revocation events.
+- The receiver authenticates the kernel peer credentials before decoding and accepting a message.
+- The expected peer UID must be the dedicated Guardian service UID, not merely the current desktop user.
+- Keep bounded framing, strict schema validation, monotonic sequence and generation checks, freshness limits, and fail-closed behavior.
+- Do not treat `SO_PEERCRED` as authentication of an arbitrary executable. Its security value depends on the dedicated service UID and protected runtime socket.
+- Snapshot fields must be computed by Guardian. PipeWire discovery may update availability fields only; it must never elevate consent or permission.
+
+### 5. Revocation behavior
+
+Revocation must invalidate the snapshot before returning success, interrupt active sessions, stop PCM delivery, cancel pending synthesis where possible, and publish a new generation. A missing, stale, malformed, or unreachable authority must disable voice rather than preserve the last positive grant.
+
+## Implementation sequence and acceptance gates
+
+1. **Platform inventory:** identify the exact Debian packages, PipeWire/WirePlumber versions, logind session API, service manager layout, and current user-session model in the image.
+2. **Enforcement proof:** demonstrate, with a negative test, that an unauthorized process cannot capture microphone audio. Do not proceed to granting microphone permission until this passes.
+3. **Guardian service:** implement the dedicated service identity, lifecycle, policy state machine, session binding, and resource-specific consent/revocation API.
+4. **Publisher integration:** connect the service to the existing snapshot and event IPC contracts; pin the dedicated UID and test forged, replayed, stale, and cross-session messages.
+5. **Voice runtime bootstrap:** package the TTS/output worker and inject the runtime factory only after all previous gates pass.
+6. **End-to-end validation:** test grant, denial, revoke during capture/playback, logout, service crash/restart, device loss, and unauthorized peer attempts on a real Linux session and in the target image.
+
+## Release criteria
+
+The `voice_io` capability must remain `planned` until all of the following are true:
+
+- Guardian is a packaged, supervised service with a dedicated identity.
+- Explicit consent is bound to a verified local session and resource.
+- Microphone access has a demonstrated OS-level enforcement boundary.
+- Snapshot and event publication accept only the dedicated Guardian peer.
+- Revocation stops active audio and invalidates prior generations.
+- The desktop entry point creates the real runtime through a production factory.
+- Unit, integration, negative-security, and target-image tests pass.
+
+No implementation or runtime readiness is claimed by this document.
