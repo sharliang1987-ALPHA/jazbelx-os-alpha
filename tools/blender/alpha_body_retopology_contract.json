@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "asset": "ALPHA_Body_Surface_Preview_v0_1",
+  "scope": "body_only",
+  "stage": "retopology_plan",
+  "source_is_guide_only": true,
+  "source_must_remain_unchanged": true,
+  "retopology_object_required": true,
+  "approval": {
+    "quad_topology_approved": false,
+    "rig_ready": false,
+    "requires_blender_visual_review": true,
+    "requires_deformation_tests": true
+  },
+  "regions": [
+    {"id": "torso_spine", "required": true, "motions": ["forward_flexion", "axial_twist"], "flow": "longitudinal_and_circumferential"},
+    {"id": "shoulder_axilla", "required": true, "motions": ["arm_abduction", "arm_elevation", "arm_lowering"], "flow": "chest_back_deltoid_upper_arm"},
+    {"id": "elbow_wrist", "required": true, "motions": ["elbow_flexion", "forearm_rotation", "wrist_flexion"], "flow": "continuous_limb_loops"},
+    {"id": "pelvis_hip_groin", "required": true, "motions": ["hip_flexion", "hip_extension", "hip_abduction"], "flow": "abdomen_gluteal_pelvis_into_thigh"},
+    {"id": "knee_ankle", "required": true, "motions": ["knee_flexion", "ankle_dorsiflexion", "ankle_plantarflexion"], "flow": "continuous_leg_loops"},
+    {"id": "hands_feet", "required": true, "motions": ["finger_base_bend", "thumb_opposition", "toe_flexion"], "flow": "dedicated_palm_digits_heel_instep_toes"}
+  ],
+  "test_poses": [
+    "arms_down_45_overhead",
+    "elbow_90_degrees",
+    "forearm_pronation_supination",
+    "torso_forward_bend_and_twist",
+    "hip_flexion_extension_abduction",
+    "knee_90_degrees",
+    "ankle_dorsiflexion_plantarflexion"
+  ]
+}
