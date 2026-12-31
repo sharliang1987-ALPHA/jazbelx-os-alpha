@@ -28,3 +28,6 @@ jobs:
       - name: Run PipeWire PCM sink tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_pipewire_pcm_sink.py' -v
+      - name: Run ALPHA voice playback controller tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_alpha_voice_playback_controller.py' -v
