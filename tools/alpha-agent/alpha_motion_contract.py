@@ -133,9 +133,11 @@ class AlphaMotionPlanner:
             if offset > self._max_lifetime:
                 raise MotionContractError("gesture exceeds motion plan lifetime")
             channels = dict(gaze)
+            active_values = {}
             for event_offset, event_values in gesture_events:
                 if event_offset <= offset:
-                    channels.update(event_values)
+                    active_values = event_values
+            channels.update(active_values)
             frames.append(MotionFrame(offset, _validated_channels(channels)))
         if not frames:
             frames = [MotionFrame(0, ())]
