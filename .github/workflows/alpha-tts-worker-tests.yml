@@ -40,3 +40,6 @@ jobs:
       - name: Run Guardian voice authorization gate tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_voice_gate.py' -v
+      - name: Run authenticated Guardian snapshot IPC tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_snapshot_ipc_server.py' -v
