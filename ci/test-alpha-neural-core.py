@@ -62,6 +62,25 @@ class NeuralCoreContractTests(unittest.TestCase):
             self.assertGreater(result["initial_loss"], 0)
             self.assertGreater(result["final_loss"], 0)
 
+
+    def test_cli_exposes_train_evaluate_and_generate_lifecycle(self):
+        from alpha.neural_cli import build_parser
+        parser = build_parser()
+        train_args = parser.parse_args([
+            "train", "--corpus", "train.txt", "--checkpoint", "alpha.pt",
+        ])
+        eval_args = parser.parse_args([
+            "evaluate", "--corpus", "heldout.txt", "--checkpoint", "alpha.pt",
+        ])
+        generate_args = parser.parse_args([
+            "generate", "--checkpoint", "alpha.pt", "--prompt", "ALPHA:",
+        ])
+        self.assertEqual(train_args.command, "train")
+        self.assertEqual(eval_args.command, "evaluate")
+        self.assertEqual(generate_args.command, "generate")
+        self.assertEqual(train_args.context_length, 128)
+        self.assertEqual(generate_args.max_new_tokens, 128)
+
     def test_generation_requires_loaded_config_metadata(self):
         try:
             import torch  # noqa: F401
