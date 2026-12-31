@@ -6,7 +6,7 @@ synthesis, device discovery, playback, microphone capture, or network I/O.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Protocol
+from typing import Iterable, Iterator, Protocol
 
 
 class TTSContractError(ValueError):
@@ -94,6 +94,35 @@ class AudioChunk:
             raise TTSContractError("audio chunk exceeds 256 KiB")
         if type(self.final) is not bool:
             raise TTSContractError("final must be boolean")
+
+
+def validate_audio_stream(request_id: str, chunks: Iterable[AudioChunk]) -> Iterator[AudioChunk]:
+    """Validate a complete ordered stream while preserving lazy delivery.
+
+    The final-chunk requirement is checked when iteration is exhausted. A
+    consumer that cancels early must close the underlying iterator and treat
+    the stream as cancelled rather than successfully completed.
+    """
+    if not isinstance(request_id, str) or not request_id or len(request_id) > 96:
+        raise TTSContractError("invalid stream request_id")
+
+    expected_sequence = 0
+    saw_final = False
+    for chunk in chunks:
+        if saw_final:
+            raise TTSContractError("audio stream contains data after final chunk")
+        if not isinstance(chunk, AudioChunk):
+            raise TTSContractError("audio stream items must be AudioChunk instances")
+        if chunk.request_id != request_id:
+            raise TTSContractError("audio chunk request_id does not match stream")
+        if chunk.sequence != expected_sequence:
+            raise TTSContractError("audio chunk sequence is repeated or discontinuous")
+        expected_sequence += 1
+        saw_final = chunk.final
+        yield chunk
+
+    if not saw_final:
+        raise TTSContractError("audio stream ended without a final chunk")
 
 
 class TTSProvider(Protocol):

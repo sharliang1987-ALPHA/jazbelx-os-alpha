@@ -1,7 +1,7 @@
 import unittest
 
 from tts_contract import (
-    AudioChunk, AudioFormat, SynthesisMetadata, SynthesisRequest, TTSContractError,
+    AudioChunk, AudioFormat, SynthesisMetadata, SynthesisRequest, TTSContractError,\n    validate_audio_stream,
 )
 
 
@@ -78,6 +78,36 @@ class TTSContractTests(unittest.TestCase):
             with self.subTest(sequence=args[1], size=len(args[2])):
                 with self.assertRaises(TTSContractError):
                     AudioChunk(*args)
+
+
+    def test_validates_complete_ordered_stream(self):
+        chunks = [
+            AudioChunk("req-1", 0, b"first"),
+            AudioChunk("req-1", 1, b"last", final=True),
+        ]
+        self.assertEqual(list(validate_audio_stream("req-1", chunks)), chunks)
+
+    def test_rejects_stream_with_missing_final_chunk(self):
+        with self.assertRaises(TTSContractError):
+            list(validate_audio_stream("req-1", [AudioChunk("req-1", 0, b"audio")]))
+
+    def test_rejects_wrong_request_or_discontinuous_sequence(self):
+        cases = [
+            [AudioChunk("other", 0, b"audio", final=True)],
+            [AudioChunk("req-1", 1, b"audio", final=True)],
+        ]
+        for chunks in cases:
+            with self.subTest(chunks=chunks):
+                with self.assertRaises(TTSContractError):
+                    list(validate_audio_stream("req-1", chunks))
+
+    def test_rejects_chunks_after_final(self):
+        chunks = [
+            AudioChunk("req-1", 0, b"final", final=True),
+            AudioChunk("req-1", 1, b"extra"),
+        ]
+        with self.assertRaises(TTSContractError):
+            list(validate_audio_stream("req-1", chunks))
 
 
 if __name__ == "__main__":
