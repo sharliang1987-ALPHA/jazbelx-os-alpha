@@ -11,3 +11,24 @@ The desktop entry point currently does not provide a `voice_runtime_factory`. Th
 ## Validation
 
 `ci/test-alpha-voice-ui-controller.py` covers successful startup, speech dispatch, asynchronous close, and fail-closed startup errors. The normal assistant client and AgentRuntime text path remain unchanged when no runtime factory is supplied.
+
+
+## Verified implementation boundary (branch snapshot)
+
+The current branch contains the voice runtime composition, Guardian event and
+snapshot Unix-socket ingress, snapshot store, fail-closed voice gate, TTS
+revocation registry, PipeWire device probe, and capability aggregator. These
+are components and contracts, not a complete production voice service.
+
+A repository-wide path and symbol inspection did not find a production
+Guardian authority publisher or a source that obtains explicit user consent
+and effective microphone/speaker/renderer permissions. The existing
+`PermissionBroker` authorizes workspace file operations only; it is not an
+audio permission authority. The desktop entry point still calls
+`AlphaAssistant(root)` without a `voice_runtime_factory`, so the packaged
+desktop remains text-only and the voice toggle remains disabled.
+
+The capability catalog intentionally keeps `voice_io` in `planned` status.
+Its reason now distinguishes the already implemented infrastructure from the
+missing production authority and bootstrap. No device presence, test fixture,
+or manually constructed snapshot is accepted as evidence of user consent.
