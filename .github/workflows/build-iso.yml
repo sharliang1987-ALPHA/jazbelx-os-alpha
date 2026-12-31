@@ -10,7 +10,7 @@ on:
         default: false
   # Controlled one-shot build trigger: only changes to this marker start an ISO build.
   push:
-    branches: [main, feature/alpha-assistant-system-control]
+    branches: [main, feature/alpha-assistant-system-control, feat/alpha-desktop-guardian-orchestrated-v0.2]
     paths:
       - 'ci/iso-build-trigger'
 
@@ -262,14 +262,14 @@ jobs:
           script = Path("scripts/build-iso.sh")
           source = script.read_text(encoding="utf-8")
           old = 'mapfile -t isos < <(find . -maxdepth 1 -type f -name \'live-image-*.hybrid.iso\' -print)\n[[ "${#isos[@]}" -eq 1 ]] || { echo "Se esperaba exactamente una ISO; encontradas: ${#isos[@]}" >&2; exit 1; }'
-          new = '''mapfile -t isos < <(find . -maxdepth 1 -type f \\( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \\) -print)
+          new = \'\'\'mapfile -t isos < <(find . -maxdepth 1 -type f \\( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \\) -print)
           if [[ "${#isos[@]}" -ne 1 ]]; then
             echo "Se esperaba exactamente una ISO principal; encontradas: ${#isos[@]}" >&2
             printf 'ISO detectada: %s\\n' "${isos[@]}"
             find . -maxdepth 2 -type f -name '*.iso' -printf '%p (%s bytes)\\n' | sort
             exit 1
           fi
-          echo "ISO principal detectada: ${isos[0]}";'''
+          echo "ISO principal detectada: ${isos[0]}";\'\'\'
           if source.count(old) != 1:
               raise SystemExit("No coincide exactamente el bloque original de detección de ISO; no se modifica.")
           script.write_text(source.replace(old, new, 1), encoding="utf-8")
