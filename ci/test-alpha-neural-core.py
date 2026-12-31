@@ -5,7 +5,7 @@ from pathlib import Path
 
 from alpha.neural_core import (
     BOS, ByteTokenizer, NeuralConfig, NeuralCoreError, MODEL_ID,
-    attach_config, build_model, generate, load_checkpoint, train,
+    attach_config, build_model, evaluate, generate, load_checkpoint, train,
 )
 
 
@@ -21,6 +21,8 @@ class NeuralCoreContractTests(unittest.TestCase):
             NeuralConfig(width=63, heads=4).validate()
         with self.assertRaises(NeuralCoreError):
             NeuralConfig(context_length=4).validate()
+        with self.assertRaises(NeuralCoreError):
+            NeuralConfig(heads=0).validate()
 
     def test_corpus_rejects_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -42,15 +44,21 @@ class NeuralCoreContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             corpus = root / "corpus.txt"
+            evaluation = root / "evaluation.txt"
             checkpoint = root / "alpha.pt"
             corpus.write_text(("ALPHA neural seed. " * 80), encoding="utf-8")
+            evaluation.write_text(("Independent evaluation text. " * 40), encoding="utf-8")
             result = train(corpus, checkpoint, config=config, steps=2, batch_size=2, seed=11)
             self.assertEqual(result["model_id"], MODEL_ID)
             self.assertTrue(checkpoint.is_file())
             model, loaded_config = load_checkpoint(checkpoint)
             self.assertEqual(loaded_config, config)
             output = generate(model, "ALPHA", max_new_tokens=4, temperature=0.8)
+            metrics = evaluate(model, evaluation)
             self.assertTrue(output.startswith("ALPHA"))
+            self.assertGreater(metrics["tokens"], 0)
+            self.assertGreater(metrics["cross_entropy"], 0)
+            self.assertGreater(metrics["perplexity"], 1)
             self.assertGreater(result["initial_loss"], 0)
             self.assertGreater(result["final_loss"], 0)
 
@@ -63,6 +71,7 @@ class NeuralCoreContractTests(unittest.TestCase):
         with self.assertRaises(NeuralCoreError):
             generate(model, "ALPHA", max_new_tokens=1)
         attach_config(model, NeuralConfig(context_length=16, width=16, layers=1, heads=2))
+        self.assertTrue(generate(model, "ALPHA", max_new_tokens=1).startswith("ALPHA"))
 
 
 if __name__ == "__main__":
