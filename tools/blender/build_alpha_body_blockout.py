@@ -54,6 +54,7 @@ def derive_dimensions(profile=PROFILE):
         "thigh_radius": 0.17 + 0.07 * leg_muscle + 0.035 * profile["upper_leg_fat"],
         "calf_radius": 0.105 + 0.055 * profile["lower_leg_muscle"] + 0.025 * profile["lower_leg_fat"],
         "hip_depth": 0.30 + 0.12 * profile["hip_depth"],
+        "height_scale": 0.90 + 0.20 * profile["height"],
     }
 
 def build_scene():
@@ -113,6 +114,12 @@ def build_scene():
         ellipsoid(f"Calf_{side}", ((knee[0]+ankle[0])/2, 0.0, (knee[2]+ankle[2])/2),
                   (dims["calf_radius"], dims["calf_radius"], 0.66))
         ellipsoid(f"Foot_{side}", (sign * 0.37, -0.15, 0.16), (0.14, 0.30, 0.14))
+
+    # Apply the normalized height control uniformly along the vertical axis.
+    height_scale = dims["height_scale"]
+    for obj in collection.objects:
+        obj.location.z *= height_scale
+        obj.scale.z *= height_scale
 
     # Metadata makes the source and current limitations explicit.
     for obj in collection.objects:
