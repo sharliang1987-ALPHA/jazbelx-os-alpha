@@ -11,6 +11,20 @@ spec.loader.exec_module(voice_module)
 AlphaVoice = voice_module.AlphaVoice
 
 
+class FakeSoundDevice:
+    def __init__(self, device=None, error=None):
+        self.device = device or {"name": "Fake microphone", "max_input_channels": 1,
+                                 "default_samplerate": 48000}
+        self.error = error
+
+    def query_devices(self, kind=None):
+        if self.error:
+            raise self.error
+        if kind != "input":
+            raise AssertionError("probe must inspect input only")
+        return self.device
+
+
 class AlphaVoiceTests(unittest.TestCase):
     def setUp(self):
         self.commands = []
@@ -42,6 +56,20 @@ class AlphaVoiceTests(unittest.TestCase):
         with self.assertRaises(voice_module.VoiceError):
             self.voice.start()
         self.assertFalse(self.voice.active)
+
+    def test_audio_probe_reports_default_input_without_capturing(self):
+        report = voice_module.probe_audio_input(FakeSoundDevice())
+        self.assertEqual(report["name"], "Fake microphone")
+        self.assertEqual(report["channels"], 1)
+        self.assertEqual(report["default_sample_rate"], 48000)
+
+    def test_audio_probe_rejects_missing_input(self):
+        with self.assertRaisesRegex(voice_module.VoiceError, "No hay un dispositivo"):
+            voice_module.probe_audio_input(FakeSoundDevice({"name": "None", "max_input_channels": 0}))
+
+    def test_audio_probe_surfaces_device_query_failure(self):
+        with self.assertRaisesRegex(voice_module.VoiceError, "No se pudo consultar"):
+            voice_module.probe_audio_input(FakeSoundDevice(error=OSError("permission denied")))
 
 
 if __name__ == "__main__":
