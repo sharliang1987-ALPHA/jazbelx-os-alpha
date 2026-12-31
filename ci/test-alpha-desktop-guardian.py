@@ -15,12 +15,20 @@ launcher_names = ("ALPHA-ASSISTANT.desktop", "ALPHA-SYSTEM-MANAGER.desktop", "AL
 launchers = {name: (OVERLAY / "etc/skel/Desktop" / name).read_text(encoding="utf-8") for name in launcher_names}
 session_test = (ROOT / "ci/test-alpha-desktop-session.sh").read_text(encoding="utf-8")
 
+# Separate Guardian-managed startup from the explicit missing-Guardian fallback.
+guardian_if_start = autostart.index("if [ -x /usr/local/libexec/alpha-desktop-guardian ]; then")
+guardian_else = autostart.index("\\nelse\\n", guardian_if_start)
+guardian_fi = autostart.index("\\nfi\\n", guardian_else)
+managed_autostart = autostart[guardian_if_start:guardian_else]
+fallback_autostart = autostart[guardian_else:guardian_fi]
+
 checks = {
     "Openbox starts the session-scoped Guardian": "/usr/local/libexec/alpha-desktop-guardian" in autostart,
     "Guardian is launched before the session-ready marker": autostart.index("/usr/local/libexec/alpha-desktop-guardian") < autostart.index("ALPHA_OS_OPENBOX_SESSION_READY"),
-    "Openbox does not race Guardian by launching PCManFM directly": "pcmanfm --desktop --profile=alpha" not in autostart,
-    "Openbox does not race Guardian by launching Tint2 directly": "tint2 -c /etc/xdg/tint2/tint2rc" not in autostart,
-    "Openbox does not race Guardian by launching Assistant directly": "alpha-assistant >/tmp/alpha-assistant.log" not in autostart,
+    "Openbox does not race Guardian by launching PCManFM directly": "pcmanfm --desktop --profile=alpha" not in managed_autostart,
+    "Openbox does not race Guardian by launching Tint2 directly": "tint2 -c /etc/xdg/tint2/tint2rc" not in managed_autostart,
+    "Openbox does not race Guardian by launching Assistant directly": "alpha-assistant >/tmp/alpha-assistant.log" not in managed_autostart,
+    "Missing Guardian fallback is explicit and logged": "ALPHA_GUARDIAN_MISSING_FALLBACK_START" in fallback_autostart and "pcmanfm --desktop --profile=alpha" in fallback_autostart and "tint2 -c /etc/xdg/tint2/tint2rc" in fallback_autostart and "alpha-assistant >/tmp/alpha-assistant.log" in fallback_autostart,
     "Guardian is a singleton within the user session": "flock -n 9" in guardian and "another Guardian instance already owns the session" in guardian,
     "Guardian waits for the X socket and validates the display": '"/tmp/.X11-unix/X$display_number"' in guardian and 'xset -display "$DISPLAY" q' in guardian,
     "Guardian checks actual mapped X11 windows": "xwininfo -display" in guardian and "window_present pcmanfm" in guardian and "window_present tint2" in guardian,
