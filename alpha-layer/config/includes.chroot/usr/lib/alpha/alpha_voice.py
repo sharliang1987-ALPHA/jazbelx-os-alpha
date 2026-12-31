@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -35,6 +36,7 @@ class AlphaVoice:
         self._lock = threading.Lock()
         self._active = False
         self._armed = False
+        self._armed_at = 0.0
 
     @property
     def active(self) -> bool:
@@ -67,12 +69,12 @@ class AlphaVoice:
         if not message:
             return False
         try:
-            subprocess.run(
+            result = subprocess.run(
                 ["espeak-ng", "-v", "es", "--", message[:1200]],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, timeout=30, check=False,
             )
-            return True
+            return result.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             return False
 
@@ -119,6 +121,8 @@ class AlphaVoice:
             return
         if not text:
             return
+        if self._armed and time.monotonic() - self._armed_at > 8.0:
+            self._armed = False
         words = text.split()
         try:
             index = next(i for i, word in enumerate(words) if word.strip(".,!?;:¿¡").casefold() == self.wake_word)
@@ -131,6 +135,7 @@ class AlphaVoice:
             command = " ".join(words[index + 1:]).strip(" ,.!?;:")
             if not command:
                 self._armed = True
+                self._armed_at = time.monotonic()
                 self.on_status("Te escucho. Di tu orden.")
                 return
         self.on_command(command)
