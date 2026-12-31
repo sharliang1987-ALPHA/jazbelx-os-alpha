@@ -45,9 +45,16 @@ pass "Greeter GTK de LightDM configurado"
 for package in lightdm lightdm-gtk-greeter openbox dbus xserver-xorg live-boot live-config-systemd systemd-sysv linux-image-amd64 python3 python3-tk python3-fastapi python3-uvicorn python3-httpx python3-pydantic-settings python3-dotenv bubblewrap; do
   need_package "$package"
 done
-ALPHA_OVERLAY="${ROOT%/*}/alpha-layer/config/includes.chroot"
+ALPHA_OVERLAY=""
+for candidate in "$ROOT/alpha-layer/config/includes.chroot" "${ROOT%/*}/alpha-layer/config/includes.chroot"; do
+  if [[ -s "$candidate/usr/lib/alpha/alpha_native_assistant.py" ]]; then
+    ALPHA_OVERLAY="$candidate"
+    break
+  fi
+done
+[[ -n "$ALPHA_OVERLAY" ]] || fail "Falta el asistente nativo en el overlay alpha-layer (se revisaron ambas ubicaciones del workspace)"
 ALPHA_NATIVE_ASSISTANT="$ALPHA_OVERLAY/usr/lib/alpha/alpha_native_assistant.py"
-[[ -s "$ALPHA_NATIVE_ASSISTANT" ]] || fail "Falta el asistente nativo en alpha-layer"
+pass "Asistente nativo presente en alpha-layer: $ALPHA_NATIVE_ASSISTANT"
 pass "Asistente nativo presente en alpha-layer"
 ALPHA_LAUNCHER="$ROOT/build/config/includes.chroot/usr/share/applications/alpha-assistant.desktop"
 grep -Eq '^Exec=alpha-assistant([[:space:]]|$)' "$ALPHA_LAUNCHER" || fail "La entrada de escritorio no invoca alpha-assistant"
