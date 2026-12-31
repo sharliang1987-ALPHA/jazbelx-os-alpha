@@ -38,10 +38,10 @@ class NeuralConfig:
             raise NeuralCoreError("Unsupported ALPHA neural model identity or vocabulary.")
         if not (8 <= self.context_length <= 4096):
             raise NeuralCoreError("context_length must be between 8 and 4096.")
-        if not (16 <= self.width <= 2048) or self.width % self.heads:
-            raise NeuralCoreError("width must be 16..2048 and divisible by heads.")
         if not (1 <= self.layers <= 24 and 1 <= self.heads <= 32):
             raise NeuralCoreError("layers or heads are outside supported bounds.")
+        if not (16 <= self.width <= 2048) or self.width % self.heads:
+            raise NeuralCoreError("width must be 16..2048 and divisible by heads.")
         if not (0.0 <= self.dropout < 1.0):
             raise NeuralCoreError("dropout must be in [0, 1).")
 
@@ -231,6 +231,41 @@ def load_checkpoint(path: str | Path, device: str = "cpu"):
     attach_config(model, config)
     model.eval()
     return model, config
+
+
+def evaluate(model, corpus_path: str | Path, *, batch_size: int = 8, device: str = "cpu") -> dict:
+    """Measure held-out next-byte cross-entropy and perplexity without updating weights."""
+    torch, _ = _torch()
+    config = getattr(model, "_alpha_config", None)
+    if config is None:
+        raise NeuralCoreError("Model configuration metadata is required for evaluation.")
+    if not (1 <= batch_size <= 256):
+        raise NeuralCoreError("batch_size outside safe limits.")
+    tokens = ByteTokenizer.encode(read_corpus(corpus_path))
+    if len(tokens) <= config.context_length:
+        raise NeuralCoreError("Evaluation corpus is too small for the configured context length.")
+    if device != "cpu" and not (device == "cuda" or device.startswith("cuda:")):
+        raise NeuralCoreError("Unsupported evaluation device.")
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        raise NeuralCoreError("Requested evaluation device is unavailable.")
+    data = torch.tensor(tokens, dtype=torch.long, device=device)
+    model = model.to(device)
+    model.eval()
+    total_loss = 0.0
+    total_tokens = 0
+    with torch.no_grad():
+        for start in range(0, len(data) - config.context_length, config.context_length):
+            x = data[start:start + config.context_length].unsqueeze(0)
+            y = data[start + 1:start + config.context_length + 1].unsqueeze(0)
+            logits = model(x)
+            loss = torch.nn.functional.cross_entropy(
+                logits.reshape(-1, VOCAB_SIZE), y.reshape(-1), reduction="sum"
+            )
+            total_loss += float(loss.cpu())
+            total_tokens += y.numel()
+    mean_loss = total_loss / total_tokens
+    return {"tokens": total_tokens, "cross_entropy": mean_loss,
+            "perplexity": math.exp(min(mean_loss, 80.0))}
 
 
 def generate(model, prompt: str, *, max_new_tokens: int = 128, temperature: float = 0.8) -> str:
