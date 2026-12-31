@@ -16,7 +16,7 @@ class GuardianUnixIPCServer:
     MAX_MESSAGE_BYTES = 4096
     READ_TIMEOUT_SECONDS = 1.0
 
-    def __init__(self, socket_path, adapter, *, expected_uid, allowed_gid=None):
+    def __init__(self, socket_path, adapter, *, expected_uid, allowed_gid=None, on_verified_event=None):
         if not isinstance(adapter, GuardianEventAdapter):
             raise TypeError("adapter must be a GuardianEventAdapter")
         if type(expected_uid) is not int or expected_uid < 0:
@@ -26,7 +26,10 @@ class GuardianUnixIPCServer:
         self.path = Path(socket_path)
         if not self.path.is_absolute() or len(os.fsencode(self.path)) >= 104:
             raise ValueError("socket_path must be absolute and fit AF_UNIX limits")
+        if on_verified_event is not None and not callable(on_verified_event):
+            raise TypeError("on_verified_event must be callable")
         self.adapter, self.expected_uid, self.allowed_gid = adapter, expected_uid, allowed_gid
+        self.on_verified_event = on_verified_event
         self._server = None
         self._stop = threading.Event()
         self._socket_identity = None
@@ -96,6 +99,8 @@ class GuardianUnixIPCServer:
                 return
             event = self._decode_event(raw)
             affected = self.adapter.handle_verified_event(event)
+            if self.on_verified_event is not None:
+                self.on_verified_event(event, affected)
             self._reply(connection, True, "accepted", list(affected))
         except (GuardianIPCError, GuardianEventError, OSError, ValueError, TypeError):
             self._reply(connection, False, "event_rejected")
