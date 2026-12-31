@@ -18,7 +18,11 @@ class GuardianUnixIPCServerTests(unittest.TestCase):
                                        clock_ms=clock, expected_source="guardian-daemon")
         self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "guardian.sock"
-        self.server = GuardianUnixIPCServer(self.path, adapter, expected_uid=os.getuid())
+        self.verified_events = []
+        self.server = GuardianUnixIPCServer(
+            self.path, adapter, expected_uid=os.getuid(),
+            on_verified_event=lambda event, affected: self.verified_events.append((event, affected)),
+        )
         self.server.bind()
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -45,12 +49,15 @@ class GuardianUnixIPCServerTests(unittest.TestCase):
         result = self.send(self.payload())
         self.assertTrue(result["ok"]); self.assertEqual(result["affected_sessions"], ["session-1"])
         self.assertEqual(self.session.state.value, "failed")
+        self.assertEqual(len(self.verified_events), 1)
+        self.assertEqual(self.verified_events[0][0].session_id, "session-1")
 
     def test_wrong_uid_rejected(self):
         self.server.expected_uid = os.getuid() + 1
         result = self.send(self.payload())
         self.assertFalse(result["ok"]); self.assertEqual(result["code"], "peer_uid_denied")
         self.assertEqual(self.session.state.value, "active")
+        self.assertEqual(self.verified_events, [])
 
     def test_unknown_event_and_extra_field_rejected(self):
         for payload in (self.payload(event_type="run_command"), {**self.payload(), "command":"capture"}):
