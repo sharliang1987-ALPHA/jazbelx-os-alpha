@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -27,14 +29,30 @@ class CommandCenterStatusTests(unittest.TestCase):
     def test_unexpected_systemd_result(self):
         self.assertEqual(MODULE.classify_unit_result(1, "failed"), "ERROR")
 
-    @patch.object(MODULE.socket, "create_connection")
-    def test_jan_api_reachable(self, connect):
-        connect.return_value.__enter__.return_value = object()
-        self.assertEqual(MODULE.jan_api_status(), "PUERTO DISPONIBLE")
+    def test_native_agent_health_is_reported_with_worker_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            data = home / ".local/share/alpha/agent"
+            data.mkdir(parents=True)
+            (data / "runtime.json").write_text(json.dumps({
+                "pid": 1234, "port": 8765, "engine": "alpha-symbolic-0.1"
+            }), encoding="utf-8")
+            response = type("Response", (), {
+                "__enter__": lambda self: self,
+                "__exit__": lambda self, *args: None,
+                "read": lambda self, size: json.dumps({
+                    "status": "ready", "engine": "alpha-symbolic-0.1",
+                    "components": {"worker": {"state": "running"}}
+                }).encode("utf-8")
+            })()
+            with patch.object(MODULE.Path, "home", return_value=home), \
+                 patch.object(MODULE.urllib.request, "urlopen", return_value=response):
+                self.assertEqual(MODULE.alpha_agent_status(), "ALPHA nativo: ACTIVO\\nWorker: running")
 
-    @patch.object(MODULE.socket, "create_connection", side_effect=OSError("refused"))
-    def test_jan_api_unreachable(self, _connect):
-        self.assertEqual(MODULE.jan_api_status(), "DESCONECTADO")
+    def test_missing_native_agent_descriptor_is_not_reported_as_active(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(MODULE.Path, "home", return_value=Path(tmp)):
+                self.assertEqual(MODULE.alpha_agent_status(), "ALPHA nativo: NO INICIADO")
 
     @patch.object(MODULE.subprocess, "run")
     def test_service_snapshot_uses_read_only_fixed_commands(self, run):
