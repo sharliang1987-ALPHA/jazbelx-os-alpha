@@ -2,7 +2,9 @@
 """ALPHA Command Center: read-only overview of device telemetry and Alpha activity."""
 from __future__ import annotations
 
-import socket
+import json
+import urllib.error
+import urllib.request
 import subprocess
 import sys
 import time
@@ -68,13 +70,28 @@ def service_snapshot():
     return results
 
 
-def jan_api_status(host="127.0.0.1", port=1337, timeout=0.35):
-    """Check only whether the configured local Jan API TCP port accepts connections."""
+def alpha_agent_status(timeout=0.6):
+    """Read the private runtime descriptor and verify ALPHA's actual health endpoint."""
+    descriptor = Path.home() / ".local/share/alpha/agent/runtime.json"
     try:
-        with socket.create_connection((host, port), timeout=timeout):
-            return "PUERTO DISPONIBLE"
-    except OSError:
-        return "DESCONECTADO"
+        metadata = json.loads(descriptor.read_text(encoding="utf-8"))
+        port = metadata.get("port")
+        pid = metadata.get("pid")
+        if metadata.get("engine") != "alpha-symbolic-0.1" or not isinstance(port, int) or not 1 <= port <= 65535:
+            return "ALPHA nativo: descriptor inválido"
+        if not isinstance(pid, int) or pid <= 1:
+            return "ALPHA nativo: PID inválido"
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/health/ready")
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read(8192).decode("utf-8"))
+        if payload.get("status") != "ready" or payload.get("engine") != "alpha-symbolic-0.1":
+            return "ALPHA nativo: DEGRADADO"
+        worker = payload.get("components", {}).get("worker", {}).get("state", "unknown")
+        return f"ALPHA nativo: ACTIVO\\nWorker: {worker}"
+    except FileNotFoundError:
+        return "ALPHA nativo: NO INICIADO"
+    except (OSError, ValueError, UnicodeError, urllib.error.URLError):
+        return "ALPHA nativo: SIN RESPUESTA"
 
 
 def metric_snapshot(previous_cpu):
@@ -223,10 +240,7 @@ class CommandCenter:
         self.activity.configure(state="disabled")
         service_rows = service_snapshot()
         self.service_text.set("\n".join(f"{name}: {state}" for name, state in service_rows))
-        self.agent_text.set(
-            "Jan API local: " + jan_api_status() +
-            "\\nAlpha Agent autónomo: NO IMPLEMENTADO COMO SERVICIO"
-        )
+        self.agent_text.set(alpha_agent_status())
         self.updated.set("Actualizado: " + time.strftime("%H:%M:%S") +
                          "  ·  Solo lectura  ·  Actualización cada 3 s")
         self.root.after(3000, self.refresh)
