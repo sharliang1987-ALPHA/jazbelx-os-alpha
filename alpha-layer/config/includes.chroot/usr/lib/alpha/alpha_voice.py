@@ -148,6 +148,7 @@ class AlphaVoice:
         with self._lock:
             self._active = False
             self._thread = None
+            self._stream = None
             self._armed = False
 
     def speak(self, text: str) -> bool:
