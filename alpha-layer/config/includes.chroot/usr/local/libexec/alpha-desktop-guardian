@@ -1,15 +1,24 @@
 #!/bin/sh
-# Session-scoped supervisor; only runs inside the authenticated X session.
+# Session-scoped ALPHA desktop supervisor.
+# Owns PCManFM, Tint2 and Assistant startup to avoid duplicate launch races.
 set -u
+
 LOG_TAG="alpha-desktop-guardian"
 USER_ID="$(id -u)"
 TINT2_CONFIG="${ALPHA_TINT2_CONFIG:-/etc/xdg/tint2/tint2rc}"
-log() { logger -t "$LOG_TAG" -- "$1" 2>/dev/null || true; }
-desktop_running() {
-  pgrep -a -u "$USER_ID" -x pcmanfm 2>/dev/null | grep -F -- '--desktop' >/dev/null
-}
-panel_running() { pgrep -u "$USER_ID" -x tint2 >/dev/null 2>&1; }
-assistant_running() { pgrep -a -u "$USER_ID" -f "[/]usr/lib/alpha/assistant_app.py" >/dev/null 2>&1; }
+CHECK_INTERVAL="${ALPHA_GUARDIAN_INTERVAL:-5}"
+START_TIMEOUT="${ALPHA_GUARDIAN_START_TIMEOUT:-12}"
+LOCK_FILE="/tmp/alpha-desktop-guardian-${USER_ID}.lock"
+
+log() { logger -t "$LOG_TAG" -- "$1" 2>/dev/null || printf '%s\n' "$1"; }
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$LOCK_FILE"
+  if ! flock -n 9; then
+    log "INFO: another Guardian instance already owns the session"
+    exit 0
+  fi
+fi
+
 display_ready() {
   [ -n "${DISPLAY:-}" ] || return 1
   case "$DISPLAY" in
@@ -20,38 +29,97 @@ display_ready() {
   [ -S "/tmp/.X11-unix/X$display_number" ] || return 1
   command -v xset >/dev/null 2>&1 && xset -display "$DISPLAY" q >/dev/null 2>&1
 }
-start_desktop() {
-  if ! desktop_running; then
-    log "REPAIR: PCManFM desktop missing; starting"
-    pcmanfm --desktop --profile=alpha >>/tmp/alpha-pcmanfm-desktop.log 2>&1 &
-    sleep 2
-    if desktop_running; then log "OK: PCManFM desktop recovered"; else log "FAIL: PCManFM desktop did not remain running"; fi
-  fi
+
+window_present() {
+  needle="$1"
+  command -v xwininfo >/dev/null 2>&1 || return 2
+  xwininfo -display "$DISPLAY" -root -tree 2>/dev/null | grep -iF -- "$needle" >/dev/null
 }
-start_panel() {
-  if ! panel_running; then
-    log "REPAIR: tint2 missing; restarting"
-    tint2 -c "$TINT2_CONFIG" >>/tmp/alpha-tint2.log 2>&1 &
+
+desktop_process_running() {
+  pgrep -a -u "$USER_ID" -x pcmanfm 2>/dev/null | grep -F -- '--desktop' >/dev/null
+}
+panel_process_running() { pgrep -u "$USER_ID" -x tint2 >/dev/null 2>&1; }
+assistant_process_running() {
+  pgrep -a -u "$USER_ID" -f '[/]usr/lib/alpha/assistant_app.py' >/dev/null 2>&1
+}
+
+wait_for_window() {
+  needle="$1"
+  count=0
+  while [ "$count" -lt "$START_TIMEOUT" ]; do
+    if window_present "$needle"; then return 0; fi
     sleep 1
-    if panel_running; then log "OK: tint2 recovered"; else log "FAIL: tint2 did not remain running"; fi
-  fi
+    count=$((count + 1))
+  done
+  return 1
 }
+
+start_desktop() {
+  if desktop_process_running && window_present pcmanfm; then return 0; fi
+  if desktop_process_running; then
+    log "WARN: PCManFM process exists but its X11 window is not visible; restarting"
+    pkill -u "$USER_ID" -x pcmanfm 2>/dev/null || true
+    sleep 1
+  else
+    log "REPAIR: PCManFM desktop process missing; starting"
+  fi
+  pcmanfm --desktop --profile=alpha >>/tmp/alpha-pcmanfm-desktop.log 2>&1 &
+  if wait_for_window pcmanfm; then
+    log "OK: PCManFM desktop window visible"
+    return 0
+  fi
+  log "FAIL: PCManFM did not expose a visible X11 window"
+  return 1
+}
+
+start_panel() {
+  if panel_process_running && window_present tint2; then return 0; fi
+  if panel_process_running; then
+    log "WARN: Tint2 process exists but its X11 window is not visible; restarting"
+    pkill -u "$USER_ID" -x tint2 2>/dev/null || true
+    sleep 1
+  else
+    log "REPAIR: Tint2 process missing; starting"
+  fi
+  tint2 -c "$TINT2_CONFIG" >>/tmp/alpha-tint2.log 2>&1 &
+  if wait_for_window tint2; then
+    log "OK: Tint2 panel window visible"
+    return 0
+  fi
+  log "FAIL: Tint2 did not expose a visible X11 window"
+  return 1
+}
+
 start_assistant() {
-  if command -v alpha-assistant >/dev/null 2>&1 && ! assistant_running; then
-    log "REPAIR: ALPHA ASSISTANT missing; starting"
-    alpha-assistant >>/tmp/alpha-assistant.log 2>&1 &
-    sleep 2
-    if assistant_running; then log "OK: ALPHA ASSISTANT recovered"; else log "FAIL: ALPHA ASSISTANT did not remain running"; fi
-  fi
+  command -v alpha-assistant >/dev/null 2>&1 || {
+    log "WARN: alpha-assistant executable is not installed"
+    return 1
+  }
+  if assistant_process_running; then return 0; fi
+  log "REPAIR: ALPHA ASSISTANT process missing; starting"
+  alpha-assistant >>/tmp/alpha-assistant.log 2>&1 &
+  count=0
+  while [ "$count" -lt "$START_TIMEOUT" ]; do
+    if assistant_process_running; then
+      log "OK: ALPHA ASSISTANT process active"
+      return 0
+    fi
+    sleep 1
+    count=$((count + 1))
+  done
+  log "FAIL: ALPHA ASSISTANT did not remain running"
+  return 1
 }
-log "START: Guardian attached to DISPLAY=${DISPLAY:-unset}"
+
+log "START: Guardian attached to DISPLAY=${DISPLAY:-unset} uid=$USER_ID"
 while :; do
   if display_ready; then
-    start_desktop
-    start_panel
-    start_assistant
+    start_desktop || true
+    start_panel || true
+    start_assistant || true
   else
     log "WAIT: X display unavailable; recovery deferred"
   fi
-  sleep 5
+  sleep "$CHECK_INTERVAL"
 done
