@@ -93,6 +93,17 @@ start_panel() {
   return 1
 }
 
+notify_assistant_voice_stale() {
+  command -v pgrep >/dev/null 2>&1 || return 1
+  pids="$(pgrep -u "$USER_ID" -f '[/]usr/lib/alpha/alpha_native_assistant\\.py' 2>/dev/null || true)"
+  [ -n "$pids" ] || return 1
+  notified=0
+  for pid in $pids; do
+    if kill -USR1 "$pid" 2>/dev/null; then notified=1; fi
+  done
+  [ "$notified" -eq 1 ]
+}
+
 check_voice_health() {
   [ -f "$VOICE_HEALTH_FILE" ] || return 0
   state="$(grep -o '"state"[[:space:]]*:[[:space:]]*"[^"]*"' "$VOICE_HEALTH_FILE" 2>/dev/null | head -n 1 | cut -d '"' -f 4)"
@@ -105,7 +116,11 @@ check_voice_health() {
   age=$((now - modified))
   if [ "$age" -gt 15 ]; then
     if [ "$VOICE_STALE_REPORTED" -eq 0 ]; then
-      log "WARN: ALPHA Voice heartbeat is stale (${age}s); assistant recovery policy owns restart"
+      if notify_assistant_voice_stale; then
+        log "WARN: ALPHA Voice heartbeat is stale (${age}s); recovery signal sent to Assistant"
+      else
+        log "WARN: ALPHA Voice heartbeat is stale (${age}s); Assistant signal could not be delivered"
+      fi
       VOICE_STALE_REPORTED=1
     fi
   else
