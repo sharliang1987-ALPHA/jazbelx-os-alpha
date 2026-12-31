@@ -81,7 +81,7 @@ jobs:
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
             -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file mtools isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file mtools isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-common grub-efi-amd64-bin fonts-dejavu-core cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
           wget -q https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb -O /tmp/live-build-trixie.deb
           echo "58e09779881cbcc631c49ceb703413e0247a87db01823e597b2a1c40a2afd8f4  /tmp/live-build-trixie.deb" | sha256sum -c -
           sudo dpkg -i /tmp/live-build-trixie.deb
@@ -110,6 +110,17 @@ jobs:
         working-directory: jazbelx-os-alpha
         run: |
           set -euo pipefail
+          # The inherited GRUB configuration loads this exact font path. The previous ISO
+          # omitted it, causing OVMF to stop with: /boot/grub/fonts/unicode.pf2 not found.
+          font_source=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+          font_target=build/config/includes.binary/boot/grub/fonts/unicode.pf2
+          command -v grub-mkfont >/dev/null 2>&1 || { echo "[FAIL] grub-mkfont no está disponible" >&2; exit 1; }
+          test -s "$font_source" || { echo "[FAIL] Falta la fuente DejaVu: $font_source" >&2; exit 1; }
+          install -d "$(dirname "$font_target")"
+          grub-mkfont --size=16 --output="$font_target" "$font_source"
+          test -s "$font_target" || { echo "[FAIL] No se generó unicode.pf2" >&2; exit 1; }
+          file "$font_target"
+          echo "[PASS] Fuente GRUB incluida en el árbol binario: $font_target"
           python3 - <<'PY'
           from pathlib import Path
           p = Path("build/auto/config")
