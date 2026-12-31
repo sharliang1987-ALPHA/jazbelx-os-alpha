@@ -18,6 +18,16 @@ class SupervisorState(str, Enum):
     OPEN = "open"
 
 
+def _finite_non_negative(value: object) -> bool:
+    """Accept only real int/float values; bool is deliberately excluded."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and isfinite(value)
+        and value >= 0
+    )
+
+
 @dataclass(frozen=True)
 class RecoveryPolicy:
     max_attempts: int = 3
@@ -27,10 +37,12 @@ class RecoveryPolicy:
     def __post_init__(self) -> None:
         if not isinstance(self.max_attempts, int) or isinstance(self.max_attempts, bool) or self.max_attempts < 1:
             raise ValueError("max_attempts must be a positive integer")
-        if not isfinite(self.cooldown_seconds) or self.cooldown_seconds < 0:
-            raise ValueError("cooldown_seconds must be finite and non-negative")
-        if not self.retry_delays or any(not isfinite(x) or x < 0 for x in self.retry_delays):
-            raise ValueError("retry_delays must contain finite non-negative values")
+        if not _finite_non_negative(self.cooldown_seconds):
+            raise ValueError("cooldown_seconds must be a finite non-negative number")
+        if not isinstance(self.retry_delays, tuple) or not self.retry_delays:
+            raise ValueError("retry_delays must be a non-empty tuple")
+        if any(not _finite_non_negative(delay) for delay in self.retry_delays):
+            raise ValueError("retry_delays must contain finite non-negative numbers")
 
 
 @dataclass(frozen=True)
