@@ -10,6 +10,7 @@ network-manager
 network-manager-gnome
 pipewire
 pipewire-pulse
+pipewire-bin
 wireplumber
 fonts-dejavu-core
 fonts-noto-core

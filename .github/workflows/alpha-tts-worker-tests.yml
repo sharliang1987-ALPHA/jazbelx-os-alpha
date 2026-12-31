@@ -25,3 +25,6 @@ jobs:
       - name: Run Guardian-gated PCM output pump tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_audio_output_pump.py' -v
+      - name: Run PipeWire PCM sink tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_pipewire_pcm_sink.py' -v
