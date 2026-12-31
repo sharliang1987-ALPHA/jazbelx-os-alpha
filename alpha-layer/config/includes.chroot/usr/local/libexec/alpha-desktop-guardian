@@ -8,6 +8,8 @@ USER_ID="$(id -u)"
 TINT2_CONFIG="${ALPHA_TINT2_CONFIG:-/etc/xdg/tint2/tint2rc}"
 CHECK_INTERVAL="${ALPHA_GUARDIAN_INTERVAL:-5}"
 START_TIMEOUT="${ALPHA_GUARDIAN_START_TIMEOUT:-12}"
+VOICE_HEALTH_FILE="${XDG_RUNTIME_DIR:-/run/user/${USER_ID}}/alpha/voice-health.json"
+VOICE_STALE_REPORTED=0
 LOCK_FILE="/tmp/alpha-desktop-guardian-${USER_ID}.lock"
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$1" >>/tmp/alpha-desktop-guardian.log; logger -t "$LOG_TAG" -- "$1" 2>/dev/null || true; }
@@ -91,6 +93,26 @@ start_panel() {
   return 1
 }
 
+check_voice_health() {
+  [ -f "$VOICE_HEALTH_FILE" ] || return 0
+  state="$(grep -o '"state"[[:space:]]*:[[:space:]]*"[^"]*"' "$VOICE_HEALTH_FILE" 2>/dev/null | head -n 1 | cut -d '"' -f 4)"
+  [ "$state" = "active" ] || {
+    VOICE_STALE_REPORTED=0
+    return 0
+  }
+  modified="$(stat -c %Y "$VOICE_HEALTH_FILE" 2>/dev/null)" || return 0
+  now="$(date +%s)"
+  age=$((now - modified))
+  if [ "$age" -gt 15 ]; then
+    if [ "$VOICE_STALE_REPORTED" -eq 0 ]; then
+      log "WARN: ALPHA Voice heartbeat is stale (${age}s); assistant recovery policy owns restart"
+      VOICE_STALE_REPORTED=1
+    fi
+  else
+    VOICE_STALE_REPORTED=0
+  fi
+}
+
 start_assistant() {
   command -v alpha-assistant >/dev/null 2>&1 || {
     log "WARN: alpha-assistant executable is not installed"
@@ -118,6 +140,7 @@ while :; do
     start_desktop || true
     start_panel || true
     start_assistant || true
+    check_voice_health
   else
     log "WAIT: X display unavailable; recovery deferred"
   fi
