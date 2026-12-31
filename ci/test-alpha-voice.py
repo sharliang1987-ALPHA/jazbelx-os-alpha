@@ -2,6 +2,8 @@
 """Dependency-free regression tests for ALPHA's optional voice controller."""
 import importlib.util
 import pathlib
+import sys
+import types
 import unittest
 
 MODULE = pathlib.Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice.py"
@@ -56,6 +58,28 @@ class AlphaVoiceTests(unittest.TestCase):
         with self.assertRaises(voice_module.VoiceError):
             self.voice.start()
         self.assertFalse(self.voice.active)
+
+    def test_start_timeout_joins_worker_before_returning(self):
+        class DelayedVoice(AlphaVoice):
+            def _listen(self, _sd):
+                self._stop.wait()
+        sounddevice = types.ModuleType("sounddevice")
+        sounddevice.query_devices = lambda kind=None: {
+            "name": "Fake microphone", "max_input_channels": 1,
+            "default_samplerate": 48000,
+        }
+        vosk = types.ModuleType("vosk")
+        voice = DelayedVoice(
+            self.commands.append, self.statuses.append,
+            model_path="/present/model", startup_timeout=0.01,
+        )
+        from unittest.mock import patch
+        with patch.object(voice_module.Path, "is_dir", return_value=True):
+            with patch.dict(sys.modules, {"sounddevice": sounddevice, "vosk": vosk}):
+                with self.assertRaisesRegex(voice_module.VoiceError, "tiempo límite"):
+                    voice.start()
+        self.assertIsNone(voice._thread)
+        self.assertFalse(voice.active)
 
     def test_health_heartbeat_is_private_and_atomic(self):
         import json
