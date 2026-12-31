@@ -34,6 +34,7 @@ class AlphaVoice:
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._active = False
+        self._armed = False
 
     @property
     def active(self) -> bool:
@@ -122,12 +123,17 @@ class AlphaVoice:
         try:
             index = next(i for i, word in enumerate(words) if word.strip(".,!?;:¿¡").casefold() == self.wake_word)
         except StopIteration:
-            return
-        command = " ".join(words[index + 1:]).strip(" ,.!?;:")
-        if command:
-            self.on_command(command)
+            if not self._armed:
+                return
+            command = text
+            self._armed = False
         else:
-            self.on_status("Te escucho. Di tu orden después de «Alpha».")
+            command = " ".join(words[index + 1:]).strip(" ,.!?;:")
+            if not command:
+                self._armed = True
+                self.on_status("Te escucho. Di tu orden.")
+                return
+        self.on_command(command)
 
     def _set_inactive(self) -> None:
         with self._lock:
