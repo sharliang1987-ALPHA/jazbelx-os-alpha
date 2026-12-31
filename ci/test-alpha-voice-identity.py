@@ -2,11 +2,13 @@
 """Dependency-free tests for ALPHA's fail-closed speaker identity primitives."""
 import importlib.util
 import pathlib
+import sys
 import unittest
 
 MODULE = pathlib.Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice_identity.py"
 spec = importlib.util.spec_from_file_location("alpha_voice_identity", MODULE)
 identity = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = identity
 spec.loader.exec_module(identity)
 
 
