@@ -80,6 +80,24 @@ def _torch():
         ) from exc
     return torch, nn
 
+def _resolve_device(torch, device: str):
+    """Validate and normalize a CPU/CUDA device before allocating model tensors."""
+    if not isinstance(device, str) or not device:
+        raise NeuralCoreError("Device must be a non-empty string.")
+    try:
+        resolved = torch.device(device)
+    except (RuntimeError, TypeError, ValueError) as exc:
+        raise NeuralCoreError("Requested device is invalid.") from exc
+    if resolved.type not in ("cpu", "cuda"):
+        raise NeuralCoreError("Only CPU and CUDA devices are supported.")
+    if resolved.type == "cuda":
+        if not torch.cuda.is_available():
+            raise NeuralCoreError("Requested CUDA device is unavailable.")
+        index = resolved.index
+        if index is not None and index >= torch.cuda.device_count():
+            raise NeuralCoreError("Requested CUDA device index does not exist.")
+    return resolved
+
 
 def build_model(config: NeuralConfig | None = None):
     """Construct ALPHA's own causal Transformer from randomly initialized weights."""
@@ -172,9 +190,10 @@ def train(
         raise NeuralCoreError("Corpus is too small for the configured context length.")
 
     torch, _ = _torch()
-    if device != "cpu" and not (device.startswith("cuda") and torch.cuda.is_available()):
-        raise NeuralCoreError("Requested device is unavailable.")
+    device = _resolve_device(torch, device)
     torch.manual_seed(seed)
+    if device.type == "cuda":
+        torch.cuda.manual_seed_all(seed)
     data = torch.tensor(tokens, dtype=torch.long, device=device)
     model = build_model(config).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
@@ -242,10 +261,7 @@ def evaluate(model, corpus_path: str | Path, *, device: str = "cpu") -> dict:
     tokens = ByteTokenizer.encode(read_corpus(corpus_path))
     if len(tokens) <= config.context_length:
         raise NeuralCoreError("Evaluation corpus is too small for the configured context length.")
-    if device != "cpu" and not (device == "cuda" or device.startswith("cuda:")):
-        raise NeuralCoreError("Unsupported evaluation device.")
-    if device.startswith("cuda") and not torch.cuda.is_available():
-        raise NeuralCoreError("Requested evaluation device is unavailable.")
+    device = _resolve_device(torch, device)
     data = torch.tensor(tokens, dtype=torch.long, device=device)
     model = model.to(device)
     model.eval()
