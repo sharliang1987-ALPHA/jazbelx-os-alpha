@@ -6,11 +6,15 @@ on:
       - feat/alpha-digital-human-3d-v0.1
     paths:
       - "tools/blender/**"
+      - "tools/alpha-agent/**"
+      - "docs/3d/**"
       - "assets/alpha-agent-3d/references/**"
       - ".github/workflows/alpha-3d-reference-integrity.yml"
   pull_request:
     paths:
       - "tools/blender/**"
+      - "tools/alpha-agent/**"
+      - "docs/3d/**"
       - "assets/alpha-agent-3d/references/**"
       - ".github/workflows/alpha-3d-reference-integrity.yml"
 
@@ -27,8 +31,10 @@ jobs:
           python-version: "3.12"
       - name: Compile Blender scene builder
         run: python -m py_compile tools/blender/build_alpha_reference_scene.py
-      - name: Run verifier and scene-builder unit tests
+      - name: Run Blender reference tests
         run: python -m unittest discover -s tools/blender/tests -v
+      - name: Run ALPHA expression contract tests
+        run: python -m unittest discover -s tools/alpha-agent/tests -v
       - name: Verify originals when all reference files are present
         shell: bash
         run: |
