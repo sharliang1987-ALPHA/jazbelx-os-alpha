@@ -62,9 +62,13 @@ def build_reference_collections(verified):
         root = bpy.data.collections.new(COLLECTION_NAME)
         bpy.context.scene.collection.children.link(root)
 
-    # Remove only previously generated reference subcollections; preserve all
-    # unrelated scene collections and objects.
+    # Delete only objects inside generated reference subcollections. This
+    # prevents orphaned objects and .001 duplicates on repeated executions.
     for sub in list(root.children):
+        if not sub.name.startswith(GENERATED_PREFIX):
+            continue
+        for obj in list(sub.objects):
+            bpy.data.objects.remove(obj, do_unlink=True)
         root.children.unlink(sub)
         bpy.data.collections.remove(sub)
 
