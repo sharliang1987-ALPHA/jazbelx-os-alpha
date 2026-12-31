@@ -14,6 +14,11 @@ class VoiceError(RuntimeError):
     """Raised when the optional voice stack cannot be initialized."""
 
 
+# Process-wide ownership prevents overlapping capture streams when recovery
+# creates a replacement AlphaVoice instance before an old worker has exited.
+_AUDIO_OWNER_LOCK = threading.Lock()
+
+
 def probe_audio_input(sounddevice) -> dict:
     """Inspect the default capture device without recording or opening the microphone."""
     try:
@@ -161,7 +166,10 @@ class AlphaVoice:
 
     def _listen(self, sd) -> None:
         ready = False
+        owner_acquired = _AUDIO_OWNER_LOCK.acquire(blocking=False)
         try:
+            if not owner_acquired:
+                raise VoiceError("El micrófono ya está siendo utilizado por otro worker de ALPHA.")
             from vosk import KaldiRecognizer, Model
             model = Model(str(self.model_path))
             recognizer = KaldiRecognizer(model, self.sample_rate)
@@ -203,6 +211,8 @@ class AlphaVoice:
             self._ready.set()
             self._write_health("stopped", "Captura detenida")
             self.on_status("Escucha detenida.")
+            if owner_acquired:
+                _AUDIO_OWNER_LOCK.release()
 
     def _write_health(self, state: str, detail: str) -> None:
         """Publish a small, private session heartbeat for Guardian observability."""
