@@ -1,7 +1,7 @@
 # ALPHA Neural Core 0.1
 
 This is the first ALPHA-owned neural architecture, implemented from scratch:
-a causal byte-level Transformer with a deterministic UTF-8 byte tokenizer.
+a causal byte-level Transformer with a deterministic UTF-8 byte tokenizer (256 byte values plus one BOS token).
 It does not download, wrap, or reuse pretrained model weights.
 
 ## State and boundaries
@@ -11,6 +11,7 @@ It does not download, wrap, or reuse pretrained model weights.
 - Training: accepts an explicit local UTF-8 corpus and writes an ALPHA-identified checkpoint.
 - Checkpoint loading: validates the ALPHA model ID, format, configuration and state-dict shape.
 - Generation: runs only from loaded ALPHA weights; there is no provider fallback.
+- Evaluation: reports held-out next-byte cross-entropy and perplexity when given a separate evaluation corpus.
 - Pretrained weights: none.
 - Useful language capability: not established. A smoke-trained toy corpus only verifies the training pipeline, not useful general intelligence.
 - Runtime integration: not enabled in the desktop assistant or API yet. The symbolic core remains the default until neural evaluation and resource tests pass.
