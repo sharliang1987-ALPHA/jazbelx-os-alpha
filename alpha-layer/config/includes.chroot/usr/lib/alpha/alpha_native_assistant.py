@@ -345,8 +345,14 @@ class AlphaNativeAssistant:
             if recovered_voice is not None:
                 try:
                     recovered_voice.stop()
-                except VoiceError:
-                    pass
+                except Exception as exc:
+                    # Shutdown is best-effort here; keep the instance referenced
+                    # so a surviving worker cannot be mistaken for a free device.
+                    self.voice = recovered_voice
+                    log_activity(
+                        f"Voice cleanup after cancelled recovery failed: {type(exc).__name__}: {exc}",
+                        "error",
+                    )
             return
         if error is None and (recovered_voice is None or not recovered_voice.active):
             error = "El servicio de escucha terminó durante la recuperación."
