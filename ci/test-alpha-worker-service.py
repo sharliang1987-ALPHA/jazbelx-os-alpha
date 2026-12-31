@@ -4,7 +4,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from dataclasses import dataclass
 from unittest.mock import patch
 
 AGENT_ROOT = Path(__file__).resolve().parents[1] / "alpha-layer/config/includes.chroot/usr/lib/alpha/agent"
@@ -15,6 +15,13 @@ from alpha.sandbox import SandboxUnavailable
 from alpha.worker_service import WorkerService
 
 
+@dataclass
+class FakeOutcome:
+    task_id: str | None
+    status: str
+    detail: str
+
+
 class FakeWorker:
     def __init__(self):
         self.calls = 0
@@ -23,7 +30,7 @@ class FakeWorker:
     def run_once(self):
         self.calls += 1
         self.called.set()
-        return SimpleNamespace(task_id=None, status="idle", detail="idle")
+        return FakeOutcome(task_id=None, status="idle", detail="idle")
 
 
 class WorkerServiceTests(unittest.TestCase):
