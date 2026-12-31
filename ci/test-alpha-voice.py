@@ -136,6 +136,18 @@ class AlphaVoiceTests(unittest.TestCase):
             worker.join(timeout=1.0)
             voice.stop(timeout=1.0)
 
+    def test_second_voice_worker_cannot_claim_microphone(self):
+        lock = voice_module._AUDIO_OWNER_LOCK
+        self.assertTrue(lock.acquire(blocking=False))
+        try:
+            voice = AlphaVoice(self.commands.append, self.statuses.append,
+                               model_path="/missing/model")
+            voice._listen(object())
+            self.assertIn("ya está siendo utilizado", voice._startup_error)
+            self.assertTrue(voice._ready.is_set())
+        finally:
+            lock.release()
+
     def test_health_heartbeat_is_private_and_atomic(self):
         import json
         import tempfile
