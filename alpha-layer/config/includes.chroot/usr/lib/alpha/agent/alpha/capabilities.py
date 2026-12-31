@@ -71,7 +71,7 @@ DISABLED_CAPABILITIES = (
     {"id": "workspace_delete_file", "category": "files", "status": "disabled", "reason": "Safe unlink and object-bound approval are not implemented."},
     {"id": "shell", "category": "system", "status": "disabled", "reason": "Arbitrary shell execution is prohibited."},
     {"id": "browser_control", "category": "automation", "status": "planned", "reason": "No browser automation adapter is integrated."},
-    {"id": "voice_io", "category": "multimodal", "status": "planned", "reason": "No speech input/output pipeline is integrated."},
+    {"id": "voice_io", "category": "multimodal", "status": "planned", "reason": "Guardian-gated TTS, playback, PipeWire discovery, and snapshot IPC components exist, but the stock desktop has no production Guardian consent/permission publisher, TTS/output factory, or runtime bootstrap; speech input is also not integrated."},
     {"id": "image_understanding", "category": "multimodal", "status": "planned", "reason": "No image perception pipeline is integrated."},
 )
 
