@@ -36,7 +36,7 @@ class AudioMotionCoordinatorTests(unittest.TestCase):
         )
         self.coordinator = AudioMotionCoordinator(
             self.command, self.session, self.motion_plan,
-            planner=self.planner, execution_guard=self.guard,
+            execution_guard=self.guard,
         )
 
     def guardian(self):
@@ -60,7 +60,7 @@ class AudioMotionCoordinatorTests(unittest.TestCase):
         plan = self.planner.build(command)
         coordinator = AudioMotionCoordinator(
             command, self.session, plan,
-            planner=self.planner, execution_guard=self.guard,
+            execution_guard=self.guard,
         )
         frame = coordinator.tick(0, monotonic_time_ms=1000)
         self.assertIsNone(frame.viseme)
@@ -88,7 +88,7 @@ class AudioMotionCoordinatorTests(unittest.TestCase):
         with self.assertRaisesRegex(AudioMotionError, "another audio session"):
             AudioMotionCoordinator(
                 self.command, other, self.motion_plan,
-                planner=self.planner, execution_guard=self.guard,
+                execution_guard=self.guard,
             )
 
     def test_plan_identity_mismatch_is_rejected(self):
@@ -98,7 +98,7 @@ class AudioMotionCoordinatorTests(unittest.TestCase):
         with self.assertRaisesRegex(AudioMotionError, "identity"):
             AudioMotionCoordinator(
                 self.command, self.session, wrong,
-                planner=self.planner, execution_guard=self.guard,
+                execution_guard=self.guard,
             )
 
     def test_stopped_session_cannot_emit_frames(self):
