@@ -15,7 +15,7 @@ from typing import Iterable
 
 MODEL_ID = "alpha-neural-byte-transformer-0.1"
 CHECKPOINT_FORMAT = 1
-VOCAB_SIZE = 257  # byte values 0..255 plus BOS/EOS
+VOCAB_SIZE = 257  # byte values 0..255 plus BOS; no separate EOS token
 BOS = 256
 
 
