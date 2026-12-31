@@ -19,6 +19,8 @@ class RigBindingError(ValueError):
 class RigFrame:
     rig_id: str
     offset_ms: int
+    gaze: str
+    gesture: str
     controls: tuple[tuple[str, float], ...]
 
 
@@ -48,6 +50,12 @@ class AlphaRigBinding:
         if command.expires_monotonic_ms <= 0:
             raise RigBindingError("invalid command expiry")
 
+        if command.gaze not in {"forward", "user", "display", "down", "neutral"}:
+            raise RigBindingError("unsupported gaze intent")
+        if command.gesture not in {"none", "small_nod", "open_hand", "subtle_shrug"}:
+            raise RigBindingError("unsupported gesture intent")
+        self._current_gaze = command.gaze
+        self._current_gesture = command.gesture
         base = self._weights(self._profile["expressions"][command.emotion])
         if command.mode != "speaking":
             if command.audio_session_id is not None or command.visemes:
@@ -90,5 +98,7 @@ class AlphaRigBinding:
         return RigFrame(
             rig_id=self.rig_id,
             offset_ms=offset_ms,
+            gaze=self._current_gaze,
+            gesture=self._current_gesture,
             controls=tuple(sorted(values.items())),
         )
