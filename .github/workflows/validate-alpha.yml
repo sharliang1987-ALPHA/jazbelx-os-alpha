@@ -146,6 +146,8 @@ jobs:
           python3 ci/test-alpha-voice-identity.py
           python3 ci/test-alpha-voice-challenge.py
           python3 ci/test-alpha-voice-auth.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_degraded_mode.py ci/test-alpha-degraded-mode.py
+          python3 ci/test-alpha-degraded-mode.py
           python3 ci/test-alpha-desktop-guardian.py
           python3 ci/test-agent-runtime.py
           PYTHONPATH=alpha-layer/config/includes.chroot/usr/lib/alpha/agent python3 ci/test-alpha-native-reasoner.py
