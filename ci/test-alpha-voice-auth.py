@@ -8,6 +8,10 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "alpha-layer/config/includes.chroot/usr/lib/alpha"
 sys.path.insert(0, str(LIB))
+identity_spec = importlib.util.spec_from_file_location("alpha_voice_identity", LIB / "alpha_voice_identity.py")
+identity = importlib.util.module_from_spec(identity_spec)
+sys.modules[identity_spec.name] = identity
+identity_spec.loader.exec_module(identity)
 spec = importlib.util.spec_from_file_location("alpha_voice_auth", LIB / "alpha_voice_auth.py")
 auth = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = auth
@@ -15,7 +19,7 @@ spec.loader.exec_module(auth)
 
 class VoiceAuthTests(unittest.TestCase):
     def setUp(self):
-        self.template = auth._identity.build_template(
+        self.template = identity.build_template(
             [[1.0, 0.0, 0.0], [0.99, 0.01, 0.0], [0.98, 0.02, 0.0]],
             owner_label="Shar", model_id="embedder-v1")
         self.challenge = auth.ChallengeResult(True, "ok")
