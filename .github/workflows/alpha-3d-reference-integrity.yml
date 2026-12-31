@@ -1,0 +1,37 @@
+name: ALPHA 3D reference integrity
+
+on:
+  push:
+    branches:
+      - feat/alpha-digital-human-3d-v0.1
+    paths:
+      - "tools/blender/**"
+      - "assets/alpha-agent-3d/references/**"
+      - ".github/workflows/alpha-3d-reference-integrity.yml"
+  pull_request:
+    paths:
+      - "tools/blender/**"
+      - "assets/alpha-agent-3d/references/**"
+      - ".github/workflows/alpha-3d-reference-integrity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verifier-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run verifier unit tests
+        run: python -m unittest discover -s tools/blender/tests -v
+      - name: Verify originals when all reference files are present
+        shell: bash
+        run: |
+          if [ -f assets/alpha-agent-3d/references/REFERENCE-MANIFEST.json ]; then
+            python tools/blender/verify_reference_assets.py
+          else
+            echo "Reference manifest not present; integrity check deferred."
+          fi
