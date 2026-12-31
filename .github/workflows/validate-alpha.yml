@@ -148,6 +148,8 @@ jobs:
           python3 ci/test-alpha-voice-auth.py
           python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_degraded_mode.py ci/test-alpha-degraded-mode.py
           python3 ci/test-alpha-degraded-mode.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_capability_supervisor.py ci/test-alpha-capability-supervisor.py
+          python3 ci/test-alpha-capability-supervisor.py
           python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_native_assistant.py ci/test-alpha-assistant-degraded-integration.py
           python3 ci/test-alpha-assistant-degraded-integration.py
           python3 ci/test-alpha-desktop-guardian.py
