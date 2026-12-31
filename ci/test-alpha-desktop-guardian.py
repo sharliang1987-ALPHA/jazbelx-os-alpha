@@ -17,8 +17,8 @@ session_test = (ROOT / "ci/test-alpha-desktop-session.sh").read_text(encoding="u
 
 # Separate Guardian-managed startup from the explicit missing-Guardian fallback.
 guardian_if_start = autostart.index("if [ -x /usr/local/libexec/alpha-desktop-guardian ]; then")
-guardian_else = autostart.index("\\nelse\\n", guardian_if_start)
-guardian_fi = autostart.index("\\nfi\\n", guardian_else)
+guardian_else = autostart.index("\nelse\n", guardian_if_start)
+guardian_fi = autostart.index("\nfi\n", guardian_else)
 managed_autostart = autostart[guardian_if_start:guardian_else]
 fallback_autostart = autostart[guardian_else:guardian_fi]
 
