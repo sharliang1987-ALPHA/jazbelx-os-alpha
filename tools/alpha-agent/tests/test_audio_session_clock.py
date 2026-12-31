@@ -84,5 +84,5 @@ class AudioSessionClockTests(unittest.TestCase):
         self.assertEqual(self.session.state, AudioSessionState.FAILED)
 
 
-if __ (name__ == "__main__"):
+if __name__ == "__main__":
     unittest.main()
