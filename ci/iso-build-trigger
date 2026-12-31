@@ -2,3 +2,5 @@ Controlled ISO rebuild: validate LightDM autologin diagnostics, preserve Xorg ev
 Controlled rebuild 2026-12-30T04:00Z: wait for desktop rendering after Openbox session marker, capture serial/Xorg diagnostics if still black, and keep BIOS+UEFI visual gate.
 Controlled ISO rebuild 2026-12-30: execute from Guardian branch after correcting push branch filter; source includes Guardian desktop orchestration.\nRetry after correcting Python string quoting in ISO workflow normalization step.\n
 QEMU initial-frame polling and failure diagnostics validated in workflow.
+
+Controlled rebuild 2026-12-31: fix QEMU monitor newline and PPM header parser; require preflight regression guard.
