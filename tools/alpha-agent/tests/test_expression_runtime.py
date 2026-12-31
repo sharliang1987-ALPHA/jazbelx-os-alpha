@@ -92,6 +92,39 @@ class ExpressionRuntimeTests(unittest.TestCase):
         self.assertEqual(self.runtime.expire(), ("plan-1",))
         self.assertEqual(self.runtime.state, RuntimeState.READY)
 
+    def test_audio_session_cancellation_removes_only_matching_speech(self):
+        self.runtime.accept(self.plan(
+            mode="speaking",
+            speech={"audio_session_id": "audio-a", "visemes": []},
+        ))
+        self.runtime.accept(self.plan(
+            plan_id="plan-2", turn_id="turn-2",
+            mode="speaking",
+            speech={"audio_session_id": "audio-b", "visemes": []},
+        ))
+        removed = self.runtime.cancel_audio_session("audio-a")
+        self.assertEqual(removed, ("plan-1",))
+        self.assertEqual([p.plan_id for p in self.runtime.active_plans], ["plan-2"])
+
+    def test_audio_session_failure_degrades_and_cancels_bound_plan(self):
+        self.runtime.accept(self.plan(
+            mode="speaking",
+            speech={"audio_session_id": "audio-fail", "visemes": []},
+        ))
+        self.runtime.cancel_audio_session("audio-fail", degraded=True)
+        self.assertEqual(self.runtime.active_plans, ())
+        self.assertEqual(self.runtime.state, RuntimeState.DEGRADED)
+
+    def test_stop_plan_clears_all_plans_and_is_not_retained(self):
+        self.runtime.accept(self.plan())
+        self.runtime.accept(self.plan(
+            plan_id="stop-1", turn_id="turn-2", mode="stop",
+        ))
+        self.assertEqual(self.runtime.state, RuntimeState.STOPPED)
+        self.assertEqual(self.runtime.active_plans, ())
+        with self.assertRaises(PlanRejected):
+            self.runtime.accept(self.plan(plan_id="plan-after-stop"))
+
     def test_illegal_lifecycle_transition_is_rejected(self):
         with self.assertRaises(PlanRejected):
             self.runtime.transition(RuntimeState.STOPPED)
