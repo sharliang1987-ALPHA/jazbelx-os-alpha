@@ -349,6 +349,15 @@ jobs:
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
 
+      - name: Upload QEMU boot diagnostics (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpha-iso-qemu-diagnostics-${{ github.run_number }}
+          path: jazbelx-os-alpha/build/qemu-logs/
+          if-no-files-found: warn
+          retention-days: 7
+
       # Publishing is opt-in. Never overwrite an existing release or its assets.
       - name: Publish validated ISO and checksum as a new GitHub release
         if: success() && inputs.publish_release
