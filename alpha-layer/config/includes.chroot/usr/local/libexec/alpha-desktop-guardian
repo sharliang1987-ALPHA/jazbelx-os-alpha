@@ -10,7 +10,7 @@ CHECK_INTERVAL="${ALPHA_GUARDIAN_INTERVAL:-5}"
 START_TIMEOUT="${ALPHA_GUARDIAN_START_TIMEOUT:-12}"
 LOCK_FILE="/tmp/alpha-desktop-guardian-${USER_ID}.lock"
 
-log() { logger -t "$LOG_TAG" -- "$1" 2>/dev/null || printf '%s\n' "$1"; }
+log() { printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$1" >>/tmp/alpha-desktop-guardian.log; logger -t "$LOG_TAG" -- "$1" 2>/dev/null || true; }
 if command -v flock >/dev/null 2>&1; then
   exec 9>"$LOCK_FILE"
   if ! flock -n 9; then
