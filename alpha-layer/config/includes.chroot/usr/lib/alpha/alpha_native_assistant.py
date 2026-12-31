@@ -218,8 +218,11 @@ class AlphaNativeAssistant:
             try:
                 self.voice.start()
                 self.root.after(0, self._voice_start_finished, None)
-            except VoiceError as exc:
-                reason = str(exc)
+            except Exception as exc:
+                # A dependency, device backend, or callback may raise something
+                # other than VoiceError. Convert it into a controlled UI failure
+                # so voice_starting cannot remain latched forever.
+                reason = f"Fallo inesperado al iniciar voz: {type(exc).__name__}: {exc}"
                 self.root.after(0, self._voice_start_finished, reason)
 
         threading.Thread(target=worker, name="alpha-voice-start", daemon=True).start()
@@ -328,8 +331,11 @@ class AlphaNativeAssistant:
                     previous.stop(timeout=3.0)
                 recovered_voice.start()
                 self.root.after(0, self._voice_recovery_finished, None, recovered_voice)
-            except VoiceError as exc:
-                self.root.after(0, self._voice_recovery_finished, str(exc), None)
+            except Exception as exc:
+                # Preserve the failed instance: its worker may still need a
+                # later stop/join before another instance can own the microphone.
+                reason = f"Fallo inesperado al recuperar voz: {type(exc).__name__}: {exc}"
+                self.root.after(0, self._voice_recovery_finished, reason, recovered_voice)
 
         threading.Thread(target=worker, name="alpha-voice-recovery", daemon=True).start()
 
@@ -345,6 +351,10 @@ class AlphaNativeAssistant:
         if error is None and (recovered_voice is None or not recovered_voice.active):
             error = "El servicio de escucha terminó durante la recuperación."
         if error:
+            # Keep ownership of the failed instance so the next recovery attempt
+            # can stop/join it before opening another microphone stream.
+            if recovered_voice is not None:
+                self.voice = recovered_voice
             self._append("GUARDIAN", "No se pudo recuperar la voz: " + error)
             self._schedule_voice_recovery(error)
             return
