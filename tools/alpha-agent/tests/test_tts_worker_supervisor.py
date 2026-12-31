@@ -1,4 +1,4 @@
-import socket, tempfile, textwrap, unittest
+import socket, tempfile, textwrap, unittest, threading, time
 from pathlib import Path
 from tts_contract import SynthesisRequest
 from tts_worker_supervisor import TTSWorkerConfig, TTSWorkerLimits, TTSWorkerSupervisor, TTSWorkerError
