@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import threading
 import tkinter as tk
@@ -37,11 +38,17 @@ class AlphaNativeAssistant:
         self.voice_recovery_attempts = 0
         self.voice_recovery_scheduled = False
         self.voice_user_stopping = False
+        self._guardian_voice_stale = threading.Event()
         self._build()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self._append("ALPHA", "Iniciando el núcleo nativo de ALPHA. No se utiliza Jan ni un proveedor externo.")
         self._set_status("● Iniciando ALPHA…", "#ffbf69")
         threading.Thread(target=self._start_agent, daemon=True).start()
+        try:
+            signal.signal(signal.SIGUSR1, self._receive_guardian_voice_signal)
+        except (AttributeError, ValueError):
+            pass
+        self.root.after(1000, self._poll_guardian_voice_signal)
 
     def _build(self):
         style = ttk.Style()
@@ -209,6 +216,23 @@ class AlphaNativeAssistant:
         self.voice_user_stopping = False
         self.voice_button.configure(text="Desactivar voz", state="normal")
         self._set_status("● Voz activa", "#5eead4")
+
+    def _receive_guardian_voice_signal(self, _signum, _frame):
+        # Signal handlers only set a flag; all Tk and recovery work stays on the UI thread.
+        self._guardian_voice_stale.set()
+
+    def _poll_guardian_voice_signal(self):
+        try:
+            if not self.root.winfo_exists():
+                return
+            if self._guardian_voice_stale.is_set():
+                self._guardian_voice_stale.clear()
+                self._append("GUARDIAN", "Heartbeat de audio obsoleto. Solicitando recuperación controlada.")
+                if self.voice_enabled and not self.voice_user_stopping:
+                    self._voice_status("Error de voz: Guardian detectó heartbeat obsoleto")
+            self.root.after(1000, self._poll_guardian_voice_signal)
+        except tk.TclError:
+            return
 
     def _voice_status(self, status):
         try:
