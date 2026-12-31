@@ -52,7 +52,7 @@ COMPONENTS = (
             "network.loopback_only", "filesystem.workspace_scoped",
             "permission_broker.approval_gated",
         ],
-        "status": "integrated_component",
+        "status": "integrated_component",\n        "reasoning_engine": "alpha-symbolic-0.1",\n        "external_model_required": False,
     },
 )
 
