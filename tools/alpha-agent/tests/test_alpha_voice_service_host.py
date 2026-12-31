@@ -13,6 +13,7 @@ from audio_output_pump import AudioOutputPump
 from guardian_event_adapter import GuardianEventAdapter
 from guardian_tts_revocation import GuardianTTSRevocationRegistry
 from guardian_voice_gate import GuardianVoiceGate, GuardianVoiceSnapshot
+from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore, GuardianSnapshotProviderError
 from tts_contract import AudioChunk, SynthesisRequest
 from voice_session_coordinator import VoiceSessionCoordinator, VoiceSessionState
 from alpha_voice_service_host import (
@@ -181,6 +182,62 @@ class AlphaVoiceServiceHostTests(unittest.TestCase):
         self.assertTrue(sink.aborted)
         self.assertEqual(self.host.state, AlphaVoiceHostState.STOPPED)
         self.assertEqual(self.host.active_playbacks, ())
+
+    def test_host_starts_snapshot_ipc_and_exposes_fail_closed_provider(self):
+        snapshot_path = Path(self.temp.name) / "guardian-snapshot.sock"
+        store = GuardianVoiceSnapshotStore(
+            expected_uid=os.getuid(), expected_pid=os.getpid(),
+            clock_ms=lambda: self.now, max_age_ms=1000,
+        )
+        host = AlphaVoiceServiceHost(
+            socket_path=Path(self.temp.name) / "guardian-events.sock",
+            snapshot_socket_path=snapshot_path,
+            snapshot_store=store,
+            event_adapter=self.adapter,
+            revocation_registry=self.registry,
+            expected_uid=os.getuid(),
+        )
+        try:
+            host.start()
+            self.assertTrue(host._socket_path.exists())
+            self.assertTrue(snapshot_path.exists())
+            with self.assertRaises(GuardianSnapshotProviderError):
+                host.snapshot_provider()
+
+            payload = {
+                "protocol": "alpha.guardian.voice-snapshot.v1",
+                "sequence": 1,
+                "snapshot": {
+                    "guardian_healthy": True, "user_consent": True,
+                    "microphone_permission": True, "microphone_available": True,
+                    "speaker_permission": True, "speaker_available": True,
+                    "renderer_permission": True, "renderer_available": True,
+                    "captured_monotonic_ms": self.now, "generation": 1,
+                },
+            }
+            client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            client.settimeout(2)
+            client.connect(str(snapshot_path))
+            client.sendall(json.dumps(payload).encode() + b"\\n")
+            response = json.loads(client.recv(1024))
+            client.close()
+            self.assertTrue(response["ok"])
+            self.assertTrue(host.snapshot_provider().user_consent)
+            self.assertEqual(host.snapshot_provider().generation, 1)
+        finally:
+            host.close()
+        self.assertFalse(snapshot_path.exists())
+        self.assertEqual(host.state, AlphaVoiceHostState.STOPPED)
+
+    def test_snapshot_socket_and_store_must_be_configured_together(self):
+        with self.assertRaises(ValueError):
+            AlphaVoiceServiceHost(
+                socket_path=Path(self.temp.name) / "events.sock",
+                snapshot_socket_path=Path(self.temp.name) / "snapshots.sock",
+                event_adapter=self.adapter,
+                revocation_registry=self.registry,
+                expected_uid=os.getuid(),
+            )
 
 
 if __name__ == "__main__":

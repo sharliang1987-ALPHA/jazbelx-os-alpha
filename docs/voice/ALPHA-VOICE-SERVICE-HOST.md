@@ -22,3 +22,30 @@ close() first closes the IPC ingress, then closes active playback controllers, a
 This host does not create or authenticate Guardian snapshots, start a Guardian daemon, observe actual microphone/speaker permissions, choose or load a TTS model, or instantiate itself from assistant_app.py. The service bootstrap must inject snapshots from a trusted Guardian state source; stale, missing or unhealthy snapshots remain denied by GuardianVoiceGate. The configured expected UID must identify the trusted Guardian producer. A shared account is not sufficient isolation by itself.
 
 This module is not yet installed as a systemd service or wired into the live ISO. It has no production socket path, Guardian daemon unit, hardware permission provider, or real audio-device validation. Tests use a temporary Unix socket and fake TTS/audio components.
+
+
+## Guardian snapshot IPC integration
+
+The host can now optionally own both Guardian ingress sockets. Configure
+`snapshot_socket_path` and a `GuardianVoiceSnapshotStore` together; supplying
+only one is rejected. The existing event socket remains dedicated to verified
+revocation/device events. The snapshot socket uses the separate
+`GuardianSnapshotUnixIPCServer` protocol.
+
+Both sockets are bound before the host transitions to RUNNING. Their serving
+threads are started under the same lifecycle and both sockets are closed and
+joined during shutdown. If either bind fails, startup rolls back both sockets.
+The host exposes the configured store as the callable `snapshot_provider`
+for construction of `AlphaVoiceResponseBridge` and `VoiceSessionCoordinator`.
+Accessing that property without snapshot IPC configuration fails closed.
+
+When snapshot IPC is configured, start_playback also requires that a fresh
+snapshot is currently available. The response bridge/coordinator must still
+use the same host.snapshot_provider callable so that GuardianVoiceGate rechecks
+the current state during synthesis. The host does not create a bridge or
+coordinator automatically, and does not manufacture snapshots.
+
+Tests cover dual-socket startup/shutdown, live local snapshot delivery, the
+callable provider, and rejection of partial configuration. They use a local
+test process and synthetic state; no production Guardian daemon or device
+observer is included.

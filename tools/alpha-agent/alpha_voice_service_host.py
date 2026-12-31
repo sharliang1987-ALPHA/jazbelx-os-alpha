@@ -10,6 +10,8 @@ from alpha_voice_playback_controller import AlphaVoicePlaybackController, VoiceP
 from guardian_event_adapter import GuardianEventAdapter
 from guardian_ipc_server import GuardianUnixIPCServer
 from guardian_tts_revocation import GuardianTTSRevocationRegistry
+from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
+from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
 from voice_session_coordinator import VoiceSynthesisSession
 
 class AlphaVoiceHostError(RuntimeError):
@@ -28,7 +30,9 @@ class AlphaVoiceServiceHost:
                  revocation_registry: GuardianTTSRevocationRegistry, expected_uid: int,
                  allowed_gid: int | None = None,
                  on_playback_state: Callable[[str, VoicePlaybackState], None] | None = None,
-                 join_timeout_seconds: float = 2.0):
+                 join_timeout_seconds: float = 2.0,
+                 snapshot_socket_path: str | Path | None = None,
+                 snapshot_store: GuardianVoiceSnapshotStore | None = None):
         if not isinstance(event_adapter, GuardianEventAdapter):
             raise TypeError("event_adapter must be a GuardianEventAdapter")
         if not isinstance(revocation_registry, GuardianTTSRevocationRegistry):
@@ -38,7 +42,13 @@ class AlphaVoiceServiceHost:
         if (isinstance(join_timeout_seconds, bool) or not isinstance(join_timeout_seconds, (int, float))
                 or join_timeout_seconds <= 0):
             raise ValueError("join_timeout_seconds must be positive")
+        if (snapshot_socket_path is None) != (snapshot_store is None):
+            raise ValueError("snapshot_socket_path and snapshot_store must be provided together")
+        if snapshot_store is not None and not isinstance(snapshot_store, GuardianVoiceSnapshotStore):
+            raise TypeError("snapshot_store must be a GuardianVoiceSnapshotStore")
         self._socket_path = Path(socket_path)
+        self._snapshot_socket_path = Path(snapshot_socket_path) if snapshot_socket_path is not None else None
+        self._snapshot_store = snapshot_store
         self._adapter, self._registry = event_adapter, revocation_registry
         self._expected_uid, self._allowed_gid = expected_uid, allowed_gid
         self._on_playback_state = on_playback_state
@@ -47,6 +57,8 @@ class AlphaVoiceServiceHost:
         self._state = AlphaVoiceHostState.NEW
         self._server = None
         self._server_thread = None
+        self._snapshot_server = None
+        self._snapshot_server_thread = None
         self._server_error = None
         self._controllers: dict[str, AlphaVoicePlaybackController] = {}
 
@@ -61,6 +73,13 @@ class AlphaVoiceServiceHost:
             return self._server_error
 
     @property
+    def snapshot_provider(self):
+        """Callable fail-closed Guardian snapshot source for voice response bridges."""
+        if self._snapshot_store is None:
+            raise AlphaVoiceHostError("Guardian snapshot IPC is not configured")
+        return self._snapshot_store
+
+    @property
     def active_playbacks(self):
         with self._lock:
             return tuple(sorted(self._controllers))
@@ -72,26 +91,55 @@ class AlphaVoiceServiceHost:
             server = GuardianUnixIPCServer(
                 self._socket_path, self._adapter, expected_uid=self._expected_uid,
                 allowed_gid=self._allowed_gid, on_verified_event=self._registry)
+            snapshot_server = None
             try:
                 server.bind()
+                if self._snapshot_store is not None:
+                    snapshot_server = GuardianSnapshotUnixIPCServer(
+                        self._snapshot_socket_path, self._snapshot_store,
+                        expected_uid=self._expected_uid, allowed_gid=self._allowed_gid)
+                    snapshot_server.bind()
             except Exception:
+                server.close()
+                if snapshot_server is not None:
+                    snapshot_server.close()
                 self._state = AlphaVoiceHostState.FAILED
                 raise
             self._server = server
-            thread = threading.Thread(target=self._serve, name="alpha-guardian-ipc", daemon=True)
+            self._snapshot_server = snapshot_server
+            thread = threading.Thread(target=self._serve, name="alpha-guardian-events-ipc", daemon=True)
             self._server_thread = thread
+            snapshot_thread = None
+            if snapshot_server is not None:
+                snapshot_thread = threading.Thread(
+                    target=self._serve_snapshots, name="alpha-guardian-snapshots-ipc", daemon=True)
+                self._snapshot_server_thread = snapshot_thread
             self._state = AlphaVoiceHostState.RUNNING
             try:
                 thread.start()
+                if snapshot_thread is not None:
+                    snapshot_thread.start()
             except Exception:
                 server.close()
-                self._server = None
+                if snapshot_server is not None:
+                    snapshot_server.close()
                 self._state = AlphaVoiceHostState.FAILED
                 raise
 
     def _serve(self):
         try:
             server = self._server
+            if server is not None:
+                server.serve_forever()
+        except Exception as exc:
+            with self._lock:
+                if self._state is AlphaVoiceHostState.RUNNING:
+                    self._server_error = exc
+                    self._state = AlphaVoiceHostState.FAILED
+
+    def _serve_snapshots(self):
+        try:
+            server = self._snapshot_server
             if server is not None:
                 server.serve_forever()
         except Exception as exc:
@@ -108,6 +156,11 @@ class AlphaVoiceServiceHost:
         with self._lock:
             if self._state is not AlphaVoiceHostState.RUNNING:
                 raise AlphaVoiceHostError("Guardian voice host is not running")
+            if self._snapshot_store is not None:
+                try:
+                    self._snapshot_store()
+                except Exception as exc:
+                    raise AlphaVoiceHostError("trusted Guardian snapshot is unavailable") from exc
             session_id = session.session_id
             if session_id in self._controllers:
                 raise AlphaVoiceHostError("playback already exists for this session")
@@ -137,21 +190,25 @@ class AlphaVoiceServiceHost:
                 return
             self._state = AlphaVoiceHostState.STOPPING
             server, thread = self._server, self._server_thread
+            snapshot_server, snapshot_thread = self._snapshot_server, self._snapshot_server_thread
             controllers = tuple(self._controllers.values())
         deadline = time.monotonic() + self._join_timeout
         if server is not None:
             server.close()
+        if snapshot_server is not None:
+            snapshot_server.close()
         for controller in controllers:
             controller.close()
         workers_stopped = all(
             controller.wait(timeout=max(0.0, deadline - time.monotonic()))
             for controller in controllers
         )
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=max(0.0, deadline - time.monotonic()))
+        for worker_thread in (thread, snapshot_thread):
+            if worker_thread is not None and worker_thread is not threading.current_thread():
+                worker_thread.join(timeout=max(0.0, deadline - time.monotonic()))
         with self._lock:
             self._controllers.clear()
-            server_stopped = thread is None or not thread.is_alive()
+            server_stopped = all(t is None or not t.is_alive() for t in (thread, snapshot_thread))
             if not workers_stopped or not server_stopped:
                 self._server_error = AlphaVoiceHostError("voice host workers did not stop before timeout")
                 self._state = AlphaVoiceHostState.FAILED
