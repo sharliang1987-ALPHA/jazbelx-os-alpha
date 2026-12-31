@@ -54,13 +54,11 @@ class AlphaRigBinding:
             raise RigBindingError("unsupported gaze intent")
         if command.gesture not in {"none", "small_nod", "open_hand", "subtle_shrug"}:
             raise RigBindingError("unsupported gesture intent")
-        self._current_gaze = command.gaze
-        self._current_gesture = command.gesture
         base = self._weights(self._profile["expressions"][command.emotion])
         if command.mode != "speaking":
             if command.audio_session_id is not None or command.visemes:
                 raise RigBindingError("non-speaking command cannot contain audio visemes")
-            return (self._frame(0, base),)
+            return (self._frame(0, base, command.gaze, command.gesture),)
 
         if not isinstance(command.audio_session_id, str) or not command.audio_session_id:
             raise RigBindingError("speaking command requires an audio session")
@@ -76,10 +74,10 @@ class AlphaRigBinding:
             values = dict(base)
             for name, value in self._weights(self._profile["visemes"][event.value]).items():
                 values[name] = max(values.get(name, value), value)
-            frames.append(self._frame(event.at_ms, values))
+            frames.append(self._frame(event.at_ms, values, command.gaze, command.gesture))
             previous = event.at_ms
         if not frames:
-            frames.append(self._frame(0, base))
+            frames.append(self._frame(0, base, command.gaze, command.gesture))
         return tuple(frames)
 
     def _weights(self, names: tuple[str, ...] | list[str]) -> dict[str, float]:
@@ -94,11 +92,11 @@ class AlphaRigBinding:
             values[name] = maximum
         return values
 
-    def _frame(self, offset_ms: int, values: dict[str, float]) -> RigFrame:
+    def _frame(self, offset_ms: int, values: dict[str, float], gaze: str, gesture: str) -> RigFrame:
         return RigFrame(
             rig_id=self.rig_id,
             offset_ms=offset_ms,
-            gaze=self._current_gaze,
-            gesture=self._current_gesture,
+            gaze=gaze,
+            gesture=gesture,
             controls=tuple(sorted(values.items())),
         )
