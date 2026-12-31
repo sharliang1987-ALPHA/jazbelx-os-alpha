@@ -35,7 +35,7 @@ class InspectAlphaSceneTests(unittest.TestCase):
         self.assertEqual(self.report["status"], "STRUCTURE_PRESENT")
         self.assertEqual(self.report["mesh_count"], 1)
         self.assertEqual(self.report["armature_count"], 1)
-        self.assertEqual(self.report["meshes"][0]["shape_keys"], ["Basis", "jaw_open"])
+        self.assertEqual(self.report["meshes"][0]["shape_keys"], ["Basis", "jaw_open", "eye_blink_left"])
         self.assertFalse(self.report["claims"]["rig_profile_compatibility_verified"])
 
     def test_missing_armature_is_incomplete(self):
