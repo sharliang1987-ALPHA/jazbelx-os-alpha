@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Native ALPHA desktop assistant; no Jan or external model selector."""
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+import tkinter as tk
+from tkinter import messagebox, simpledialog, ttk
+
+from agent_runtime import AgentRuntime, AgentRuntimeError, NATIVE_ENGINE_ID
+from activity_log import record_event
+from memory_window import MemoryWindow
+
+
+def log_activity(message: str, severity: str = "info") -> None:
+    try:
+        record_event("agent", "alpha-assistant", message, severity)
+    except (OSError, ValueError):
+        pass
+
+
+class AlphaNativeAssistant:
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        self.root.title("ALPHA ASSISTANT — ALPHA OS")
+        self.root.geometry("860x640")
+        self.root.minsize(620, 460)
+        self.root.configure(bg="#101522")
+        self.agent = AgentRuntime()
+        self.ready = False
+        self.busy = False
+        self._build()
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+        self._append("ALPHA", "Iniciando el núcleo nativo de ALPHA. No se utiliza Jan ni un proveedor externo.")
+        self._set_status("● Iniciando ALPHA…", "#ffbf69")
+        threading.Thread(target=self._start_agent, daemon=True).start()
+
+    def _build(self):
+        style = ttk.Style()
+        style.theme_use("clam")
+        style.configure("TFrame", background="#101522")
+        style.configure("TLabel", background="#101522", foreground="#e8f1ff")
+        style.configure("TButton", padding=7)
+        header = ttk.Frame(self.root, padding=12)
+        header.pack(fill="x")
+        ttk.Label(header, text="ALPHA ASSISTANT", font=("DejaVu Sans", 16, "bold")).pack(side="left")
+        self.status = ttk.Label(header, text="● Iniciando…", foreground="#ffbf69")
+        self.status.pack(side="right")
+        controls = ttk.Frame(self.root, padding=(12, 0, 12, 8))
+        controls.pack(fill="x")
+        self.memory_var = tk.BooleanVar(value=False)
+        memory_installed = os.path.isfile("/usr/bin/alpha-memory") and os.access("/usr/bin/alpha-memory", os.X_OK)
+        self.memory_toggle = ttk.Checkbutton(controls, text="Consultar ALPHA MEMORY", variable=self.memory_var)
+        self.memory_toggle.pack(side="left")
+        if not memory_installed:
+            self.memory_toggle.configure(state="disabled")
+        ttk.Button(controls, text="ALPHA MEMORY", command=self.open_memory).pack(side="left", padx=6)
+        ttk.Button(controls, text="Diagnóstico", command=self.run_diagnostics).pack(side="left")
+        self.github_button = ttk.Button(controls, text="Importar GitHub", command=self.import_github_repository)
+        self.github_button.pack(side="left", padx=6)
+        self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff",
+                            insertbackground="white", relief="flat", padx=14, pady=12,
+                            font=("DejaVu Sans", 10), state="disabled")
+        self.chat.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        self.chat.tag_configure("speaker", foreground="#5eead4", font=("DejaVu Sans", 10, "bold"))
+        compose = ttk.Frame(self.root, padding=12)
+        compose.pack(fill="x")
+        self.entry = tk.Text(compose, height=3, wrap="word", bg="#182235", fg="#e8f1ff",
+                             insertbackground="white", relief="flat", padx=10, pady=8)
+        self.entry.pack(side="left", fill="x", expand=True)
+        self.entry.bind("<Control-Return>", self._send_shortcut)
+        self.send_button = ttk.Button(compose, text="Enviar", command=self.send, state="disabled")
+        self.send_button.pack(side="left", padx=(8, 0))
+        ttk.Label(self.root, text="Motor: ALPHA Symbolic 0.1 · ejecución local · sin proveedores externos",
+                  padding=(12, 0, 12, 10), foreground="#aab8ce").pack(anchor="w")
+
+    def _set_status(self, text, color):
+        self.status.configure(text=text, foreground=color)
+
+    def _append(self, speaker, text):
+        self.chat.configure(state="normal")
+        self.chat.insert("end", speaker + "\n", "speaker")
+        self.chat.insert("end", text + "\n\n")
+        self.chat.see("end")
+        self.chat.configure(state="disabled")
+
+    def _start_agent(self):
+        try:
+            self.agent.start(NATIVE_ENGINE_ID)
+            self.root.after(0, self._agent_started)
+        except AgentRuntimeError as exc:
+            reason = str(exc)
+            self.root.after(0, lambda: self._agent_start_failed(reason))
+
+    def _agent_started(self):
+        self.ready = True
+        self.send_button.configure(state="normal")
+        self._set_status("● ALPHA nativo activo", "#5eead4")
+        self._append("ALPHA", "Núcleo nativo iniciado. Mi razonamiento actual es simbólico y acotado; no soy todavía un modelo neuronal generativo.")
+        log_activity("ALPHA native runtime started", "success")
+
+    def _agent_start_failed(self, reason):
+        self._set_status("● ALPHA no disponible", "#ffbf69")
+        self._append("SISTEMA", reason)
+        log_activity("ALPHA native runtime failed to start", "error")
+
+    def _send_shortcut(self, _event):
+        self.send()
+        return "break"
+
+    def send(self):
+        if self.busy or not self.ready:
+            return
+        prompt = self.entry.get("1.0", "end").strip()
+        if not prompt:
+            return
+        self.entry.delete("1.0", "end")
+        self._append("TÚ", prompt)
+        self.busy = True
+        self.send_button.configure(state="disabled")
+        self._set_status("● ALPHA procesando…", "#ffbf69")
+
+        def worker():
+            try:
+                answer = self.agent.chat(prompt, NATIVE_ENGINE_ID, use_memory=self.memory_var.get())
+                self.root.after(0, lambda: self._response_ready(answer))
+            except AgentRuntimeError as exc:
+                reason = str(exc)
+                self.root.after(0, lambda: self._response_failed(reason))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _response_ready(self, answer):
+        self.busy = False
+        self.send_button.configure(state="normal" if self.ready else "disabled")
+        self._append("ALPHA", answer)
+        self._set_status("● ALPHA nativo activo", "#5eead4")
+        log_activity("Native ALPHA response delivered", "success")
+
+    def _response_failed(self, reason):
+        self.busy = False
+        self.send_button.configure(state="normal" if self.ready else "disabled")
+        self._append("SISTEMA", reason)
+        self._set_status("● Error de ALPHA", "#ffbf69")
+        log_activity("Native ALPHA request failed", "error")
+
+    def open_memory(self):
+        MemoryWindow(self.root)
+
+    def run_diagnostics(self):
+        self._set_status("● Ejecutando diagnóstico…", "#ffbf69")
+        def worker():
+            try:
+                result = subprocess.run(
+                    ["/usr/bin/python3", "/usr/lib/alpha/system_diagnostics.py"],
+                    capture_output=True, text=True, timeout=45, check=False)
+                report = result.stdout.strip() or result.stderr.strip() or "El diagnóstico no produjo salida."
+                self.root.after(0, lambda: self._diagnostics_ready(report, result.returncode))
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                reason = str(exc)
+                self.root.after(0, lambda: self._diagnostics_ready(reason, 1))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _diagnostics_ready(self, report, code):
+        self._append("DIAGNÓSTICO", report)
+        self._set_status("● Diagnóstico completado" if code == 0 else "● Diagnóstico con incidencias",
+                         "#5eead4" if code == 0 else "#ffbf69")
+
+    def import_github_repository(self):
+        if not self.ready or self.busy:
+            return
+        url = simpledialog.askstring("Importar GitHub", "Enlace HTTPS de un repositorio público:", parent=self.root)
+        if not url:
+            return
+        ref = simpledialog.askstring("Referencia", "Rama, etiqueta o commit:", initialvalue="main", parent=self.root)
+        if not ref:
+            return
+        if not messagebox.askyesno("Confirmar", "Se importará una copia estática. No se ejecutará código ni se sobrescribirán archivos.", parent=self.root):
+            return
+        self.github_button.configure(state="disabled")
+        self._set_status("● Importando repositorio…", "#ffbf69")
+        def worker():
+            try:
+                result = self.agent.import_github_repository(url.strip(), NATIVE_ENGINE_ID, ref.strip())
+                self.root.after(0, lambda: self._github_ready(result))
+            except AgentRuntimeError as exc:
+                reason = str(exc)
+                self.root.after(0, lambda: self._github_failed(reason))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _github_ready(self, result):
+        self.github_button.configure(state="normal")
+        self._append("ALPHA", f"Snapshot importado.\nRepositorio: {result.get('repository')}\nCommit: {result.get('commit_sha')}\nArchivos: {result.get('file_count')}\nUbicación: {result.get('destination')}\nCódigo ejecutado: no.")
+        self._set_status("● ALPHA nativo activo", "#5eead4")
+
+    def _github_failed(self, reason):
+        self.github_button.configure(state="normal")
+        self._append("SISTEMA", reason)
+        self._set_status("● Error de importación", "#ffbf69")
+
+    def close(self):
+        try:
+            self.agent.close()
+        finally:
+            self.root.destroy()
+
+
+def main():
+    root = tk.Tk()
+    AlphaNativeAssistant(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
