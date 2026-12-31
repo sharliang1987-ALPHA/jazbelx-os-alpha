@@ -119,3 +119,65 @@ def decode_cancel(frame):
     if not isinstance(request_id, str) or not request_id or len(request_id) > 96:
         raise TTSProtocolError("invalid cancel request_id")
     return request_id
+
+
+def _recv_exact(stream, size: int) -> bytes:
+    if type(size) is not int or size < 0 or size > MAX_HEADER_BYTES + MAX_PAYLOAD_BYTES + 4:
+        raise TTSProtocolError("requested read size is outside protocol bounds")
+    parts = []
+    remaining = size
+    while remaining:
+        piece = stream.recv(remaining)
+        if not piece:
+            raise TTSProtocolError("worker transport closed during a frame")
+        parts.append(piece)
+        remaining -= len(piece)
+    return b"".join(parts)
+
+
+def _validate_encoded_frame(frame: bytes) -> None:
+    header, _ = _decode_frame(frame)
+    kind = header.get("kind")
+    if kind == "audio":
+        decode_audio_chunk(frame)
+    elif kind == "synthesize":
+        decode_request(frame)
+    elif kind == "cancel":
+        decode_cancel(frame)
+    else:
+        raise TTSProtocolError("unsupported worker frame kind")
+
+
+def read_frame(stream) -> bytes:
+    """Read exactly one bounded frame from a connected stream socket."""
+    prefix = _recv_exact(stream, 4)
+    header_size = _PREFIX.unpack(prefix)[0]
+    if not 1 <= header_size <= MAX_HEADER_BYTES:
+        raise TTSProtocolError("invalid frame header length")
+    header_raw = _recv_exact(stream, header_size)
+    try:
+        header = json.loads(header_raw.decode("utf-8"), object_pairs_hook=_unique_pairs)
+    except (UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        raise TTSProtocolError("invalid JSON header") from exc
+    if not isinstance(header, dict):
+        raise TTSProtocolError("header must be an object")
+    payload_size = header.get("payload_length", 0)
+    if header.get("kind") == "audio":
+        if type(payload_size) is not int or not 1 <= payload_size <= MAX_PAYLOAD_BYTES:
+            raise TTSProtocolError("invalid audio payload length")
+    elif payload_size != 0:
+        raise TTSProtocolError("control frame cannot declare a payload")
+    payload = _recv_exact(stream, payload_size)
+    frame = prefix + header_raw + payload
+    _validate_encoded_frame(frame)
+    return frame
+
+
+def write_frame(stream, frame: bytes) -> None:
+    """Write one already-encoded, bounded frame to a connected stream socket."""
+    if not isinstance(frame, bytes) or len(frame) < 5:
+        raise TTSProtocolError("frame must be non-empty encoded bytes")
+    if len(frame) > MAX_HEADER_BYTES + MAX_PAYLOAD_BYTES + 4:
+        raise TTSProtocolError("frame exceeds transport limit")
+    _validate_encoded_frame(frame)
+    stream.sendall(frame)
