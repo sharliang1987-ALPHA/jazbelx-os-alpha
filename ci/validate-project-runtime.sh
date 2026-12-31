@@ -26,7 +26,6 @@ for file in \
   scripts/sync-desktop.sh \
   build/config/includes.chroot/usr/bin/alpha-assistant \
   build/config/includes.chroot/usr/lib/alpha/assistant_app.py \
-  build/config/includes.chroot/usr/lib/alpha/alpha_native_assistant.py \
   build/config/includes.chroot/usr/lib/alpha/agent_runtime.py \
   build/config/includes.chroot/usr/lib/alpha/agent/alpha/main.py \
   build/config/includes.chroot/usr/lib/alpha/agent/alpha/github_repository.py \
@@ -46,10 +45,14 @@ pass "Greeter GTK de LightDM configurado"
 for package in lightdm lightdm-gtk-greeter openbox dbus xserver-xorg live-boot live-config-systemd systemd-sysv linux-image-amd64 python3 python3-tk python3-fastapi python3-uvicorn python3-httpx python3-pydantic-settings python3-dotenv bubblewrap; do
   need_package "$package"
 done
+ALPHA_OVERLAY="${ROOT%/*}/alpha-layer/config/includes.chroot"
+ALPHA_NATIVE_ASSISTANT="$ALPHA_OVERLAY/usr/lib/alpha/alpha_native_assistant.py"
+[[ -s "$ALPHA_NATIVE_ASSISTANT" ]] || fail "Falta el asistente nativo en alpha-layer"
+pass "Asistente nativo presente en alpha-layer"
 ALPHA_LAUNCHER="$ROOT/build/config/includes.chroot/usr/share/applications/alpha-assistant.desktop"
 grep -Eq '^Exec=alpha-assistant([[:space:]]|$)' "$ALPHA_LAUNCHER" || fail "La entrada de escritorio no invoca alpha-assistant"
 pass "Entrada de escritorio conectada a alpha-assistant"
-ALPHA_RUNTIME="$ROOT/build/config/includes.chroot/usr/bin/alpha-assistant"
+ALPHA_RUNTIME="$ALPHA_OVERLAY/usr/bin/alpha-assistant"
 grep -Eq '^exec /usr/bin/python3 /usr/lib/alpha/alpha_native_assistant\.py([[:space:]]|$)' "$ALPHA_RUNTIME" || fail "El lanzador alpha-assistant no inicia el núcleo nativo de ALPHA mediante Python"
 [[ -x "$ALPHA_RUNTIME" ]] || fail "El lanzador alpha-assistant no conserva permiso de ejecución"
 bash -n "$ALPHA_RUNTIME" || fail "El lanzador alpha-assistant contiene sintaxis inválida"
