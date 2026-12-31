@@ -100,7 +100,7 @@ class VoiceSessionCoordinatorTests(unittest.TestCase):
                                                lambda: self.snapshot, clock_ms=lambda: self.now)
         session = coordinator.start(self.request(), "piper-tts", self.snapshot)
         with self.assertRaises(VoiceSessionError):
-            next(session)
+            list(session)
         self.assertEqual(session.state, VoiceSessionState.FAILED)
         self.assertTrue(worker.cancelled)
 
