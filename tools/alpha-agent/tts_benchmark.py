@@ -56,12 +56,13 @@ def inspect_wav(path: Path) -> dict[str, Any]:
         clipped = sum(1 for sample in samples if abs(int(sample)) >= limit)
     else:
         import array
-        samples = array.array("f")
+        samples = array.array("i")
         samples.frombytes(raw)
         if samples.itemsize != 4:
-            raise BenchmarkError("platform does not provide 32-bit float samples")
-        peak = max((abs(float(sample)) for sample in samples), default=0.0)
-        clipped = sum(1 for sample in samples if abs(float(sample)) >= 1.0)
+            raise BenchmarkError("platform does not provide 32-bit signed samples")
+        limit = 2147483647
+        peak = max((abs(int(sample)) for sample in samples), default=0) / limit
+        clipped = sum(1 for sample in samples if abs(int(sample)) >= limit)
 
     return {
         "duration_ms": round(duration * 1000, 3),
