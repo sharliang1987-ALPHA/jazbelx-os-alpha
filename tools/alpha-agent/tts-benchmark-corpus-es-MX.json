@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "locale": "es-MX",
+  "profile_id": "alpha-warm-mx-v1",
+  "purpose": "Fixed neutral corpus for comparing candidate TTS engines. Not training data.",
+  "utterances": [
+    {"id":"esmx-001","text":"Hola, Shar. Estoy aquí contigo.","intent":"greeting"},
+    {"id":"esmx-002","text":"¿Qué necesitas que hagamos primero?","intent":"question"},
+    {"id":"esmx-003","text":"Voy a revisar el estado del sistema y te diré qué está confirmado.","intent":"technical"},
+    {"id":"esmx-004","text":"La computadora está encendida, pero el servicio de audio todavía no está disponible.","intent":"technical"},
+    {"id":"esmx-005","text":"En Ciudad Obregón hace calor durante buena parte del año.","intent":"regional-pronunciation"},
+    {"id":"esmx-006","text":"El archivo alpha-voice-profile punto json contiene la configuración de voz.","intent":"technical-pronunciation"},
+    {"id":"esmx-007","text":"Primero, respiremos. No tenemos que resolverlo todo en este instante.","intent":"calm-reassurance"},
+    {"id":"esmx-008","text":"¡Lo conseguimos! La prueba terminó correctamente.","intent":"positive-emotion"},
+    {"id":"esmx-009","text":"No voy a ejecutar esa acción sin tu autorización.","intent":"consent-boundary"},
+    {"id":"esmx-010","text":"El resultado tardó dos segundos y medio; la reproducción duró un segundo.","intent":"numbers"},
+    {"id":"esmx-011","text":"¿Puedes repetirlo, por favor? Quiero asegurarme de haberte entendido bien.","intent":"conversational"},
+    {"id":"esmx-012","text":"Aunque cambie el motor de síntesis, mi identidad vocal debe mantenerse consistente.","intent":"long-form"}
+  ]
+}
