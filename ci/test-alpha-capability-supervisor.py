@@ -82,6 +82,30 @@ class CapabilitySupervisorTests(unittest.TestCase):
         self.assertEqual(self.supervisor.status("core").state, SupervisorState.HEALTHY)
 
     def test_invalid_policy_rejected(self):
+        invalid = (
+            {"max_attempts": 0},
+            {"max_attempts": True},
+            {"cooldown_seconds": float("inf")},
+            {"cooldown_seconds": True},
+            {"cooldown_seconds": "30"},
+            {"retry_delays": ()},
+            {"retry_delays": [1, 2]},
+            {"retry_delays": (1, float("nan"))},
+            {"retry_delays": (True, 2)},
+            {"retry_delays": ("2", 5)},
+        )
+        for values in invalid:
+            with self.subTest(values=values):
+                with self.assertRaises(ValueError):
+                    RecoveryPolicy(**values)
+
+    def test_valid_zero_delay_policy_is_supported(self):
+        policy = RecoveryPolicy(max_attempts=1, cooldown_seconds=0, retry_delays=(0,))
+        supervisor = CapabilitySupervisor({"voice": policy}, clock=self.clock)
+        supervisor.report_failure("voice", "test")
+        self.assertTrue(supervisor.begin_attempt("voice"))
+
+    def test_invalid_policy_rejected(self):
         with self.assertRaises(ValueError):
             RecoveryPolicy(max_attempts=0)
         with self.assertRaises(ValueError):
