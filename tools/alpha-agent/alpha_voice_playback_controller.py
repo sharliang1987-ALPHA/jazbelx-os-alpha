@@ -141,6 +141,19 @@ class AlphaVoicePlaybackController:
                     pass
         return True
 
+    def wait(self, timeout: float | None = None) -> bool:
+        """Wait for the playback worker to exit; never joins the current thread."""
+        if timeout is not None and (
+            isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout < 0
+        ):
+            raise ValueError("timeout must be non-negative or None")
+        with self._lock:
+            thread = self._thread
+        if thread is None or thread is threading.current_thread():
+            return True
+        thread.join(timeout=timeout)
+        return not thread.is_alive()
+
     def revoke(self) -> bool:
         """Guardian registry callback: revoke the active playback session."""
         return self.stop()

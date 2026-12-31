@@ -31,3 +31,6 @@ jobs:
       - name: Run ALPHA voice playback controller tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_alpha_voice_playback_controller.py' -v
+      - name: Run ALPHA Guardian voice service host tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_alpha_voice_service_host.py' -v
