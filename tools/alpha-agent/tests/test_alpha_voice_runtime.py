@@ -152,6 +152,11 @@ class AlphaVoiceRuntimeTests(unittest.TestCase):
 
     def test_invalid_output_factory_fails_closed_and_closes_session(self):
         self.runtime.close()
+        self.host = AlphaVoiceServiceHost(
+            socket_path=Path(self.temp.name) / "events-invalid.sock",
+            snapshot_socket_path=Path(self.temp.name) / "snapshots-invalid.sock",
+            snapshot_store=self.store, event_adapter=self.adapter,
+            revocation_registry=self.registry, expected_uid=os.getuid())
         self.runtime = AlphaVoiceRuntime(
             host=self.host, coordinator=self.coordinator,
             output_pump_factory=lambda: object(), provider_id="piper-tts")
