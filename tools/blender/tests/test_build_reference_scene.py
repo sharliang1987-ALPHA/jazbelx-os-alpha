@@ -14,6 +14,8 @@ class FakeCollection:
         self.children = FakeCollectionLinks()
         self.objects = FakeObjectLinks()
         self.properties = {}
+        self.hide_viewport = False
+        self.hide_render = False
 
     def __setitem__(self, key, value):
         self.properties[key] = value
@@ -132,6 +134,7 @@ class BuildReferenceSceneTests(unittest.TestCase):
         self.assertEqual(sum(len(c.objects) for c in self.root.children), 2)
         self.assertFalse(self.root.children[0].hide_viewport)
         self.assertTrue(self.root.children[1].hide_viewport)
+        self.assertTrue(all(c.hide_render for c in self.root.children))
 
     def test_rebuild_does_not_leave_duplicate_objects(self):
         self.module.build_reference_collections(self.make_verified())
