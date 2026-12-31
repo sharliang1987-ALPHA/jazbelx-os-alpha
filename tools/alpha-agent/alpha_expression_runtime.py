@@ -180,6 +180,12 @@ class AlphaExpressionRuntime:
         if target != self._state:
             self.transition(target)
         accepted = AcceptedPlan(plan_id, turn_id, mode, expires, dict(plan))
+        if mode == "stop":
+            for active_id in self._plans:
+                self._cancelled.add(active_id)
+            self._plans.clear()
+            self._cancelled.add(plan_id)
+            return accepted
         self._plans[plan_id] = accepted
         self._latest_by_turn[turn_id] = created
         return accepted
@@ -189,6 +195,26 @@ class AlphaExpressionRuntime:
         removed = self._plans.pop(plan_id, None) is not None
         self._cancelled.add(plan_id)
         return removed
+
+    def cancel_audio_session(self, session_id: str, *, degraded: bool = False) -> tuple[str, ...]:
+        """Cancel all speech plans bound to a session; optionally fail closed."""
+        if not isinstance(session_id, str) or not session_id:
+            raise PlanRejected("invalid audio session id")
+        matched = tuple(
+            plan_id for plan_id, plan in self._plans.items()
+            if isinstance(plan.payload.get("speech"), Mapping)
+            and plan.payload["speech"].get("audio_session_id") == session_id
+        )
+        for plan_id in matched:
+            self._plans.pop(plan_id, None)
+            self._cancelled.add(plan_id)
+        if degraded and self._state is not RuntimeState.DEGRADED:
+            self.transition(RuntimeState.DEGRADED)
+        elif matched and not self._plans and self._state in {
+            RuntimeState.LISTENING, RuntimeState.THINKING, RuntimeState.SPEAKING
+        }:
+            self.transition(RuntimeState.READY)
+        return matched
 
     def expire(self) -> tuple[str, ...]:
         now = self._clock()
