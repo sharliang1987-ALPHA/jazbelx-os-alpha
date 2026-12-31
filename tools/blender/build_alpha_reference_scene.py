@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REF_DIR = ROOT / "assets" / "alpha-agent-3d" / "references"
 MANIFEST = REF_DIR / "REFERENCE-MANIFEST.json"
 COLLECTION_NAME = "ALPHA_REFERENCE_PHOTOS_IMMUTABLE"
+GENERATED_PREFIX = "ALPHA_REF_"
 
 
 def sha256(path: Path) -> str:
@@ -32,15 +33,23 @@ def load_and_verify():
     if not MANIFEST.is_file():
         raise FileNotFoundError(f"Missing reference manifest: {MANIFEST}")
     data = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("images"), list) or not data["images"]:
+        raise ValueError("Reference manifest must contain a non-empty images array")
+
     verified = []
     for item in data["images"]:
-        path = REF_DIR / item["filename"]
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing original reference: {path}")
+        if not isinstance(item, dict):
+            raise ValueError("Invalid reference manifest entry")
+        filename = item.get("filename")
+        if not isinstance(filename, str) or Path(filename).name != filename:
+            raise ValueError("Reference filename must be a basename")
+        path = REF_DIR / filename
+        if not path.is_file() or path.is_symlink():
+            raise FileNotFoundError(f"Missing or unsafe original reference: {path}")
         actual_size = path.stat().st_size
         actual_hash = sha256(path)
-        if actual_size != item["bytes"] or actual_hash != item["sha256"]:
-            raise ValueError(f"Reference integrity failure: {item['filename']}")
+        if actual_size != item.get("bytes") or actual_hash != item.get("sha256"):
+            raise ValueError(f"Reference integrity failure: {filename}")
         image = bpy.data.images.load(str(path), check_existing=True)
         image.pack()
         verified.append((item, image))
@@ -53,16 +62,17 @@ def build_reference_collections(verified):
         root = bpy.data.collections.new(COLLECTION_NAME)
         bpy.context.scene.collection.children.link(root)
 
-    # Re-running is safe: remove only objects in this dedicated collection tree.
+    # Remove only previously generated reference subcollections; preserve all
+    # unrelated scene collections and objects.
     for sub in list(root.children):
-        for obj in list(sub.objects):
-            bpy.data.objects.remove(obj, do_unlink=True)
+        root.children.unlink(sub)
+        bpy.data.collections.remove(sub)
 
     for index, (item, image) in enumerate(verified, start=1):
-        sub = bpy.data.collections.get(f"ALPHA_REF_{index:02d}_{Path(item['filename']).stem}")
-        if sub is None:
-            sub = bpy.data.collections.new(f"ALPHA_REF_{index:02d}_{Path(item['filename']).stem}")
-            root.children.link(sub)
+        sub = bpy.data.collections.new(
+            f"{GENERATED_PREFIX}{index:02d}_{Path(item['filename']).stem}"
+        )
+        root.children.link(sub)
         empty = bpy.data.objects.new(f"REF_{index:02d}_{Path(item['filename']).stem}", None)
         empty.empty_display_type = "IMAGE"
         empty.data = image
@@ -71,7 +81,6 @@ def build_reference_collections(verified):
         empty.color[3] = 0.65
         empty.location = (0.0, 0.0, 0.0)
         sub.objects.link(empty)
-        # Keep all source views available but avoid stacking them in the viewport.
         sub.hide_viewport = index != 1
         sub.hide_render = True
 
