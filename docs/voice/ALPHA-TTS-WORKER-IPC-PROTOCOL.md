@@ -20,3 +20,6 @@ The existing Guardian Unix IPC is a separate revocation ingress and is not repla
 
 ## Validation boundary
 Tests cover request/audio/cancel round trips, payload limits, length mismatch, duplicate keys, unknown fields and trailing data. This framing module does not create processes, open sockets, load models, play audio, or prove OS isolation.
+
+## Stream transport helpers
+`read_frame()` and `write_frame()` implement bounded socket-stream framing. Reads tolerate arbitrary fragmentation and reject EOF mid-frame; writes validate the encoded frame before sending. The helpers do not own sockets, set socket deadlines, or authenticate peers. Those remain responsibilities of the process supervisor.

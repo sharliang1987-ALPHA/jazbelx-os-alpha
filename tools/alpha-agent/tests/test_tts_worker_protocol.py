@@ -1,6 +1,6 @@
 import json, struct, unittest
 from tts_contract import AudioChunk
-from tts_worker_protocol import (WorkerRequest, TTSProtocolError, encode_request,
+from tts_worker_protocol import (WorkerRequest, TTSProtocolError, read_frame, write_frame, encode_request,
     decode_request, encode_audio_chunk, decode_audio_chunk, encode_cancel, decode_cancel)
 
 
