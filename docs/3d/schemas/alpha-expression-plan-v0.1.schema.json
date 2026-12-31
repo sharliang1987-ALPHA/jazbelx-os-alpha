@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jazbelx.invalid/alpha/expression-plan-v0.1.schema.json",
+  "title": "ALPHA Expression Plan v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "plan_id", "turn_id", "created_monotonic_ms", "expires_monotonic_ms", "mode"],
+  "properties": {
+    "schema_version": { "const": "0.1" },
+    "plan_id": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[A-Za-z0-9._:-]+$" },
+    "turn_id": { "type": "string", "minLength": 1, "maxLength": 96 },
+    "created_monotonic_ms": { "type": "integer", "minimum": 0 },
+    "expires_monotonic_ms": { "type": "integer", "minimum": 1 },
+    "mode": { "enum": ["idle", "listening", "speaking", "thinking", "degraded", "stop"] },
+    "emotion": { "enum": ["neutral", "warm", "focused", "concerned", "curious", "joyful", "surprised"] },
+    "gaze": { "enum": ["forward", "user", "display", "down", "neutral"] },
+    "gesture": { "enum": ["none", "small_nod", "open_hand", "subtle_shrug"] },
+    "speech": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["audio_session_id"],
+      "properties": {
+        "audio_session_id": { "type": "string", "minLength": 1, "maxLength": 96 },
+        "visemes": {
+          "type": "array",
+          "maxItems": 2048,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at_ms", "value"],
+            "properties": {
+              "at_ms": { "type": "integer", "minimum": 0 },
+              "value": { "enum": ["sil", "PP", "FF", "TH", "DD", "kk", "CH", "SS", "nn", "RR", "aa", "E", "I", "O", "U"] }
+            }
+          }
+        }
+      }
+    },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "mode": { "const": "speaking" } }, "required": ["mode"] },
+      "then": { "required": ["speech"] }
+    },
+    {
+      "if": { "properties": { "mode": { "enum": ["idle", "listening", "thinking", "degraded", "stop"] } }, "required": ["mode"] },
+      "then": { "not": { "required": ["speech"] } }
+    }
+  ]
+}
