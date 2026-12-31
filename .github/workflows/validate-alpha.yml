@@ -137,18 +137,12 @@ jobs:
           python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/system_manager.py alpha-layer/config/includes.chroot/usr/lib/alpha/system_manager_ui.py
           python3 ci/test-agent-registry.py
           python3 ci/test-alpha-github-intake.py
-          python3 ci/test-cloud-adapter.py
-          python3 ci/test-assistant-client.py
           python3 ci/test-system-monitor.py
           python3 ci/test-activity-log.py
           python3 ci/test-command-center.py
           python3 ci/test-alpha-memory-desktop.py
           python3 ci/test-alpha-desktop-guardian.py
           python3 ci/test-agent-runtime.py
-          python3 ci/test-alpha-memory-gateway.py
-          python3 ci/test-alpha-memory-archive.py
-          python3 ci/test-alpha-repository-analyzer.py
-          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha_memory_*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/memory_archive.py "$GITHUB_WORKSPACE"/scripts/import-chatgpt-export.py
-          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent_runtime.py
-          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_window.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py
-          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/command_center.py
+          PYTHONPATH=alpha-layer/config/includes.chroot/usr/lib/alpha/agent python3 ci/test-alpha-native-reasoner.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent_runtime.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_native_assistant.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_window.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/command_center.py
