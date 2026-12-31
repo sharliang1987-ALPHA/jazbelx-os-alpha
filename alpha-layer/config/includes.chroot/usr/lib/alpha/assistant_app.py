@@ -13,6 +13,7 @@ from assistant_client import AssistantError, DEFAULT_BASE_URL, JanClient
 from agent_runtime import AgentRuntime, AgentRuntimeError
 from memory_window import MemoryWindow
 from activity_log import record_event
+from alpha_voice_ui_controller import AlphaVoiceUiController
 
 
 def log_activity(message: str, severity: str = "info") -> None:
@@ -33,7 +34,7 @@ def load_endpoint() -> str:
 
 
 class AlphaAssistant:
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk, voice_runtime_factory=None):
         self.root = root
         self.root.title("ALPHA ASSISTANT — ALPHA OS")
         self.root.geometry("820x620")
@@ -42,7 +43,11 @@ class AlphaAssistant:
         self.client = JanClient(load_endpoint())
         self.agent = AgentRuntime(self.client.base_url)
         self.model_id = ""
+        self._voice_runtime_factory = voice_runtime_factory
+        self._voice_controller = None
         self._build()
+        if callable(voice_runtime_factory):
+            self._start_voice_runtime()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         log_activity("Interfaz de Alpha Assistant iniciada")
         self._append("ALPHA", "Estoy listo. Conecta el motor local y selecciona un modelo. Al enviar tu primer mensaje iniciaré el núcleo ALPHA AGENT de forma local.")
@@ -68,6 +73,10 @@ class AlphaAssistant:
         ttk.Button(controls, text="Comprobar Jan", command=self.refresh_models).pack(side="left")
         ttk.Button(controls, text="Diagnóstico del sistema", command=self.run_diagnostics).pack(side="left", padx=(8, 0))
         memory_installed = Path("/usr/bin/alpha-memory").is_file() and os.access("/usr/bin/alpha-memory", os.X_OK)
+        self.voice_var = tk.BooleanVar(value=False)
+        self.voice_toggle = ttk.Checkbutton(controls, text="Leer respuestas en voz alta", variable=self.voice_var)
+        self.voice_toggle.pack(side="left", padx=(8, 0))
+        self.voice_toggle.configure(state="disabled")
         self.memory_var = tk.BooleanVar(value=False)
         self.memory_toggle = ttk.Checkbutton(controls, text="Consultar registros ALPHA MEMORY", variable=self.memory_var)
         self.memory_toggle.pack(side="left", padx=(8, 0))
@@ -89,6 +98,34 @@ class AlphaAssistant:
         ttk.Button(compose, text="Enviar", command=self.send).pack(side="left", padx=(8, 0))
         ttk.Label(self.root, text="Memoria continua activa: Alpha conserva conversaciones y operaciones; cada semana comprime el historial en archivos verificables.",
                   padding=(12, 0, 12, 10), foreground="#aab8ce").pack(anchor="w")
+
+    def _start_voice_runtime(self):
+        try:
+            runtime = self._voice_runtime_factory()
+            self._voice_controller = AlphaVoiceUiController(self.root, runtime)
+            self._voice_controller.start_async(self._voice_ready, self._voice_failed)
+        except Exception as exc:
+            self._voice_failed(str(exc))
+
+    def _voice_ready(self):
+        self.voice_toggle.configure(state='normal')
+        self.status.configure(text='● ALPHA voz disponible · Guardian activo', foreground='#5eead4')
+        log_activity('Runtime de voz Guardian iniciado', 'success')
+
+    def _voice_failed(self, reason):
+        self.voice_var.set(False)
+        self.voice_toggle.configure(state='disabled')
+        self._append('VOZ ALPHA', 'Voz no disponible; se mantiene el modo de texto. ' + reason)
+        log_activity('Runtime de voz no disponible; modo texto conservado', 'warning')
+
+    def _voice_started(self, session_id):
+        if session_id:
+            log_activity('Sesión de voz ALPHA iniciada', 'success')
+
+    def _voice_playback_failed(self, reason):
+        self.voice_var.set(False)
+        self._append('VOZ ALPHA', 'No se pudo reproducir la respuesta. ' + reason)
+        log_activity('Reproducción de voz no completada', 'warning')
 
     def run_diagnostics(self):
         self.status.configure(text="● Ejecutando diagnóstico local…", foreground="#ffbf69")
@@ -269,10 +306,15 @@ class AlphaAssistant:
         self.status.configure(text="● ALPHA AGENT no disponible", foreground="#ffbf69")
 
     def close(self):
+        self.voice_var.set(False)
         try:
             self.agent.close()
         finally:
-            self.root.destroy()
+            if self._voice_controller is not None:
+                self.voice_toggle.configure(state='disabled')
+                self._voice_controller.close_async(self.root.destroy)
+            else:
+                self.root.destroy()
 
     def _response_ready(self, answer):
         self.chat.configure(state="normal")
@@ -286,6 +328,10 @@ class AlphaAssistant:
         self._append("ALPHA", answer)
         log_activity("Respuesta de ALPHA AGENT recibida correctamente", "success")
         self.status.configure(text="● ALPHA activo · Jan conectado", foreground="#5eead4")
+        if self.voice_var.get() and self._voice_controller is not None:
+            accepted = self._voice_controller.speak_async(answer, self._voice_started, self._voice_playback_failed)
+            if not accepted:
+                self._voice_playback_failed("El runtime no está disponible.")
 
 
 def main():

@@ -7,6 +7,12 @@ on:
     paths:
       - "tools/blender/**"
       - "tools/alpha-agent/**"
+      - "alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py"
+      - "alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice_ui_controller.py"
+      - "ci/test-alpha-voice-ui-controller.py"
+      - "alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py"
+      - "alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice_ui_controller.py"
+      - "ci/test-alpha-voice-ui-controller.py"
       - "docs/3d/**"
       - "assets/alpha-agent-3d/references/**"
       - ".github/workflows/alpha-3d-reference-integrity.yml"
@@ -37,6 +43,10 @@ jobs:
         env:
           PYTHONPATH: tools/alpha-agent
         run: python -m unittest discover -s tools/alpha-agent/tests -v
+      - name: Test ALPHA desktop voice UI lifecycle adapter
+        run: python ci/test-alpha-voice-ui-controller.py
+      - name: Compile ALPHA desktop assistant voice integration
+        run: python -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice_ui_controller.py alpha-layer/config/includes.chroot/usr/lib/alpha/assistant_app.py
       - name: Run TTS worker protocol and process supervisor tests
         env:
           PYTHONPATH: tools/alpha-agent
