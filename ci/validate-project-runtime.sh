@@ -26,6 +26,7 @@ for file in \
   scripts/sync-desktop.sh \
   build/config/includes.chroot/usr/bin/alpha-assistant \
   build/config/includes.chroot/usr/lib/alpha/assistant_app.py \
+  build/config/includes.chroot/usr/lib/alpha/alpha_native_assistant.py \
   build/config/includes.chroot/usr/lib/alpha/agent_runtime.py \
   build/config/includes.chroot/usr/lib/alpha/agent/alpha/main.py \
   build/config/includes.chroot/usr/lib/alpha/agent/alpha/github_repository.py \
@@ -49,7 +50,7 @@ ALPHA_LAUNCHER="$ROOT/build/config/includes.chroot/usr/share/applications/alpha-
 grep -Eq '^Exec=alpha-assistant([[:space:]]|$)' "$ALPHA_LAUNCHER" || fail "La entrada de escritorio no invoca alpha-assistant"
 pass "Entrada de escritorio conectada a alpha-assistant"
 ALPHA_RUNTIME="$ROOT/build/config/includes.chroot/usr/bin/alpha-assistant"
-grep -Eq '^exec /usr/bin/python3 /usr/lib/alpha/assistant_app\.py([[:space:]]|$)' "$ALPHA_RUNTIME" || fail "El lanzador alpha-assistant no inicia assistant_app.py mediante Python"
+grep -Eq '^exec /usr/bin/python3 /usr/lib/alpha/alpha_native_assistant\.py([[:space:]]|$)' "$ALPHA_RUNTIME" || fail "El lanzador alpha-assistant no inicia el núcleo nativo de ALPHA mediante Python"
 [[ -x "$ALPHA_RUNTIME" ]] || fail "El lanzador alpha-assistant no conserva permiso de ejecución"
 bash -n "$ALPHA_RUNTIME" || fail "El lanzador alpha-assistant contiene sintaxis inválida"
 pass "Lanzador ejecutable y conectado a ALPHA ASSISTANT"
