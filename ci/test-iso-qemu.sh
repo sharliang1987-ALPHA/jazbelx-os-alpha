@@ -58,8 +58,9 @@ while time.time() < deadline:
                 if not reported_black:
                     print("[WARN] Captura todavía negra; esperando a que el escritorio termine de dibujarse: " + output)
                     reported_black = True
-                if not wait_visible:
-                    sys.exit(1)
+                # Early firmware frames can be black while TCG initializes the display.
+                # Keep polling for both the initial boot menu and the post-login desktop;
+                # fail only when the full capture deadline expires.
                 time.sleep(2)
                 continue
             print("[PASS] Captura gráfica no negra: " + output)
