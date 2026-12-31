@@ -256,6 +256,25 @@ jobs:
                  for line in package_file.read_text(encoding="utf-8").splitlines()):
               raise SystemExit("Persisten paquetes SysV incompatibles con systemd-sysv")
           PY
+          # Normalize the actual live-build ISO basename before checksum/boot validation.
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("scripts/build-iso.sh")
+          source = script.read_text(encoding="utf-8")
+          old = 'mapfile -t isos < <(find . -maxdepth 1 -type f -name \'live-image-*.hybrid.iso\' -print)\n[[ "${#isos[@]}" -eq 1 ]] || { echo "Se esperaba exactamente una ISO; encontradas: ${#isos[@]}" >&2; exit 1; }'
+          new = '''mapfile -t isos < <(find . -maxdepth 1 -type f \\( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \\) -print)
+          if [[ "${#isos[@]}" -ne 1 ]]; then
+            echo "Se esperaba exactamente una ISO principal; encontradas: ${#isos[@]}" >&2
+            printf 'ISO detectada: %s\\n' "${isos[@]}"
+            find . -maxdepth 2 -type f -name '*.iso' -printf '%p (%s bytes)\\n' | sort
+            exit 1
+          fi
+          echo "ISO principal detectada: ${isos[0]}";'''
+          if source.count(old) != 1:
+              raise SystemExit("No coincide exactamente el bloque original de detección de ISO; no se modifica.")
+          script.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Detección de ISO normalizada.")
+          PY
           bash "$GITHUB_WORKSPACE/ci/prepare-serial-console.sh" "$GITHUB_WORKSPACE/jazbelx-os-alpha"
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
           if grep -q -- '--mirror-chroot-updates' build/auto/config; then
