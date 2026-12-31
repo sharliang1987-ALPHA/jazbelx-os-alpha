@@ -13,6 +13,7 @@ from agent_runtime import AgentRuntime, AgentRuntimeError, NATIVE_ENGINE_ID
 from activity_log import record_event
 from memory_window import MemoryWindow
 from alpha_voice import AlphaVoice, VoiceError
+from alpha_degraded_mode import CapabilityHealth, can_handle_text, can_handle_voice, can_execute_sensitive
 
 
 def log_activity(message: str, severity: str = "info") -> None:
@@ -30,6 +31,14 @@ class AlphaNativeAssistant:
         self.root.minsize(620, 460)
         self.root.configure(bg="#101522")
         self.agent = AgentRuntime()
+        self.capability_health = {
+            "core": CapabilityHealth.unavailable("runtime starting"),
+            "voice": CapabilityHealth.unavailable("voice not started"),
+            "authorization": CapabilityHealth.unavailable("no trusted authenticator configured"),
+            "guardian": CapabilityHealth.unavailable("Guardian health not yet attested"),
+            "memory": CapabilityHealth.unavailable("optional memory not probed"),
+            "network": CapabilityHealth.unavailable("optional network not probed"),
+        }
         self.ready = False
         self.busy = False
         self.voice = None
@@ -91,6 +100,12 @@ class AlphaNativeAssistant:
         ttk.Label(self.root, text="Motor: ALPHA Symbolic 0.1 · ejecución local · sin proveedores externos",
                   padding=(12, 0, 12, 10), foreground="#aab8ce").pack(anchor="w")
 
+    def _set_capability(self, name, health, detail=""):
+        self.capability_health[name] = health(detail) if callable(health) else health
+
+    def sensitive_action_decision(self):
+        return can_execute_sensitive(self.capability_health)
+
     def _set_status(self, text, color):
         self.status.configure(text=text, foreground=color)
 
@@ -111,12 +126,15 @@ class AlphaNativeAssistant:
 
     def _agent_started(self):
         self.ready = True
+        self._set_capability("core", CapabilityHealth.healthy, "native runtime started")
         self.send_button.configure(state="normal")
         self._set_status("● ALPHA nativo activo", "#5eead4")
         self._append("ALPHA", "Núcleo nativo iniciado. Mi razonamiento actual es simbólico y acotado; no soy todavía un modelo neuronal generativo.")
         log_activity("ALPHA native runtime started", "success")
 
     def _agent_start_failed(self, reason):
+        self.ready = False
+        self._set_capability("core", CapabilityHealth.unavailable, reason)
         self._set_status("● ALPHA no disponible", "#ffbf69")
         self._append("SISTEMA", reason)
         log_activity("ALPHA native runtime failed to start", "error")
@@ -126,7 +144,7 @@ class AlphaNativeAssistant:
         return "break"
 
     def send(self):
-        if self.busy or not self.ready:
+        if self.busy or not can_handle_text(self.capability_health).allowed:
             return
         prompt = self.entry.get("1.0", "end").strip()
         if not prompt:
@@ -205,12 +223,14 @@ class AlphaNativeAssistant:
         if error is None and (self.voice is None or not self.voice.active):
             error = "El servicio de escucha terminó durante la confirmación de arranque."
         if error:
+            self._set_capability("voice", CapabilityHealth.unavailable, error)
             self.voice_enabled = False
             self.voice_button.configure(text="Activar voz", state="normal")
             self._append("VOZ", error)
             self._set_status("● Voz no disponible", "#ffbf69")
             return
         self.voice_enabled = True
+        self._set_capability("voice", CapabilityHealth.healthy, "capture and recognizer active")
         self.voice_recovery_attempts = 0
         self.voice_recovery_scheduled = False
         self.voice_user_stopping = False
@@ -239,6 +259,8 @@ class AlphaNativeAssistant:
             if not self.root.winfo_exists():
                 return
             failed = status.startswith(("Error de voz:", "Escucha detenida."))
+            if failed:
+                self._set_capability("voice", CapabilityHealth.unavailable, status)
             if failed and self.voice_enabled and not self.voice_user_stopping:
                 self._set_status("● Fallo de audio; Guardian solicita recuperación", "#ffbf69")
                 self._schedule_voice_recovery()
@@ -252,6 +274,7 @@ class AlphaNativeAssistant:
             return
         if self.voice_recovery_attempts >= 3:
             self.voice_enabled = False
+            self._set_capability("voice", CapabilityHealth.unavailable, "recovery attempts exhausted")
             self.voice_button.configure(text="Activar voz", state="normal")
             self._append("GUARDIAN", "La recuperación de voz agotó 3 intentos. La escucha quedó desactivada; vuelve a activarla después de revisar el micrófono.")
             log_activity("ALPHA Voice recovery exhausted", "error")
@@ -301,6 +324,7 @@ class AlphaNativeAssistant:
             self._schedule_voice_recovery()
             return
         self.voice = recovered_voice
+        self._set_capability("voice", CapabilityHealth.healthy, "voice recovery completed")
         self.voice_recovery_attempts = 0
         self._set_status("● Voz recuperada", "#5eead4")
         self._append("GUARDIAN", "Micrófono y reconocimiento de voz recuperados.")
@@ -308,6 +332,9 @@ class AlphaNativeAssistant:
 
     def _submit_voice_command(self, command):
         if not self.root.winfo_exists():
+            return
+        if not can_handle_voice(self.capability_health).allowed:
+            self._append("VOZ", can_handle_voice(self.capability_health).reason)
             return
         if not self.ready:
             self._append("VOZ", "ALPHA todavía no está listo para procesar órdenes.")
