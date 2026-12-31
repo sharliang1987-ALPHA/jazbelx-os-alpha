@@ -57,6 +57,21 @@ class AlphaVoiceTests(unittest.TestCase):
             self.voice.start()
         self.assertFalse(self.voice.active)
 
+    def test_health_heartbeat_is_private_and_atomic(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "alpha" / "voice-health.json"
+            voice = AlphaVoice(self.commands.append, self.statuses.append,
+                               model_path="/missing/model", health_path=str(path))
+            voice._write_health("active", "Captura activa")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["state"], "active")
+            self.assertEqual(data["detail"], "Captura activa")
+            self.assertFalse(path.with_suffix(".tmp").exists())
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
     def test_audio_probe_reports_default_input_without_capturing(self):
         report = voice_module.probe_audio_input(FakeSoundDevice())
         self.assertEqual(report["name"], "Fake microphone")
