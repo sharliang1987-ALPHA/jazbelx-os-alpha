@@ -14,6 +14,7 @@ icon = OVERLAY / "usr/share/icons/hicolor/scalable/apps/alpha-mark.svg"
 launcher_names = ("ALPHA-ASSISTANT.desktop", "ALPHA-SYSTEM-MANAGER.desktop", "ALPHA-COMMAND-CENTER.desktop")
 launchers = {name: (OVERLAY / "etc/skel/Desktop" / name).read_text(encoding="utf-8") for name in launcher_names}
 session_test = (ROOT / "ci/test-alpha-desktop-session.sh").read_text(encoding="utf-8")
+assistant = (OVERLAY / "usr/lib/alpha/alpha_native_assistant.py").read_text(encoding="utf-8")
 
 # Separate Guardian-managed startup from the explicit missing-Guardian fallback.
 guardian_if_start = autostart.index("if [ -x /usr/local/libexec/alpha-desktop-guardian ]; then")
@@ -43,6 +44,11 @@ checks = {
     "All three ALPHA desktop launchers are packaged": all(name in launchers for name in launcher_names) and "Exec=alpha-assistant" in launchers["ALPHA-ASSISTANT.desktop"] and "Exec=/usr/bin/python3 /usr/lib/alpha/system_manager_ui.py" in launchers["ALPHA-SYSTEM-MANAGER.desktop"] and "Exec=/usr/bin/python3 /usr/lib/alpha/command_center.py" in launchers["ALPHA-COMMAND-CENTER.desktop"],
     "Shared ALPHA launcher icon is installed": icon.is_file() and "<svg" in icon.read_text(encoding="utf-8"),
     "Guardian detects the native Assistant process": "alpha_native_assistant" in guardian,
+    "Guardian monitors the Voice heartbeat without forcing microphone activation": "VOICE_HEALTH_FILE=" in guardian and "check_voice_health" in guardian and "heartbeat is stale" in guardian,
+    "Voice heartbeat uses the per-user runtime directory": "XDG_RUNTIME_DIR" in guardian and "/alpha/voice-health.json" in guardian,
+    "Assistant recovery is bounded to three attempts": "voice_recovery_attempts >= 3" in assistant and "delays = (2000, 5000, 10000)" in assistant,
+    "Assistant recovery is disabled after manual voice stop": "self.voice_user_stopping = True" in assistant and "not self.voice_user_stopping" in assistant,
+    "Assistant records successful voice recovery": "ALPHA Voice recovered" in assistant and "Micrófono y reconocimiento de voz recuperados." in assistant,
     "Native Assistant exposes a local system diagnostic action": "Diagnóstico" in (OVERLAY / "usr/lib/alpha/alpha_native_assistant.py").read_text(encoding="utf-8") and "system_diagnostics.py" in (OVERLAY / "usr/lib/alpha/alpha_native_assistant.py").read_text(encoding="utf-8"),
     "Xvfb test launches the packaged Openbox autostart": 'openbox-session >"$LOG_DIR/openbox-session.log" 2>&1 &' in session_test and "etc/xdg/openbox/autostart" in session_test,
     "Xvfb test verifies visible PCManFM and Tint2 windows": "xwininfo -root -tree" in session_test and "wait_for_visible_windows" in session_test,
