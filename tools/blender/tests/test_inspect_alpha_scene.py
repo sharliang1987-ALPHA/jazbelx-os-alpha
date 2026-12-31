@@ -25,13 +25,18 @@ def armature(name="AlphaRig", bones=None):
 
 
 class InspectAlphaSceneTests(unittest.TestCase):
+    def setUp(self):
+        self.report = module.inspect_objects([
+            mesh(shape_keys=["Basis", "jaw_open", "eye_blink_left"]),
+            armature(bones=["root", "head", "head_yaw"]),
+        ])
+
     def test_reports_mesh_armature_and_shape_keys(self):
-        report = module.inspect_objects([mesh(shape_keys=["Basis", "jaw_open"]), armature(bones=["root", "head"])])
-        self.assertEqual(report["status"], "STRUCTURE_PRESENT")
-        self.assertEqual(report["mesh_count"], 1)
-        self.assertEqual(report["armature_count"], 1)
-        self.assertEqual(report["meshes"][0]["shape_keys"], ["Basis", "jaw_open"])
-        self.assertFalse(report["claims"]["rig_profile_compatibility_verified"])
+        self.assertEqual(self.report["status"], "STRUCTURE_PRESENT")
+        self.assertEqual(self.report["mesh_count"], 1)
+        self.assertEqual(self.report["armature_count"], 1)
+        self.assertEqual(self.report["meshes"][0]["shape_keys"], ["Basis", "jaw_open"])
+        self.assertFalse(self.report["claims"]["rig_profile_compatibility_verified"])
 
     def test_missing_armature_is_incomplete(self):
         report = module.inspect_objects([mesh(shape_keys=["Basis"])])
@@ -52,6 +57,37 @@ class InspectAlphaSceneTests(unittest.TestCase):
         self.assertEqual(report["other_objects"], [{"object": "Camera", "type": "CAMERA"}])
         self.assertEqual(camera.name, "Camera")
         self.assertEqual(report["inspection"], "READ_ONLY")
+
+    def test_exact_profile_controls_match(self):
+        profile = {"rig_id": "alpha-test", "controls": [
+            {"name": "jaw_open", "kind": "blendshape"},
+            {"name": "head_yaw", "kind": "bone"},
+        ]}
+        result = module.compare_profile_controls(self.report, profile)
+        self.assertEqual(result["status"], "COMPATIBLE")
+        self.assertTrue(result["compatibility_verified"])
+
+    def test_missing_profile_controls_are_incompatible(self):
+        profile = {"rig_id": "alpha-test", "controls": [
+            {"name": "mouth_funnel", "kind": "blendshape"},
+            {"name": "neck_twist", "kind": "bone"},
+        ]}
+        result = module.compare_profile_controls(self.report, profile)
+        self.assertEqual(result["status"], "INCOMPATIBLE")
+        self.assertEqual(result["missing_blendshapes"], ["mouth_funnel"])
+        self.assertEqual(result["missing_bones"], ["neck_twist"])
+
+    def test_parameter_controls_remain_unverified(self):
+        profile = {"rig_id": "alpha-test", "controls": [
+            {"name": "eye_aim_horizontal", "kind": "parameter"},
+        ]}
+        result = module.compare_profile_controls(self.report, profile)
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual(result["unverified_parameters"], ["eye_aim_horizontal"])
+
+    def test_invalid_profile_is_rejected(self):
+        with self.assertRaises(ValueError):
+            module.compare_profile_controls(self.report, {"controls": ["jaw_open"]})
 
 
 if __name__ == "__main__":
