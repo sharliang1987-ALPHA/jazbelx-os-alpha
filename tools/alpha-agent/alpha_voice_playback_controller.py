@@ -32,13 +32,17 @@ class AlphaVoicePlaybackController:
 
     def __init__(self, *, on_state: Callable[[VoicePlaybackState], None] | None = None,
                  on_complete: Callable[[AudioOutputResult], None] | None = None,
-                 on_error: Callable[[str], None] | None = None):
+                 on_error: Callable[[str], None] | None = None,
+                 revocation_registry=None):
         for callback in (on_state, on_complete, on_error):
             if callback is not None and not callable(callback):
                 raise TypeError("callbacks must be callable")
         self._on_state = on_state
         self._on_complete = on_complete
+        if revocation_registry is not None and not callable(getattr(revocation_registry, 'register', None)):
+            raise TypeError('revocation_registry must expose register()')
         self._on_error = on_error
+        self._revocation_registry = revocation_registry
         self._lock = threading.RLock()
         self._state = VoicePlaybackState.IDLE
         self._session = None
@@ -78,12 +82,21 @@ class AlphaVoicePlaybackController:
                 raise VoicePlaybackError("a playback session is already active")
             if self._state in {VoicePlaybackState.PLAYING, VoicePlaybackState.STOPPING}:
                 raise VoicePlaybackError("previous playback has not stopped")
+            if self._revocation_registry is not None:
+                self._revocation_registry.register(session.session_id, self)
             self._session, self._pump = session, pump
             self._stop_requested.clear()
             self._state = VoicePlaybackState.PLAYING
             thread = threading.Thread(target=self._run, name="alpha-voice-playback", daemon=True)
             self._thread = thread
-            thread.start()
+            try:
+                thread.start()
+            except Exception:
+                self._state = VoicePlaybackState.FAILED
+                self._session = self._pump = None
+                if self._revocation_registry is not None:
+                    self._revocation_registry.unregister(session.session_id, self)
+                raise
         self._notify(self._on_state, VoicePlaybackState.PLAYING)
 
     def _run(self):
@@ -106,6 +119,8 @@ class AlphaVoicePlaybackController:
             with self._lock:
                 self._session = None
                 self._pump = None
+            if self._revocation_registry is not None:
+                self._revocation_registry.unregister(session.session_id, self)
 
     def stop(self) -> bool:
         with self._lock:
@@ -125,6 +140,10 @@ class AlphaVoicePlaybackController:
                 except Exception:
                     pass
         return True
+
+    def revoke(self) -> bool:
+        """Guardian registry callback: revoke the active playback session."""
+        return self.stop()
 
     def close(self) -> None:
         with self._lock:

@@ -4,6 +4,8 @@ import unittest
 
 from audio_output_pump import AudioOutputPump
 from tts_contract import AudioChunk
+from guardian_event_adapter import GuardianEventType, VerifiedGuardianEvent
+from guardian_tts_revocation import GuardianTTSRevocationRegistry
 from alpha_voice_playback_controller import (
     AlphaVoicePlaybackController, VoicePlaybackError, VoicePlaybackState,
 )
@@ -101,6 +103,35 @@ class ControllerTests(unittest.TestCase):
         controller.start(session, AudioOutputPump(FakeSink(), lambda _sid: True))
         controller._thread.join(1)
         self.assertEqual(controller.state, VoicePlaybackState.COMPLETED)
+
+
+    def test_verified_guardian_revocation_aborts_playback_and_unregisters(self):
+        registry = GuardianTTSRevocationRegistry()
+        controller = AlphaVoicePlaybackController(revocation_registry=registry)
+        session, sink = FakeSession("guardian-session"), BlockingSink()
+        controller.start(session, AudioOutputPump(sink, lambda _sid: True))
+        self.assertTrue(sink.entered.wait(1))
+        self.assertEqual(registry.registered_sessions, ("guardian-session",))
+        event = VerifiedGuardianEvent(
+            "guardian-daemon", 1, 1, 1000,
+            GuardianEventType.CONSENT_REVOKED, "guardian-session")
+        revoked = registry.handle_verified_event(event)
+        controller._thread.join(1)
+        self.assertEqual(revoked, ("guardian-session",))
+        self.assertTrue(sink.aborted)
+        self.assertTrue(session.closed)
+        self.assertEqual(registry.registered_sessions, ())
+        self.assertEqual(controller.state, VoicePlaybackState.STOPPED)
+
+    def test_registry_registration_failure_prevents_playback(self):
+        class RejectingRegistry:
+            def register(self, _session_id, _worker):
+                raise RuntimeError("registry unavailable")
+        controller = AlphaVoicePlaybackController(revocation_registry=RejectingRegistry())
+        with self.assertRaisesRegex(RuntimeError, "registry unavailable"):
+            controller.start(FakeSession(), AudioOutputPump(FakeSink(), lambda _sid: True))
+        self.assertEqual(controller.state, VoicePlaybackState.IDLE)
+        self.assertIsNone(controller._thread)
 
 
 if __name__ == "__main__":
