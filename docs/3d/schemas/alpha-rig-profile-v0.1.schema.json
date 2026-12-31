@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jazbelx.invalid/alpha/rig-profile-v0.1.schema.json",
+  "title": "ALPHA Digital Human Rig Profile v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "rig_id", "asset", "controls", "visemes", "expressions"],
+  "properties": {
+    "schema_version": { "const": "0.1" },
+    "rig_id": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[A-Za-z0-9._:-]+$" },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mesh", "skeleton"],
+      "properties": {
+        "mesh": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "skeleton": { "type": "string", "minLength": 1, "maxLength": 240 }
+      }
+    },
+    "controls": {
+      "type": "array",
+      "minItems": 20,
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "kind", "min", "max"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z][a-z0-9_]*$" },
+          "kind": { "enum": ["blendshape", "bone", "parameter"] },
+          "min": { "type": "number" },
+          "max": { "type": "number" }
+        }
+      }
+    },
+    "visemes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sil", "PP", "FF", "TH", "DD", "kk", "CH", "SS", "nn", "RR", "aa", "E", "I", "O", "U"],
+      "properties": {
+        "sil": { "$ref": "#/$defs/controlList" },
+        "PP": { "$ref": "#/$defs/controlList" },
+        "FF": { "$ref": "#/$defs/controlList" },
+        "TH": { "$ref": "#/$defs/controlList" },
+        "DD": { "$ref": "#/$defs/controlList" },
+        "kk": { "$ref": "#/$defs/controlList" },
+        "CH": { "$ref": "#/$defs/controlList" },
+        "SS": { "$ref": "#/$defs/controlList" },
+        "nn": { "$ref": "#/$defs/controlList" },
+        "RR": { "$ref": "#/$defs/controlList" },
+        "aa": { "$ref": "#/$defs/controlList" },
+        "E": { "$ref": "#/$defs/controlList" },
+        "I": { "$ref": "#/$defs/controlList" },
+        "O": { "$ref": "#/$defs/controlList" },
+        "U": { "$ref": "#/$defs/controlList" }
+      }
+    },
+    "expressions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["neutral", "warm", "focused", "concerned", "curious", "joyful", "surprised"],
+      "properties": {
+        "neutral": { "$ref": "#/$defs/controlList" },
+        "warm": { "$ref": "#/$defs/controlList" },
+        "focused": { "$ref": "#/$defs/controlList" },
+        "concerned": { "$ref": "#/$defs/controlList" },
+        "curious": { "$ref": "#/$defs/controlList" },
+        "joyful": { "$ref": "#/$defs/controlList" },
+        "surprised": { "$ref": "#/$defs/controlList" }
+      }
+    }
+  },
+  "$defs": {
+    "controlList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+    }
+  }
+}
