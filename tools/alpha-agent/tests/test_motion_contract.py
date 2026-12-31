@@ -43,17 +43,28 @@ class MotionContractTests(unittest.TestCase):
     def test_small_nod_is_a_time_indexed_neutral_return(self):
         plan = self.planner.build(command(gesture="small_nod"))
         self.assertEqual([frame.offset_ms for frame in plan.frames], [0, 120, 360])
-        self.assertEqual(dict(plan.frames[1].channels), {"head_pitch": 0.12})
-        self.assertEqual(dict(plan.frames[2].channels), {})
+        self.assertEqual(dict(plan.frames[1].channels), {
+            "eye_aim_vertical": -0.08,
+            "head_pitch": 0.12,
+        })
+        self.assertEqual(dict(plan.frames[2].channels), {
+            "eye_aim_vertical": -0.08,
+            "head_pitch": -0.04,
+        })
 
     def test_open_hand_is_bounded_and_returns_to_neutral(self):
         plan = self.planner.build(command(gesture="open_hand"))
         self.assertEqual([frame.offset_ms for frame in plan.frames], [0, 520])
         self.assertEqual(dict(plan.frames[0].channels), {
+            "eye_aim_vertical": -0.08,
+            "head_pitch": -0.04,
             "hand_open_left": 0.62,
             "hand_open_right": 0.62,
         })
-        self.assertEqual(dict(plan.frames[1].channels), {})
+        self.assertEqual(dict(plan.frames[1].channels), {
+            "eye_aim_vertical": -0.08,
+            "head_pitch": -0.04,
+        })
 
     def test_gaze_is_preserved_across_gesture_keyframes(self):
         plan = self.planner.build(command(gaze="down", gesture="small_nod"))
@@ -63,6 +74,7 @@ class MotionContractTests(unittest.TestCase):
         })
         self.assertEqual(dict(plan.frames[2].channels), {
             "eye_aim_vertical": -0.22,
+            "head_pitch": -0.10,
         })
 
     def test_expired_presentation_is_rejected(self):
