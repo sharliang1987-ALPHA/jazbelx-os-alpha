@@ -17,6 +17,8 @@ class GuardianEventAdapterTests(unittest.TestCase):
         self.clock = lambda: self.now
         self.gate = GuardianVoiceGate(clock_ms=self.clock)
         self.runtime = AlphaExpressionRuntime(lambda plan: True, clock_ms=self.clock)
+        self.runtime.transition("initializing")
+        self.runtime.transition("ready")
         self.bridge = AudioExpressionBridge(self.runtime, clock_ms=self.clock)
         self.session_a = self.bridge.create_session("audio-a")
         self.session_b = self.bridge.create_session("audio-b")
