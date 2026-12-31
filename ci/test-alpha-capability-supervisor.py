@@ -41,6 +41,7 @@ class CapabilitySupervisorTests(unittest.TestCase):
         self.assertTrue(self.supervisor.retry_due("voice"))
 
     def test_attempts_are_explicit_and_bounded(self):
+        self.supervisor.report_failure("voice", "initial microphone fault")
         self.clock.advance(2)
         self.assertTrue(self.supervisor.begin_attempt("voice"))
         self.assertFalse(self.supervisor.begin_attempt("voice"))
@@ -54,6 +55,7 @@ class CapabilitySupervisorTests(unittest.TestCase):
         self.assertTrue(self.supervisor.retry_due("voice"))
 
     def test_cooldown_probe_is_bounded_again(self):
+        self.supervisor.report_failure("voice", "initial microphone fault")
         self.clock.advance(2)
         self.assertTrue(self.supervisor.begin_attempt("voice"))
         self.supervisor.report_failure("voice", "failure one")
@@ -65,6 +67,7 @@ class CapabilitySupervisorTests(unittest.TestCase):
         self.assertEqual(self.supervisor.status("voice").attempts, 1)
 
     def test_success_resets_circuit(self):
+        self.supervisor.report_failure("voice", "initial microphone fault")
         self.clock.advance(2)
         self.assertTrue(self.supervisor.begin_attempt("voice"))
         status = self.supervisor.report_success("voice", "microphone restored")
