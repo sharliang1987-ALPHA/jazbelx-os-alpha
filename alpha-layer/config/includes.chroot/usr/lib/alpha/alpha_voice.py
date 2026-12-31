@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import threading
 import time
@@ -37,6 +38,7 @@ class AlphaVoice:
         wake_word: str = "alpha",
         sample_rate: int = 16000,
         startup_timeout: float = 12.0,
+        health_path: str | None = None,
     ):
         self.on_command = on_command
         self.on_status = on_status or (lambda _status: None)
@@ -44,6 +46,9 @@ class AlphaVoice:
         self.wake_word = wake_word.casefold()
         self.sample_rate = sample_rate
         self.startup_timeout = max(1.0, float(startup_timeout))
+        runtime_dir = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+        self.health_path = Path(health_path) if health_path else runtime_dir / "alpha" / "voice-health.json"
+        self._last_heartbeat = 0.0
         self._stop = threading.Event()
         self._ready = threading.Event()
         self._thread: threading.Thread | None = None
@@ -78,6 +83,7 @@ class AlphaVoice:
             except ImportError as exc:
                 raise VoiceError(f"Falta una dependencia opcional de voz: {exc.name}") from exc
             self._device_info = probe_audio_input(sd)
+            self._write_health("starting", "Preparando captura de audio")
             self._stop.clear()
             self._ready.clear()
             self._startup_error = None
@@ -97,6 +103,7 @@ class AlphaVoice:
 
     def stop(self, timeout: float = 5.0) -> None:
         self._stop.set()
+        self._write_health("stopping", "Desactivación solicitada")
         thread = self._thread
         if thread and thread.is_alive() and thread is not threading.current_thread():
             thread.join(timeout=max(0.1, timeout))
@@ -135,9 +142,14 @@ class AlphaVoice:
                 with self._lock:
                     self._active = True
                 ready = True
+                self._write_health("active", "Captura de audio activa")
                 self._ready.set()
                 while not self._stop.is_set():
                     audio, overflowed = stream.read(4000)
+                    now = time.monotonic()
+                    if now - self._last_heartbeat >= 5.0:
+                        self._write_health("active", "Captura de audio activa")
+                        self._last_heartbeat = now
                     if overflowed:
                         self.on_status("Aviso: el micrófono perdió algunos datos de audio.")
                     if recognizer.AcceptWaveform(bytes(audio)):
@@ -147,13 +159,33 @@ class AlphaVoice:
             if not ready:
                 self._startup_error = message
             else:
+                self._write_health("error", message)
                 self.on_status(message)
         finally:
             self._stop.set()
             with self._lock:
                 self._active = False
             self._ready.set()
+            self._write_health("stopped", "Captura detenida")
             self.on_status("Escucha detenida.")
+
+    def _write_health(self, state: str, detail: str) -> None:
+        """Publish a small, private session heartbeat for Guardian observability."""
+        try:
+            self.health_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            payload = {
+                "state": state,
+                "detail": str(detail)[:240],
+                "pid": os.getpid(),
+                "updated_at": time.time(),
+            }
+            temporary = self.health_path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            os.chmod(temporary, 0o600)
+            temporary.replace(self.health_path)
+        except OSError:
+            # Voice remains usable if the optional Guardian heartbeat cannot be written.
+            return
 
     def _consume(self, payload: str) -> None:
         try:
