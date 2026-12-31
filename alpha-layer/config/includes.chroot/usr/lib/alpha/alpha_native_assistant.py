@@ -173,9 +173,16 @@ class AlphaNativeAssistant:
         self._set_status("● Iniciando escucha…", "#ffbf69")
 
     def _voice_status(self, status):
-        if not self.root.winfo_exists():
+        try:
+            if not self.root.winfo_exists():
+                return
+            failed = status.startswith(("Voz no disponible:", "Error de voz:", "Escucha detenida."))
+            if failed:
+                self.voice_enabled = False
+                self.voice_button.configure(text="Activar voz")
+            self._set_status("● " + status, "#5eead4" if "Escuchando" in status else "#ffbf69")
+        except tk.TclError:
             return
-        self._set_status("● " + status, "#5eead4" if "Escuchando" in status else "#ffbf69")
 
     def _submit_voice_command(self, command):
         if not self.root.winfo_exists():
