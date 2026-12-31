@@ -64,6 +64,7 @@ class AlphaVoice:
         self._armed_at = 0.0
         self._device_info: dict | None = None
         self._stream = None
+        self._shutdown_requested = False
 
     @property
     def active(self) -> bool:
@@ -77,6 +78,8 @@ class AlphaVoice:
 
     def start(self) -> None:
         with self._lock:
+            if self._shutdown_requested:
+                raise VoiceError("El servicio de voz fue cerrado permanentemente.")
             if self.active:
                 return
             if self._thread is not None and self._thread.is_alive():
@@ -131,11 +134,13 @@ class AlphaVoice:
                 self._stream = None
 
     def stop(self, timeout: float = 5.0) -> None:
-        self._stop.set()
-        self._write_health("stopping", "Desactivación solicitada")
-        thread = self._thread
+        # Serialize the stop request and resource snapshot with start(): if a
+        # start is in progress, it must publish its worker before stop inspects it.
         with self._lock:
+            self._stop.set()
+            thread = self._thread
             stream = self._stream
+        self._write_health("stopping", "Desactivación solicitada")
         if stream is not None:
             try:
                 stream.abort()
@@ -146,10 +151,18 @@ class AlphaVoice:
         if thread and thread.is_alive():
             raise VoiceError("El hilo de captura no se detuvo; Guardian debe mantenerlo en observación.")
         with self._lock:
-            self._active = False
-            self._thread = None
-            self._stream = None
+            if self._thread is thread:
+                self._active = False
+                self._thread = None
+                self._stream = None
             self._armed = False
+
+    def shutdown(self, timeout: float = 5.0) -> None:
+        """Permanently close this voice controller and prevent future starts."""
+        with self._lock:
+            self._shutdown_requested = True
+            self._stop.set()
+        self.stop(timeout=timeout)
 
     def speak(self, text: str) -> bool:
         message = str(text).strip()
