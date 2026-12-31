@@ -28,6 +28,7 @@ def log_activity(message: str, severity: str = "info") -> None:
 class AlphaNativeAssistant:
     def __init__(self, root: tk.Tk):
         self.root = root
+        self._closing = False
         self.root.title("ALPHA ASSISTANT — ALPHA OS")
         self.root.geometry("860x640")
         self.root.minsize(620, 460)
@@ -443,12 +444,20 @@ class AlphaNativeAssistant:
         self._set_status("● Error de importación", "#ffbf69")
 
     def close(self):
+        if self._closing:
+            return
+        self._closing = True
         try:
             if self.voice is not None:
-                self.voice.stop()
+                # Permanent shutdown prevents an in-flight startup/recovery from
+                # reopening the microphone after the desktop window is closed.
+                self.voice.shutdown()
             self.agent.close()
         finally:
-            self.root.destroy()
+            try:
+                self.root.destroy()
+            except tk.TclError:
+                pass
 
 
 def main():
