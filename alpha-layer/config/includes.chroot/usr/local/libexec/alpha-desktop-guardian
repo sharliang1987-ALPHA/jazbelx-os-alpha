@@ -41,7 +41,7 @@ desktop_process_running() {
 }
 panel_process_running() { pgrep -u "$USER_ID" -x tint2 >/dev/null 2>&1; }
 assistant_process_running() {
-  pgrep -a -u "$USER_ID" -f '[/]usr/lib/alpha/assistant_app.py' >/dev/null 2>&1
+  pgrep -a -u "$USER_ID" -f '[/]usr/lib/alpha/(assistant_app|alpha_native_assistant)\.py' >/dev/null 2>&1
 }
 
 wait_for_window() {
