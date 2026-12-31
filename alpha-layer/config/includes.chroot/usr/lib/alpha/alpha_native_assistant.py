@@ -195,6 +195,8 @@ class AlphaNativeAssistant:
 
     def _voice_start_finished(self, error):
         self.voice_starting = False
+        if error is None and (self.voice is None or not self.voice.active):
+            error = "El servicio de escucha terminó durante la confirmación de arranque."
         if error:
             self.voice_enabled = False
             self.voice_button.configure(text="Activar voz", state="normal")
@@ -268,6 +270,8 @@ class AlphaNativeAssistant:
                 except VoiceError:
                     pass
             return
+        if error is None and (self.voice is None or not self.voice.active):
+            error = "El servicio de escucha terminó durante la recuperación."
         if error:
             self._append("GUARDIAN", "No se pudo recuperar la voz: " + error)
             self._schedule_voice_recovery()
