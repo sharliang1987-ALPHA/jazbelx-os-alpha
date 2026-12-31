@@ -58,6 +58,7 @@ class AlphaVoice:
         self._armed = False
         self._armed_at = 0.0
         self._device_info: dict | None = None
+        self._stream = None
 
     @property
     def active(self) -> bool:
@@ -105,6 +106,13 @@ class AlphaVoice:
         self._stop.set()
         self._write_health("stopping", "Desactivación solicitada")
         thread = self._thread
+        with self._lock:
+            stream = self._stream
+        if stream is not None:
+            try:
+                stream.abort()
+            except Exception:
+                pass
         if thread and thread.is_alive() and thread is not threading.current_thread():
             thread.join(timeout=max(0.1, timeout))
         if thread and thread.is_alive():
@@ -135,10 +143,13 @@ class AlphaVoice:
             model = Model(str(self.model_path))
             recognizer = KaldiRecognizer(model, self.sample_rate)
             recognizer.SetWords(False)
-            with sd.RawInputStream(
+            stream = sd.RawInputStream(
                 samplerate=self.sample_rate, blocksize=8000, dtype="int16",
                 channels=1, callback=None,
-            ) as stream:
+            )
+            with self._lock:
+                self._stream = stream
+            with stream:
                 with self._lock:
                     self._active = True
                 ready = True
@@ -165,6 +176,7 @@ class AlphaVoice:
             self._stop.set()
             with self._lock:
                 self._active = False
+                self._stream = None
             self._ready.set()
             self._write_health("stopped", "Captura detenida")
             self.on_status("Escucha detenida.")
