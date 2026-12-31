@@ -1,0 +1,57 @@
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "verify_reference_assets.py"
+
+
+class VerifyReferenceAssetsTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.ref_dir = Path(self.temp.name)
+        self.payload = b"unchanged reference bytes"
+        (self.ref_dir / "sample.jpg").write_bytes(self.payload)
+        manifest = {
+            "images": [{
+                "filename": "sample.jpg",
+                "bytes": len(self.payload),
+                "sha256": hashlib.sha256(self.payload).hexdigest()
+            }]
+        }
+        (self.ref_dir / "REFERENCE-MANIFEST.json").write_text(
+            json.dumps(manifest), encoding="utf-8"
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def run_verifier(self):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--reference-dir", str(self.ref_dir)],
+            capture_output=True, text=True, check=False
+        )
+
+    def test_accepts_exact_bytes(self):
+        result = self.run_verifier()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PASS", result.stdout)
+
+    def test_rejects_modified_bytes(self):
+        (self.ref_dir / "sample.jpg").write_bytes(b"changed")
+        result = self.run_verifier()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SHA256 MISMATCH", result.stderr)
+
+    def test_rejects_missing_image(self):
+        (self.ref_dir / "sample.jpg").unlink()
+        result = self.run_verifier()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("MISSING sample.jpg", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
