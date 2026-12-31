@@ -37,6 +37,10 @@ jobs:
         env:
           PYTHONPATH: tools/alpha-agent
         run: python -m unittest discover -s tools/alpha-agent/tests -v
+      - name: Run TTS worker protocol and process supervisor tests
+        env:
+          PYTHONPATH: tools/alpha-agent
+        run: python -m unittest discover -s tools/alpha-agent/tests -p 'test_tts_worker*.py' -v
       - name: Verify originals when all reference files are present
         shell: bash
         run: |
