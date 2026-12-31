@@ -54,7 +54,7 @@ def main() -> int:
 
     section("PAQUETES DE PLATAFORMA Y AUDIO", command([
         "dpkg-query", "-W",
-        "-f=${binary:Package} ${Version} ${Status}\\n",
+        "-f=${binary:Package} ${Version} ${Status}\n",
         "pipewire", "pipewire-bin", "pipewire-pulse", "wireplumber",
         "pulseaudio-utils", "libspa-0.2-bluetooth",
         "systemd", "libpam-systemd", "dbus", "polkitd",
@@ -69,7 +69,7 @@ def main() -> int:
     section("SERVICIOS DE SESIÓN Y AUDIO", command([
         "sh", "-c",
         "for s in systemd-logind dbus lightdm pipewire pipewire-pulse wireplumber; "
-        "do printf '\\n--- %s ---\\n' \"$s\"; systemctl is-active \"$s\" 2>&1; "
+        "do printf '\n--- %s ---\n' \"$s\"; systemctl is-active \"$s\" 2>&1; "
         "systemctl is-enabled \"$s\" 2>&1; done",
     ], timeout=8))
     section("SESIONES LOGIND", command(["loginctl", "list-sessions", "--no-legend"]))
