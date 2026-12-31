@@ -67,8 +67,22 @@ pkill -u "$UID" -x pcmanfm
 pkill -u "$UID" -x tint2
 wait_for_visible_windows || {
   echo "[FAIL] Guardian no restauró ventanas visibles tras matar PCManFM y tint2"
+  echo "--- Guardian process ---"
+  pgrep -a -u "$UID" -f 'alpha-desktop-guardian' || true
+  echo "--- PCManFM process ---"
+  pgrep -a -u "$UID" -f 'pcmanfm' || true
+  echo "--- Tint2 process ---"
+  pgrep -a -u "$UID" -f 'tint2' || true
+  echo "--- Guardian log ---"
   cat /tmp/alpha-desktop-guardian.log 2>/dev/null || true
+  echo "--- PCManFM log ---"
+  cat /tmp/alpha-pcmanfm-desktop.log 2>/dev/null || true
+  echo "--- Tint2 log ---"
+  cat /tmp/alpha-tint2.log 2>/dev/null || true
+  echo "--- X11 window tree ---"
   window_tree
+  echo "--- Openbox log ---"
+  cat "$LOG_DIR/openbox-session.log" 2>/dev/null || true
   exit 1
 }
 echo "[PASS] Guardian restauró ventanas visibles de PCManFM y tint2"
