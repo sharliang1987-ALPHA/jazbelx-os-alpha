@@ -6,6 +6,7 @@ import os
 import signal
 import subprocess
 import threading
+import time
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
@@ -14,6 +15,7 @@ from activity_log import record_event
 from memory_window import MemoryWindow
 from alpha_voice import AlphaVoice, VoiceError
 from alpha_degraded_mode import CapabilityHealth, can_handle_text, can_handle_voice, can_execute_sensitive
+from alpha_capability_supervisor import CapabilitySupervisor, RecoveryPolicy, SupervisorState
 
 
 def log_activity(message: str, severity: str = "info") -> None:
@@ -44,8 +46,11 @@ class AlphaNativeAssistant:
         self.voice = None
         self.voice_enabled = False
         self.voice_starting = False
-        self.voice_recovery_attempts = 0
+        self.capability_supervisor = CapabilitySupervisor({
+            "voice": RecoveryPolicy(max_attempts=3, cooldown_seconds=30.0, retry_delays=(2.0, 5.0, 10.0))
+        })
         self.voice_recovery_scheduled = False
+        self.voice_recovery_in_progress = False
         self.voice_user_stopping = False
         self._guardian_voice_stale = threading.Event()
         self._build()
@@ -198,7 +203,6 @@ class AlphaNativeAssistant:
             self.voice_button.configure(text="Activar voz", state="normal")
             self._set_status("● Voz desactivada", "#aab8ce")
             self.voice_user_stopping = False
-            self.voice_recovery_attempts = 0
             self.voice_recovery_scheduled = False
             return
         self.voice = AlphaVoice(
@@ -233,8 +237,9 @@ class AlphaNativeAssistant:
             return
         self.voice_enabled = True
         self._set_capability("voice", CapabilityHealth.healthy, "capture and recognizer active")
-        self.voice_recovery_attempts = 0
+        self.capability_supervisor.report_success("voice", "manual voice startup completed")
         self.voice_recovery_scheduled = False
+        self.voice_recovery_in_progress = False
         self.voice_user_stopping = False
         self.voice_button.configure(text="Desactivar voz", state="normal")
         self._set_status("● Voz activa", "#5eead4")
@@ -265,33 +270,50 @@ class AlphaNativeAssistant:
                 self._set_capability("voice", CapabilityHealth.unavailable, status)
             if failed and self.voice_enabled and not self.voice_user_stopping:
                 self._set_status("● Fallo de audio; Guardian solicita recuperación", "#ffbf69")
-                self._schedule_voice_recovery()
+                self._schedule_voice_recovery(status)
                 return
             self._set_status("● " + status, "#5eead4" if "Escuchando" in status or "Micrófono listo" in status else "#ffbf69")
         except tk.TclError:
             return
 
-    def _schedule_voice_recovery(self):
-        if self.voice_recovery_scheduled or not self.voice_enabled or self.voice_user_stopping:
+    def _schedule_voice_recovery(self, reason):
+        # Status callbacks can race with a worker completion. Only one scheduled
+        # or active recovery may own the microphone lifecycle at a time.
+        if self.voice_recovery_scheduled or self.voice_recovery_in_progress:
             return
-        if self.voice_recovery_attempts >= 3:
-            self.voice_enabled = False
-            self._set_capability("voice", CapabilityHealth.unavailable, "recovery attempts exhausted")
-            self.voice_button.configure(text="Activar voz", state="normal")
-            self._append("GUARDIAN", "La recuperación de voz agotó 3 intentos. La escucha quedó desactivada; vuelve a activarla después de revisar el micrófono.")
-            log_activity("ALPHA Voice recovery exhausted", "error")
+        if not self.voice_enabled or self.voice_user_stopping:
             return
-        delays = (2000, 5000, 10000)
-        delay = delays[self.voice_recovery_attempts]
-        self.voice_recovery_attempts += 1
+        status = self.capability_supervisor.report_failure("voice", reason)
+        if status.state is SupervisorState.OPEN:
+            self._voice_recovery_exhausted(status.reason)
+            return
+        delay = max(0.0, status.next_retry_at - time.monotonic()) if status.next_retry_at is not None else 0.0
         self.voice_recovery_scheduled = True
-        self._append("GUARDIAN", f"Reintentando el servicio de voz ({self.voice_recovery_attempts}/3)…")
-        self.root.after(delay, self._restart_voice_worker)
+        self._append("GUARDIAN", f"Recuperación de voz programada ({status.attempts + 1}/3) en {delay:.1f} s…")
+        self.root.after(int(delay * 1000), self._restart_voice_worker)
+
+    def _voice_recovery_exhausted(self, reason):
+        self.voice_enabled = False
+        self.voice_recovery_scheduled = False
+        self.voice_recovery_in_progress = False
+        self._set_capability("voice", CapabilityHealth.unavailable, "recovery circuit open: " + str(reason))
+        self.voice_button.configure(text="Activar voz", state="normal")
+        self._append("GUARDIAN", "La recuperación automática de voz alcanzó su límite y abrió el circuito. La voz queda aislada; revisa el micrófono y vuelve a activarla manualmente.")
+        log_activity("ALPHA Voice recovery circuit opened", "error")
 
     def _restart_voice_worker(self):
         self.voice_recovery_scheduled = False
         if not self.voice_enabled or self.voice_user_stopping:
             return
+        if not self.capability_supervisor.begin_attempt("voice"):
+            status = self.capability_supervisor.status("voice")
+            if status.state is SupervisorState.OPEN:
+                self._voice_recovery_exhausted(status.reason)
+            else:
+                self.voice_recovery_scheduled = True
+                self.root.after(250, self._restart_voice_worker)
+            return
+        self.voice_recovery_in_progress = True
         previous = self.voice
         recovered_voice = AlphaVoice(
             on_command=lambda command: self.root.after(0, lambda: self._submit_voice_command(command)),
@@ -312,6 +334,7 @@ class AlphaNativeAssistant:
         threading.Thread(target=worker, name="alpha-voice-recovery", daemon=True).start()
 
     def _voice_recovery_finished(self, error, recovered_voice=None):
+        self.voice_recovery_in_progress = False
         if not self.voice_enabled or self.voice_user_stopping:
             if recovered_voice is not None:
                 try:
@@ -323,11 +346,11 @@ class AlphaNativeAssistant:
             error = "El servicio de escucha terminó durante la recuperación."
         if error:
             self._append("GUARDIAN", "No se pudo recuperar la voz: " + error)
-            self._schedule_voice_recovery()
+            self._schedule_voice_recovery(error)
             return
         self.voice = recovered_voice
+        self.capability_supervisor.report_success("voice", "voice recovery completed")
         self._set_capability("voice", CapabilityHealth.healthy, "voice recovery completed")
-        self.voice_recovery_attempts = 0
         self._set_status("● Voz recuperada", "#5eead4")
         self._append("GUARDIAN", "Micrófono y reconocimiento de voz recuperados.")
         log_activity("ALPHA Voice recovered", "success")
