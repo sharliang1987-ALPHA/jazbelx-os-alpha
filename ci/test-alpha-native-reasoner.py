@@ -17,7 +17,7 @@ class NativeReasonerTests(unittest.TestCase):
             {"role": "user", "content": "¿Eres un modelo neuronal?"}
         ]))
         self.assertEqual(engine, "alpha-symbolic-0.1")
-        self.assertIn("no debo presentarme como un LLM", answer)
+        self.assertIn("No debo presentarme como un LLM", answer)
 
     def test_native_greeting_does_not_call_network(self):
         answer, engine = self.run_async(complete([
