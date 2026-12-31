@@ -15,19 +15,22 @@ class VerifyReferenceAssetsTests(unittest.TestCase):
         self.ref_dir = Path(self.temp.name)
         self.payload = b"unchanged reference bytes"
         (self.ref_dir / "sample.jpg").write_bytes(self.payload)
-        manifest = {
+        self.manifest = {
             "images": [{
                 "filename": "sample.jpg",
                 "bytes": len(self.payload),
                 "sha256": hashlib.sha256(self.payload).hexdigest()
             }]
         }
-        (self.ref_dir / "REFERENCE-MANIFEST.json").write_text(
-            json.dumps(manifest), encoding="utf-8"
-        )
+        self.write_manifest()
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def write_manifest(self):
+        (self.ref_dir / "REFERENCE-MANIFEST.json").write_text(
+            json.dumps(self.manifest), encoding="utf-8"
+        )
 
     def run_verifier(self):
         return subprocess.run(
@@ -51,6 +54,34 @@ class VerifyReferenceAssetsTests(unittest.TestCase):
         result = self.run_verifier()
         self.assertEqual(result.returncode, 1)
         self.assertIn("MISSING sample.jpg", result.stderr)
+
+    def test_rejects_wrong_size_even_when_hash_is_valid(self):
+        self.manifest["images"][0]["bytes"] += 1
+        self.write_manifest()
+        result = self.run_verifier()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SIZE MISMATCH", result.stderr)
+
+    def test_rejects_path_traversal(self):
+        self.manifest["images"][0]["filename"] = "../sample.jpg"
+        self.write_manifest()
+        result = self.run_verifier()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Invalid JPG filename", result.stderr)
+
+    def test_rejects_non_object_entry(self):
+        self.manifest["images"] = ["sample.jpg"]
+        self.write_manifest()
+        result = self.run_verifier()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("expected an object", result.stderr)
+
+    def test_rejects_duplicate_filename(self):
+        self.manifest["images"].append(dict(self.manifest["images"][0]))
+        self.write_manifest()
+        result = self.run_verifier()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Duplicate filename", result.stderr)
 
 
 if __name__ == "__main__":
