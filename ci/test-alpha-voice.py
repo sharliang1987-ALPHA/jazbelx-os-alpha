@@ -81,6 +81,61 @@ class AlphaVoiceTests(unittest.TestCase):
         self.assertIsNone(voice._thread)
         self.assertFalse(voice.active)
 
+    def test_stop_aborts_capture_worker_and_is_idempotent(self):
+        import threading
+
+        class FakeStream:
+            def __init__(self, release):
+                self.release = release
+                self.abort_calls = 0
+
+            def abort(self):
+                self.abort_calls += 1
+                self.release.set()
+
+        voice = AlphaVoice(self.commands.append, self.statuses.append,
+                           model_path="/missing/model")
+        release = threading.Event()
+        worker = threading.Thread(target=release.wait, name="fake-alpha-capture")
+        stream = FakeStream(release)
+        voice._thread = worker
+        voice._stream = stream
+        voice._active = True
+        worker.start()
+
+        voice.stop(timeout=1.0)
+        voice.stop(timeout=1.0)
+
+        self.assertEqual(stream.abort_calls, 1)
+        self.assertIsNone(voice._thread)
+        self.assertFalse(voice.active)
+        self.assertFalse(worker.is_alive())
+
+    def test_stop_keeps_reference_when_worker_does_not_exit(self):
+        import threading
+
+        class FakeStream:
+            def abort(self):
+                pass
+
+        voice = AlphaVoice(self.commands.append, self.statuses.append,
+                           model_path="/missing/model")
+        release = threading.Event()
+        worker = threading.Thread(target=release.wait, name="stuck-alpha-capture")
+        voice._thread = worker
+        voice._stream = FakeStream()
+        voice._active = True
+        worker.start()
+        try:
+            with self.assertRaisesRegex(voice_module.VoiceError, "no se detuvo"):
+                voice.stop(timeout=0.1)
+            self.assertIs(voice._thread, worker)
+            self.assertTrue(worker.is_alive())
+        finally:
+            release.set()
+            worker.join(timeout=1.0)
+            voice.stop(timeout=1.0)
+
     def test_health_heartbeat_is_private_and_atomic(self):
         import json
         import tempfile
