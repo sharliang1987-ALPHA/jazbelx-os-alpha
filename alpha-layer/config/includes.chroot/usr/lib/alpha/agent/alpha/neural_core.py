@@ -233,14 +233,12 @@ def load_checkpoint(path: str | Path, device: str = "cpu"):
     return model, config
 
 
-def evaluate(model, corpus_path: str | Path, *, batch_size: int = 8, device: str = "cpu") -> dict:
+def evaluate(model, corpus_path: str | Path, *, device: str = "cpu") -> dict:
     """Measure held-out next-byte cross-entropy and perplexity without updating weights."""
     torch, _ = _torch()
     config = getattr(model, "_alpha_config", None)
     if config is None:
         raise NeuralCoreError("Model configuration metadata is required for evaluation.")
-    if not (1 <= batch_size <= 256):
-        raise NeuralCoreError("batch_size outside safe limits.")
     tokens = ByteTokenizer.encode(read_corpus(corpus_path))
     if len(tokens) <= config.context_length:
         raise NeuralCoreError("Evaluation corpus is too small for the configured context length.")
