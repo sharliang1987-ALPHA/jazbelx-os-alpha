@@ -7,12 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from alpha_motion_contract import (
-    AlphaMotionPlanner,
-    BodyMotionPlan,
-    MotionExecutionGuard,
-    MotionFrame,
-)
+from alpha_motion_contract import BodyMotionPlan, MotionExecutionGuard, MotionFrame
 from alpha_presentation_adapter import PresentationCommand, VisemeEvent
 from audio_session_clock import AudioInterruption, AudioSessionClock, AudioSessionError, AudioSessionState
 
@@ -43,7 +38,6 @@ class AudioMotionCoordinator:
         session: AudioSessionClock,
         motion_plan: BodyMotionPlan,
         *,
-        planner: AlphaMotionPlanner,
         execution_guard: MotionExecutionGuard,
     ):
         if not isinstance(command, PresentationCommand):
@@ -52,8 +46,6 @@ class AudioMotionCoordinator:
             raise TypeError("session must be an AudioSessionClock")
         if not isinstance(motion_plan, BodyMotionPlan):
             raise TypeError("motion_plan must be a BodyMotionPlan")
-        if not isinstance(planner, AlphaMotionPlanner):
-            raise TypeError("planner must be an AlphaMotionPlanner")
         if not isinstance(execution_guard, MotionExecutionGuard):
             raise TypeError("execution_guard must be a MotionExecutionGuard")
         if command.mode != "speaking" or not command.audio_session_id:
@@ -74,7 +66,6 @@ class AudioMotionCoordinator:
         self._command = command
         self._session = session
         self._motion_plan = motion_plan
-        self._planner = planner
         self._guard = execution_guard
 
     def tick(
