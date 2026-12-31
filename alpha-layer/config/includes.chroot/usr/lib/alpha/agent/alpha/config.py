@@ -43,3 +43,9 @@ class Settings(BaseSettings):
             raise RuntimeError("External model providers are disabled in this ALPHA build.")
         if not self.local_model:
             raise RuntimeError("ALPHA_LOCAL_MODEL cannot be empty.")
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return the process-wide validated settings instance."""
+    return Settings()
