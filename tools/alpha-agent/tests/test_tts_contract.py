@@ -1,0 +1,73 @@
+import unittest
+
+from tts_contract import (
+    AudioChunk, AudioFormat, SynthesisMetadata, SynthesisRequest, TTSContractError,
+)
+
+
+class TTSContractTests(unittest.TestCase):
+    def test_accepts_alpha_mexican_spanish_request(self):
+        request = SynthesisRequest("req-1", "Hola, Shar. Estoy aquí.")
+        self.assertEqual(request.locale, "es-MX")
+        self.assertEqual(request.profile_id, "alpha-warm-mx-v1")
+
+    def test_rejects_other_locale_until_profile_is_explicitly_supported(self):
+        with self.assertRaises(TTSContractError):
+            SynthesisRequest("req-1", "Hello", locale="en-US")
+
+    def test_rejects_empty_or_oversized_text(self):
+        for value in ("  ", "x" * 20001):
+            with self.subTest(value_length=len(value)):
+                with self.assertRaises(TTSContractError):
+                    SynthesisRequest("req-1", value)
+
+    def test_accepts_pcm_audio_format(self):
+        audio_format = AudioFormat(24000, 1, "pcm_s16le", "raw")
+        self.assertEqual(audio_format.sample_rate_hz, 24000)
+
+    def test_rejects_invalid_audio_format(self):
+        cases = [
+            (7999, 1, "pcm_s16le", "raw"),
+            (24000, 3, "pcm_s16le", "raw"),
+            (24000, 1, "unknown", "raw"),
+            (24000, 1, "opus", "wav"),
+            (24000, 1, "pcm_s16le", "ogg"),
+        ]
+        for args in cases:
+            with self.subTest(args=args):
+                with self.assertRaises(TTSContractError):
+                    AudioFormat(*args)
+
+    def test_accepts_valid_metadata(self):
+        metadata = SynthesisMetadata(
+            "req-1", AudioFormat(24000, 1, "pcm_s16le", "raw"),
+            1200, "pcm_s16le", "test-provider",
+        )
+        self.assertEqual(metadata.duration_ms, 1200)
+
+    def test_rejects_boolean_duration(self):
+        with self.assertRaises(TTSContractError):
+            SynthesisMetadata(
+                "req-1", AudioFormat(24000, 1, "pcm_s16le", "raw"),
+                True, "pcm_s16le", "test-provider",
+            )
+
+    def test_accepts_bounded_audio_chunk(self):
+        chunk = AudioChunk("req-1", 0, b"\x00\x01", final=True)
+        self.assertTrue(chunk.final)
+
+    def test_rejects_empty_oversized_or_misordered_chunks(self):
+        cases = [
+            ("req-1", -1, b"audio", False),
+            ("req-1", 0, b"", False),
+            ("req-1", 0, b"x" * (256 * 1024 + 1), False),
+            ("req-1", 0, b"audio", 1),
+        ]
+        for args in cases:
+            with self.subTest(sequence=args[1], size=len(args[2])):
+                with self.assertRaises(TTSContractError):
+                    AudioChunk(*args)
+
+
+if __name__ == "__main__":
+    unittest.main()
