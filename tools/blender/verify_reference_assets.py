@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Verify ALPHA's immutable reference images against their manifest.
 
-This tool uses only the Python standard library and can run without Blender.
-It exits non-zero on missing files, byte-count mismatches, or SHA-256 mismatches.
+Uses only the Python standard library and can run without Blender.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
+
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def sha256(path: Path) -> str:
@@ -25,25 +28,64 @@ def verify(reference_dir: Path) -> list[str]:
     manifest_path = reference_dir / "REFERENCE-MANIFEST.json"
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Manifest not found: {manifest_path}")
+
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise ValueError("Manifest root must be a JSON object")
     images = manifest.get("images")
     if not isinstance(images, list) or not images:
         raise ValueError("Manifest must contain a non-empty 'images' list")
 
     errors: list[str] = []
     seen: set[str] = set()
-    for entry in images:
+    root = reference_dir.resolve()
+
+    for index, entry in enumerate(images):
+        if not isinstance(entry, dict):
+            errors.append(f"Invalid manifest entry at index {index}: expected an object")
+            continue
+
         filename = entry.get("filename")
-        if not isinstance(filename, str) or not filename or filename in seen:
-            errors.append(f"Invalid or duplicate filename in manifest: {filename!r}")
+        if (
+            not isinstance(filename, str)
+            or not filename
+            or Path(filename).name != filename
+            or filename in {".", ".."}
+            or not filename.lower().endswith(".jpg")
+        ):
+            errors.append(f"Invalid JPG filename in manifest at index {index}: {filename!r}")
+            continue
+        if filename in seen:
+            errors.append(f"Duplicate filename in manifest: {filename}")
             continue
         seen.add(filename)
+
+        expected_size = entry.get("bytes")
+        expected_hash = entry.get("sha256")
+        if isinstance(expected_size, bool) or not isinstance(expected_size, int) or expected_size < 0:
+            errors.append(f"Invalid byte count for {filename}: {expected_size!r}")
+            continue
+        if not isinstance(expected_hash, str) or not _SHA256_RE.fullmatch(expected_hash):
+            errors.append(f"Invalid SHA-256 for {filename}")
+            continue
+
         path = reference_dir / filename
+        if path.is_symlink():
+            errors.append(f"UNSAFE symlink is not allowed: {filename}")
+            continue
+        try:
+            path.resolve(strict=True).relative_to(root)
+        except FileNotFoundError:
+            errors.append(f"MISSING {filename}")
+            continue
+        except ValueError:
+            errors.append(f"UNSAFE path escapes reference directory: {filename}")
+            continue
+
         if not path.is_file():
             errors.append(f"MISSING {filename}")
             continue
-        expected_size = entry.get("bytes")
-        expected_hash = entry.get("sha256")
+
         actual_size = path.stat().st_size
         actual_hash = sha256(path)
         if actual_size != expected_size:
@@ -52,6 +94,7 @@ def verify(reference_dir: Path) -> list[str]:
             errors.append(f"SHA256 MISMATCH {filename}: expected {expected_hash}, got {actual_hash}")
         if actual_size == expected_size and actual_hash == expected_hash:
             print(f"OK {filename} ({actual_size} bytes, sha256 verified)")
+
     return errors
 
 
