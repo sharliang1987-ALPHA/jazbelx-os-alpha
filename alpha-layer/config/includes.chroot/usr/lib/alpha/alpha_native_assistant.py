@@ -11,6 +11,7 @@ from tkinter import messagebox, simpledialog, ttk
 from agent_runtime import AgentRuntime, AgentRuntimeError, NATIVE_ENGINE_ID
 from activity_log import record_event
 from memory_window import MemoryWindow
+from alpha_voice import AlphaVoice, VoiceError
 
 
 def log_activity(message: str, severity: str = "info") -> None:
@@ -30,6 +31,8 @@ class AlphaNativeAssistant:
         self.agent = AgentRuntime()
         self.ready = False
         self.busy = False
+        self.voice = None
+        self.voice_enabled = False
         self._build()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self._append("ALPHA", "Iniciando el núcleo nativo de ALPHA. No se utiliza Jan ni un proveedor externo.")
@@ -57,6 +60,8 @@ class AlphaNativeAssistant:
             self.memory_toggle.configure(state="disabled")
         ttk.Button(controls, text="ALPHA MEMORY", command=self.open_memory).pack(side="left", padx=6)
         ttk.Button(controls, text="Diagnóstico", command=self.run_diagnostics).pack(side="left")
+        self.voice_button = ttk.Button(controls, text="Activar voz", command=self.toggle_voice)
+        self.voice_button.pack(side="left", padx=6)
         self.github_button = ttk.Button(controls, text="Importar GitHub", command=self.import_github_repository)
         self.github_button.pack(side="left", padx=6)
         self.chat = tk.Text(self.root, wrap="word", bg="#182235", fg="#e8f1ff",
@@ -134,6 +139,8 @@ class AlphaNativeAssistant:
         self.busy = False
         self.send_button.configure(state="normal" if self.ready else "disabled")
         self._append("ALPHA", answer)
+        if self.voice_enabled and self.voice is not None:
+            threading.Thread(target=self.voice.speak, args=(answer,), daemon=True).start()
         self._set_status("● ALPHA nativo activo", "#5eead4")
         log_activity("Native ALPHA response delivered", "success")
 
@@ -143,6 +150,46 @@ class AlphaNativeAssistant:
         self._append("SISTEMA", reason)
         self._set_status("● Error de ALPHA", "#ffbf69")
         log_activity("Native ALPHA request failed", "error")
+
+    def toggle_voice(self):
+        if self.voice_enabled and self.voice is not None:
+            self.voice.stop()
+            self.voice_enabled = False
+            self.voice_button.configure(text="Activar voz")
+            self._set_status("● Voz desactivada", "#aab8ce")
+            return
+        self.voice = AlphaVoice(
+            on_command=lambda command: self.root.after(0, lambda: self._submit_voice_command(command)),
+            on_status=lambda status: self.root.after(0, lambda: self._voice_status(status)),
+        )
+        try:
+            self.voice.start()
+        except VoiceError as exc:
+            self._append("VOZ", str(exc))
+            self._set_status("● Voz no disponible", "#ffbf69")
+            return
+        self.voice_enabled = True
+        self.voice_button.configure(text="Desactivar voz")
+        self._set_status("● Iniciando escucha…", "#ffbf69")
+
+    def _voice_status(self, status):
+        if not self.root.winfo_exists():
+            return
+        self._set_status("● " + status, "#5eead4" if "Escuchando" in status else "#ffbf69")
+
+    def _submit_voice_command(self, command):
+        if not self.root.winfo_exists():
+            return
+        if not self.ready:
+            self._append("VOZ", "ALPHA todavía no está listo para procesar órdenes.")
+            return
+        if self.busy:
+            self._append("VOZ", "ALPHA está ocupado; vuelve a dar la orden cuando termine.")
+            return
+        self.entry.delete("1.0", "end")
+        self.entry.insert("1.0", command)
+        self._append("VOZ", "Orden recibida: " + command)
+        self.send()
 
     def open_memory(self):
         MemoryWindow(self.root)
@@ -200,6 +247,8 @@ class AlphaNativeAssistant:
 
     def close(self):
         try:
+            if self.voice is not None:
+                self.voice.stop()
             self.agent.close()
         finally:
             self.root.destroy()
