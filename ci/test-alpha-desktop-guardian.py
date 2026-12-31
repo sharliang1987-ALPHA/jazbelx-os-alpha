@@ -49,7 +49,7 @@ checks = {
     "Assistant handles Guardian signal on the Tk event loop": "signal.signal(signal.SIGUSR1" in assistant and "_poll_guardian_voice_signal" in assistant and "_guardian_voice_stale.set()" in assistant,
     "Voice stop aborts the capture stream before joining its worker": "stream.abort()" in (OVERLAY / "usr/lib/alpha/alpha_voice.py").read_text(encoding="utf-8") and "self._stream = stream" in (OVERLAY / "usr/lib/alpha/alpha_voice.py").read_text(encoding="utf-8"),
     "Voice heartbeat uses the per-user runtime directory": "XDG_RUNTIME_DIR" in guardian and "/alpha/voice-health.json" in guardian,
-    "Assistant recovery is bounded to three attempts": "voice_recovery_attempts >= 3" in assistant and "delays = (2000, 5000, 10000)" in assistant,
+    "Assistant recovery is bounded by the capability supervisor": "CapabilitySupervisor" in assistant and "RecoveryPolicy(max_attempts=3" in assistant and 'self.capability_supervisor.begin_attempt("voice")' in assistant and "def _voice_recovery_exhausted(self, reason):" in assistant,
     "Assistant recovery is disabled after manual voice stop": "self.voice_user_stopping = True" in assistant and "not self.voice_user_stopping" in assistant,
     "Assistant records successful voice recovery": "ALPHA Voice recovered" in assistant and "Micrófono y reconocimiento de voz recuperados." in assistant,
     "Native Assistant exposes a local system diagnostic action": "Diagnóstico" in (OVERLAY / "usr/lib/alpha/alpha_native_assistant.py").read_text(encoding="utf-8") and "system_diagnostics.py" in (OVERLAY / "usr/lib/alpha/alpha_native_assistant.py").read_text(encoding="utf-8"),
