@@ -209,10 +209,10 @@ class AlphaVoice:
                 self._active = False
                 self._stream = None
             self._ready.set()
-            self._write_health("stopped", "Captura detenida")
-            self.on_status("Escucha detenida.")
             if owner_acquired:
                 _AUDIO_OWNER_LOCK.release()
+            self._write_health("stopped", "Captura detenida")
+            self.on_status("Escucha detenida.")
 
     def _write_health(self, state: str, detail: str) -> None:
         """Publish a small, private session heartbeat for Guardian observability."""
