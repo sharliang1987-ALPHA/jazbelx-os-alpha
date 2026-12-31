@@ -95,7 +95,7 @@ start_panel() {
 
 notify_assistant_voice_stale() {
   command -v pgrep >/dev/null 2>&1 || return 1
-  pids="$(pgrep -u "$USER_ID" -f '[/]usr/lib/alpha/alpha_native_assistant\\.py' 2>/dev/null || true)"
+  pids="$(pgrep -u "$USER_ID" -f '[/]usr/lib/alpha/alpha_native_assistant[.]py' 2>/dev/null || true)"
   [ -n "$pids" ] || return 1
   notified=0
   for pid in $pids; do
