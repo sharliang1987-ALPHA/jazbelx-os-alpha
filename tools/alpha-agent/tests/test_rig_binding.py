@@ -69,6 +69,8 @@ class RigBindingTests(unittest.TestCase):
         self.assertEqual(len(frames), 1)
         self.assertEqual(frames[0].rig_id, "alpha-test-rig")
         self.assertEqual(frames[0].offset_ms, 0)
+        self.assertEqual(frames[0].gaze, "forward")
+        self.assertEqual(frames[0].gesture, "none")
         self.assertEqual(frames[0].controls, (
             ("mouth_smile_left", 1.0),
             ("mouth_smile_right", 1.0),
@@ -87,6 +89,11 @@ class RigBindingTests(unittest.TestCase):
         self.assertIn(("mouth_smile_left", 1.0), frames[1].controls)
         self.assertIn(("jaw_open", 1.0), frames[1].controls)
         self.assertIn(("lip_lower_depress", 1.0), frames[1].controls)
+
+    def test_preserves_gaze_and_gesture_intents_without_claiming_pose_mapping(self):
+        frames = self.binding.bind(command(gaze="user", gesture="small_nod"))
+        self.assertEqual(frames[0].gaze, "user")
+        self.assertEqual(frames[0].gesture, "small_nod")
 
     def test_rejects_non_speaking_audio_payload(self):
         with self.assertRaisesRegex(RigBindingError, "non-speaking"):
