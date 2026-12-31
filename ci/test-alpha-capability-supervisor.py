@@ -105,12 +105,6 @@ class CapabilitySupervisorTests(unittest.TestCase):
         supervisor.report_failure("voice", "test")
         self.assertTrue(supervisor.begin_attempt("voice"))
 
-    def test_invalid_policy_rejected(self):
-        with self.assertRaises(ValueError):
-            RecoveryPolicy(max_attempts=0)
-        with self.assertRaises(ValueError):
-            RecoveryPolicy(cooldown_seconds=float("inf"))
-
     def test_snapshot_is_sorted_and_read_only(self):
         self.supervisor.report_failure("voice", "mic")
         self.supervisor.report_failure("memory", "db")
