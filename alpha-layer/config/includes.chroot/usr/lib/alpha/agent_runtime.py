@@ -149,11 +149,26 @@ class AgentRuntime:
                 with urllib.request.urlopen(health_url, timeout=0.4) as response:
                     result = json.loads(response.read(4096).decode("utf-8"))
                 if isinstance(result, dict) and result.get("status") == "ready":
+                    self._write_runtime_status()
                     return
             except (urllib.error.URLError, TimeoutError, OSError, ValueError, UnicodeError):
                 time.sleep(0.15)
         self.close()
         raise AgentRuntimeError("ALPHA AGENT no alcanzó el estado listo dentro del tiempo permitido.")
+
+    def _write_runtime_status(self):
+        path = self.data_dir / "runtime.json"
+        payload = json.dumps({
+            "pid": self._process.pid if self._process is not None else None,
+            "port": self._port,
+            "engine": NATIVE_ENGINE_ID,
+        }, separators=(",", ":"))
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC |
+                     getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
 
     def _request(self, path, payload, *, timeout=100):
         if self._port is None or self._token is None:
@@ -204,6 +219,10 @@ class AgentRuntime:
         process, self._process = self._process, None
         self._port = None
         self._model_id = None
+        try:
+            (self.data_dir / "runtime.json").unlink(missing_ok=True)
+        except OSError:
+            pass
         if process is not None and process.poll() is None:
             try:
                 process.terminate()
