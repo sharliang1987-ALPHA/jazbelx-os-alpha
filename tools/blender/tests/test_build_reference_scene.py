@@ -1,6 +1,5 @@
 import importlib.util
 import sys
-import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -76,7 +75,7 @@ class FakeObjects:
 
 class FakeImages:
     def load(self, path, check_existing=True):
-        return types.SimpleNamespace(filepath=path, packed=False, pack=lambda: None)
+        return types.SimpleNamespace(filepath=path, pack=lambda: None)
 
 
 class FakeScene:
@@ -99,10 +98,18 @@ bpy = types.SimpleNamespace(
 
 
 def load_script():
-    spec = importlib.util.spec_from_file_location("alpha_reference_scene_tested", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    previous = sys.modules.get("bpy")
+    sys.modules["bpy"] = bpy
+    try:
+        spec = importlib.util.spec_from_file_location("alpha_reference_scene_tested", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        if previous is None:
+            sys.modules.pop("bpy", None)
+        else:
+            sys.modules["bpy"] = previous
 
 
 class BuildReferenceSceneTests(unittest.TestCase):
