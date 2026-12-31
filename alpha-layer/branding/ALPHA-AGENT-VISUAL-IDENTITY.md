@@ -5,18 +5,24 @@
 **Studio:** JAZBELX LABS®  
 **User-facing greeting:** “Bienvenido, Shar”
 
-## Canonical character reference
+## Canonical face and hair — highest-priority identity lock
 
-The official ALPHA Agent character is based on the two visual references supplied by Shar on 2026-12-31.
+The two reference images supplied by Shar on 2026-12-31 are the primary and authoritative references for Alpha's face and hair. These features take priority over clothing, pose, lighting, interface styling, and background.
 
-Preserve the same recognizable character across future illustrations and interface artwork:
+When creating or selecting any future Alpha artwork:
+- Preserve the same recognizable face from the references; do not substitute a generic or newly invented face.
+- Preserve the short, very dark/black hair, its layered shape, side-swept fringe, and the way the fringe falls diagonally across the forehead and frames one side of the face.
+- Preserve the visible freckles across the cheeks and nose, warm natural skin tone, eye shape and gaze, nose, lips, and overall facial proportions.
+- Preserve the calm, confident, direct expression and the subtle facial details visible in the references, including the small gold hoop earring.
+- Keep facial identity and hairstyle consistent across front-facing, three-quarter, full-body, seated, and action poses. Do not lengthen the hair, change its color, remove the fringe, smooth away the freckles, or materially alter facial proportions.
+- If a new render cannot maintain the reference face reliably, prefer using the original reference image rather than inventing a different face.
+
+## Character styling
+
 - Feminine-presenting AI avatar.
-- Short, dark/black hair with a natural side-swept fringe.
-- Warm skin tone with visible freckles.
-- Direct, calm, confident expression.
-- Small facial jewelry and subtle gold hoop earring as seen in the reference.
-- Futuristic black technical suit with metallic details and the luminous ALPHA “A” emblem.
-- Do not replace her with a generic assistant avatar or substantially change her face, hairstyle, or identity between assets.
+- Futuristic black technical suit with metallic silver details.
+- Luminous ALPHA triangular “A” emblem.
+- The suit, accessories, pose, and environment may vary by scene, but must not override the face-and-hair identity lock above.
 
 ## Main interface palette
 
@@ -43,16 +49,16 @@ Use the personalized greeting **“Bienvenido, Shar”**. Do not use the legal n
 
 ## Interaction and implementation principles
 
-- The character artwork and dashboard are visual design references; never display fabricated telemetry as live device data.
+- Character artwork and dashboard concepts are visual design references; never display fabricated telemetry as live device data.
 - Every metric must be supplied by a real system monitor/service and show an unavailable state when unsupported.
 - Keep the desktop shell lightweight and responsive on low-resource hardware.
 - Voice activation, microphone access, camera access, and privileged actions must be governed by explicit permissions and Guardian policy.
-- Preserve the character identity in future image generation and UI assets.
+- Preserve the canonical face and hairstyle in all future image generation and UI assets.
 
 ## Asset organization
 
 Store approved source artwork in this directory using stable descriptive filenames, for example:
-- `alpha-agent-official-reference.png` — approved character reference.
+- `alpha-agent-official-reference.png` — approved character reference image(s).
 - `alpha-agent-dashboard-purple.png` — approved main dashboard concept.
 
-This document is the canonical text specification for future ALPHA Agent visual work. The PNG source artwork still needs to be added as binary repository assets; do not treat this Markdown file as the image itself.
+This Markdown file is the canonical identity specification. The original supplied reference images and generated artwork still need to be committed as binary repository assets; do not treat this document as the image files themselves.
