@@ -18,8 +18,12 @@ class TTSWorkerProtocolTests(unittest.TestCase):
         self.assertEqual(decode_audio_chunk(encode_audio_chunk(item)), item)
 
     def test_audio_oversize_rejected(self):
+        payload = b"x" * (256 * 1024 + 1)
+        header = json.dumps({"kind":"audio","request_id":"r","sequence":0,
+            "final":True,"payload_length":len(payload)}, separators=(",", ":")).encode()
+        frame = struct.pack("!I", len(header)) + header + payload
         with self.assertRaises(TTSProtocolError):
-            encode_audio_chunk(AudioChunk("r", 0, b"x" * (256 * 1024 + 1), True))
+            decode_audio_chunk(frame)
 
     def test_audio_length_mismatch_rejected(self):
         with self.assertRaises(TTSProtocolError):
