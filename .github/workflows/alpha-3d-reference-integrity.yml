@@ -25,7 +25,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run verifier unit tests
+      - name: Compile Blender scene builder
+        run: python -m py_compile tools/blender/build_alpha_reference_scene.py
+      - name: Run verifier and scene-builder unit tests
         run: python -m unittest discover -s tools/blender/tests -v
       - name: Verify originals when all reference files are present
         shell: bash
