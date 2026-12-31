@@ -268,38 +268,39 @@ class AlphaNativeAssistant:
         if not self.voice_enabled or self.voice_user_stopping:
             return
         previous = self.voice
-        if previous is not None and previous.active:
-            self._schedule_voice_recovery()
-            return
-        self.voice = AlphaVoice(
+        recovered_voice = AlphaVoice(
             on_command=lambda command: self.root.after(0, lambda: self._submit_voice_command(command)),
             on_status=lambda status: self.root.after(0, lambda: self._voice_status(status)),
         )
 
         def worker():
             try:
-                self.voice.start()
-                self.root.after(0, self._voice_recovery_finished, None)
+                # Abort and join the old capture worker off the Tk thread before
+                # opening another device stream; never overlap microphone owners.
+                if previous is not None:
+                    previous.stop(timeout=3.0)
+                recovered_voice.start()
+                self.root.after(0, self._voice_recovery_finished, None, recovered_voice)
             except VoiceError as exc:
-                reason = str(exc)
-                self.root.after(0, self._voice_recovery_finished, reason)
+                self.root.after(0, self._voice_recovery_finished, str(exc), None)
 
         threading.Thread(target=worker, name="alpha-voice-recovery", daemon=True).start()
 
-    def _voice_recovery_finished(self, error):
+    def _voice_recovery_finished(self, error, recovered_voice=None):
         if not self.voice_enabled or self.voice_user_stopping:
-            if self.voice is not None:
+            if recovered_voice is not None:
                 try:
-                    self.voice.stop()
+                    recovered_voice.stop()
                 except VoiceError:
                     pass
             return
-        if error is None and (self.voice is None or not self.voice.active):
+        if error is None and (recovered_voice is None or not recovered_voice.active):
             error = "El servicio de escucha terminó durante la recuperación."
         if error:
             self._append("GUARDIAN", "No se pudo recuperar la voz: " + error)
             self._schedule_voice_recovery()
             return
+        self.voice = recovered_voice
         self.voice_recovery_attempts = 0
         self._set_status("● Voz recuperada", "#5eead4")
         self._append("GUARDIAN", "Micrófono y reconocimiento de voz recuperados.")
