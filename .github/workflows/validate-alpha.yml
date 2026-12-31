@@ -142,6 +142,7 @@ jobs:
           python3 ci/test-activity-log.py
           python3 ci/test-command-center.py
           python3 ci/test-alpha-memory-desktop.py
+          python3 ci/test-alpha-voice.py
           python3 ci/test-alpha-desktop-guardian.py
           python3 ci/test-agent-runtime.py
           PYTHONPATH=alpha-layer/config/includes.chroot/usr/lib/alpha/agent python3 ci/test-alpha-native-reasoner.py
@@ -149,4 +150,5 @@ jobs:
           PYTHONPATH=alpha-layer/config/includes.chroot/usr/lib/alpha/agent python3 ci/test-alpha-agent-api-native.py
           PYTHONPATH=alpha-layer/config/includes.chroot/usr/lib/alpha/agent python3 ci/test-alpha-worker-service.py
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/*.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/agent_runtime.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_native_assistant.py
+          python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_voice.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/alpha_native_assistant.py
           python3 -m py_compile "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_client.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/memory_window.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/system_monitor.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/activity_log.py "$GITHUB_WORKSPACE"/alpha-layer/config/includes.chroot/usr/lib/alpha/command_center.py
