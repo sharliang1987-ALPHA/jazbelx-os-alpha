@@ -369,9 +369,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      # Publishing is opt-in. Never overwrite an existing release or its assets.
+      # Publish explicitly on workflow_dispatch, and automatically after a fully validated push to the Guardian feature branch.
+      # Never publish other push branches or overwrite an existing release/assets.
       - name: Publish validated ISO and checksum as a new GitHub release
-        if: success() && inputs.publish_release
+        if: success() && (inputs.publish_release || (github.event_name == 'push' && github.ref == 'refs/heads/feat/alpha-desktop-guardian-orchestrated-v0.2'))
         env:
           GH_TOKEN: ${{ github.token }}
           ISO_RELEASE_TAG: alpha-os-0.2.0-rc.228-${{ github.run_number }}
