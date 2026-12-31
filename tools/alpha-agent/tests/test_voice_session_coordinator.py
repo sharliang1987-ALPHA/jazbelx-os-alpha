@@ -104,6 +104,49 @@ class VoiceSessionCoordinatorTests(unittest.TestCase):
         self.assertEqual(session.state, VoiceSessionState.FAILED)
         self.assertTrue(worker.cancelled)
 
+    def test_guardian_revocation_interrupts_blocked_audio_read(self):
+        import threading
+        class BlockingWorker(FakeWorker):
+            def __init__(self):
+                super().__init__()
+                self.started = threading.Event()
+                self.release = threading.Event()
+            def synthesize(self, request, provider_id):
+                def stream():
+                    self.started.set()
+                    self.release.wait(2)
+                    if self.revoked:
+                        raise RuntimeError("worker was revoked")
+                    yield AudioChunk(request.request_id, 0, b"late", True)
+                return stream()
+            def revoke(self):
+                self.revoked = True
+                self.cancelled = True
+                self.release.set()
+                return True
+        worker = BlockingWorker()
+        coordinator = VoiceSessionCoordinator(self.gate, self.registry, lambda: worker,
+                                               lambda: self.snapshot, clock_ms=lambda: self.now)
+        session = coordinator.start(self.request(), "piper-tts", self.snapshot)
+        errors = []
+        def read_chunk():
+            try:
+                next(session)
+            except StopIteration:
+                pass
+            except Exception as exc:
+                errors.append(exc)
+        reader = threading.Thread(target=read_chunk)
+        reader.start()
+        self.assertTrue(worker.started.wait(1))
+        event = VerifiedGuardianEvent("guardian-daemon", 1, 2, 5000, "consent_revoked", "session-1")
+        self.assertEqual(self.registry.handle_verified_event(event), ("session-1",))
+        reader.join(1)
+        self.assertFalse(reader.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(session.state, VoiceSessionState.REVOKED)
+        self.assertEqual(self.coordinator.active_sessions, ())
+
 
 if __name__ == "__main__":
     unittest.main()

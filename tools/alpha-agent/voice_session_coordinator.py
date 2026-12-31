@@ -35,6 +35,7 @@ class VoiceSynthesisSession(Iterator[AudioChunk]):
         self._registry = registry
         self._on_finish = on_finish
         self._lock = threading.RLock()
+        self._revocation_requested = threading.Event()
         self._state = VoiceSessionState.ACTIVE
         self._saw_final = False
         self._clock = AudioSessionClock(session_id, clock_ms=clock_ms)
@@ -59,6 +60,9 @@ class VoiceSynthesisSession(Iterator[AudioChunk]):
             try:
                 self._gate.authorize(VoiceAction.SPEAK, self._snapshot_provider())
                 chunk = next(self._source)
+                if self._revocation_requested.is_set():
+                    self._finish(VoiceSessionState.REVOKED)
+                    raise StopIteration
                 if not isinstance(chunk, AudioChunk) or chunk.request_id != self.session_id:
                     raise VoiceSessionError("TTS worker returned an invalid session chunk")
                 if self._saw_final:
@@ -73,10 +77,14 @@ class VoiceSynthesisSession(Iterator[AudioChunk]):
                         raise VoiceSessionError("TTS worker emitted data after final chunk")
                 return chunk
             except StopIteration:
-                if self._state is VoiceSessionState.ACTIVE:
-                    self._fail("TTS stream ended without a final chunk")
+                if self._state is not VoiceSessionState.ACTIVE:
+                    raise
+                self._fail("TTS stream ended without a final chunk")
                 raise VoiceSessionError("TTS stream ended without a final chunk")
             except Exception:
+                if self._revocation_requested.is_set():
+                    self._finish(VoiceSessionState.REVOKED)
+                    raise StopIteration
                 if self._state is VoiceSessionState.ACTIVE:
                     self._fail("voice synthesis failed or authorization was withdrawn")
                 raise
@@ -124,15 +132,18 @@ class VoiceSynthesisSession(Iterator[AudioChunk]):
                 self._finish(VoiceSessionState.STOPPED)
 
     def revoke(self) -> bool:
-        """Guardian callback. Permanently revokes that session's worker."""
-        with self._lock:
-            if self._state is not VoiceSessionState.ACTIVE:
-                return False
-            try:
-                self._worker.revoke()
-            finally:
+        """Guardian callback. Kill the worker without waiting for the stream lock."""
+        if self._state is not VoiceSessionState.ACTIVE or self._revocation_requested.is_set():
+            return False
+        # Do not acquire the session lock before terminating the worker: __next__
+        # may be blocked in socket receive while holding it.
+        self._revocation_requested.set()
+        try:
+            self._worker.revoke()
+        finally:
+            with self._lock:
                 self._finish(VoiceSessionState.REVOKED)
-            return True
+        return True
 
 
 class VoiceSessionCoordinator:
