@@ -127,7 +127,7 @@ class ExpressionRuntimeTests(unittest.TestCase):
 
     def test_illegal_lifecycle_transition_is_rejected(self):
         with self.assertRaises(PlanRejected):
-            self.runtime.transition(RuntimeState.STOPPED)
+            self.runtime.transition(RuntimeState.INITIALIZING)
 
 
 if __name__ == "__main__":
