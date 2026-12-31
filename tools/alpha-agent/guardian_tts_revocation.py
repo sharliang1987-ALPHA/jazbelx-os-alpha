@@ -23,7 +23,7 @@ class GuardianTTSRevocationRegistry:
     """
     def __init__(self):
         self._lock = threading.RLock()
-        self._workers: dict[str, RevocableWorker] = {}
+        self._workers: dict[str, dict[int, RevocableWorker]] = {}
 
     def register(self, session_id: str, worker: RevocableWorker) -> None:
         if not isinstance(session_id, str) or not session_id or len(session_id) > 96:
@@ -31,18 +31,21 @@ class GuardianTTSRevocationRegistry:
         if not callable(getattr(worker, "revoke", None)):
             raise TypeError("worker must expose revoke()")
         with self._lock:
-            existing = self._workers.get(session_id)
-            if existing is not None and existing is not worker:
-                raise GuardianTTSRevocationError("session already has a registered TTS worker")
-            self._workers[session_id] = worker
+            workers = self._workers.setdefault(session_id, {})
+            workers[id(worker)] = worker
 
     def unregister(self, session_id: str, worker: RevocableWorker | None = None) -> bool:
         with self._lock:
             existing = self._workers.get(session_id)
-            if existing is None or (worker is not None and existing is not worker):
+            if not existing:
                 return False
-            del self._workers[session_id]
-            return True
+            if worker is None:
+                del self._workers[session_id]
+                return True
+            removed = existing.pop(id(worker), None) is worker
+            if not existing:
+                self._workers.pop(session_id, None)
+            return removed
 
     @property
     def registered_sessions(self) -> tuple[str, ...]:
@@ -59,7 +62,11 @@ class GuardianTTSRevocationRegistry:
                 targets = (event.session_id,)
             else:
                 targets = tuple(self._workers)
-            selected = [(sid, self._workers.pop(sid)) for sid in targets if sid in self._workers]
+            selected = [
+                (sid, worker)
+                for sid in targets
+                for worker in self._workers.pop(sid, {}).values()
+            ]
         failures = []
         revoked = []
         for session_id, worker in selected:

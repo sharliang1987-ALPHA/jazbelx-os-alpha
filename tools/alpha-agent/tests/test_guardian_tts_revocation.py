@@ -41,11 +41,29 @@ class GuardianTTSRevocationTests(unittest.TestCase):
         self.assertEqual(second.calls, 1)
         self.assertEqual(registry.registered_sessions, ())
 
-    def test_duplicate_session_worker_rejected(self):
+    def test_multiple_components_can_register_for_one_session(self):
         registry = GuardianTTSRevocationRegistry()
-        registry.register("session-1", FakeWorker())
-        with self.assertRaises(GuardianTTSRevocationError):
-            registry.register("session-1", FakeWorker())
+        synthesis, playback = FakeWorker(), FakeWorker()
+        registry.register("session-1", synthesis)
+        registry.register("session-1", playback)
+        self.assertEqual(registry.registered_sessions, ("session-1",))
+        revoked = registry.handle_verified_event(self.event("session-1"))
+        self.assertEqual(revoked, ("session-1", "session-1"))
+        self.assertEqual(synthesis.calls, 1)
+        self.assertEqual(playback.calls, 1)
+        self.assertEqual(registry.registered_sessions, ())
+
+    def test_unregister_removes_only_matching_component(self):
+        registry = GuardianTTSRevocationRegistry()
+        synthesis, playback = FakeWorker(), FakeWorker()
+        registry.register("session-1", synthesis)
+        registry.register("session-1", playback)
+        self.assertTrue(registry.unregister("session-1", playback))
+        self.assertEqual(registry.registered_sessions, ("session-1",))
+        revoked = registry.handle_verified_event(self.event("session-1"))
+        self.assertEqual(revoked, ("session-1",))
+        self.assertEqual(synthesis.calls, 1)
+        self.assertEqual(playback.calls, 0)
 
     def test_failed_termination_is_reported(self):
         registry = GuardianTTSRevocationRegistry()

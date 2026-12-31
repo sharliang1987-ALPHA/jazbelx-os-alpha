@@ -21,6 +21,9 @@ class FakeSession:
         yield AudioChunk(self.session_id, 0, b"\x00\x00", True)
     def close(self):
         self.closed = True
+    def revoke(self):
+        self.close()
+        return True
 
 
 class FakeSink:
@@ -109,6 +112,7 @@ class ControllerTests(unittest.TestCase):
         registry = GuardianTTSRevocationRegistry()
         controller = AlphaVoicePlaybackController(revocation_registry=registry)
         session, sink = FakeSession("guardian-session"), BlockingSink()
+        registry.register(session.session_id, session)
         controller.start(session, AudioOutputPump(sink, lambda _sid: True))
         self.assertTrue(sink.entered.wait(1))
         self.assertEqual(registry.registered_sessions, ("guardian-session",))
@@ -117,7 +121,7 @@ class ControllerTests(unittest.TestCase):
             GuardianEventType.CONSENT_REVOKED, "guardian-session")
         revoked = registry.handle_verified_event(event)
         controller._thread.join(1)
-        self.assertEqual(revoked, ("guardian-session",))
+        self.assertEqual(revoked, ("guardian-session", "guardian-session"))
         self.assertTrue(sink.aborted)
         self.assertTrue(session.closed)
         self.assertEqual(registry.registered_sessions, ())
