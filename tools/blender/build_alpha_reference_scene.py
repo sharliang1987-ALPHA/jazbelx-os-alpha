@@ -53,9 +53,10 @@ def build_reference_collections(verified):
         root = bpy.data.collections.new(COLLECTION_NAME)
         bpy.context.scene.collection.children.link(root)
 
-    # Re-running is safe: remove only objects created in this dedicated collection.
-    for obj in list(root.objects):
-        bpy.data.objects.remove(obj, do_unlink=True)
+    # Re-running is safe: remove only objects in this dedicated collection tree.
+    for sub in list(root.children):
+        for obj in list(sub.objects):
+            bpy.data.objects.remove(obj, do_unlink=True)
 
     for index, (item, image) in enumerate(verified, start=1):
         sub = bpy.data.collections.get(f"ALPHA_REF_{index:02d}_{Path(item['filename']).stem}")
