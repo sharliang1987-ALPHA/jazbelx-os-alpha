@@ -164,6 +164,11 @@ class VoiceSessionCoordinator:
         self._sessions: dict[str, VoiceSynthesisSession] = {}
 
     @property
+    def snapshot_provider(self):
+        """Exact provider callable used for per-chunk Guardian reauthorization."""
+        return self._snapshot_provider
+
+    @property
     def active_sessions(self) -> tuple[str, ...]:
         with self._lock:
             return tuple(sorted(self._sessions))

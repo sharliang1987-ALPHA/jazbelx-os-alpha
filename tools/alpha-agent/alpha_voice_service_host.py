@@ -184,6 +184,16 @@ class AlphaVoiceServiceHost:
                 raise
             return controller
 
+    def stop_playback(self, session_id: str) -> bool:
+        """Stop one host-owned playback controller without exposing its registry."""
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id is required")
+        with self._lock:
+            controller = self._controllers.get(session_id)
+        if controller is None:
+            return False
+        return controller.stop()
+
     def close(self):
         with self._lock:
             if self._state in {AlphaVoiceHostState.STOPPED, AlphaVoiceHostState.STOPPING}:
