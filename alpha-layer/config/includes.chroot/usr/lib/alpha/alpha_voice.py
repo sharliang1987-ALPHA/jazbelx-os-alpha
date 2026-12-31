@@ -94,13 +94,36 @@ class AlphaVoice:
             self._thread.start()
 
         if not self._ready.wait(self.startup_timeout):
-            self._stop.set()
+            self._abort_startup_worker()
             raise VoiceError("El micrófono no pudo iniciar dentro del tiempo límite.")
         if self._startup_error:
-            raise VoiceError(self._startup_error)
+            reason = self._startup_error
+            self._abort_startup_worker()
+            raise VoiceError(reason)
         if not self.active:
+            self._abort_startup_worker()
             raise VoiceError("El servicio de escucha terminó durante el arranque.")
         self.on_status(f"Micrófono listo: {self._device_info['name']}. Escuchando «Alpha»…")
+
+    def _abort_startup_worker(self) -> None:
+        """Stop and join a worker whose startup handshake did not complete."""
+        self._stop.set()
+        with self._lock:
+            stream = self._stream
+            thread = self._thread
+        if stream is not None:
+            try:
+                stream.abort()
+            except Exception:
+                pass
+        if thread and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=2.0)
+        if thread and not thread.is_alive():
+            with self._lock:
+                if self._thread is thread:
+                    self._thread = None
+                self._active = False
+                self._stream = None
 
     def stop(self, timeout: float = 5.0) -> None:
         self._stop.set()
