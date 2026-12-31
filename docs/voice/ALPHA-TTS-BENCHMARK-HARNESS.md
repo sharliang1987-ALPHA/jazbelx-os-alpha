@@ -43,7 +43,7 @@ The report includes per-utterance duration, sample format, normalized peak, clip
 
 ## Candidate constraints known before testing
 
-- Piper has an `es_MX` voice family, but each voice's model card/license must be checked individually. <https://github.com/rhasspy/piper>
+- Piper's current Open Home Foundation engine repository is GPL-3.0; it lists `es_MX` voices, and each voice's model card/license must be checked individually. The engine license must be assessed separately from each voice license before bundling or redistribution. <https://github.com/OHF-Voice/piper1-gpl> <https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/VOICES.md>
 - Kokoro has Spanish voices, but its documented Spanish inventory does not establish a Mexican Spanish voice. Its upstream model card lists Apache-2.0 weights. <https://huggingface.co/hexgrad/Kokoro-82M>
 - VoxCPM2 lists Spanish among 30 languages and publishes code/weights under Apache-2.0. Its upstream quick start requires Python 3.10–3.12, PyTorch 2.5+, and CUDA 12+; the upstream table reports a 2B model and roughly 8 GB VRAM on RTX 4090. <https://github.com/OpenBMB/VoxCPM>
 - XTTS-v2 supports Spanish and streaming, but its model is under Coqui Public Model License, which restricts commercial use. Exclude it from any commercial product path unless licensing terms are independently resolved. <https://huggingface.co/coqui/XTTS-v2>
