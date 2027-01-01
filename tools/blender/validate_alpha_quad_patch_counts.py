@@ -15,8 +15,7 @@ def validate_counts(vertex_count, edge_count, face_count, boundary_sizes=(32,24,
         errors.append("edge and face counts must be non-negative")
     euler=vertex_count-edge_count+face_count
     boundary_edge_sum=boundary_vertices
-    quad_edge_identity=(4*face_count == 2*(edge_count-boundary_edge_sum)+boundary_edge_sum)
-    # Equivalent to 4F = 2E - B for a manifold surface with B boundary edges.
+    # For an all-quad manifold patch: 4F = 2E - B.
     quad_identity=(4*face_count == 2*edge_count-boundary_edge_sum)
     return {
         "valid_input":not errors,
@@ -36,12 +35,11 @@ def minimum_quad_patch_counts(boundary_sizes=(32,24,24), interior_vertices=0):
     boundary_vertices=sum(boundary_sizes)
     if interior_vertices<0:
         raise ValueError("interior_vertices must be non-negative")
-    # For chi=-1 and all quads: V=F+39 for B=80.
-    # General derivation: E=2F+B/2 and V-E+F=-1.
+    # For chi=-1 and all quads: E=2F+B/2 and V=F+B/2-1.
     boundary_total=sum(boundary_sizes)
     if boundary_total%2:
         raise ValueError("quad boundary edge total must be even")
-    face_count=2*interior_vertices+boundary_total//2-2
+    face_count=interior_vertices+boundary_total//2+1
     vertex_count=boundary_total+interior_vertices
     edge_count=2*face_count+boundary_total//2
     return {"vertices":vertex_count,"edges":edge_count,"faces":face_count,
