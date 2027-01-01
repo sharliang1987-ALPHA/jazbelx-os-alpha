@@ -154,6 +154,27 @@ class AlphaVoiceInputServiceHostTests(unittest.TestCase):
         self.authority.revoke_consent.assert_called()
         self.assertTrue(self.worker.terminated)
 
+    def test_launcher_failure_rolls_back_broker_and_revokes_consent(self):
+        def failing_launcher(_argv, _callback):
+            raise RuntimeError("simulated systemd launcher failure")
+        self.host._worker_launcher = failing_launcher
+        self.host.bind()
+        self.snapshot = GuardianVoiceSnapshot(
+            guardian_healthy=True, user_consent=True,
+            microphone_permission=True, microphone_available=True,
+            speaker_permission=True, speaker_available=True,
+            renderer_permission=True, renderer_available=True,
+            captured_monotonic_ms=self.now, generation=4,
+        )
+        self.host.grant_listen_consent()
+        with self.assertRaisesRegex(AlphaVoiceInputHostError, "could not start"):
+            self.host.start_listening()
+        self.assertEqual(self.host.state, AlphaVoiceInputHostState.FAILED)
+        self.assertFalse(self.host._listener.bound)
+        self.assertIsNone(self.host._broker)
+        self.assertIsNone(self.host._broker_thread)
+        self.authority.revoke_consent.assert_called()
+
     def test_close_revokes_guardian_consent(self):
         self.host.bind()
         self.snapshot = GuardianVoiceSnapshot(
