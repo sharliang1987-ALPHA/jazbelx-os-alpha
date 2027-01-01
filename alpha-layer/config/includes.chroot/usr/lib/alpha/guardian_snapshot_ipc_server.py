@@ -38,7 +38,7 @@ class GuardianSnapshotUnixIPCServer:
     }
     _REQUIRED_FIELDS = {"protocol", "sequence", "snapshot"}
 
-    def __init__(self, socket_path, store, *, expected_uid, allowed_gid=None):
+    def __init__(self, socket_path, store, *, expected_uid, allowed_gid=None, on_snapshot=None):
         if not isinstance(store, GuardianVoiceSnapshotStore):
             raise TypeError("store must be a GuardianVoiceSnapshotStore")
         if type(expected_uid) is not int or expected_uid < 0:
@@ -48,7 +48,10 @@ class GuardianSnapshotUnixIPCServer:
         self.path = Path(socket_path)
         if not self.path.is_absolute() or len(os.fsencode(self.path)) >= 104:
             raise ValueError("socket_path must be absolute and fit AF_UNIX limits")
+        if on_snapshot is not None and not callable(on_snapshot):
+            raise TypeError("on_snapshot must be callable")
         self.store = store
+        self.on_snapshot = on_snapshot
         self.expected_uid = expected_uid
         self.allowed_gid = allowed_gid
         self._server = None
@@ -136,6 +139,8 @@ class GuardianSnapshotUnixIPCServer:
             self.store.publish_authenticated(
                 snapshot, peer_uid=uid, peer_pid=pid, sequence=sequence
             )
+            if self.on_snapshot is not None:
+                self.on_snapshot(snapshot)
             self._reply(connection, True, "accepted", sequence)
         except (GuardianSnapshotIPCError, GuardianSnapshotProviderError,
                 OSError, ValueError, TypeError):
