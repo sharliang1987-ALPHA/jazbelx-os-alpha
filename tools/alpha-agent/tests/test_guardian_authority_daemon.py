@@ -33,6 +33,8 @@ class GuardianDaemonConfigTests(unittest.TestCase):
                 "alpha-guardian",
                 1402,
                 991,
+                "/run/alpha-voice/1402/guardian-snapshot.sock",
+                "/var/lib/alpha-guardian/snapshot-sequence.json",
             ),
         )
 
