@@ -103,3 +103,11 @@ The `voice_io` capability must remain `planned` until all of the following are t
 - Unit, integration, negative-security, and target-image tests pass.
 
 No implementation or runtime readiness is claimed by this document.
+
+## Composed session-authority service status
+
+The branch now contains `guardian_authority_service.py`, a composition root for the existing session-authority components. It reserves a durable process generation, starts the lifecycle in the ready state, binds the authenticated desktop session-request socket, and starts the independent liveness monitor. The monitor reads only the server's kernel-authenticated active peer and clears that peer after session loss. Shutdown stops monitoring, revokes/unbinds the session, closes the socket, joins the server thread, and transitions the lifecycle to stopped.
+
+The composition root requires explicit `socket_path`, `generation_state_path`, `expected_uid`, and `allowed_gid` inputs. It does not create the state directory, choose account IDs, provision groups, create a systemd unit, or launch itself at boot. A failed startup is marked failed and does not replace a pre-existing socket path.
+
+This is a tested-in-CI candidate component, not a production Guardian daemon. The service identity and runtime-directory provisioning, desktop group membership, systemd supervision, consent UI/API, publication into the voice host, and PipeWire enforcement remain unimplemented release gates. No audio capability should be marked operational from this composition alone.
