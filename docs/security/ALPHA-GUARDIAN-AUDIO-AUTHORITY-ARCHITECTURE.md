@@ -532,3 +532,7 @@ Starting a service that merely drains and discards microphone audio would
 misrepresent progress and waste resources. The next integration step is to
 implement the local streaming consumer contract and bind it to the desktop
 session lifecycle; only then should a systemd worker unit be enabled.
+
+### Additive consent for bidirectional voice
+
+Guardian resource consent is additive within the same authenticated, bound desktop session. A first explicit grant can authorize a subset such as `speaker` and `renderer`; a later explicit grant can extend it with `microphone` without silently dropping the earlier resources or requiring a second session bind. Repeating a grant for resources already authorized is idempotent and does not advance the generation. Any global consent revocation still clears the complete resource set and advances the generation, invalidating prior snapshots and active voice work. This supports a future unified bidirectional voice consent flow while preserving explicit user action for each newly requested resource.
