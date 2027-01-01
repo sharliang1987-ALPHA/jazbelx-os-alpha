@@ -449,9 +449,11 @@ The installer now provisions `alpha-voice-transport` as a distinct system
 group, separate from `alpha-guardian`. Calamares creates the transport group
 inside the installed target before creating the selected desktop account and
 adds that account to the transport group. The `alpha-voice` non-login
-identity is added to the same transport group by systemd-sysusers. It is not
-added to `audio` or `alpha-guardian`; the Guardian authority socket group
-therefore remains isolated from PCM transport access.
+identity is provisioned separately by systemd-sysusers. Its eventual worker
+unit must opt into the transport group with systemd's `SupplementaryGroups=`
+directive; sysusers is not used to mutate supplementary membership. The worker
+is not added to `audio` or `alpha-guardian`; the Guardian authority socket
+group therefore remains isolated from PCM transport access.
 
 A separate root-owned sticky runtime root, `/run/alpha-pcm`, is provisioned
 through tmpfiles. The desktop account can create its UID-specific child and
@@ -460,9 +462,10 @@ The Guardian snapshot IPC continues to use its independent `/run/alpha-voice`
 root and `alpha-guardian` access group.
 
 Static validation now checks Calamares execution order, exact overlay/module
-parity, systemd-sysusers worker membership, and the distinct tmpfiles runtime
-root. The system-account test rejects membership of the worker in either the
-desktop `audio` group or the Guardian authority group. This is provisioning
+parity, systemd-sysusers account/group creation, and the distinct tmpfiles
+runtime root. The system-account test verifies the dedicated transport group
+is provisioned separately and rejects worker membership in either the desktop
+`audio` group or the Guardian authority group. This is provisioning
 only: no worker service is started, no broker is activated, and no microphone
 permission is granted by this change. First-boot group resolution and a real
 socket connection test in the installed target remain outstanding.
