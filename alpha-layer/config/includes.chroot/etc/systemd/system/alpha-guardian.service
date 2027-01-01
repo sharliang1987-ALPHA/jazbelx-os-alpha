@@ -1,0 +1,45 @@
+[Unit]
+Description=ALPHA Guardian desktop session authority
+Documentation=file:/usr/share/doc/alpha-os/guardian-authority.md
+After=systemd-sysusers.service systemd-logind.service
+Requires=systemd-logind.service
+ConditionPathIsDirectory=/run/systemd
+
+[Service]
+Type=simple
+User=alpha-guardian
+Group=alpha-guardian
+Environment=ALPHA_GUARDIAN_SOCKET=/run/alpha-guardian/session.sock
+Environment=ALPHA_GUARDIAN_GENERATION_STATE=/var/lib/alpha-guardian/generation.json
+Environment=ALPHA_GUARDIAN_ACCESS_GROUP=alpha-guardian
+RuntimeDirectory=alpha-guardian
+RuntimeDirectoryMode=0750
+StateDirectory=alpha-guardian
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /usr/lib/alpha/guardian/guardian_authority_daemon.py
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=15s
+TimeoutStopSec=10s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/run/alpha-guardian /var/lib/alpha-guardian
+
+[Install]
+WantedBy=multi-user.target
