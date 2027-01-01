@@ -75,6 +75,34 @@ class PipeWireAudioInputCaptureTests(unittest.TestCase):
             **kwargs,
         )
 
+    @patch("pipewire_audio_input_capture.os.geteuid", return_value=986)
+    @patch("pipewire_audio_input_capture.os.getegid", return_value=986)
+    @patch("pipewire_audio_input_capture.os.getgroups", return_value=[])
+    @patch("pipewire_audio_input_capture.shutil.which", return_value="/usr/bin/pw-cat")
+    def test_capture_requires_dedicated_worker_identity(self, _which, _groups, _egid, _euid):
+        capture = self.make_capture(required_uid=986, required_gid=986, forbidden_gids=(audio_gid := 29,))
+        capture.start()
+        self.assertTrue(capture.active)
+        capture.stop()
+
+    @patch("pipewire_audio_input_capture.os.geteuid", return_value=1000)
+    @patch("pipewire_audio_input_capture.shutil.which", return_value="/usr/bin/pw-cat")
+    def test_capture_rejects_wrong_effective_uid_before_spawning_pw_cat(self, _which, _euid):
+        capture = self.make_capture(required_uid=986, required_gid=986)
+        with self.assertRaisesRegex(AudioInputAuthorizationError, "alpha-voice UID"):
+            capture.start()
+        self.assertEqual(self.processes, [])
+
+    @patch("pipewire_audio_input_capture.os.geteuid", return_value=986)
+    @patch("pipewire_audio_input_capture.os.getegid", return_value=986)
+    @patch("pipewire_audio_input_capture.os.getgroups", return_value=[29])
+    @patch("pipewire_audio_input_capture.shutil.which", return_value="/usr/bin/pw-cat")
+    def test_capture_rejects_forbidden_supplementary_group(self, _which, _groups, _egid, _euid):
+        capture = self.make_capture(required_uid=986, required_gid=986, forbidden_gids=(29,))
+        with self.assertRaisesRegex(AudioInputAuthorizationError, "forbidden supplementary group"):
+            capture.start()
+        self.assertEqual(self.processes, [])
+
     @patch("pipewire_audio_input_capture.shutil.which", return_value="/usr/bin/pw-cat")
     def test_starts_pipewire_raw_pcm_and_reads_guardian_authorized_samples(self, _which):
         capture = self.make_capture(max_chunk_bytes=64)
