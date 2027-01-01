@@ -7,7 +7,7 @@ it must never accept caller-supplied session IDs or credentials.
 from __future__ import annotations
 
 import threading
-from typing import Protocol
+from typing import Callable, Protocol
 
 from guardian_authority_lifecycle import (
     GuardianAuthorityLifecycle,
@@ -33,13 +33,17 @@ class GuardianSessionBindingCoordinator:
         self,
         lifecycle: GuardianAuthorityLifecycle,
         resolver: _SessionResolver,
+        on_snapshot: Callable[[GuardianLifecycleSnapshot], None] | None = None,
     ) -> None:
         if not isinstance(lifecycle, GuardianAuthorityLifecycle):
             raise TypeError("lifecycle must be a GuardianAuthorityLifecycle")
         if not callable(getattr(resolver, "resolve", None)):
             raise TypeError("resolver must provide resolve(peer_pid, peer_uid)")
         self._lifecycle = lifecycle
+        if on_snapshot is not None and not callable(on_snapshot):
+            raise TypeError("on_snapshot must be callable")
         self._resolver = resolver
+        self._on_snapshot = on_snapshot
         self._lock = threading.RLock()
 
     def bind_peer(self, peer_pid: int, peer_uid: int) -> GuardianLifecycleSnapshot:
@@ -62,7 +66,7 @@ class GuardianSessionBindingCoordinator:
                 current = self._lifecycle.snapshot()
             if current.state is not GuardianLifecycleState.READY:
                 raise GuardianLifecycleError("session binding requires a ready Guardian lifecycle")
-            return self._lifecycle.bind_session(session.session_id)
+            return self._notify(self._lifecycle.bind_session(session.session_id))
 
     def revalidate_peer(self, peer_pid: int, peer_uid: int) -> GuardianLifecycleSnapshot:
         """Re-resolve the same peer; revoke and unbind if its session is no longer valid."""
@@ -73,7 +77,7 @@ class GuardianSessionBindingCoordinator:
                     raise GuardianSessionResolutionError("resolver returned an invalid peer session")
             except GuardianSessionResolutionError:
                 self._end_bound_session()
-                return self._lifecycle.snapshot()
+                return self._notify(self._lifecycle.snapshot())
 
             current = self._lifecycle.snapshot()
             if current.session_id != session.session_id:
@@ -94,7 +98,7 @@ class GuardianSessionBindingCoordinator:
             current = self._lifecycle.snapshot()
             if current.state is not GuardianLifecycleState.SESSION_BOUND:
                 raise GuardianLifecycleError("consent requires the bound peer session")
-            return self._lifecycle.grant_consent(resources)
+            return self._notify(self._lifecycle.grant_consent(resources))
 
     def revoke_consent(self, reason: str = "consent_revoked") -> GuardianLifecycleSnapshot:
         """Revoke resource consent without ending the authenticated session."""
@@ -102,7 +106,7 @@ class GuardianSessionBindingCoordinator:
             current = self._lifecycle.snapshot()
             if current.state is not GuardianLifecycleState.AUTHORIZED:
                 raise GuardianLifecycleError("consent revocation requires an authorized peer session")
-            return self._lifecycle.revoke_consent(reason)
+            return self._notify(self._lifecycle.revoke_consent(reason))
 
     def session_lost(self, reason: str = "logind_session_lost") -> GuardianLifecycleSnapshot:
         """Explicitly revoke authority and clear the current session binding."""
@@ -110,7 +114,17 @@ class GuardianSessionBindingCoordinator:
             if not isinstance(reason, str) or not reason.strip():
                 raise ValueError("reason must be a non-empty string")
             self._end_bound_session(reason)
-            return self._lifecycle.snapshot()
+            return self._notify(self._lifecycle.snapshot())
+
+    def _notify(self, snapshot: GuardianLifecycleSnapshot) -> GuardianLifecycleSnapshot:
+        if self._on_snapshot is not None:
+            try:
+                self._on_snapshot(snapshot)
+            except Exception:
+                # Authority transitions remain committed; the snapshot publisher
+                # must fail closed and retry without rolling back lifecycle state.
+                pass
+        return snapshot
 
     def _end_bound_session(self, reason: str = "logind_session_lost") -> None:
         current = self._lifecycle.snapshot()
