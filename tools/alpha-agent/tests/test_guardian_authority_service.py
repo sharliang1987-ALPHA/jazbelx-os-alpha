@@ -60,14 +60,14 @@ class GuardianAuthorityServiceTests(unittest.TestCase):
             }
             if resources is not None:
                 request["resources"] = resources
-            client.sendall(json.dumps(request).encode() + b"\\n")
+            client.sendall(json.dumps(request).encode() + b"\n")
             data = bytearray()
-            while b"\\n" not in data:
+            while b"\n" not in data:
                 chunk = client.recv(1024)
                 if not chunk:
                     break
                 data.extend(chunk)
-            return json.loads(bytes(data).split(b"\\n", 1)[0])
+            return json.loads(bytes(data).split(b"\n", 1)[0])
 
     def test_start_composes_ipc_and_monitor_then_shutdown_revokes_session(self):
         service = self.make_service()
