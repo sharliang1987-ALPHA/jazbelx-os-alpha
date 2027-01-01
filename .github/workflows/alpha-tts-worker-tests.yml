@@ -79,6 +79,9 @@ jobs:
       - name: Run bounded Guardian PCM transport protocol tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pcm_transport_protocol.py' -v
+      - name: Run authenticated Guardian PCM stream receiver tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_pcm_stream_receiver.py' -v
       - name: Run trusted PipeWire client identity and Guardian authorization tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pipewire_client_policy.py' -v
