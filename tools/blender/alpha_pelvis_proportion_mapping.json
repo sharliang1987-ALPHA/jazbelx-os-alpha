@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "asset": "ALPHA_PelvisProportionMapping",
+  "stage": "REFERENCE_MAPPING_ONLY",
+  "source_file": "Alpha.ara-character.json",
+  "source_file_values_are_normalized_controls": true,
+  "physical_measurements_in_centimeters_available": false,
+  "source_photos_must_remain_unchanged": true,
+  "parameters": {
+    "muscle": {"value": 0.70, "role": "global_body_control", "direct_radius_mapping": false},
+    "weight": {"value": 0.40, "role": "global_body_control", "direct_radius_mapping": false},
+    "height": {"value": 0.50, "role": "global_body_control", "direct_coordinate_mapping": false},
+    "proportions": {"value": 0.70, "role": "global_proportion_control", "direct_radius_mapping": false},
+    "modifiers.hip/hip-scale-depth": {"value": 0.50, "role": "pelvis_depth_control", "direct_radius_mapping": false},
+    "modifiers.buttocks/buttocks-volume": {"value": 0.58, "role": "gluteal_volume_control", "direct_radius_mapping": false},
+    "modifiers.armslegs/upperleg-fat": {"value": 0.32, "role": "upper_leg_soft_tissue_control", "direct_radius_mapping": false},
+    "modifiers.armslegs/upperleg-muscle": {"value": 0.44, "role": "upper_leg_muscle_control", "direct_radius_mapping": false},
+    "modifiers.armslegs/lowerleg-fat": {"value": 0.32, "role": "lower_leg_soft_tissue_control", "direct_radius_mapping": false},
+    "modifiers.armslegs/lowerleg-muscle": {"value": 0.41, "role": "lower_leg_muscle_control", "direct_radius_mapping": false}
+  },
+  "existing_provisional_scaffold": {
+    "pelvis_guide_center": [0.0, 0.0, 2.95],
+    "pelvis_guide_radii": [0.72, 0.36],
+    "left_thigh_root_center": [-0.34, 0.0, 2.78],
+    "right_thigh_root_center": [0.34, 0.0, 2.78],
+    "thigh_root_radius": 0.20,
+    "coordinate_status": "provisional_not_photo_measured"
+  },
+  "required_reference_review": [
+    "front_view_pelvis_width_and_waist_transition",
+    "side_view_pelvis_depth_and_gluteal_projection",
+    "rear_view_gluteal_volume_and_symmetry",
+    "three_quarter_inguinal_and_gluteal_transitions",
+    "thigh_root_spacing_and_orientation"
+  ],
+  "mapping_policy": {
+    "normalized_controls_must_not_be_interpreted_as_centimeters": true,
+    "pelvis_depth_must_be_calibrated_against_side_reference": true,
+    "gluteal_volume_must_be_calibrated_against_side_and_rear_references": true,
+    "left_right_asymmetry_requires_reference_evidence": true,
+    "automatic_geometry_generation_allowed": false,
+    "existing_scaffold_coordinates_may_be_relabelled_as_final": false
+  },
+  "acceptance_gates": {
+    "source_parameter_match_verified": true,
+    "front_reference_alignment_review": false,
+    "side_reference_alignment_review": false,
+    "rear_reference_alignment_review": false,
+    "three_quarter_reference_alignment_review": false,
+    "pelvis_depth_calibrated": false,
+    "gluteal_volume_calibrated": false,
+    "thigh_root_alignment_review": false,
+    "anatomy_verified": false,
+    "quad_topology_approved": false,
+    "rig_ready": false
+  }
+}
