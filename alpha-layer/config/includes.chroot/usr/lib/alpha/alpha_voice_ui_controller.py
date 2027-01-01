@@ -56,6 +56,34 @@ class AlphaVoiceUiController:
         threading.Thread(target=run, name='alpha-voice-start', daemon=True).start()
         return True
 
+    @property
+    def output_capable(self):
+        with self._lock:
+            if self._closed or not self._ready:
+                return False
+        return bool(getattr(self._runtime, "output_capable", False))
+
+    def set_consent_async(self, enabled, on_success, on_error):
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be boolean")
+        with self._lock:
+            if self._closed or not self._ready:
+                return False
+        method = "grant_consent" if enabled else "revoke_consent"
+        action = getattr(self._runtime, method, None)
+        if not callable(action):
+            self._post(on_error, "Guardian consent control is unavailable.")
+            return False
+        def run():
+            try:
+                action()
+            except Exception as exc:
+                self._post(on_error, str(exc))
+                return
+            self._post(on_success, enabled)
+        threading.Thread(target=run, name="alpha-voice-consent", daemon=True).start()
+        return True
+
     def speak_async(self, text, on_started, on_error):
         with self._lock:
             if self._closed or not self._ready:
