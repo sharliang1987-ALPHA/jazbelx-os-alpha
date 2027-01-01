@@ -335,3 +335,20 @@ no active microphone worker and no claim of effective isolation. The next
 integration must resolve the provisioned account at runtime, create the
 worker under that identity, and supply the resolved UID/GID to this mandatory
 constructor. If it cannot, capture must remain disabled.
+
+### 17. Runtime validation of the isolated worker account
+
+The desktop bootstrap now resolves `alpha-voice` by account and group name
+rather than assuming numeric IDs. It validates that the account is distinct
+from the desktop UID, has `alpha-voice` as its primary group, uses
+`/nonexistent` and `/usr/sbin/nologin`, and is not a member of the
+`audio` or `alpha-guardian` groups. The bootstrap module is synchronized
+into the desktop image and dedicated unit tests cover valid identity,
+desktop-UID collision, invalid login shell, and privileged supplementary
+membership.
+
+This helper is not yet called by `create_voice_runtime`, because no
+microphone worker is started by that runtime today. It establishes the
+validated identity-resolution primitive only. A later launcher must consume
+the returned UID/GID and ensure the capture subprocess actually runs with
+those credentials before enabling capture.
