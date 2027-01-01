@@ -1,6 +1,5 @@
 [Unit]
 Description=ALPHA Guardian desktop session authority
-Documentation=file:/usr/share/doc/alpha-os/guardian-authority.md
 After=systemd-sysusers.service systemd-logind.service
 Requires=systemd-logind.service
 ConditionPathIsDirectory=/run/systemd
