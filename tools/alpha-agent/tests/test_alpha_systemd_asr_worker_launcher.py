@@ -68,6 +68,12 @@ class AlphaSystemdASRLauncherTests(unittest.TestCase):
         self.assertIn("--property=MemoryMax=4G", command)
         self.assertIn("--property=CPUQuota=400%", command)
         self.assertIn("--property=TasksMax=64", command)
+        self.assertIn("--property=PrivateNetwork=yes", command)
+        self.assertIn("--property=RestrictNamespaces=yes", command)
+        self.assertIn("--property=SystemCallFilter=@system-service", command)
+        self.assertIn("--property=MemoryMax=4G", command)
+        self.assertIn("--property=CPUQuota=400%", command)
+        self.assertIn("--property=TasksMax=64", command)
         self.assertEqual(command[-len(self.argv):], self.argv)
         self.assertIsNotNone(handle)
 
@@ -100,6 +106,18 @@ class AlphaSystemdASRLauncherTests(unittest.TestCase):
             next(i for i, item in enumerate(self.popen.call_args.args[0])
                  if item.startswith("--unit="))
         ].split("=", 1)[1])
+        self.assertTrue(self.popen.return_value.terminated)
+
+
+    def test_handle_termination_stops_exact_transient_unit(self):
+        handle = self.launcher(self.argv, Mock())
+        handle.terminate()
+        self.run.assert_called_once()
+        command = self.run.call_args.args[0]
+        self.assertEqual(command[:2], ["/usr/bin/systemctl", "stop"])
+        unit_arg = next(item for item in self.popen.call_args.args[0]
+                        if item.startswith("--unit="))
+        self.assertEqual(command[2], unit_arg.split("=", 1)[1])
         self.assertTrue(self.popen.return_value.terminated)
 
     def test_systemd_request_failure_is_reported_without_fallback(self):
