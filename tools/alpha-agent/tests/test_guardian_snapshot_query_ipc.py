@@ -43,7 +43,6 @@ class GuardianSnapshotQueryIPCTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_peer_group_authorization_accepts_supplementary_transport_group(self):
-        import socket
         import struct
 
         class Peer:
