@@ -59,21 +59,34 @@ class GuardianSnapshotUnixIPCServer:
         if self._server is not None:
             raise GuardianSnapshotIPCError("server is already bound")
         try:
-            parent = self.path.parent.stat()
+            parent = self.path.parent.lstat()
         except OSError as exc:
             raise GuardianSnapshotIPCError("socket parent directory is unavailable") from exc
         if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid()
                 or parent.st_mode & 0o022):
-            raise GuardianSnapshotIPCError("socket parent must be service-user-owned and not group/world writable")
+            raise GuardianSnapshotIPCError("socket parent must be a real service-user-owned directory and not group/world writable")
+        if self.allowed_gid is not None and (
+            parent.st_gid != self.allowed_gid
+            or not parent.st_mode & 0o010
+            or parent.st_mode & 0o007
+        ):
+            raise GuardianSnapshotIPCError("group-accessible socket parent must be owned by the configured group, searchable by it, and private from world")
         if self.path.exists() or self.path.is_symlink():
             raise GuardianSnapshotIPCError("refusing to replace an existing socket path")
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             server.bind(str(self.path))
-            os.chmod(self.path, 0o600)
+            if self.allowed_gid is not None:
+                os.chown(self.path, -1, self.allowed_gid)
+                os.chmod(self.path, 0o660)
+            else:
+                os.chmod(self.path, 0o600)
             info = self.path.lstat()
-            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid():
-                raise GuardianSnapshotIPCError("bound socket ownership or type is invalid")
+            expected_mode = 0o660 if self.allowed_gid is not None else 0o600
+            if (not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid()
+                    or (self.allowed_gid is not None and info.st_gid != self.allowed_gid)
+                    or stat.S_IMODE(info.st_mode) != expected_mode):
+                raise GuardianSnapshotIPCError("bound socket ownership, group, mode or type is invalid")
             self._socket_identity = (info.st_dev, info.st_ino)
             server.listen(8)
             server.settimeout(0.25)
