@@ -184,6 +184,9 @@ class AlphaVoiceInputServiceHost:
                 self._worker = self._worker_launcher(argv, self._accept_transcript_line)
                 if self._worker is None:
                     raise AlphaVoiceInputHostError("ASR worker launcher returned no process handle")
+                if self._state is not AlphaVoiceInputHostState.LISTENING:
+                    self._terminate_worker()
+                    raise AlphaVoiceInputHostError("PCM broker failed while the ASR worker was starting")
             except Exception as exc:
                 self._state = AlphaVoiceInputHostState.FAILED
                 self._error = exc
@@ -206,6 +209,18 @@ class AlphaVoiceInputServiceHost:
                 if self._state is AlphaVoiceInputHostState.LISTENING:
                     self._error = exc
                     self._state = AlphaVoiceInputHostState.FAILED
+                broker = self._broker
+                self._broker = None
+                self._consent = False
+            if broker is not None:
+                try:
+                    broker.close()
+                except Exception:
+                    pass
+            try:
+                self._authority.revoke_consent()
+            except Exception:
+                pass
             self._terminate_worker()
 
     def revoke_listen_consent(self):
