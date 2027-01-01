@@ -85,6 +85,9 @@ jobs:
       - name: Run persistent Guardian PCM worker tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pcm_worker.py' -v
+      - name: Run ALPHA energy VAD tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_alpha_energy_vad.py' -v
       - name: Run Guardian PCM stream broker tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pcm_stream_broker.py' -v
