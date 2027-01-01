@@ -395,3 +395,28 @@ has been wired yet. The current implementation also relies on the socket
 filesystem ACL to constrain who can connect; SO_PEERCRED independently
 authenticates the connecting process UID. This must be paired with a broker
 that owns the socket and an explicit socket-directory policy before activation.
+
+### 20. Session-side PCM broker sender
+
+A sender-side primitive is now implemented as `guardian_pcm_stream_broker.py`.
+It is intended to run in the logged-in desktop session, where the user's
+PipeWire endpoint is available, while the receiving process remains the
+isolated `alpha-voice` worker. The broker authenticates the connected
+consumer using kernel `SO_PEERCRED` and requires the configured worker UID.
+It obtains a trusted Guardian snapshot and authorizes LISTEN before capture,
+then obtains and authorizes a second snapshot immediately before transmitting
+the PCM frame. Any changed snapshot, generation mismatch, oversized or
+unaligned payload, or transport error closes the stream and stops capture.
+
+The sender emits the existing bounded PCM protocol and is staged in the
+desktop image. Tests exercise peer UID checks, valid PCM delivery through a
+socket pair, generation changes, post-capture authorization changes, and
+payload bounds.
+
+This does not yet constitute a running broker service. A production
+integration still needs a narrowly permissioned socket creation/connection
+path between the desktop-session broker and the non-login worker, a worker
+launcher that supplies the connected descriptor, actual OS microphone
+permission evidence, and a real PipeWire hardware test. The current Guardian
+service intentionally reports microphone permission/availability as false,
+so the broker cannot start a real capture session on the present system.
