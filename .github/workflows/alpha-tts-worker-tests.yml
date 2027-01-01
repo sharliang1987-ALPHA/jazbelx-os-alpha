@@ -61,6 +61,9 @@ jobs:
       - name: Run Guardian snapshot IPC publisher integration tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_snapshot_ipc_publisher.py' -v
+      - name: Run Guardian lifecycle-to-IPC publication service tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_snapshot_publication_service.py' -v
       - name: Run ALPHA composed voice runtime tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_alpha_voice_runtime.py' -v
