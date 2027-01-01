@@ -77,6 +77,55 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
         self.assertEqual(info.st_gid, os.getgid())
         self.assertEqual(info.st_mode & 0o777, 0o660)
 
+    def test_primary_gid_is_authorized_without_supplementary_lookup(self):
+        class NoLookup:
+            def getsockopt(self, *_args):
+                raise AssertionError("primary GID should be sufficient")
+
+        self.assertTrue(
+            GuardianSessionRequestUnixServer._peer_has_allowed_group(
+                NoLookup(), 1234, 1234
+            )
+        )
+
+    def test_supplementary_kernel_group_is_authorized(self):
+        class PeerGroups:
+            def getsockopt(self, _level, _option, _size):
+                return __import__("struct").pack("3I", 100, 200, 300)
+
+        self.assertTrue(
+            GuardianSessionRequestUnixServer._peer_has_allowed_group(
+                PeerGroups(), 100, 300
+            )
+        )
+
+    def test_missing_supplementary_group_is_denied(self):
+        class PeerGroups:
+            def getsockopt(self, _level, _option, _size):
+                return __import__("struct").pack("2I", 100, 200)
+
+        self.assertFalse(
+            GuardianSessionRequestUnixServer._peer_has_allowed_group(
+                PeerGroups(), 100, 300
+            )
+        )
+
+    def test_unavailable_or_malformed_supplementary_groups_fail_closed(self):
+        class Unavailable:
+            def getsockopt(self, *_args):
+                raise OSError("SO_PEERGROUPS unavailable")
+
+        class Malformed:
+            def getsockopt(self, *_args):
+                return b"\\x01\\x02\\x03"
+
+        for peer in (Unavailable(), Malformed()):
+            self.assertFalse(
+                GuardianSessionRequestUnixServer._peer_has_allowed_group(
+                    peer, 100, 300
+                )
+            )
+
     def test_bind_uses_kernel_peer_credentials_and_returns_session(self):
         response = self.request({
             "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
