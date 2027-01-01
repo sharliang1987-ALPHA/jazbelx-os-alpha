@@ -28,7 +28,7 @@ jobs:
       - name: Run Guardian authority lifecycle tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_authority_lifecycle.py' -v
-      - name: Run Guardian lifecycle snapshot adapter tests
+      - name: Run Guardian logind peer session resolver tests\n        working-directory: tools/alpha-agent\n        run: python -m unittest discover -s tests -p 'test_guardian_logind_session_resolver.py' -v\n      - name: Run Guardian lifecycle snapshot adapter tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_lifecycle_snapshot_adapter.py' -v
       - name: Run ALPHA system diagnostics tests
