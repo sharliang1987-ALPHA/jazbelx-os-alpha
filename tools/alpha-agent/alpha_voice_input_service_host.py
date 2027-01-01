@@ -14,6 +14,19 @@ from typing import Callable
 from guardian_pcm_broker_service import GuardianPCMBrokerService
 from guardian_voice_gate import GuardianVoiceGate, VoiceAction, GuardianVoiceSnapshot
 
+def _unique_transcript_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate transcript JSON key")
+        result[key] = value
+    return result
+
+
+def _reject_transcript_constant(value):
+    raise ValueError("non-finite JSON constant is forbidden: " + value)
+
+
 
 class AlphaVoiceInputHostError(RuntimeError):
     pass
@@ -124,21 +137,33 @@ class AlphaVoiceInputServiceHost:
         if not isinstance(line, (str, bytes)) or len(line) > 16384:
             raise AlphaVoiceInputHostError("ASR worker emitted an invalid transcript record")
         try:
-            event = json.loads(line)
-        except (UnicodeError, json.JSONDecodeError) as exc:
+            event = json.loads(line, object_pairs_hook=_unique_transcript_object,
+                               parse_constant=_reject_transcript_constant)
+        except (UnicodeError, json.JSONDecodeError, ValueError) as exc:
             raise AlphaVoiceInputHostError("ASR worker emitted invalid JSON") from exc
         if (not isinstance(event, dict)
                 or set(event) != {"type", "session_id", "generation", "text", "final", "audio_duration_ms"}
                 or event["type"] != "alpha.transcript"
                 or event["session_id"] != self._session_id
+                or type(event["generation"]) is not int
                 or event["generation"] != self._generation
                 or not isinstance(event["text"], str)
+                or len(event["text"]) > 4000
+                or "\\x00" in event["text"]
                 or type(event["final"]) is not bool
                 or type(event["audio_duration_ms"]) is not int
                 or not 0 <= event["audio_duration_ms"] <= 30000):
             raise AlphaVoiceInputHostError("ASR transcript does not match the bound Guardian session")
         if event["text"].strip():
-            self._on_transcript(event)
+            # Serialize delivery with stop/revoke so no transcript crosses the
+            # application boundary after the listen authority has been withdrawn.
+            with self._lock:
+                if (self._state is not AlphaVoiceInputHostState.LISTENING
+                        or not self._consent):
+                    return False
+                self._on_transcript(event)
+                return True
+        return False
 
     def start_listening(self):
         with self._lock:
