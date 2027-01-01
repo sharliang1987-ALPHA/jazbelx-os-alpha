@@ -184,6 +184,9 @@ class AlphaVoiceInputServiceHost:
                 self._worker = self._worker_launcher(argv, self._accept_transcript_line)
                 if self._worker is None:
                     raise AlphaVoiceInputHostError("ASR worker launcher returned no process handle")
+                if self._state is not AlphaVoiceInputHostState.LISTENING:
+                    self._terminate_worker()
+                    raise AlphaVoiceInputHostError("PCM broker failed while the ASR worker was starting")
             except Exception as exc:
                 self._state = AlphaVoiceInputHostState.FAILED
                 self._error = exc
