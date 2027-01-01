@@ -27,6 +27,7 @@ class GuardianAuthorityServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         os.chmod(self.temp.name, 0o750)
+        os.chown(self.temp.name, os.getuid(), os.getegid())
         self.socket_path = os.path.join(self.temp.name, "guardian.sock")
         self.generation_path = os.path.join(self.temp.name, "generation.json")
 
@@ -38,7 +39,7 @@ class GuardianAuthorityServiceTests(unittest.TestCase):
             socket_path=socket_path or self.socket_path,
             generation_state_path=self.generation_path,
             expected_uid=os.getuid(),
-            allowed_gid=os.getgid(),
+            allowed_gid=os.getegid(),
             resolver=FakeResolver(),
             monitor_interval_seconds=0.1,
         )
