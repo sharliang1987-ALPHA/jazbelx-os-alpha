@@ -94,6 +94,9 @@ jobs:
       - name: Run ALPHA VAD-gated voice input pipeline tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_alpha_voice_input_pipeline.py' -v
+      - name: Run authenticated Guardian PCM input runtime tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_alpha_guardian_pcm_input_runtime.py' -v
       - name: Run Guardian PCM stream broker tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pcm_stream_broker.py' -v
