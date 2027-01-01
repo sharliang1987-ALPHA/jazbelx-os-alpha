@@ -78,17 +78,15 @@ class GuardianSessionRequestClientTests(unittest.TestCase):
         self.assertEqual(self.server.requests, [])
 
     def test_denied_request_raises_without_exposing_internal_details(self):
-        self.server.close()
-        self.server = FakeGuardianSocket(self.path, {"ok": False, "code": "peer_not_bound"})
+        self.server.response = {"ok": False, "code": "peer_not_bound"}
         with self.assertRaisesRegex(GuardianSessionClientError, "peer_not_bound"):
             self.client.bind()
 
     def test_malformed_success_response_fails_closed(self):
-        self.server.close()
-        self.server = FakeGuardianSocket(self.path, {
+        self.server.response = {
             "ok": True, "code": "accepted", "state": "authorized",
             "session_id": "session-a", "generation": True, "reason": "bad",
-        })
+        }
         with self.assertRaises(GuardianSessionClientError):
             self.client.grant_consent(["microphone"])
 
