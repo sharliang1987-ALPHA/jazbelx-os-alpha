@@ -1,14 +1,35 @@
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 
 from alpha_voice_bootstrap import (
     AlphaVoiceBootstrapError,
     create_voice_runtime,
+    resolve_guardian_service_identity,
 )
 
 
 class AlphaVoiceBootstrapTests(unittest.TestCase):
+    def test_resolves_dedicated_guardian_service_uid_and_gid(self):
+        with patch("alpha_voice_bootstrap.grp.getgrnam", return_value=SimpleNamespace(gr_gid=991)), \
+             patch("alpha_voice_bootstrap.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=992, pw_gid=991)), \
+             patch("alpha_voice_bootstrap.os.getuid", return_value=1000):
+            self.assertEqual(resolve_guardian_service_identity(), (992, 991))
+
+    def test_rejects_guardian_account_equal_to_desktop_uid(self):
+        with patch("alpha_voice_bootstrap.grp.getgrnam", return_value=SimpleNamespace(gr_gid=991)), \
+             patch("alpha_voice_bootstrap.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=1000, pw_gid=991)):
+            with self.assertRaises(AlphaVoiceBootstrapError):
+                resolve_guardian_service_identity(desktop_uid=1000)
+
+    def test_rejects_guardian_account_with_unexpected_primary_group(self):
+        with patch("alpha_voice_bootstrap.grp.getgrnam", return_value=SimpleNamespace(gr_gid=991)), \
+             patch("alpha_voice_bootstrap.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=992, pw_gid=993)):
+            with self.assertRaises(AlphaVoiceBootstrapError):
+                resolve_guardian_service_identity(desktop_uid=1000)
+
     def test_missing_config_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "voice.conf"
