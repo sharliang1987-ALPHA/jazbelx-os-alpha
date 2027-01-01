@@ -169,7 +169,12 @@ class AlphaAssistant:
     def _voice_playback_failed(self, reason):
         self.voice_var.set(False)
         self._append('VOZ ALPHA', 'No se pudo reproducir la respuesta. ' + reason)
-        log_activity('Reproducción de voz no completada', 'warning')
+        log_activity('Reproducción de voz no completada; revocando consentimiento', 'warning')
+        if self._voice_controller is not None:
+            self.voice_toggle.configure(state='disabled')
+            self._voice_controller.set_consent_async(
+                False, self._voice_consent_ready, self._voice_consent_failed
+            )
 
     def run_diagnostics(self):
         self.status.configure(text="● Ejecutando diagnóstico local…", foreground="#ffbf69")
