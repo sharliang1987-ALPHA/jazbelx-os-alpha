@@ -45,7 +45,7 @@ A valid authority decision must be derived by Guardian from a live local user se
 - Set socket ownership and mode explicitly. The ALPHA voice host must pin the expected Guardian UID; it must not accept the desktop UID as the publisher.
 - Fail closed if the service identity, runtime directory, socket ownership, or expected peer credentials cannot be verified.
 
-The exact UID/GID, unit hardening options, socket ACL, and package paths must be selected against the final Debian image and tested in the image build. They are intentionally not guessed in this architecture record.
+The exact UID/GID, unit hardening options, socket ACL, and package paths must be selected against the final Debian image and tested in the image build. They are intentionally not guessed in this architecture record. The current session-request IPC component also rejects a symlink at the socket's immediate parent path; production provisioning must still ensure every ancestor is service-controlled and immutable to the desktop user.
 
 ### 2. Consent and session binding
 
