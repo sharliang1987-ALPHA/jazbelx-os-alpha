@@ -149,7 +149,7 @@ class AlphaVoiceInputServiceHost:
                 or event["generation"] != self._generation
                 or not isinstance(event["text"], str)
                 or len(event["text"]) > 4000
-                or "\\x00" in event["text"]
+                or "\x00" in event["text"]
                 or type(event["final"]) is not bool
                 or type(event["audio_duration_ms"]) is not int
                 or not 0 <= event["audio_duration_ms"] <= 30000):
