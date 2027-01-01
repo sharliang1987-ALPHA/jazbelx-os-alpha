@@ -59,9 +59,12 @@ class GuardianSessionRequestUnixServer:
         except OSError as exc:
             raise GuardianSessionRequestIPCError("socket parent directory is unavailable") from exc
         if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid()
-                or parent.st_mode & 0o022):
+                or parent.st_gid != self.allowed_gid
+                or not (parent.st_mode & stat.S_IXGRP)
+                or parent.st_mode & (stat.S_IWGRP | 0o007)):
             raise GuardianSessionRequestIPCError(
-                "socket parent must be service-user-owned and not group/world writable"
+                "socket parent must be service-owned, peer-group-owned, group-traversable, "
+                "and not writable by group or others"
             )
         if self.path.exists() or self.path.is_symlink():
             raise GuardianSessionRequestIPCError("refusing to replace an existing socket path")
