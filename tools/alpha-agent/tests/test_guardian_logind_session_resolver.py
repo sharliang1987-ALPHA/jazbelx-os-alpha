@@ -19,7 +19,7 @@ class ResolverTests(unittest.TestCase):
         proc.mkdir()
         # /proc/PID/stat: field 22 (starttime) is index 19 after the comm field.
         (proc / "stat").write_text("4242 (alpha test) S " + " ".join(["0"] * 18 + ["98765", "0"]))
-        (proc / "status").write_text("Name:\talpha\nUid:\t1000\t1000\t1000\t1000\n")
+        (proc / "status").write_text("Name:\talpha\nUid:\t1000\t1000\t1001\t1000\n")
         (proc / "cgroup").write_text("0::/user.slice/user-1000.slice/session-7.scope\n")
         self.calls = []
 
