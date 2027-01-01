@@ -44,7 +44,7 @@ class AlphaVoiceBootstrapTests(unittest.TestCase):
                  pw_name="alpha-voice", pw_uid=993, pw_gid=992,
                  pw_dir="/nonexistent", pw_shell="/usr/sbin/nologin")), \
              patch("alpha_voice_bootstrap.os.getuid", return_value=1000):
-            self.assertEqual(resolve_voice_worker_identity(), (993, 991))
+            self.assertEqual(resolve_voice_worker_identity(), (993, 992))
 
     def test_rejects_alpha_voice_with_desktop_uid_or_wrong_shell(self):
         with patch("alpha_voice_bootstrap.grp.getgrnam", side_effect=[
