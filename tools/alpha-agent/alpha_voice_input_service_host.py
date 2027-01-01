@@ -206,6 +206,18 @@ class AlphaVoiceInputServiceHost:
                 if self._state is AlphaVoiceInputHostState.LISTENING:
                     self._error = exc
                     self._state = AlphaVoiceInputHostState.FAILED
+                broker = self._broker
+                self._broker = None
+                self._consent = False
+            if broker is not None:
+                try:
+                    broker.close()
+                except Exception:
+                    pass
+            try:
+                self._authority.revoke_consent()
+            except Exception:
+                pass
             self._terminate_worker()
 
     def revoke_listen_consent(self):
