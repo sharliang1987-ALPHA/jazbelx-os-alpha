@@ -8,7 +8,6 @@ policy requirement; denial is surfaced as a launch failure.
 from __future__ import annotations
 
 import grp
-import os
 import pwd
 import subprocess
 import threading
@@ -165,6 +164,19 @@ class AlphaSystemdASRWorkerLauncher:
             "--property=ProtectKernelTunables=yes",
             "--property=ProtectKernelModules=yes",
             "--property=ProtectControlGroups=yes",
+            "--property=ProtectClock=yes",
+            "--property=ProtectHostname=yes",
+            "--property=ProtectProc=invisible",
+            "--property=ProcSubset=pid",
+            "--property=PrivateTmp=yes",
+            "--property=PrivateNetwork=yes",
+            "--property=RestrictNamespaces=yes",
+            "--property=SystemCallFilter=@system-service",
+            "--property=SystemCallArchitectures=native",
+            "--property=MemoryMax=4G",
+            "--property=CPUQuota=400%",
+            "--property=TasksMax=64",
+            "--property=LimitNOFILE=256",
             "--property=RestrictSUIDSGID=yes",
             "--property=LockPersonality=yes",
             "--property=RestrictAddressFamilies=AF_UNIX",
