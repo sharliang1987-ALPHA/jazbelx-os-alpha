@@ -109,6 +109,12 @@ def analyze_mesh_topology(vertex_ids, edge_pairs, faces):
     return report
 
 
+def analyze_face_orientation(faces):
+    """Check whether face windings can be made globally consistent."""
+    from validate_alpha_patch_orientability import analyze_orientability
+    return analyze_orientability(faces)
+
+
 def inspect_scene():
     import bpy
     obj = bpy.data.objects.get(EXPECTED_OBJECT)
