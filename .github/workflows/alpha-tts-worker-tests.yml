@@ -88,6 +88,9 @@ jobs:
       - name: Run secure Guardian PCM Unix listener tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pcm_unix_listener.py' -v
+      - name: Run isolated Guardian PCM socket directory tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_pcm_socket_directory.py' -v
       - name: Run trusted PipeWire client identity and Guardian authorization tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pipewire_client_policy.py' -v
