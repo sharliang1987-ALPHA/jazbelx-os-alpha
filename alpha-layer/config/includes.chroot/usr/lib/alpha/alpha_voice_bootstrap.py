@@ -10,6 +10,7 @@ import configparser
 import grp
 import importlib.util
 import os
+import pwd
 import shutil
 import time
 from pathlib import Path
@@ -68,9 +69,14 @@ def create_voice_runtime(config_path: str | Path = DEFAULT_CONFIG) -> AlphaVoice
     if shutil.which("/usr/bin/pw-cat") is None:
         raise AlphaVoiceBootstrapError("PipeWire pw-cat no está disponible.")
     try:
-        guardian_gid = grp.getgrnam("alpha-guardian").gr_gid
+        guardian_group = grp.getgrnam("alpha-guardian")
+        guardian_account = pwd.getpwnam("alpha-guardian")
     except KeyError as exc:
-        raise AlphaVoiceBootstrapError("No existe el grupo de acceso alpha-guardian.") from exc
+        raise AlphaVoiceBootstrapError("No existe la identidad de servicio alpha-guardian.") from exc
+    guardian_gid = guardian_group.gr_gid
+    guardian_uid = guardian_account.pw_uid
+    if guardian_uid == os.getuid() or guardian_account.pw_gid != guardian_gid:
+        raise AlphaVoiceBootstrapError("La identidad de Guardian no está aislada del usuario de escritorio.")
 
     uid = os.getuid()
     user_socket_dir = SNAPSHOT_BASE / str(uid)
@@ -78,7 +84,7 @@ def create_voice_runtime(config_path: str | Path = DEFAULT_CONFIG) -> AlphaVoice
     event_path = user_socket_dir / "guardian-events.sock"
     clock_ms = lambda: time.monotonic_ns() // 1_000_000
     store = GuardianVoiceSnapshotStore(
-        expected_uid=uid, clock_ms=clock_ms, max_age_ms=1500
+        expected_uid=guardian_uid, clock_ms=clock_ms, max_age_ms=1500
     )
     gate = GuardianVoiceGate(clock_ms=clock_ms, max_snapshot_age_ms=1500)
     expression = AlphaExpressionRuntime(
@@ -98,7 +104,7 @@ def create_voice_runtime(config_path: str | Path = DEFAULT_CONFIG) -> AlphaVoice
         snapshot_store=store,
         event_adapter=event_adapter,
         revocation_registry=registry,
-        expected_uid=uid,
+        expected_uid=guardian_uid,
         allowed_gid=guardian_gid,
         snapshot_access_group_name="alpha-guardian",
     )
