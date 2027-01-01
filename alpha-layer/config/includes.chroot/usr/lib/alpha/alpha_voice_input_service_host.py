@@ -188,9 +188,27 @@ class AlphaVoiceInputServiceHost:
                     self._terminate_worker()
                     raise AlphaVoiceInputHostError("PCM broker failed while the ASR worker was starting")
             except Exception as exc:
-                self._state = AlphaVoiceInputHostState.FAILED
-                self._error = exc
-                broker.close()
+                with self._lock:
+                    self._state = AlphaVoiceInputHostState.FAILED
+                    self._error = exc
+                    self._consent = False
+                    if self._broker is broker:
+                        self._broker = None
+                    thread = self._broker_thread
+                    self._broker_thread = None
+                    worker = self._worker
+                    self._worker = None
+                try:
+                    broker.close()
+                except Exception:
+                    pass
+                if thread is not None and thread is not threading.current_thread():
+                    thread.join(timeout=2.0)
+                self._terminate_handle(worker)
+                try:
+                    self._authority.revoke_consent()
+                except Exception:
+                    pass
                 raise AlphaVoiceInputHostError("could not start the Guardian-gated ASR session") from exc
 
     def _serve_broker(self):
