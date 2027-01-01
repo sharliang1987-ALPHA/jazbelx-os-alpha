@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import socket
+import struct
 from pathlib import Path
 from typing import Callable
 
@@ -29,6 +30,7 @@ class GuardianSnapshotUnixPublisher:
         socket_path: str | Path,
         sequence_provider: Callable[[], int],
         *,
+        expected_peer_uid: int | None = None,
         timeout_seconds: float = TIMEOUT_SECONDS,
     ) -> None:
         self.path = Path(socket_path)
@@ -38,7 +40,10 @@ class GuardianSnapshotUnixPublisher:
             raise TypeError("sequence_provider must be callable")
         if type(timeout_seconds) not in (int, float) or not 0.1 <= timeout_seconds <= 10:
             raise ValueError("timeout must be in [0.1, 10] seconds")
+        if expected_peer_uid is not None and (type(expected_peer_uid) is not int or expected_peer_uid < 0):
+            raise ValueError("expected_peer_uid must be a non-negative integer")
         self._sequence_provider = sequence_provider
+        self._expected_peer_uid = expected_peer_uid
         self._timeout = float(timeout_seconds)
 
     @staticmethod
@@ -80,8 +85,19 @@ class GuardianSnapshotUnixPublisher:
         try:
             client.settimeout(self._timeout)
             client.connect(str(self.path))
+            if self._expected_peer_uid is not None:
+                if not hasattr(socket, "SO_PEERCRED"):
+                    raise GuardianSnapshotPublisherError("SO_PEERCRED is unavailable")
+                credentials = client.getsockopt(
+                    socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")
+                )
+                _pid, peer_uid, _gid = struct.unpack("3i", credentials)
+                if peer_uid != self._expected_peer_uid:
+                    raise GuardianSnapshotPublisherError("snapshot socket peer UID is not the expected desktop account")
             client.sendall(raw)
             response = self._read_reply(client)
+        except GuardianSnapshotPublisherError:
+            raise
         except OSError as exc:
             raise GuardianSnapshotPublisherError("Guardian IPC transport failed") from exc
         finally:
