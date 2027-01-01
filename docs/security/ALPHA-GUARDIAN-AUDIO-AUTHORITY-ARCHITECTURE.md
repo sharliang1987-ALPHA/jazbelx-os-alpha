@@ -21,7 +21,7 @@ The repository currently contains:
 - A desktop voice controller that can use an injected runtime factory.
 - A peer-authenticated session request IPC component that reads PID/UID/GID from `SO_PEERCRED`, permits only `bind` and `revalidate`, and resolves the peer to an active local logind session. It is a component, not yet started by a production Guardian daemon.
 
-The repository does not yet contain a production Guardian audio authority daemon, a trusted consent workflow, a packaged service identity/socket policy, or a proven operating-system enforcement path for microphone access. The desktop entry point does not inject a runtime factory.
+The repository does not yet contain a production Guardian audio authority daemon, a trusted consent workflow, a packaged service identity/socket policy, or a proven operating-system enforcement path for microphone access. A reusable session liveness monitor component now periodically revalidates a bound kernel peer and revokes the lifecycle on disappearance or monitor errors; it is not yet started by a production daemon. The desktop entry point does not inject a runtime factory.
 
 ## Threat model and trust boundaries
 
