@@ -72,6 +72,7 @@ class FileGuardianSequenceProvider:
             info = os.fstat(fd)
             if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
                     or info.st_mode & 0o077 or self.lock_path.is_symlink()):
+                os.close(fd)
                 raise GuardianSequenceStoreError("sequence lock file is unsafe")
             return fd
         except GuardianSequenceStoreError:
