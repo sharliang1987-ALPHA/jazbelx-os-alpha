@@ -319,3 +319,19 @@ launch the capture process under that identity, and establish a session-bound
 PipeWire socket transport. The service must pass those resolved identity values
 to the capture primitive. Until then, the microphone remains unavailable to
 ALPHA and Guardian's OS-permission evidence must remain false.
+
+### 16. Mandatory process identity at capture construction
+
+The PCM capture constructor now requires both `required_uid` and
+`required_gid`; there is no unbound/default identity mode. Every capture
+start checks effective UID, effective primary GID, and any configured
+forbidden supplementary groups before `pw-cat` can be spawned. The desktop
+image copy is synchronized to the same source revision.
+
+This is a fail-closed API contract, not yet a live runtime integration:
+`alpha_voice_bootstrap.py` does not currently construct a microphone capture
+instance or resolve the `alpha-voice` account for it. Consequently there is
+no active microphone worker and no claim of effective isolation. The next
+integration must resolve the provisioned account at runtime, create the
+worker under that identity, and supply the resolved UID/GID to this mandatory
+constructor. If it cannot, capture must remain disabled.
