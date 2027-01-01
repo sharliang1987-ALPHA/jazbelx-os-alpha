@@ -40,6 +40,9 @@ jobs:
       - name: Run Guardian session liveness monitor tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_session_liveness_monitor.py' -v
+      - name: Run Guardian IPC and session liveness integration tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_session_ipc_liveness_integration.py' -v
       - name: Run Guardian lifecycle snapshot adapter tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_lifecycle_snapshot_adapter.py' -v
