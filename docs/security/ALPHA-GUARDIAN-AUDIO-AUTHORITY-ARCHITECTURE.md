@@ -272,3 +272,27 @@ capture for ALPHA and other desktop applications without providing a working
 authorized path. Guardian's production OS-permission evidence therefore
 remains false until both the positive ALPHA capture test and negative
 unauthorized-client capture test pass on a real PipeWire session.
+
+### 14. Dedicated voice-worker account provisioned (socket access not enabled)
+
+A separate `alpha-voice` system account and primary group are now provisioned
+through `systemd-sysusers`. The account has `/usr/sbin/nologin`, a
+`/nonexistent` home, and receives no supplementary `audio`,
+`alpha-guardian`, or desktop-user groups. The provisioning test creates the
+Guardian and voice accounts in a temporary root, checks their passwd/group
+records, and verifies that `alpha-voice` is not a member of the audio or
+Guardian groups. The check is part of ALPHA TTS Worker CI.
+
+This is only the first isolation prerequisite. No capture process is yet
+launched under `alpha-voice`; the existing `pw-cat` capture helper runs in
+its caller's security context. The new account intentionally has no access to
+the desktop user's PipeWire socket. Do not add it to the global `audio`
+group or loosen the per-user runtime directory permissions as a workaround.
+
+Before implementing the worker launcher, the design must establish a narrow,
+session-bound transport to PipeWire that does not grant the worker general
+access to the desktop user's runtime directory or unrelated session services.
+The corresponding WirePlumber policy must authenticate the peer UID and apply
+Guardian's current microphone authorization to source-node permissions. Until
+that transport and both positive/negative live-session tests exist, the
+microphone capability remains unavailable in production.
