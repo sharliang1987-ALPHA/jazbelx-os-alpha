@@ -60,7 +60,7 @@ class AlphaEnergyVAD:
         self.pre_roll_ms = pre_roll_ms
         self.min_speech_ms = min_speech_ms
         self.max_utterance_ms = max_utterance_ms
-        self._pre_roll: Deque[tuple[GuardianPCMFrame, int]] = deque()
+        self._pre_roll: Deque[tuple[GuardianPCMFrame, int, int]] = deque()
         self._pre_roll_duration_ms = 0
         self._active = False
         self._session_id: str | None = None
@@ -70,6 +70,8 @@ class AlphaEnergyVAD:
         self._parts: list[bytes] = []
         self._duration_ms = 0
         self._speech_frames = 0
+        self._speech_duration_ms = 0
+        self._frames: list[GuardianPCMFrame] = []
         self._silence_ms = 0
         self._started_ms = 0
         self._ended_ms = 0
@@ -80,7 +82,7 @@ class AlphaEnergyVAD:
 
     @property
     def buffered_bytes(self) -> int:
-        return sum(len(frame.payload) for frame, _duration in self._pre_roll) + sum(
+        return sum(len(frame.payload) for frame, _duration, _level in self._pre_roll) + sum(
             len(part) for part in self._parts
         )
 
@@ -106,8 +108,10 @@ class AlphaEnergyVAD:
         self._sample_rate = 0
         self._channels = 0
         self._parts = []
+        self._frames = []
         self._duration_ms = 0
         self._speech_frames = 0
+        self._speech_duration_ms = 0
         self._silence_ms = 0
         self._started_ms = 0
         self._ended_ms = 0
@@ -126,8 +130,12 @@ class AlphaEnergyVAD:
         self._sample_rate = first.sample_rate_hz
         self._channels = first.channels
         self._started_ms = first.captured_monotonic_ms
-        self._parts = [frame.payload for frame, _ in self._pre_roll]
+        self._frames = [frame for frame, _duration, _level in self._pre_roll]
+        self._parts = [frame.payload for frame, _duration, _level in self._pre_roll]
         self._duration_ms = self._pre_roll_duration_ms
+        speech_frames = [(duration, level) for _frame, duration, level in self._pre_roll if level >= self.stop_rms]
+        self._speech_frames = len(speech_frames)
+        self._speech_duration_ms = sum(duration for duration, _level in speech_frames)
         self._ended_ms = self._pre_roll[-1][0].captured_monotonic_ms
         self._active = True
         self._pre_roll.clear()
@@ -137,7 +145,7 @@ class AlphaEnergyVAD:
         if not self._active:
             return None
         segment = None
-        if self._duration_ms >= self.min_speech_ms and self._speech_frames:
+        if self._speech_duration_ms >= self.min_speech_ms and self._speech_frames:
             segment = SpeechSegment(
                 session_id=self._session_id,
                 generation=self._generation,
@@ -151,6 +159,10 @@ class AlphaEnergyVAD:
             )
         self._reset_segment()
         return segment
+
+    @property
+    def active_frames(self) -> tuple[GuardianPCMFrame, ...]:
+        return tuple(self._frames) if self._active else ()
 
     def process(self, frame: GuardianPCMFrame) -> SpeechSegment | None:
         if not isinstance(frame, GuardianPCMFrame):
@@ -174,6 +186,7 @@ class AlphaEnergyVAD:
                 self._pre_roll_duration_ms = 0
             else:
                 self._parts.append(frame.payload)
+                self._frames.append(frame)
                 self._duration_ms += duration
                 self._ended_ms = frame.captured_monotonic_ms
                 if level < self.stop_rms:
@@ -181,20 +194,20 @@ class AlphaEnergyVAD:
                 else:
                     self._silence_ms = 0
                     self._speech_frames += 1
+                    self._speech_duration_ms += duration
                 if self._duration_ms >= self.max_utterance_ms:
                     return self._finish()
                 if self._silence_ms >= self.silence_duration_ms:
                     return self._finish()
                 return None
 
-        self._pre_roll.append((frame, duration))
+        self._pre_roll.append((frame, duration, level))
         self._pre_roll_duration_ms += duration
         while len(self._pre_roll) > 1 and self._pre_roll_duration_ms > self.pre_roll_ms:
-            _old, old_duration = self._pre_roll.popleft()
+            _old, old_duration, _old_level = self._pre_roll.popleft()
             self._pre_roll_duration_ms -= old_duration
         if level >= self.start_rms:
             self._start()
-            self._speech_frames = 1
         return None
 
     def flush(self) -> SpeechSegment | None:
