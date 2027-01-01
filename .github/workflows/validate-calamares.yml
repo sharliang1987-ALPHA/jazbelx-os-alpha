@@ -7,6 +7,7 @@ on:
       - "installer/calamares-alpha/**"
       - "ci/test-calamares-alpha-config.py"
       - "ci/test-calamares-module-schemas.py"
+      - "ci/test-guardian-sysusers.sh"
       - "alpha-layer/config/includes.chroot/etc/calamares/**"
       - "alpha-layer/config/package-lists/alpha-installer.list.chroot"
       - ".github/workflows/validate-calamares.yml"
@@ -41,6 +42,9 @@ jobs:
           set -euo pipefail
           python3 ci/test-calamares-alpha-config.py
           python3 ci/test-calamares-module-schemas.py
+      - name: Test Guardian system account and desktop group lifecycle
+        shell: bash
+        run: bash ci/test-guardian-sysusers.sh
 
       - name: Verify module availability and initialize Calamares debug UI
         shell: bash
