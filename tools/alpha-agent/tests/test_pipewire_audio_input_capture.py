@@ -80,7 +80,7 @@ class PipeWireAudioInputCaptureTests(unittest.TestCase):
     @patch("pipewire_audio_input_capture.os.getgroups", return_value=[])
     @patch("pipewire_audio_input_capture.shutil.which", return_value="/usr/bin/pw-cat")
     def test_capture_requires_dedicated_worker_identity(self, _which, _groups, _egid, _euid):
-        capture = self.make_capture(required_uid=986, required_gid=986, forbidden_gids=(audio_gid := 29,))
+        capture = self.make_capture(required_uid=986, required_gid=986, forbidden_gids=(29,))
         capture.start()
         self.assertTrue(capture.active)
         capture.stop()
