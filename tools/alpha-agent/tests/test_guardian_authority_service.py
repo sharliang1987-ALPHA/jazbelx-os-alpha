@@ -2,6 +2,7 @@ import json
 import os
 import socket
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +13,8 @@ from guardian_authority_service import (
 )
 from guardian_authority_lifecycle import GuardianLifecycleState
 from guardian_logind_session_resolver import GuardianLogindSession
+from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
+from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
 
 
 class FakeResolver:
@@ -35,7 +38,7 @@ class GuardianAuthorityServiceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def make_service(self, socket_path=None):
+    def make_service(self, socket_path=None, **kwargs):
         return GuardianAuthorityService(
             socket_path=socket_path or self.socket_path,
             generation_state_path=self.generation_path,
@@ -43,9 +46,10 @@ class GuardianAuthorityServiceTests(unittest.TestCase):
             allowed_gid=os.getegid(),
             resolver=FakeResolver(),
             monitor_interval_seconds=0.1,
+            **kwargs,
         )
 
-    def request(self, operation="bind"):
+    def request(self, operation="bind", resources=None):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(2)
             client.connect(self.socket_path)
@@ -78,6 +82,53 @@ class GuardianAuthorityServiceTests(unittest.TestCase):
             service.lifecycle_snapshot.state, GuardianLifecycleState.STOPPED
         )
         self.assertFalse(os.path.exists(self.socket_path))
+
+    def test_lifecycle_transitions_publish_authenticated_fail_closed_snapshots(self):
+        snapshot_path = os.path.join(self.temp.name, "voice-snapshot.sock")
+        sequence_path = os.path.join(self.temp.name, "snapshot-sequence.json")
+        store = GuardianVoiceSnapshotStore(
+            expected_uid=os.getuid(),
+            clock_ms=lambda: time.monotonic_ns() // 1_000_000,
+            max_age_ms=1000,
+        )
+        snapshot_server = GuardianSnapshotUnixIPCServer(
+            snapshot_path, store, expected_uid=os.getuid()
+        )
+        snapshot_server.bind()
+        snapshot_thread = threading.Thread(
+            target=snapshot_server.serve_forever, daemon=True
+        )
+        snapshot_thread.start()
+        service = self.make_service(
+            snapshot_socket_path=snapshot_path,
+            snapshot_sequence_state_path=sequence_path,
+        )
+        try:
+            service.start()
+            self.assertTrue(store.available)
+            self.assertFalse(store().user_consent)
+
+            bound = self.request("bind")
+            self.assertTrue(bound["ok"])
+            self.assertEqual(store().generation, bound["generation"])
+            self.assertFalse(store().microphone_permission)
+
+            granted = self.request(
+                "grant_consent", ["microphone", "speaker", "renderer"]
+            )
+            self.assertTrue(granted["ok"])
+            self.assertTrue(store().user_consent)
+            self.assertFalse(store().microphone_permission)
+            self.assertFalse(store().speaker_permission)
+            self.assertFalse(store().renderer_permission)
+
+            revoked = self.request("revoke_consent")
+            self.assertTrue(revoked["ok"])
+            self.assertFalse(store().user_consent)
+        finally:
+            service.close()
+            snapshot_server.close()
+            snapshot_thread.join(timeout=1)
 
     def test_existing_socket_path_fails_closed_and_lifecycle_is_failed(self):
         with open(self.socket_path, "w", encoding="utf-8") as stream:
