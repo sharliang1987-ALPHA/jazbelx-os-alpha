@@ -43,7 +43,7 @@ def export_boundary_loops(output_path="alpha_pelvis_boundary_loops.json"):
         }
     path=Path(bpy.path.abspath(output_path))
     path.parent.mkdir(parents=True,exist_ok=True)
-    path.write_text(json.dumps(payload,indent=2)+"\\n",encoding="utf-8")
+    path.write_text(json.dumps(payload,indent=2)+"\n",encoding="utf-8")
     print(json.dumps({"status":"BOUNDARY_LOOPS_EXPORTED","path":str(path),
                       "counts":{k:len(v["points_world"]) for k,v in payload["loops"].items()},
                       "mesh_modified":False,"anatomy_verified":False},indent=2))
