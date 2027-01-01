@@ -133,7 +133,7 @@ class AlphaVoiceRuntime:
                 raise AlphaVoiceRuntimeError("speech must be explicitly requested")
             if not speak_requested:
                 return None
-            if not self.consent_active:
+            if self._session_authority is not None and not self.consent_active:
                 raise AlphaVoiceRuntimeError("explicit Guardian voice-output consent is not active")
             session = None
             try:
