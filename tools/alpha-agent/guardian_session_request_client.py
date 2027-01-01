@@ -70,7 +70,7 @@ class GuardianSessionRequestClient:
 
     def _request(self, operation: str, **fields) -> GuardianSessionRequestResult:
         payload = {"protocol": self.PROTOCOL, "operation": operation, **fields}
-        raw = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\\n"
+        raw = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\n"
         if len(raw) > 1024:
             raise GuardianSessionClientError("Guardian request exceeds protocol limit")
         client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -118,7 +118,7 @@ class GuardianSessionRequestClient:
             chunk = client.recv(min(128, cls.MAX_REPLY_BYTES + 1 - len(data)))
             if not chunk:
                 break
-            newline = chunk.find(b"\\n")
+            newline = chunk.find(b"\n")
             if newline >= 0:
                 data.extend(chunk[:newline])
                 if chunk[newline + 1:].strip():
