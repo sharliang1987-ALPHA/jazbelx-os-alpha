@@ -58,6 +58,20 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
                 data.extend(chunk)
             return json.loads(bytes(data).split(b"\n", 1)[0])
 
+    def test_rejects_symlink_socket_parent(self):
+        real_dir = self.temp.name + "/real"
+        link_dir = self.temp.name + "/linked"
+        os.mkdir(real_dir, 0o750)
+        os.symlink(real_dir, link_dir)
+        server = GuardianSessionRequestUnixServer(
+            link_dir + "/guardian.sock",
+            self.coordinator,
+            expected_uid=os.getuid(),
+            allowed_gid=os.getgid(),
+        )
+        with self.assertRaises(Exception):
+            server.bind()
+
     def test_socket_is_group_accessible_only_to_configured_peer_group(self):
         info = os.stat(self.path)
         self.assertEqual(info.st_gid, os.getgid())
