@@ -44,6 +44,14 @@ class GuardianPCMStreamReceiverTests(unittest.TestCase):
         with self.assertRaisesRegex(GuardianPCMStreamError, "authorization"):
             self.receiver.read_frame()
 
+    def test_discards_frame_if_consent_is_revoked_during_receive(self):
+        checks = iter((True, False))
+        self.receiver._authorization_check = lambda: next(checks)
+        self.right.sendall(encode_pcm_frame(self.frame))
+        with self.assertRaisesRegex(GuardianPCMStreamError, "revoked during"):
+            self.receiver.read_frame()
+        self.assertTrue(self.receiver._closed)
+
     def test_rejects_wrong_peer_uid(self):
         self.receiver.close()
         left, right = socket.socketpair()
