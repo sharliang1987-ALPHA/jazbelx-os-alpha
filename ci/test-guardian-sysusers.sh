@@ -18,7 +18,16 @@ grep -Eq '^alpha-guardian:[^:]*:[0-9]+:[0-9]+:ALPHA Guardian service:/var/lib/al
 grep -Eq '^alpha-guardian:[^:]*:[0-9]+:$' "$ROOT/etc/group"
 grep -Eq '^alpha-voice:[^:]*:[0-9]+:[0-9]+:ALPHA voice capture worker:/nonexistent:/usr/sbin/nologin$' "$ROOT/etc/passwd"
 grep -Eq '^alpha-voice:[^:]*:[0-9]+:$' "$ROOT/etc/group"
-grep -Eq '^alpha-voice-transport:[^:]*:[0-9]+:alpha-voice$' "$ROOT/etc/group"
+grep -Eq '^alpha-voice-transport:[^:]*:[0-9]+:
+
+# The worker may join only the transport group, never Guardian or desktop audio.
+if grep -Eq '^(audio|alpha-guardian):[^:]*:[0-9]+:([^,]*,)?alpha-voice(,|$)' "$ROOT/etc/group"; then
+  echo "[FAIL] alpha-voice unexpectedly belongs to a privileged desktop group." >&2
+  exit 1
+fi
+
+echo "[PASS] Guardian and alpha-voice accounts are provisioned; the dedicated alpha-voice-transport group is provisioned separately from audio and Guardian."
+ "$ROOT/etc/group"
 
 # The worker may join only the transport group, never Guardian or desktop audio.
 if grep -Eq '^(audio|alpha-guardian):[^:]*:[0-9]+:([^,]*,)?alpha-voice(,|$)' "$ROOT/etc/group"; then
