@@ -111,3 +111,16 @@ The branch now contains `guardian_authority_service.py`, a composition root for 
 The composition root requires explicit `socket_path`, `generation_state_path`, `expected_uid`, and `allowed_gid` inputs. It does not create the state directory, choose account IDs, provision groups, create a systemd unit, or launch itself at boot. A failed startup is marked failed and does not replace a pre-existing socket path.
 
 This is a tested-in-CI candidate component, not a production Guardian daemon. The service identity and runtime-directory provisioning, desktop group membership, systemd supervision, consent UI/API, publication into the voice host, and PipeWire enforcement remain unimplemented release gates. No audio capability should be marked operational from this composition alone.
+
+### 6. Daemon entry point and deployment contract
+
+The branch also contains `guardian_authority_daemon.py`, a signal-aware process entry point for the composed service. It accepts only four explicit environment values:
+
+- `ALPHA_GUARDIAN_SOCKET`: absolute AF_UNIX socket path.
+- `ALPHA_GUARDIAN_GENERATION_STATE`: absolute durable generation-state path.
+- `ALPHA_GUARDIAN_DESKTOP_UID`: decimal UID authenticated at the session-request socket.
+- `ALPHA_GUARDIAN_ACCESS_GID`: decimal primary or kernel-reported supplementary GID authorized for the socket.
+
+Missing, relative, signed, or malformed values are rejected. The entry point does not choose IDs, create directories, modify desktop group membership, or configure systemd. It handles SIGTERM/SIGINT by closing the composed service and restoring prior signal handlers.
+
+The current live-build tree has a Calamares `users.conf` with a fixed `defaultGroups` list and a system preset that enables only the update-check timer. It does not yet provision the Guardian access group, configure the desktop user's membership, install the daemon modules into the target filesystem, or enable a Guardian system service. Therefore the entry point is not yet launchable from the installed ALPHA OS image. Deployment must be implemented only after the Calamares target-user/group lifecycle and module installation paths are verified together; do not hard-code UID 1000 or GID 991 from test fixtures.
