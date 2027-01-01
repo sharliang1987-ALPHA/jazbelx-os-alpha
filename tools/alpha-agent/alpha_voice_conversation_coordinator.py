@@ -7,7 +7,6 @@ already-authorized input host and delegates dialogue to AgentRuntime.chat().
 from __future__ import annotations
 
 import threading
-from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Callable
 
@@ -63,8 +62,6 @@ class AlphaVoiceConversationCoordinator:
         self._closed = False
         self._pending = 0
         self._max_pending = max_pending
-        self._seen = set()
-        self._seen_order = deque()
         self._futures: set[Future] = set()
 
     @property
@@ -81,8 +78,6 @@ class AlphaVoiceConversationCoordinator:
             if self._closed:
                 raise AlphaVoiceConversationError("conversation coordinator is closed")
             self._active_session = (session_id, generation)
-            self._seen.clear()
-            self._seen_order.clear()
 
     def deactivate(self, session_id: str | None = None, generation: int | None = None) -> bool:
         with self._lock:
@@ -94,8 +89,6 @@ class AlphaVoiceConversationCoordinator:
             if generation is not None and active[1] != generation:
                 return False
             self._active_session = None
-            self._seen.clear()
-            self._seen_order.clear()
             return True
 
     def on_transcript(self, event: dict) -> bool:
@@ -118,18 +111,12 @@ class AlphaVoiceConversationCoordinator:
         if not final:
             return False
 
-        key = (session_id, generation, text.strip())
+        key = (session_id, generation)
         with self._lock:
             if self._closed or self._active_session != (session_id, generation):
                 return False
-            if key in self._seen:
-                return False
             if self._pending >= self._max_pending:
                 return False
-            self._seen.add(key)
-            self._seen_order.append(key)
-            while len(self._seen_order) > 128:
-                self._seen.discard(self._seen_order.popleft())
             self._pending += 1
             future = self._executor.submit(self._process, text.strip(), dict(event), key)
             self._futures.add(future)
