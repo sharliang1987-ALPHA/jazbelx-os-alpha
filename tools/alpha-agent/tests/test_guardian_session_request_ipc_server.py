@@ -153,6 +153,74 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
         })
         self.assertFalse(response["ok"])
 
+    def test_explicit_consent_is_scoped_to_the_bound_peer_session(self):
+        bind = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "bind",
+        })
+        self.assertTrue(bind["ok"])
+        granted = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "grant_consent",
+            "resources": ["microphone", "speaker"],
+        })
+        self.assertTrue(granted["ok"])
+        self.assertEqual(granted["state"], "authorized")
+        self.assertEqual(self.coordinator._lifecycle.snapshot().consent_resources,
+                         ("microphone", "speaker"))
+
+        revoked = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "revoke_consent",
+        })
+        self.assertTrue(revoked["ok"])
+        self.assertEqual(revoked["state"], "session_bound")
+        self.assertEqual(self.coordinator._lifecycle.snapshot().consent_resources, ())
+
+    def test_consent_requires_bound_peer_and_strict_resource_list(self):
+        unbound = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "grant_consent",
+            "resources": ["microphone"],
+        })
+        self.assertFalse(unbound["ok"])
+        self.assertEqual(unbound["code"], "peer_not_bound")
+
+        self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "bind",
+        })
+        invalid_resources = (
+            [],
+            ["unknown"],
+            ["microphone", "microphone"],
+            ["microphone", 1],
+            ["microphone", "speaker", "renderer", "extra"],
+        )
+        for resources in invalid_resources:
+            with self.subTest(resources=resources):
+                response = self.request({
+                    "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+                    "operation": "grant_consent",
+                    "resources": resources,
+                })
+                self.assertFalse(response["ok"])
+                self.assertEqual(response["code"], "invalid_request")
+
+    def test_consent_request_rejects_caller_supplied_identity_or_session(self):
+        self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "bind",
+        })
+        response = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "grant_consent",
+            "resources": ["microphone"],
+            "session_id": "forged",
+        })
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["code"], "invalid_request")
+
     def test_revalidate_returns_same_bound_session(self):
         self.request({
             "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
