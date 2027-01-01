@@ -28,9 +28,10 @@ class AlphaASRWorkerTests(unittest.TestCase):
                 load_profile(path)
 
     def test_identity_rejects_wrong_effective_uid(self):
-        with patch("alpha_voice_asr_worker.os.geteuid", return_value=os.geteuid() + 1):
+        actual_uid = os.geteuid()
+        with patch("alpha_voice_asr_worker.os.geteuid", return_value=actual_uid + 1):
             with self.assertRaisesRegex(AlphaASRWorkerError, "UID"):
-                validate_worker_identity(expected_uid=os.geteuid(), transport_gid=os.getgid())
+                validate_worker_identity(expected_uid=actual_uid, transport_gid=os.getgid())
 
     def test_identity_rejects_missing_transport_group(self):
         with patch("alpha_voice_asr_worker.os.geteuid", return_value=os.geteuid()), \
