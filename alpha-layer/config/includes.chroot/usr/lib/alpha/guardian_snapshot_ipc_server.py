@@ -140,7 +140,13 @@ class GuardianSnapshotUnixIPCServer:
                 snapshot, peer_uid=uid, peer_pid=pid, sequence=sequence
             )
             if self.on_snapshot is not None:
-                self.on_snapshot(snapshot)
+                try:
+                    self.on_snapshot(snapshot)
+                except Exception:
+                    # The snapshot is already committed to the trusted store;
+                    # report the interruption failure and keep the IPC loop alive.
+                    self._reply(connection, False, "snapshot_revocation_failed", sequence)
+                    return
             self._reply(connection, True, "accepted", sequence)
         except (GuardianSnapshotIPCError, GuardianSnapshotProviderError,
                 OSError, ValueError, TypeError):
