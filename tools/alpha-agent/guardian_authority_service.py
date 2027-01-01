@@ -71,6 +71,8 @@ class GuardianAuthorityService:
         self._monitor = None
         self._server_thread = None
         self._server_error = None
+        self._server_ready = threading.Event()
+        self._server_terminated = threading.Event()
 
     @property
     def state(self):
@@ -121,6 +123,11 @@ class GuardianAuthorityService:
                 daemon=True,
             )
             thread.start()
+            if not self._server_ready.wait(timeout=1.0):
+                raise GuardianAuthorityServiceError("IPC server thread did not become ready")
+            with self._lock:
+                if self._server_error is not None or self._server_terminated.is_set():
+                    raise GuardianAuthorityServiceError("IPC server terminated during startup")
             monitor = GuardianSessionLivenessMonitor(
                 coordinator,
                 lambda: server.active_peer,
@@ -164,6 +171,7 @@ class GuardianAuthorityService:
             ) from exc
 
     def _serve(self, server) -> None:
+        self._server_ready.set()
         try:
             server.serve_forever()
         except Exception as exc:
@@ -171,6 +179,8 @@ class GuardianAuthorityService:
                 self._server_error = exc
                 if self._state is GuardianAuthorityServiceState.RUNNING:
                     self._state = GuardianAuthorityServiceState.FAILED
+        finally:
+            self._server_terminated.set()
 
     def close(self) -> None:
         with self._lock:
