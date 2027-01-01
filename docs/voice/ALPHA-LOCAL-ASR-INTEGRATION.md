@@ -58,3 +58,11 @@ This closes the cross-process snapshot-read dependency for the ASR worker. It do
 The worker emits ephemeral transcript events as JSON Lines on stdout. The parent supervisor is responsible for collecting that stream and delivering recognized text into the ALPHA agent conversation pipeline. The model directory is an explicit runtime argument; model weights remain optional and are not bundled. The selected model is still a candidate: Mexican Spanish accuracy, resource use, and license redistribution obligations require separate validation before production approval.
 
 This entry point is implemented and covered by CI, but it is not yet launched by the desktop app. A desktop-session PCM broker host and a supervised worker launcher still need to be composed, with Guardian session ID/generation supplied only after a successful bind. No microphone capture starts merely because this executable exists.
+
+## PipeWire capture identity boundary correction
+
+The desktop PCM broker and the isolated ASR worker are separate processes with different identities. PipeWire capture must execute in the logged-in desktop session (the account that owns the user's PipeWire session); the ASR worker must not be given direct access to PipeWire or the `audio` group. Accordingly, `PipeWireAudioInputCapture` now validates the explicitly configured desktop-session UID and primary GID, while `alpha_voice_asr_worker.py` retains its dedicated `alpha-voice` UID and requires only the supplementary `alpha-voice-transport` group.
+
+The sysusers configuration now adds `alpha-voice` to that transport group and CI checks the exact membership. The worker still rejects `audio` and `alpha-guardian` supplementary groups. The desktop capture process is independently gated by the authenticated Guardian snapshot and must not infer OS permission from PipeWire device visibility.
+
+This corrects the prior contradictory identity assumption. It does not yet compose a production desktop PCM broker host, launch the ASR worker under systemd, or connect transcription callbacks to the desktop app.
