@@ -7,6 +7,7 @@ start the voice host, or enforce PipeWire permissions.
 from __future__ import annotations
 
 import threading
+import time
 from enum import Enum
 from pathlib import Path
 
@@ -18,6 +19,16 @@ from guardian_authority_lifecycle import (
 from guardian_logind_session_resolver import LogindPeerSessionResolver
 from guardian_session_binding_coordinator import GuardianSessionBindingCoordinator
 from guardian_session_liveness_monitor import GuardianSessionLivenessMonitor
+from guardian_lifecycle_snapshot_adapter import (
+    GuardianLifecycleSnapshotAdapter,
+    GuardianOSPermissionEvidence,
+)
+from guardian_snapshot_publication_service import GuardianSnapshotPublicationService
+from pipewire_capability_probe import (
+    PipeWireCapabilityProbe,
+    PipeWireCapabilityState,
+    PipeWireDeviceState,
+)
 from guardian_session_request_ipc_server import GuardianSessionRequestUnixServer
 
 
@@ -32,6 +43,14 @@ class GuardianAuthorityServiceState(str, Enum):
 
 class GuardianAuthorityServiceError(RuntimeError):
     """The composed Guardian authority service could not start or stop safely."""
+
+
+class _UnavailablePipeWireProbe(PipeWireCapabilityProbe):
+    """Guardian system service cannot inspect a user's PipeWire session."""
+
+    def inspect(self):
+        unavailable = PipeWireDeviceState(False, 0)
+        return PipeWireCapabilityState(unavailable, unavailable)
 
 
 class GuardianAuthorityService:
@@ -49,7 +68,9 @@ class GuardianAuthorityService:
         expected_uid: int,
         allowed_gid: int,
         resolver=None,
-        monitor_interval_seconds: float = 2.0,
+        monitor_interval_seconds: float = 0.5,
+        snapshot_socket_path: str | Path | None = None,
+        snapshot_sequence_state_path: str | Path | None = None,
     ) -> None:
         if type(expected_uid) is not int or expected_uid < 0:
             raise ValueError("expected_uid must be a non-negative integer")
@@ -62,6 +83,12 @@ class GuardianAuthorityService:
         self._resolver = resolver if resolver is not None else LogindPeerSessionResolver()
         if not callable(getattr(self._resolver, "resolve", None)):
             raise TypeError("resolver must provide resolve(peer_pid, peer_uid)")
+        if (snapshot_socket_path is None) != (snapshot_sequence_state_path is None):
+            raise ValueError("snapshot socket and sequence state paths must be provided together")
+        self._snapshot_socket_path = snapshot_socket_path
+        self._snapshot_sequence_state_path = snapshot_sequence_state_path
+        self._snapshot_publication = None
+        self._snapshot_publication_error = None
         self._monitor_interval = monitor_interval_seconds
         self._lock = threading.RLock()
         self._state = GuardianAuthorityServiceState.NEW
@@ -86,6 +113,11 @@ class GuardianAuthorityService:
         return None if lifecycle is None else lifecycle.snapshot()
 
     @property
+    def snapshot_publication_error(self):
+        with self._lock:
+            return self._snapshot_publication_error
+
+    @property
     def server_error(self):
         with self._lock:
             return self._server_error
@@ -108,7 +140,25 @@ class GuardianAuthorityService:
                 self._lifecycle = lifecycle
             lifecycle.start()
             lifecycle.mark_ready()
-            coordinator = GuardianSessionBindingCoordinator(lifecycle, self._resolver)
+            publication = None
+            if self._snapshot_socket_path is not None:
+                adapter = GuardianLifecycleSnapshotAdapter(
+                    lifecycle,
+                    lambda _snapshot: GuardianOSPermissionEvidence(False, False, False),
+                    _UnavailablePipeWireProbe(),
+                    lambda: time.monotonic_ns() // 1_000_000,
+                )
+                publication = GuardianSnapshotPublicationService.from_persistent_state(
+                    adapter,
+                    self._snapshot_socket_path,
+                    self._snapshot_sequence_state_path,
+                    expected_peer_uid=self._expected_uid,
+                )
+                with self._lock:
+                    self._snapshot_publication = publication
+            coordinator = GuardianSessionBindingCoordinator(
+                lifecycle, self._resolver, on_snapshot=self._publish_lifecycle_snapshot
+            )
             server = GuardianSessionRequestUnixServer(
                 self._socket_path,
                 coordinator,
@@ -128,6 +178,8 @@ class GuardianAuthorityService:
             with self._lock:
                 if self._server_error is not None or self._server_terminated.is_set():
                     raise GuardianAuthorityServiceError("IPC server terminated during startup")
+            if publication is not None:
+                self._try_publish_snapshot()
             monitor = GuardianSessionLivenessMonitor(
                 coordinator,
                 lambda: server.active_peer,
@@ -169,6 +221,25 @@ class GuardianAuthorityService:
             raise GuardianAuthorityServiceError(
                 "Guardian authority service failed to start"
             ) from exc
+
+    def _publish_lifecycle_snapshot(self, _snapshot) -> None:
+        self._try_publish_snapshot()
+
+    def _try_publish_snapshot(self) -> None:
+        with self._lock:
+            publication = self._snapshot_publication
+        if publication is None:
+            return
+        try:
+            publication.publish_current()
+        except Exception as exc:
+            # Missing desktop ingress is expected before the user session starts.
+            # Keep authority transitions committed; voice remains fail-closed.
+            with self._lock:
+                self._snapshot_publication_error = exc
+        else:
+            with self._lock:
+                self._snapshot_publication_error = None
 
     def _serve(self, server) -> None:
         self._server_ready.set()
