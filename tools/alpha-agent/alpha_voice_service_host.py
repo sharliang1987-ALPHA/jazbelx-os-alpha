@@ -11,6 +11,7 @@ from guardian_event_adapter import GuardianEventAdapter
 from guardian_ipc_server import GuardianUnixIPCServer
 from guardian_tts_revocation import GuardianTTSRevocationRegistry
 from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
+from guardian_snapshot_query_ipc import GuardianSnapshotUnixQueryServer
 from guardian_snapshot_socket_directory import provision_snapshot_socket_directory
 from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
 from voice_session_coordinator import VoiceSynthesisSession
@@ -34,7 +35,11 @@ class AlphaVoiceServiceHost:
                  join_timeout_seconds: float = 2.0,
                  snapshot_socket_path: str | Path | None = None,
                  snapshot_store: GuardianVoiceSnapshotStore | None = None,
-                 snapshot_access_group_name: str = "alpha-guardian"):
+                 snapshot_access_group_name: str = "alpha-guardian",
+                 worker_snapshot_socket_path: str | Path | None = None,
+                 worker_snapshot_expected_uid: int | None = None,
+                 worker_snapshot_allowed_gid: int | None = None,
+                 worker_snapshot_group_name: str = "alpha-voice"):
         if not isinstance(event_adapter, GuardianEventAdapter):
             raise TypeError("event_adapter must be a GuardianEventAdapter")
         if not isinstance(revocation_registry, GuardianTTSRevocationRegistry):
@@ -54,6 +59,22 @@ class AlphaVoiceServiceHost:
             raise ValueError("snapshot_access_group_name is required")
         self._snapshot_store = snapshot_store
         self._snapshot_access_group_name = snapshot_access_group_name
+        worker_fields = (worker_snapshot_socket_path, worker_snapshot_expected_uid, worker_snapshot_allowed_gid)
+        if any(value is not None for value in worker_fields) and not all(value is not None for value in worker_fields):
+            raise ValueError("worker snapshot path, UID and GID must be provided together")
+        if worker_snapshot_socket_path is not None:
+            if snapshot_store is None:
+                raise ValueError("worker snapshot query requires the trusted snapshot store")
+            if type(worker_snapshot_expected_uid) is not int or worker_snapshot_expected_uid < 1:
+                raise ValueError("worker snapshot UID must be a positive system UID")
+            if type(worker_snapshot_allowed_gid) is not int or worker_snapshot_allowed_gid < 1:
+                raise ValueError("worker snapshot GID must be a positive system GID")
+            if not isinstance(worker_snapshot_group_name, str) or not worker_snapshot_group_name:
+                raise ValueError("worker snapshot group name is required")
+        self._worker_snapshot_socket_path = Path(worker_snapshot_socket_path) if worker_snapshot_socket_path is not None else None
+        self._worker_snapshot_expected_uid = worker_snapshot_expected_uid
+        self._worker_snapshot_allowed_gid = worker_snapshot_allowed_gid
+        self._worker_snapshot_group_name = worker_snapshot_group_name
         self._adapter, self._registry = event_adapter, revocation_registry
         self._expected_uid, self._allowed_gid = expected_uid, allowed_gid
         self._on_playback_state = on_playback_state
@@ -64,6 +85,8 @@ class AlphaVoiceServiceHost:
         self._server_thread = None
         self._snapshot_server = None
         self._snapshot_server_thread = None
+        self._worker_snapshot_server = None
+        self._worker_snapshot_server_thread = None
         self._server_error = None
         self._controllers: dict[str, AlphaVoicePlaybackController] = {}
 
@@ -97,6 +120,7 @@ class AlphaVoiceServiceHost:
                 self._socket_path, self._adapter, expected_uid=self._expected_uid,
                 allowed_gid=self._allowed_gid, on_verified_event=self._registry)
             snapshot_server = None
+            worker_snapshot_server = None
             try:
                 if self._snapshot_store is not None and self._allowed_gid is not None:
                     directory = provision_snapshot_socket_directory(
@@ -114,14 +138,30 @@ class AlphaVoiceServiceHost:
                         expected_uid=self._expected_uid, allowed_gid=self._allowed_gid,
                         on_snapshot=self._on_guardian_snapshot)
                     snapshot_server.bind()
+                if self._worker_snapshot_socket_path is not None:
+                    worker_directory = provision_snapshot_socket_directory(
+                        self._worker_snapshot_socket_path.parent.parent,
+                        group_name=self._worker_snapshot_group_name,
+                    )
+                    if worker_directory != self._worker_snapshot_socket_path.parent:
+                        raise AlphaVoiceHostError("worker snapshot socket path does not match the provisioned desktop UID directory")
+                    worker_snapshot_server = GuardianSnapshotUnixQueryServer(
+                        self._worker_snapshot_socket_path, self._snapshot_store,
+                        expected_uid=self._worker_snapshot_expected_uid,
+                        allowed_gid=self._worker_snapshot_allowed_gid,
+                    )
+                    worker_snapshot_server.bind()
             except Exception:
                 server.close()
                 if snapshot_server is not None:
                     snapshot_server.close()
+                if worker_snapshot_server is not None:
+                    worker_snapshot_server.close()
                 self._state = AlphaVoiceHostState.FAILED
                 raise
             self._server = server
             self._snapshot_server = snapshot_server
+            self._worker_snapshot_server = worker_snapshot_server
             thread = threading.Thread(target=self._serve, name="alpha-guardian-events-ipc", daemon=True)
             self._server_thread = thread
             snapshot_thread = None
@@ -129,15 +169,24 @@ class AlphaVoiceServiceHost:
                 snapshot_thread = threading.Thread(
                     target=self._serve_snapshots, name="alpha-guardian-snapshots-ipc", daemon=True)
                 self._snapshot_server_thread = snapshot_thread
+            worker_snapshot_thread = None
+            if worker_snapshot_server is not None:
+                worker_snapshot_thread = threading.Thread(
+                    target=self._serve_worker_snapshots, name="alpha-voice-worker-snapshot-query-ipc", daemon=True)
+                self._worker_snapshot_server_thread = worker_snapshot_thread
             self._state = AlphaVoiceHostState.RUNNING
             try:
                 thread.start()
                 if snapshot_thread is not None:
                     snapshot_thread.start()
+                if worker_snapshot_thread is not None:
+                    worker_snapshot_thread.start()
             except Exception:
                 server.close()
                 if snapshot_server is not None:
                     snapshot_server.close()
+                if worker_snapshot_server is not None:
+                    worker_snapshot_server.close()
                 self._state = AlphaVoiceHostState.FAILED
                 raise
 
@@ -175,6 +224,17 @@ class AlphaVoiceServiceHost:
     def _serve_snapshots(self):
         try:
             server = self._snapshot_server
+            if server is not None:
+                server.serve_forever()
+        except Exception as exc:
+            with self._lock:
+                if self._state is AlphaVoiceHostState.RUNNING:
+                    self._server_error = exc
+                    self._state = AlphaVoiceHostState.FAILED
+
+    def _serve_worker_snapshots(self):
+        try:
+            server = self._worker_snapshot_server
             if server is not None:
                 server.serve_forever()
         except Exception as exc:
@@ -236,24 +296,27 @@ class AlphaVoiceServiceHost:
             self._state = AlphaVoiceHostState.STOPPING
             server, thread = self._server, self._server_thread
             snapshot_server, snapshot_thread = self._snapshot_server, self._snapshot_server_thread
+            worker_snapshot_server, worker_snapshot_thread = self._worker_snapshot_server, self._worker_snapshot_server_thread
             controllers = tuple(self._controllers.values())
         deadline = time.monotonic() + self._join_timeout
         if server is not None:
             server.close()
         if snapshot_server is not None:
             snapshot_server.close()
+        if worker_snapshot_server is not None:
+            worker_snapshot_server.close()
         for controller in controllers:
             controller.close()
         workers_stopped = all(
             controller.wait(timeout=max(0.0, deadline - time.monotonic()))
             for controller in controllers
         )
-        for worker_thread in (thread, snapshot_thread):
+        for worker_thread in (thread, snapshot_thread, worker_snapshot_thread):
             if worker_thread is not None and worker_thread is not threading.current_thread():
                 worker_thread.join(timeout=max(0.0, deadline - time.monotonic()))
         with self._lock:
             self._controllers.clear()
-            server_stopped = all(t is None or not t.is_alive() for t in (thread, snapshot_thread))
+            server_stopped = all(t is None or not t.is_alive() for t in (thread, snapshot_thread, worker_snapshot_thread))
             if not workers_stopped or not server_stopped:
                 self._server_error = AlphaVoiceHostError("voice host workers did not stop before timeout")
                 self._state = AlphaVoiceHostState.FAILED
