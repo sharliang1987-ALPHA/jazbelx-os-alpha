@@ -41,9 +41,14 @@ class GuardianAuthorityLifecycle:
 
     RESOURCES = frozenset({"microphone", "speaker", "renderer"})
 
-    def __init__(self, initial_generation: int = 0) -> None:
+    def __init__(
+        self, initial_generation: int = 0, generation_limit: int = 2**63 - 1
+    ) -> None:
         if type(initial_generation) is not int or initial_generation < 0 or initial_generation > (2**63 - 1):
             raise ValueError("initial_generation must be a non-negative int64")
+        if (type(generation_limit) is not int or generation_limit < initial_generation
+                or generation_limit > (2**63 - 1)):
+            raise ValueError("generation_limit must be an int64 at or above initial_generation")
         self._lock = threading.RLock()
         self._state = GuardianLifecycleState.STOPPED
         self._session_id: str | None = None
@@ -51,6 +56,7 @@ class GuardianAuthorityLifecycle:
         # A durable epoch floor may be injected by the Guardian daemon at boot.
         # The lifecycle itself never persists authority or session consent.
         self._generation = initial_generation
+        self._generation_limit = generation_limit
         self._reason = "not_started"
 
     @classmethod
@@ -69,7 +75,10 @@ class GuardianAuthorityLifecycle:
         floor = epoch * (2**32)
         if floor > (2**63 - 1) - (2**32):
             raise GuardianLifecycleError("lifecycle generation epoch space exhausted")
-        return cls(initial_generation=floor)
+        return cls(
+            initial_generation=floor,
+            generation_limit=floor + (2**32) - 1,
+        )
 
     def snapshot(self) -> GuardianLifecycleSnapshot:
         with self._lock:
@@ -89,8 +98,8 @@ class GuardianAuthorityLifecycle:
         session_id: str | None = None,
         consent_resources: Iterable[str] = (),
     ) -> GuardianLifecycleSnapshot:
-        if self._generation >= (2**63 - 1):
-            raise GuardianLifecycleError("lifecycle generation space exhausted")
+        if self._generation >= self._generation_limit:
+            raise GuardianLifecycleError("lifecycle generation epoch exhausted")
         self._state = state
         self._reason = reason
         self._session_id = session_id
