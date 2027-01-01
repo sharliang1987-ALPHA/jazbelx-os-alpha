@@ -20,6 +20,7 @@ class GuardianSnapshotQueryIPCTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "query.sock"
+        os.chmod(self.temp.name, 0o710)
         self.now = time.monotonic_ns() // 1_000_000
         self.store = GuardianVoiceSnapshotStore(
             expected_uid=os.getuid(), clock_ms=lambda: self.now, max_age_ms=2000)
