@@ -91,6 +91,9 @@ jobs:
       - name: Run ALPHA sherpa streaming ASR adapter tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_alpha_sherpa_streaming_asr.py' -v
+      - name: Run ALPHA VAD-gated voice input pipeline tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_alpha_voice_input_pipeline.py' -v
       - name: Run Guardian PCM stream broker tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pcm_stream_broker.py' -v
