@@ -177,6 +177,31 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
         self.assertEqual(revoked["state"], "session_bound")
         self.assertEqual(self.coordinator._lifecycle.snapshot().consent_resources, ())
 
+    def test_authorized_peer_can_extend_resource_consent_over_ipc(self):
+        bound = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "bind",
+        })
+        self.assertTrue(bound["ok"])
+        first = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "grant_consent",
+            "resources": ["speaker", "renderer"],
+        })
+        self.assertTrue(first["ok"])
+        extended = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "grant_consent",
+            "resources": ["microphone", "renderer"],
+        })
+        self.assertTrue(extended["ok"])
+        self.assertEqual(extended["state"], "authorized")
+        self.assertGreater(extended["generation"], first["generation"])
+        self.assertEqual(
+            self.coordinator._lifecycle.snapshot().consent_resources,
+            ("microphone", "renderer", "speaker"),
+        )
+
     def test_consent_requires_bound_peer_and_strict_resource_list(self):
         unbound = self.request({
             "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
