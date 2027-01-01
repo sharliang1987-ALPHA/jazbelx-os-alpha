@@ -34,3 +34,9 @@ This is an adapter and test contract, not an operational ASR service. It is not 
 The VAD minimum duration is now based on actual frames above the stop-energy threshold, excluding silence hangover. This prevents a single impulse followed by a long silence from qualifying as a valid speech segment.
 
 The input pipeline is staged in the image overlay and covered by tests. It remains a library component: no production microphone listener, desktop application callback, ASR model download, or systemd activation has been enabled.
+
+## Authenticated PCM input runtime
+
+`alpha_guardian_pcm_input_runtime.py` now composes the existing AF_UNIX receiver, Guardian voice gate, PCM worker, and VAD-gated ASR pipeline. It authenticates the desktop broker with kernel `SO_PEERCRED`, validates the configured session and generation, and re-evaluates fresh Guardian LISTEN authorization before and after each received frame. A changed generation, stale snapshot, revoked consent, invalid peer, malformed frame, or pipeline exception closes the stream and resets pending ASR state.
+
+The runtime is intentionally dependency-injected: its snapshot provider must be backed by an authenticated Guardian snapshot transport in the alpha-voice process, and its ASR adapter must be configured with a separately installed model. This commit does not create that cross-process snapshot subscription, start a systemd service, connect a physical microphone, or enable ASR by default. The runtime is therefore an integration component with socket-level tests, not a claim of end-to-end desktop operation.
