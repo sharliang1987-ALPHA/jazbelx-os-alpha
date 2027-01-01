@@ -167,9 +167,11 @@ owner/group/mode. It does not create permissions or consent. The publisher's
 optional `SO_PEERCRED` UID pinning separately verifies that the connected
 snapshot socket is owned by the expected desktop account.
 
-This is directory provisioning and a tested security contract, not yet an
-operational end-to-end service connection. The desktop host still needs to
-call the helper before binding its snapshot socket, and the Guardian daemon
-still needs to instantiate and run the publication service with an explicit
-fail-closed OS-permission provider. No microphone or speaker permission is
-inferred from device discovery.
+The Guardian daemon now composes the lifecycle adapter and durable snapshot
+publisher, pins the desktop socket UID with `SO_PEERCRED`, and publishes after
+bind, consent, revocation, and session-loss transitions. Its system-service
+context deliberately reports microphone, speaker, and renderer OS permission
+as unavailable; it does not inspect the user's PipeWire session or infer
+permission from device discovery. The desktop host source now provisions the
+private directory before binding the snapshot ingress. The complete desktop
+host/application wiring and real hardware permission provider remain pending.
