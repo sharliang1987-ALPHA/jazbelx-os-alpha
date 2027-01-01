@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "asset": "ALPHA_PelvisToThighBifurcationPatch",
+  "stage": "TOPOLOGY_LAYOUT_SPECIFICATION_ONLY",
+  "geometry_generated": false,
+  "coordinate_basis": "existing_provisional_scaffold_coordinates",
+  "source_photos_must_remain_unchanged": true,
+  "source_scaffolds_must_remain_unchanged": true,
+  "boundary_contract": {
+    "connected_patch_count": 1,
+    "boundary_loop_count": 3,
+    "pelvis_boundary": {"loop_id": "pelvis_outer", "segments": 32, "role": "lower_pelvis_shell"},
+    "left_thigh_boundary": {"loop_id": "thigh_left", "segments": 24, "role": "left_thigh_root"},
+    "right_thigh_boundary": {"loop_id": "thigh_right", "segments": 24, "role": "right_thigh_root"},
+    "direct_loop_weld_allowed": false,
+    "boundary_loop_caps_allowed": false,
+    "boundary_loops_must_remain_distinct": true
+  },
+  "required_flow_regions": [
+    "lower_abdominal_center",
+    "left_inguinal_fan",
+    "right_inguinal_fan",
+    "central_groin_bridge",
+    "left_inner_thigh_transition",
+    "right_inner_thigh_transition",
+    "left_gluteal_fan",
+    "right_gluteal_fan",
+    "left_outer_hip_transition",
+    "right_outer_hip_transition"
+  ],
+  "topology_constraints": {
+    "surface_connected": true,
+    "orientable_surface": true,
+    "genus": 0,
+    "boundary_count": 3,
+    "euler_characteristic_expected": -1,
+    "extra_boundary_loops_allowed": false,
+    "non_manifold_edges_allowed": false,
+    "boundary_vertices_must_have_boundary_degree_two": true,
+    "groin_pole_vertices_allowed": false,
+    "n_gon_faces_allowed_in_final_patch": false,
+    "triangles_allowed_in_final_patch": false
+  },
+  "construction_sequence": [
+    "preserve_three_source_boundary_loops",
+    "establish_lower_abdominal_centerline",
+    "route_left_and_right_inguinal_fans_around_central_bridge",
+    "route_left_and_right_inner_thigh_transitions_to_distinct_roots",
+    "route_left_and_right_gluteal_fans_to_pelvis_rear_surface",
+    "connect_outer_hip_transitions_to_pelvis_side_surface",
+    "resolve_quad_valence_without_groin_poles",
+    "validate_manifold_and_boundary_cycles",
+    "review_front_side_rear_and_three_quarter_references",
+    "run_hip_and_pelvis_deformation_suite"
+  ],
+  "acceptance_gates": {
+    "boundary_correspondence_verified": false,
+    "connected_patch_verified": false,
+    "orientability_verified": false,
+    "euler_characteristic_verified": false,
+    "all_faces_quads_verified": false,
+    "manifold_validation_passed": false,
+    "groin_fold_visual_review": false,
+    "inguinal_flow_visual_review": false,
+    "gluteal_flow_visual_review": false,
+    "reference_alignment_review": false,
+    "deformation_tests_passed": false,
+    "quad_topology_approved": false,
+    "rig_ready": false
+  },
+  "prohibited_shortcuts": [
+    "direct_32_to_24_loop_weld",
+    "close_or_cap_any_thigh_root",
+    "use_voxel_remesh_as_final_topology",
+    "approve_from_boundary_counts_alone",
+    "claim_anatomical_fit_without_reference_review"
+  ]
+}
