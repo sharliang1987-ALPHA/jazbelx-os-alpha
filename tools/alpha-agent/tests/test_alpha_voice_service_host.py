@@ -241,7 +241,7 @@ class AlphaVoiceServiceHostTests(unittest.TestCase):
             client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             client.settimeout(2)
             client.connect(str(snapshot_path))
-            client.sendall(json.dumps(revoked_payload).encode() + b"\\n")
+            client.sendall(json.dumps(revoked_payload).encode() + b"\n")
             revoked_response = json.loads(client.recv(1024))
             client.close()
             self.assertTrue(revoked_response["ok"])
