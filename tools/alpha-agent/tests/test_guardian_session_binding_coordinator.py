@@ -52,6 +52,17 @@ class GuardianSessionBindingCoordinatorTests(unittest.TestCase):
             sorted(item.generation for item in observed),
         )
 
+    def test_authorized_peer_can_extend_consent_without_rebinding(self):
+        lifecycle = ready_lifecycle()
+        coordinator = GuardianSessionBindingCoordinator(lifecycle, FakeResolver())
+        coordinator.bind_peer(55, 1000)
+        first = coordinator.grant_consent({"speaker", "renderer"})
+        extended = coordinator.grant_consent({"microphone"})
+        self.assertEqual(first.state, GuardianLifecycleState.AUTHORIZED)
+        self.assertEqual(extended.state, GuardianLifecycleState.AUTHORIZED)
+        self.assertEqual(extended.consent_resources, ("microphone", "renderer", "speaker"))
+        self.assertGreater(extended.generation, first.generation)
+
     def test_binds_only_resolved_session(self):
         lifecycle = ready_lifecycle()
         coordinator = GuardianSessionBindingCoordinator(lifecycle, FakeResolver())
