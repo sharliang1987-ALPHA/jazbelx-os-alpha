@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import threading
+import unittest
+
+from alpha_voice_conversation_coordinator import (
+    AlphaVoiceConversationCoordinator,
+    AlphaVoiceConversationError,
+)
+
+
+def transcript(session="guardian-session", generation=3, text="Hola ALPHA", final=True):
+    return {
+        "type": "alpha.transcript",
+        "session_id": session,
+        "generation": generation,
+        "text": text,
+        "final": final,
+        "audio_duration_ms": 900,
+    }
+
+
+class FakeAgent:
+    def __init__(self, answer="Hola. Estoy aquí."):
+        self.answer = answer
+        self.calls = []
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.block = False
+
+    def chat(self, message, model_id, *, use_memory=False):
+        self.calls.append((message, model_id, use_memory))
+        self.entered.set()
+        if self.block:
+            self.release.wait(2)
+        return self.answer
+
+
+class AlphaVoiceConversationCoordinatorTests(unittest.TestCase):
+    def setUp(self):
+        self.agent = FakeAgent()
+        self.responses = []
+        self.errors = []
+        self.response_event = threading.Event()
+        self.coordinator = AlphaVoiceConversationCoordinator(
+            self.agent,
+            lambda: "local-es-model",
+            on_response=lambda answer, event: (
+                self.responses.append((answer, event)),
+                self.response_event.set(),
+            ),
+            on_error=lambda error, event: self.errors.append((error, event)),
+            use_memory_provider=lambda: True,
+        )
+        self.coordinator.activate("guardian-session", 3)
+
+    def tearDown(self):
+        self.coordinator.close()
+
+    def test_final_transcript_reaches_existing_agent_runtime(self):
+        self.assertTrue(self.coordinator.on_transcript(transcript()))
+        self.assertTrue(self.response_event.wait(1))
+        self.assertEqual(self.agent.calls, [("Hola ALPHA", "local-es-model", True)])
+        self.assertEqual(self.responses[0][0], "Hola. Estoy aquí.")
+        self.assertEqual(self.errors, [])
+
+    def test_partial_transcript_is_not_sent_to_dialogue(self):
+        self.assertFalse(self.coordinator.on_transcript(transcript(final=False)))
+        self.assertFalse(self.agent.entered.wait(0.1))
+        self.assertEqual(self.agent.calls, [])
+
+    def test_duplicate_final_transcript_is_ignored(self):
+        self.assertTrue(self.coordinator.on_transcript(transcript()))
+        self.assertFalse(self.coordinator.on_transcript(transcript()))
+        self.assertTrue(self.response_event.wait(1))
+        self.assertEqual(len(self.agent.calls), 1)
+
+    def test_wrong_guardian_generation_is_ignored(self):
+        self.assertFalse(self.coordinator.on_transcript(transcript(generation=4)))
+        self.assertEqual(self.agent.calls, [])
+
+    def test_revocation_suppresses_late_model_response(self):
+        self.agent.block = True
+        self.assertTrue(self.coordinator.on_transcript(transcript()))
+        self.assertTrue(self.agent.entered.wait(1))
+        self.coordinator.deactivate("guardian-session", 3)
+        self.agent.release.set()
+        self.assertFalse(self.response_event.wait(0.2))
+        self.assertEqual(self.responses, [])
+
+    def test_invalid_transcript_contract_fails_closed(self):
+        event = transcript()
+        event["generation"] = True
+        with self.assertRaises(AlphaVoiceConversationError):
+            self.coordinator.on_transcript(event)
+
+    def test_tts_requires_explicit_positive_consent(self):
+        spoken = []
+        self.coordinator.close()
+        self.response_event.clear()
+        self.coordinator = AlphaVoiceConversationCoordinator(
+            self.agent,
+            lambda: "local-es-model",
+            on_response=lambda answer, event: (
+                self.responses.append((answer, event)),
+                self.response_event.set(),
+            ),
+            speak=spoken.append,
+            speak_requested_provider=lambda: False,
+        )
+        self.coordinator.activate("guardian-session", 3)
+        self.assertTrue(self.coordinator.on_transcript(transcript()))
+        self.assertTrue(self.response_event.wait(1))
+        self.assertEqual(spoken, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
