@@ -168,7 +168,7 @@ class AlphaVoiceInputServiceHostTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(AlphaVoiceInputHostError, "bound Guardian session"):
             self.host._accept_transcript_line(json.dumps(event))
-        event["text"] = "Hola\\x00"
+        event["text"] = "Hola\x00"
         with self.assertRaisesRegex(AlphaVoiceInputHostError, "bound Guardian session"):
             self.host._accept_transcript_line(json.dumps(event))
 
