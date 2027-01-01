@@ -89,6 +89,20 @@ class GuardianUnixIPCServerTests(unittest.TestCase):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.server.close(); self.assertFalse(self.path.exists())
 
+    def test_configured_guardian_group_can_access_event_socket(self):
+        path = Path(self.tmp.name) / "guardian-group.sock"
+        server = GuardianUnixIPCServer(
+            path, self.server.adapter, expected_uid=os.getuid(),
+            allowed_gid=os.getegid(),
+        )
+        try:
+            server.bind()
+            info = path.stat()
+            self.assertEqual(info.st_gid, os.getegid())
+            self.assertEqual(info.st_mode & 0o777, 0o660)
+        finally:
+            server.close()
+
     def test_existing_path_never_replaced(self):
         self.server.close(); self.path.write_text("keep")
         with self.assertRaises(GuardianIPCError): self.server.bind()
