@@ -53,7 +53,7 @@ require("      - shellprocess@create-guardian-access-group\\n      - users" in s
 guardian_group = configs["create-guardian-access-group.conf"]
 require(guardian_group.get("dontChroot") is False, "Guardian access group provisioning runs inside the installed target")
 require(guardian_group.get("script") == ["/usr/sbin/groupadd --system --force alpha-guardian"], "Guardian access group provisioning is idempotent and uses Debian system-group allocation")
-require("alpha-guardian" in users.get("defaultGroups", []), "Calamares adds the selected desktop user to the dedicated Guardian access group")
+require("alpha-guardian" in configs["users.conf"].get("defaultGroups", []), "Calamares adds the selected desktop user to the dedicated Guardian access group")
 
 require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are in the execution sequence")
 require("      - luksbootkeyfile" in settings and "      - luksopenswaphookcfg" not in settings, "Debian LUKS path uses keyfile/initramfs-tools hooks, not mkinitcpio swap hook")
