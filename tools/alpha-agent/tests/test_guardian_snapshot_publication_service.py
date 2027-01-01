@@ -57,7 +57,7 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
             lambda: self.now,
         )
         self.service = GuardianSnapshotPublicationService.from_persistent_state(
-            self.adapter, self.path, self.sequence_path
+            self.adapter, self.path, self.sequence_path, expected_peer_uid=os.getuid()
         )
 
     def tearDown(self):
@@ -106,7 +106,7 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
             lambda: self.now,
         )
         restarted_service = GuardianSnapshotPublicationService.from_persistent_state(
-            restarted_adapter, self.path, self.sequence_path
+            restarted_adapter, self.path, self.sequence_path, expected_peer_uid=os.getuid()
         )
         restarted_service.publish_current()
 
