@@ -223,6 +223,12 @@ class GuardianSnapshotUnixQueryClient:
                     "generation"}
         if type(sequence) is not int or sequence < 0 or not isinstance(fields, dict) or set(fields) != required:
             raise GuardianSnapshotQueryError("snapshot query response schema is invalid")
+        boolean_fields = required - {"captured_monotonic_ms", "generation"}
+        if any(type(fields[name]) is not bool for name in boolean_fields):
+            raise GuardianSnapshotQueryError("snapshot query contains invalid capability types")
+        if any(type(fields[name]) is not int or fields[name] < 0
+               for name in ("captured_monotonic_ms", "generation")):
+            raise GuardianSnapshotQueryError("snapshot query contains invalid numeric fields")
         try:
             snapshot = GuardianVoiceSnapshot(**fields)
             if sequence == self._store.last_sequence:
@@ -252,8 +258,8 @@ class GuardianSnapshotUnixQueryClient:
         if not data or len(data) > cls.MAX_REPLY_BYTES:
             raise GuardianSnapshotQueryError("snapshot query reply is empty or oversized")
         try:
-            return json.loads(data.decode("utf-8"))
-        except (UnicodeError, json.JSONDecodeError) as exc:
+            return json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object)
+        except (UnicodeError, json.JSONDecodeError, ValueError) as exc:
             raise GuardianSnapshotQueryError("snapshot query reply is invalid JSON") from exc
 
 def _unique_object(pairs):
