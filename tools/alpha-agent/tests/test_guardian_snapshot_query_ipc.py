@@ -42,6 +42,38 @@ class GuardianSnapshotQueryIPCTests(unittest.TestCase):
         self.thread.join(timeout=1)
         self.temp.cleanup()
 
+    def test_peer_group_authorization_accepts_supplementary_transport_group(self):
+        import socket
+        import struct
+
+        class Peer:
+            def getsockopt(self, level, option, size):
+                self.asserted = (level, option, size)
+                return struct.pack("2I", 1000, 991)
+
+        peer = Peer()
+        self.assertTrue(GuardianSnapshotUnixQueryServer._peer_has_allowed_group(
+            peer, primary_gid=1000, allowed_gid=991))
+
+    def test_peer_group_authorization_rejects_missing_or_unavailable_group(self):
+        import struct
+
+        class Peer:
+            def __init__(self, raw=None, fail=False):
+                self.raw, self.fail = raw, fail
+
+            def getsockopt(self, *_args):
+                if self.fail:
+                    raise OSError("peer groups unavailable")
+                return self.raw
+
+        self.assertFalse(GuardianSnapshotUnixQueryServer._peer_has_allowed_group(
+            Peer(struct.pack("2I", 1000, 1001)), primary_gid=1000, allowed_gid=991))
+        self.assertFalse(GuardianSnapshotUnixQueryServer._peer_has_allowed_group(
+            Peer(fail=True), primary_gid=1000, allowed_gid=991))
+        self.assertFalse(GuardianSnapshotUnixQueryServer._peer_has_allowed_group(
+            Peer(b"\\x01"), primary_gid=1000, allowed_gid=991))
+
     def test_authenticated_query_returns_fresh_snapshot(self):
         result = self.client()
         self.assertEqual(result, self.snapshot)
