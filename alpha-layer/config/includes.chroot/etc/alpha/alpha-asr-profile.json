@@ -1,0 +1,38 @@
+{
+  "profile_id": "alpha-asr-es-mx-streaming-v0.1",
+  "locale": "es-MX",
+  "model_language": "es",
+  "runtime": {
+    "engine": "sherpa-onnx",
+    "api": "OnlineRecognizer.from_transducer",
+    "provider": "cpu",
+    "num_threads": 2,
+    "sample_rate_hz": 16000,
+    "channels": 1,
+    "decoding_method": "greedy_search"
+  },
+  "model": {
+    "id": "sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06",
+    "repository": "csukuangfj/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06",
+    "files": [
+      "encoder.onnx",
+      "decoder.onnx",
+      "joiner.onnx",
+      "tokens.txt"
+    ],
+    "license": "CC-BY-SA-4.0",
+    "distribution": "optional-download-not-bundled",
+    "approximate_repository_size_mb": 156
+  },
+  "limits": {
+    "max_frame_ms": 200,
+    "max_utterance_ms": 30000,
+    "transcript_persistence": false
+  },
+  "status": "candidate-not-production-approved",
+  "notes": [
+    "Spanish model; es-MX accent accuracy has not been benchmarked.",
+    "Model weights have separate CC-BY-SA-4.0 terms; verify attribution and share-alike obligations before redistribution.",
+    "Do not bundle model weights in the installation ISO."
+  ]
+}
