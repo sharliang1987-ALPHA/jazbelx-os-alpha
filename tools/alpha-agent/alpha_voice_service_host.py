@@ -11,6 +11,7 @@ from guardian_event_adapter import GuardianEventAdapter
 from guardian_ipc_server import GuardianUnixIPCServer
 from guardian_tts_revocation import GuardianTTSRevocationRegistry
 from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
+from guardian_snapshot_socket_directory import provision_snapshot_socket_directory
 from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
 from voice_session_coordinator import VoiceSynthesisSession
 
@@ -32,7 +33,8 @@ class AlphaVoiceServiceHost:
                  on_playback_state: Callable[[str, VoicePlaybackState], None] | None = None,
                  join_timeout_seconds: float = 2.0,
                  snapshot_socket_path: str | Path | None = None,
-                 snapshot_store: GuardianVoiceSnapshotStore | None = None):
+                 snapshot_store: GuardianVoiceSnapshotStore | None = None,
+                 snapshot_access_group_name: str = "alpha-guardian"):
         if not isinstance(event_adapter, GuardianEventAdapter):
             raise TypeError("event_adapter must be a GuardianEventAdapter")
         if not isinstance(revocation_registry, GuardianTTSRevocationRegistry):
@@ -48,7 +50,10 @@ class AlphaVoiceServiceHost:
             raise TypeError("snapshot_store must be a GuardianVoiceSnapshotStore")
         self._socket_path = Path(socket_path)
         self._snapshot_socket_path = Path(snapshot_socket_path) if snapshot_socket_path is not None else None
+        if not isinstance(snapshot_access_group_name, str) or not snapshot_access_group_name:
+            raise ValueError("snapshot_access_group_name is required")
         self._snapshot_store = snapshot_store
+        self._snapshot_access_group_name = snapshot_access_group_name
         self._adapter, self._registry = event_adapter, revocation_registry
         self._expected_uid, self._allowed_gid = expected_uid, allowed_gid
         self._on_playback_state = on_playback_state
@@ -95,6 +100,13 @@ class AlphaVoiceServiceHost:
             try:
                 server.bind()
                 if self._snapshot_store is not None:
+                    if self._allowed_gid is not None:
+                        directory = provision_snapshot_socket_directory(
+                            self._snapshot_socket_path.parent.parent,
+                            group_name=self._snapshot_access_group_name,
+                        )
+                        if directory != self._snapshot_socket_path.parent:
+                            raise AlphaVoiceHostError("snapshot socket path does not match the provisioned desktop UID directory")
                     snapshot_server = GuardianSnapshotUnixIPCServer(
                         self._snapshot_socket_path, self._snapshot_store,
                         expected_uid=self._expected_uid, allowed_gid=self._allowed_gid)
