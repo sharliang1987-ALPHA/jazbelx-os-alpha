@@ -115,13 +115,12 @@ class GuardianSessionRequestClient:
     def _read_reply(cls, client: socket.socket) -> dict:
         data = bytearray()
         while len(data) <= cls.MAX_REPLY_BYTES:
-            chunk = client.recv(min(128, cls.MAX_REPLY_BYTES + 1 - len(data)))
+            chunk = client.recv(1)
             if not chunk:
                 break
-            newline = chunk.find(b"\n")
-            if newline >= 0:
-                data.extend(chunk[:newline])
-                if chunk[newline + 1:].strip():
+            if chunk == b"\\n":
+                trailing = client.recv(1)
+                if trailing:
                     raise GuardianSessionClientError("Guardian reply contains trailing data")
                 break
             data.extend(chunk)
@@ -132,3 +131,4 @@ class GuardianSessionRequestClient:
         except (UnicodeError, json.JSONDecodeError) as exc:
             raise GuardianSessionClientError("Guardian reply is invalid JSON") from exc
         return response
+
