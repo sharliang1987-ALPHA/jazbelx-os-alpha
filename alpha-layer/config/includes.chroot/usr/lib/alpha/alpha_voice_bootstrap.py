@@ -59,6 +59,37 @@ def resolve_guardian_service_identity(*, desktop_uid: int | None = None) -> tupl
     return guardian_uid, guardian_gid
 
 
+
+def resolve_voice_worker_identity(*, desktop_uid: int | None = None) -> tuple[int, int]:
+    """Resolve and validate the dedicated non-login alpha-voice identity."""
+    if desktop_uid is None:
+        desktop_uid = os.getuid()
+    if type(desktop_uid) is not int or desktop_uid < 0:
+        raise AlphaVoiceBootstrapError("UID de escritorio inválido.")
+    try:
+        group = grp.getgrnam("alpha-voice")
+        account = pwd.getpwnam("alpha-voice")
+    except KeyError as exc:
+        raise AlphaVoiceBootstrapError("No existe la identidad de servicio alpha-voice.") from exc
+    if (type(account.pw_uid) is not int or account.pw_uid < 1
+            or type(group.gr_gid) is not int or group.gr_gid < 1
+            or account.pw_uid == desktop_uid
+            or account.pw_gid != group.gr_gid
+            or account.pw_dir != "/nonexistent"
+            or account.pw_shell != "/usr/sbin/nologin"):
+        raise AlphaVoiceBootstrapError("La identidad alpha-voice no cumple el contrato de aislamiento.")
+    try:
+        privileged = {grp.getgrnam(name).gr_gid for name in ("audio", "alpha-guardian")}
+    except KeyError as exc:
+        raise AlphaVoiceBootstrapError("No se pudieron verificar los grupos privilegiados de audio.") from exc
+    if account.pw_gid in privileged:
+        raise AlphaVoiceBootstrapError("alpha-voice no puede usar un grupo privilegiado como grupo primario.")
+    for entry in grp.getgrall():
+        if entry.gr_gid in privileged and account.pw_name in entry.gr_mem:
+            raise AlphaVoiceBootstrapError("alpha-voice pertenece a un grupo privilegiado.")
+    return account.pw_uid, group.gr_gid
+
+
 def create_voice_runtime(config_path: str | Path = DEFAULT_CONFIG) -> AlphaVoiceRuntime:
     config = configparser.ConfigParser(interpolation=None)
     path = Path(config_path)
