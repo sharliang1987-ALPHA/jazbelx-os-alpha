@@ -74,6 +74,9 @@ jobs:
       - name: Run Guardian-gated PipeWire microphone capture tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_pipewire_audio_input_capture.py' -v
+      - name: Run trusted PipeWire client identity and Guardian authorization tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_pipewire_client_policy.py' -v
       - name: Run Guardian voice capability aggregator tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_voice_capability_aggregator.py' -v
