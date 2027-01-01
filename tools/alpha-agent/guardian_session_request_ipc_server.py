@@ -55,10 +55,11 @@ class GuardianSessionRequestUnixServer:
         if self._server is not None:
             raise GuardianSessionRequestIPCError("server is already bound")
         try:
-            parent = self.path.parent.stat()
+            parent = self.path.parent.lstat()
         except OSError as exc:
             raise GuardianSessionRequestIPCError("socket parent directory is unavailable") from exc
-        if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid()
+        if (stat.S_ISLNK(parent.st_mode) or not stat.S_ISDIR(parent.st_mode)
+                or parent.st_uid != os.geteuid()
                 or parent.st_gid != self.allowed_gid
                 or not (parent.st_mode & stat.S_IXGRP)
                 or parent.st_mode & (stat.S_IWGRP | 0o007)):
