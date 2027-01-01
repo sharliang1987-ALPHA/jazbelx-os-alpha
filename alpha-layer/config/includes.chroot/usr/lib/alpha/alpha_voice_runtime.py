@@ -19,7 +19,7 @@ class AlphaVoiceRuntime:
                  coordinator: VoiceSessionCoordinator,
                  output_pump_factory: Callable[[], AudioOutputPump],
                  provider_id: str, profile_id: str = "alpha-warm-mx-v1",
-                 max_response_chars: int = 4000):
+                 max_response_chars: int = 4000, session_authority=None):
         if not isinstance(host, AlphaVoiceServiceHost):
             raise TypeError("host must be an AlphaVoiceServiceHost")
         if not isinstance(coordinator, VoiceSessionCoordinator):
@@ -32,6 +32,13 @@ class AlphaVoiceRuntime:
             raise AlphaVoiceRuntimeError("host must have Guardian snapshot IPC configured") from exc
         if coordinator.snapshot_provider is not provider:
             raise AlphaVoiceRuntimeError("host and coordinator must share the exact Guardian snapshot provider")
+        if session_authority is not None and not all(
+            callable(getattr(session_authority, name, None))
+            for name in ("bind", "grant_consent", "revoke_consent")
+        ):
+            raise TypeError("session_authority must implement bind, grant_consent and revoke_consent")
+        self._session_authority = session_authority
+        self._consent_granted = False
         self._host, self._coordinator = host, coordinator
         self._pump_factory = output_pump_factory
         self._bridge = AlphaVoiceResponseBridge(
@@ -64,7 +71,59 @@ class AlphaVoiceRuntime:
             if self._started:
                 raise AlphaVoiceRuntimeError("voice runtime can only be started once")
             self._host.start()
+            try:
+                if self._session_authority is not None:
+                    self._session_authority.bind()
+            except Exception as exc:
+                self._host.close()
+                raise AlphaVoiceRuntimeError("Guardian could not bind this desktop session") from exc
             self._started = True
+
+    @property
+    def output_capable(self) -> bool:
+        """True only when Guardian reports fresh speaker and renderer permission."""
+        with self._lock:
+            if self._closed or not self._started:
+                return False
+            try:
+                snapshot = self._host.snapshot_provider()
+            except Exception:
+                return False
+            return bool(
+                snapshot.guardian_healthy
+                and snapshot.speaker_permission
+                and snapshot.speaker_available
+                and snapshot.renderer_permission
+                and snapshot.renderer_available
+            )
+
+    @property
+    def consent_active(self) -> bool:
+        with self._lock:
+            if not self._consent_granted:
+                return False
+            try:
+                return bool(self._host.snapshot_provider().user_consent)
+            except Exception:
+                return False
+
+    def grant_consent(self) -> None:
+        with self._lock:
+            if self._closed or not self._started or self._session_authority is None:
+                raise AlphaVoiceRuntimeError("Guardian session authority is unavailable")
+            if not self.output_capable:
+                raise AlphaVoiceRuntimeError("Guardian has not established speaker and renderer permissions")
+            self._session_authority.grant_consent(("speaker", "renderer"))
+            if not self.consent_active:
+                raise AlphaVoiceRuntimeError("Guardian did not confirm voice-output consent")
+            self._consent_granted = True
+
+    def revoke_consent(self) -> None:
+        with self._lock:
+            if self._session_authority is None or not self._consent_granted:
+                return
+            self._session_authority.revoke_consent()
+            self._consent_granted = False
 
     def speak(self, response_text: str, *, speak_requested: bool):
         with self._lock:
@@ -74,6 +133,8 @@ class AlphaVoiceRuntime:
                 raise AlphaVoiceRuntimeError("speech must be explicitly requested")
             if not speak_requested:
                 return None
+            if not self.consent_active:
+                raise AlphaVoiceRuntimeError("explicit Guardian voice-output consent is not active")
             session = None
             try:
                 session = self._bridge.on_agent_response(response_text, speak_requested=True)
@@ -112,6 +173,10 @@ class AlphaVoiceRuntime:
                 return
             self._closed = True
             sessions, self._sessions = tuple(self._sessions.values()), {}
+        try:
+            self.revoke_consent()
+        except Exception:
+            pass
         self._bridge.close()
         self._host.close()
         for session in sessions:
