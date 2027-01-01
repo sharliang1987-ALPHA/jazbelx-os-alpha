@@ -1,8 +1,9 @@
-"""Authenticated Unix-socket ingress for ALPHA desktop session requests.
+"""Authenticated Unix-socket ingress for ALPHA desktop session authority.
 
-This endpoint binds/revalidates a peer's active logind session only. It does
-not grant audio consent, publish voice authority, or accept caller-supplied
-PID, UID, session ID, permission, or consent fields.
+This endpoint binds/revalidates the kernel-authenticated peer's logind session
+and records/revokes explicit resource consent for that bound session. It does
+not grant OS permissions, publish voice snapshots, or accept caller-supplied
+PID, UID, session ID, or permission evidence.
 """
 from __future__ import annotations
 
@@ -158,10 +159,20 @@ class GuardianSessionRequestUnixServer:
                     if self._active_peer != peer:
                         self._reply(connection, False, "peer_not_bound")
                         return
+                    current = self.coordinator.revalidate_peer(pid, uid)
+                    if current.session_id is None:
+                        self._active_peer = None
+                        self._reply(connection, False, "peer_session_lost")
+                        return
                     snapshot = self.coordinator.grant_consent(request["resources"])
                 elif operation == "revoke_consent":
                     if self._active_peer != peer:
                         self._reply(connection, False, "peer_not_bound")
+                        return
+                    current = self.coordinator.revalidate_peer(pid, uid)
+                    if current.session_id is None:
+                        self._active_peer = None
+                        self._reply(connection, False, "peer_session_lost")
                         return
                     snapshot = self.coordinator.revoke_consent()
                 else:
