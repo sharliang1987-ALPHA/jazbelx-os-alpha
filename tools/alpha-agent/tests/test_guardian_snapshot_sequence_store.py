@@ -76,6 +76,15 @@ class FileGuardianSequenceProviderTests(unittest.TestCase):
         with self.assertRaises(GuardianSequenceStoreError):
             self.provider()
 
+    def test_state_directory_symlink_is_rejected(self):
+        real_directory = Path(self.temp.name) / "real"
+        real_directory.mkdir(mode=0o700)
+        alias = Path(self.temp.name) / "alias"
+        alias.symlink_to(real_directory, target_is_directory=True)
+        provider = FileGuardianSequenceProvider(alias / "sequence.json")
+        with self.assertRaises(GuardianSequenceStoreError):
+            provider()
+
     def test_insecure_state_directory_is_rejected(self):
         os.chmod(self.temp.name, 0o777)
         with self.assertRaises(GuardianSequenceStoreError):
