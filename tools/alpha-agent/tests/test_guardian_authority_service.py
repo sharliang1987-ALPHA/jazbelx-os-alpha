@@ -3,6 +3,7 @@ import os
 import socket
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from guardian_authority_service import (
     GuardianAuthorityService,
@@ -89,6 +90,27 @@ class GuardianAuthorityServiceTests(unittest.TestCase):
         self.assertEqual(
             service.lifecycle_snapshot.state, GuardianLifecycleState.FAILED
         )
+
+    def test_ipc_thread_failure_during_startup_fails_closed(self):
+        class BrokenServer:
+            active_peer = None
+            def __init__(self, *_args, **_kwargs):
+                self.closed = False
+            def bind(self):
+                return None
+            def serve_forever(self):
+                raise RuntimeError('simulated accept failure')
+            def close(self):
+                self.closed = True
+            def clear_active_peer(self, *_args):
+                return None
+
+        service = self.make_service()
+        with patch('guardian_authority_service.GuardianSessionRequestUnixServer', BrokenServer):
+            with self.assertRaises(GuardianAuthorityServiceError):
+                service.start()
+        self.assertEqual(service.state, GuardianAuthorityServiceState.FAILED)
+        self.assertEqual(service.lifecycle_snapshot.state, GuardianLifecycleState.FAILED)
 
     def test_service_cannot_be_started_twice(self):
         service = self.make_service()
