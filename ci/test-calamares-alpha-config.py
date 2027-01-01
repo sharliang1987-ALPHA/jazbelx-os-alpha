@@ -50,7 +50,7 @@ require(partition_data.get("enableLuksAutomatedPartitioning") is True, "automate
 require(partition_data.get("lvm", {}).get("enable") is False, "LVM remains disabled until separately validated")
 require("      - partition\n      - users\n      - summary" in settings, "disk and account choices are reviewed before summary")
 
-require("      - shellprocess@create-guardian-access-group\n      - users" in settings, "Guardian access group is created before Calamares creates the selected desktop user")
+require("      - shellprocess@create-guardian-access-group\n      - shellprocess@create-voice-transport-group\n      - users" in settings, "Guardian and PCM transport groups are created before Calamares creates the selected desktop user")
 guardian_group = configs["create-guardian-access-group.conf"]
 require(guardian_group.get("dontChroot") is False, "Guardian access group provisioning runs inside the installed target")
 require(guardian_group.get("script") == ["/usr/sbin/groupadd --system --force alpha-guardian"], "Guardian access group provisioning is idempotent and uses Debian system-group allocation")
