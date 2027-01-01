@@ -352,3 +352,23 @@ microphone worker is started by that runtime today. It establishes the
 validated identity-resolution primitive only. A later launcher must consume
 the returned UID/GID and ensure the capture subprocess actually runs with
 those credentials before enabling capture.
+
+### 18. Guardian PCM transport framing (codec and receiver validation)
+
+A bounded PCM frame protocol is now available in
+`guardian_pcm_transport_protocol.py` and staged in the desktop image. Each
+frame carries a session identifier, Guardian generation, strictly increasing
+sequence number, monotonic capture timestamp, PCM sample rate, channel count,
+encoding marker, and a bounded payload (maximum 64 KiB). The decoder rejects
+duplicate JSON keys, unknown/missing fields, malformed lengths, unaligned
+16-bit PCM, and trailing bytes. The receiver validator binds a stream to one
+session and generation and rejects replay, stale frames, and timestamps beyond
+the configured future-skew tolerance.
+
+This is only a framing/validation primitive. It does not create an AF_UNIX
+socket, authenticate peer credentials, acquire PipeWire, launch the
+`alpha-voice` process, or deliver microphone samples. The future broker must
+authenticate its client with kernel peer credentials before decoding frames,
+re-check Guardian authorization for each bounded read, and terminate the
+stream on revocation or generation change. No microphone capture is enabled
+by this change.
