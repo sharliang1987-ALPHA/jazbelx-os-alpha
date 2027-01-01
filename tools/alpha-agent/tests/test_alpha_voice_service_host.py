@@ -263,5 +263,62 @@ class AlphaVoiceServiceHostTests(unittest.TestCase):
             )
 
 
+    def test_host_exposes_read_only_snapshot_query_to_alpha_voice_identity(self):
+        from unittest.mock import patch
+        from guardian_snapshot_query_ipc import GuardianSnapshotUnixQueryClient
+
+        base = Path(self.temp.name) / "worker-runtime"
+        base.mkdir(mode=0o700)
+        worker_dir = base / str(os.getuid())
+        worker_dir.mkdir(mode=0o710)
+        os.chown(worker_dir, os.getuid(), os.getgid())
+        os.chmod(worker_dir, 0o710)
+        query_path = worker_dir / "guardian-snapshot.sock"
+        store = GuardianVoiceSnapshotStore(
+            expected_uid=os.getuid(), clock_ms=lambda: self.now, max_age_ms=1000)
+        host = AlphaVoiceServiceHost(
+            socket_path=Path(self.temp.name) / "query-events.sock",
+            snapshot_socket_path=Path(self.temp.name) / "query-ingress.sock",
+            snapshot_store=store,
+            event_adapter=self.adapter,
+            revocation_registry=self.registry,
+            expected_uid=os.getuid(),
+            worker_snapshot_socket_path=query_path,
+            worker_snapshot_expected_uid=os.getuid(),
+            worker_snapshot_allowed_gid=os.getgid(),
+        )
+        try:
+            with patch("alpha_voice_service_host.provision_snapshot_socket_directory",
+                       return_value=worker_dir):
+                host.start()
+            self.assertTrue(query_path.exists())
+            ingress = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            ingress.settimeout(2)
+            ingress.connect(str(host._snapshot_socket_path))
+            payload = {
+                "protocol": "alpha.guardian.voice-snapshot.v1", "sequence": 1,
+                "snapshot": {
+                    "guardian_healthy": True, "user_consent": True,
+                    "microphone_permission": True, "microphone_available": True,
+                    "speaker_permission": True, "speaker_available": True,
+                    "renderer_permission": True, "renderer_available": True,
+                    "captured_monotonic_ms": self.now, "generation": 7,
+                },
+            }
+            ingress.sendall(json.dumps(payload).encode() + b"\\n")
+            self.assertTrue(json.loads(ingress.recv(1024))["ok"])
+            ingress.close()
+            query = GuardianSnapshotUnixQueryClient(
+                query_path, expected_peer_uid=os.getuid(),
+                clock_ms=lambda: self.now, max_age_ms=1000)
+            snapshot = query()
+            self.assertEqual(snapshot.generation, 7)
+            self.assertTrue(snapshot.microphone_permission)
+            self.assertEqual(query(), snapshot)
+        finally:
+            host.close()
+        self.assertFalse(query_path.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
