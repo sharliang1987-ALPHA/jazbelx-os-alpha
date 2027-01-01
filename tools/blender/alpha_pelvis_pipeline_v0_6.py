@@ -64,7 +64,7 @@ def main():
     if not hasattr(bpy.ops.object,"quadriflow_remesh"): raise RuntimeError("QuadriFlow operator unavailable")
     result=bpy.ops.object.quadriflow_remesh(target_faces=a.target_faces,
         use_mesh_symmetry=not a.no_symmetry,use_preserve_sharp=False,
-        use_preserve_boundary=a.preserve_boundary,smooth_normals=True,mode="FACES",seed=a.seed)
+        use_preserve_boundary=a.preserve_boundary,smooth_normals=True,seed=a.seed)
     if "FINISHED" not in result: raise RuntimeError("QuadriFlow result: "+str(result))
     obj=bpy.context.view_layer.objects.active
     if not obj or obj.type!="MESH": raise RuntimeError("No remeshed mesh")
