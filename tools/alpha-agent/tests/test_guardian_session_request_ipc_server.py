@@ -85,6 +85,7 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
         self.assertTrue(response["ok"])
         self.assertEqual(response["session_id"], "session-a")
         self.assertEqual(response["state"], "session_bound")
+        self.assertEqual(self.server.active_peer, (os.getpid(), os.getuid()))
 
     def test_rejects_caller_supplied_pid_uid_or_session(self):
         for extra in ({"pid": os.getpid()}, {"uid": os.getuid()}, {"session_id": "forged"}):
