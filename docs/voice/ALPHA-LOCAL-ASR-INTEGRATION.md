@@ -66,3 +66,9 @@ The desktop PCM broker and the isolated ASR worker are separate processes with d
 The sysusers configuration now adds `alpha-voice` to that transport group and CI checks the exact membership. The worker still rejects `audio` and `alpha-guardian` supplementary groups. The desktop capture process is independently gated by the authenticated Guardian snapshot and must not infer OS permission from PipeWire device visibility.
 
 This corrects the prior contradictory identity assumption. It does not yet compose a production desktop PCM broker host, launch the ASR worker under systemd, or connect transcription callbacks to the desktop app.
+
+## Explicit-consent input session coordinator
+
+`alpha_voice_input_service_host.py` composes the existing Guardian session request client, authenticated PCM listener/broker, and isolated ASR worker launcher. Binding a desktop session does not open PipeWire or launch ASR. The input host requires an explicit `grant_listen_consent()` call, confirms Guardian's microphone consent in a fresh snapshot, revalidates the same session ID and generation, authorizes `VoiceAction.LISTEN`, binds the secured PCM listener, and only then invokes the worker-launch adapter. Transcript JSONL is validated against the bound session ID and generation before it reaches the application callback. Revocation closes the broker/listener and terminates the worker.
+
+The launcher is deliberately an injected platform adapter. This repository still needs a privileged, policy-controlled systemd/Guardian launcher that starts the process as `alpha-voice` with only `alpha-voice-transport`; a desktop process must not impersonate that account or use an unsafe setuid subprocess workaround. The desktop app also still needs to construct this host and route accepted transcript events into its conversation controller. Thus the coordinator is implemented and unit-tested, but end-to-end desktop microphone interaction is not yet enabled.
