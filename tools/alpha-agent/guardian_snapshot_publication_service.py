@@ -30,6 +30,7 @@ class GuardianSnapshotPublicationService:
         socket_path: str | Path,
         sequence_state_path: str | Path,
         *,
+        expected_peer_uid: int | None = None,
         timeout_seconds: float = GuardianSnapshotUnixPublisher.TIMEOUT_SECONDS,
     ) -> "GuardianSnapshotPublicationService":
         """Assemble a publisher with a durable sequence store.
@@ -41,6 +42,7 @@ class GuardianSnapshotPublicationService:
         publisher = GuardianSnapshotUnixPublisher(
             socket_path,
             sequence_provider,
+            expected_peer_uid=expected_peer_uid,
             timeout_seconds=timeout_seconds,
         )
         return cls(adapter, publisher)
