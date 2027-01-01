@@ -61,7 +61,7 @@ class PipeWireAudioInputCaptureTests(unittest.TestCase):
         def factory(command, **kwargs):
             self.command = command
             self.kwargs = kwargs
-            process = FakeProcess(b"\\x01\\x00" * 32)
+            process = FakeProcess(b"\x01\x00" * 32)
             self.processes.append(process)
             return process
         self.factory = factory
@@ -86,7 +86,7 @@ class PipeWireAudioInputCaptureTests(unittest.TestCase):
             ],
         )
         payload = capture.read_chunk(timeout_seconds=1)
-        self.assertEqual(payload, b"\\x01\\x00" * 32)
+        self.assertEqual(payload, b"\x01\x00" * 32)
         self.assertEqual(capture.total_bytes, 64)
         self.assertTrue(capture.stop())
         self.assertFalse(capture.active)
