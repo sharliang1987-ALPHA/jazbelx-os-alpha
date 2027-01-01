@@ -48,10 +48,17 @@ class GuardianUnixIPCServer:
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             server.bind(str(self.path))
-            os.chmod(self.path, 0o600)
+            if self.allowed_gid is not None:
+                os.chown(self.path, -1, self.allowed_gid)
+                os.chmod(self.path, 0o660)
+            else:
+                os.chmod(self.path, 0o600)
             info = self.path.lstat()
-            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid():
-                raise GuardianIPCError("bound socket ownership or type is invalid")
+            expected_mode = 0o660 if self.allowed_gid is not None else 0o600
+            if (not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid()
+                    or (self.allowed_gid is not None and info.st_gid != self.allowed_gid)
+                    or stat.S_IMODE(info.st_mode) != expected_mode):
+                raise GuardianIPCError("bound socket ownership, group, mode or type is invalid")
             self._socket_identity = (info.st_dev, info.st_ino)
             server.listen(8)
             server.settimeout(0.25)
