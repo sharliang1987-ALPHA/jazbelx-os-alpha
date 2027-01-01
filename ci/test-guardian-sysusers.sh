@@ -36,7 +36,7 @@ grep -Eq '^alpha-voice:[^:]*:[0-9]+:[0-9]+:ALPHA voice capture worker:/nonexiste
 grep -Eq '^alpha-voice:[^:]*:[0-9]+: "$ROOT/etc/group"
 
 # The capture identity must not inherit desktop audio or Guardian authority.
-if id -G --root "$ROOT" alpha-voice 2>/dev/null | grep -Eq '(^| )(audio|alpha-guardian)( |$)'; then
+if grep -Eq '^(audio|alpha-guardian):[^:]*:[0-9]+:([^,]*,)?alpha-voice(,|$)' "$ROOT/etc/group"; then
   echo "[FAIL] alpha-voice unexpectedly belongs to a privileged desktop group." >&2
   exit 1
 fi
