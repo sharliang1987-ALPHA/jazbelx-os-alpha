@@ -99,7 +99,7 @@ class LogindPeerSessionResolver:
         if len(uid_fields) < 3:
             raise GuardianSessionResolutionError("malformed peer UID record")
         try:
-            effective_uid = int(uid_fields[2])
+            effective_uid = int(uid_fields[1])
         except ValueError as exc:
             raise GuardianSessionResolutionError("invalid peer effective UID") from exc
         return effective_uid, start_time
