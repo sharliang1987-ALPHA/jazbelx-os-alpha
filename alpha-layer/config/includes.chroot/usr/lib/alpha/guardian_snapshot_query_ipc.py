@@ -125,7 +125,7 @@ class GuardianSnapshotUnixQueryServer:
             chunk = connection.recv(min(128, self.MAX_REQUEST_BYTES + 1 - len(data)))
             if not chunk:
                 break
-            newline = chunk.find(b"\\n")
+            newline = chunk.find(b"\n")
             if newline >= 0:
                 data.extend(chunk[:newline])
                 if chunk[newline + 1:].strip():
@@ -135,15 +135,15 @@ class GuardianSnapshotUnixQueryServer:
         if not data or len(data) > self.MAX_REQUEST_BYTES:
             raise GuardianSnapshotQueryError("query request is empty or oversized")
         try:
-            payload = json.loads(data.decode("utf-8"))
-        except (UnicodeError, json.JSONDecodeError) as exc:
+            payload = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object)
+        except (UnicodeError, json.JSONDecodeError, ValueError) as exc:
             raise GuardianSnapshotQueryError("query request is invalid JSON") from exc
         return payload
 
     @classmethod
     def _reply(cls, connection, payload):
         try:
-            raw = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\\n"
+            raw = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\n"
             if len(raw) <= cls.MAX_REPLY_BYTES:
                 connection.sendall(raw)
         except (OSError, ValueError):
@@ -203,7 +203,7 @@ class GuardianSnapshotUnixQueryClient:
             if pid <= 0 or uid != self._expected_uid or gid < 0:
                 raise GuardianSnapshotQueryError("snapshot query server identity denied")
             request = json.dumps({"protocol": self.PROTOCOL, "operation": "get_snapshot"},
-                                 separators=(",", ":")).encode("utf-8") + b"\\n"
+                                 separators=(",", ":")).encode("utf-8") + b"\n"
             client.sendall(request)
             payload = self._read_reply(client)
         except GuardianSnapshotQueryError:
@@ -242,7 +242,7 @@ class GuardianSnapshotUnixQueryClient:
             chunk = client.recv(min(512, cls.MAX_REPLY_BYTES + 1 - len(data)))
             if not chunk:
                 break
-            newline = chunk.find(b"\\n")
+            newline = chunk.find(b"\n")
             if newline >= 0:
                 data.extend(chunk[:newline])
                 if chunk[newline + 1:].strip():
@@ -255,3 +255,11 @@ class GuardianSnapshotUnixQueryClient:
             return json.loads(data.decode("utf-8"))
         except (UnicodeError, json.JSONDecodeError) as exc:
             raise GuardianSnapshotQueryError("snapshot query reply is invalid JSON") from exc
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
