@@ -77,7 +77,7 @@ cleaned_menu = cleanup_module.remove_installer_menu_item(sample_menu)
 ET.fromstring(cleaned_menu)
 require('Instalar ALPHA OS' not in cleaned_menu and 'Keep' in cleaned_menu, "post-install cleanup removes only the installer menu item and preserves valid XML")
 
-require(settings_data.get("instances", [{}])[0].get("config") == "remove-live-autologin.conf", "cleanup instance selects its module config")
+require(instances.get("remove-live-autologin", {}).get("config") == "remove-live-autologin.conf", "cleanup instance selects its module config")
 require(configs["remove-live-autologin.conf"].get("dontChroot") is False, "cleanup runs inside target chroot")
 require("/etc/lightdm/lightdm.conf.d/90-alpha-diagnostics.conf" in str(configs["remove-live-autologin.conf"].get("script")), "cleanup removes the exact Live-only LightDM override")
 users = configs["users.conf"]
