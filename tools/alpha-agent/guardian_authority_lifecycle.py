@@ -71,6 +71,8 @@ class GuardianAuthorityLifecycle:
         session_id: str | None = None,
         consent_resources: Iterable[str] = (),
     ) -> GuardianLifecycleSnapshot:
+        if self._generation >= (2**63 - 1):
+            raise GuardianLifecycleError("lifecycle generation space exhausted")
         self._state = state
         self._reason = reason
         self._session_id = session_id
