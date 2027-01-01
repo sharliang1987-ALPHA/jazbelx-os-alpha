@@ -92,6 +92,9 @@ jobs:
       - name: Run authenticated Guardian snapshot IPC tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_snapshot_ipc_server.py' -v
+      - name: Run secure Guardian snapshot socket directory tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_snapshot_socket_directory.py' -v
       - name: Run Guardian durable sequence store tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_snapshot_sequence_store.py' -v
