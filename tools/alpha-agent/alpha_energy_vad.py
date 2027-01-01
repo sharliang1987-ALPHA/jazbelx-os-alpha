@@ -189,7 +189,7 @@ class AlphaEnergyVAD:
 
         self._pre_roll.append((frame, duration))
         self._pre_roll_duration_ms += duration
-        while self._pre_roll and self._pre_roll_duration_ms > self.pre_roll_ms:
+        while len(self._pre_roll) > 1 and self._pre_roll_duration_ms > self.pre_roll_ms:
             _old, old_duration = self._pre_roll.popleft()
             self._pre_roll_duration_ms -= old_duration
         if level >= self.start_rms:
