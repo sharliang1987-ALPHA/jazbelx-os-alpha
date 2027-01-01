@@ -1,0 +1,214 @@
+"""Authenticated Unix-socket ingress for ALPHA desktop session requests.
+
+This endpoint binds/revalidates a peer's active logind session only. It does
+not grant audio consent, publish voice authority, or accept caller-supplied
+PID, UID, session ID, permission, or consent fields.
+"""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import stat
+import struct
+import threading
+from pathlib import Path
+
+from guardian_authority_lifecycle import GuardianLifecycleSnapshot
+from guardian_session_binding_coordinator import GuardianSessionBindingCoordinator
+
+
+class GuardianSessionRequestIPCError(RuntimeError):
+    pass
+
+
+class GuardianSessionRequestUnixServer:
+    MAX_MESSAGE_BYTES = 1024
+    READ_TIMEOUT_SECONDS = 1.0
+    PROTOCOL = "alpha.guardian.session-request.v1"
+
+    def __init__(
+        self,
+        socket_path: str | os.PathLike[str],
+        coordinator: GuardianSessionBindingCoordinator,
+        *,
+        expected_uid: int,
+        allowed_gid: int | None = None,
+    ) -> None:
+        if not isinstance(coordinator, GuardianSessionBindingCoordinator):
+            raise TypeError("coordinator must be a GuardianSessionBindingCoordinator")
+        if type(expected_uid) is not int or expected_uid < 0:
+            raise ValueError("expected_uid must be a non-negative integer")
+        if allowed_gid is not None and (type(allowed_gid) is not int or allowed_gid < 0):
+            raise ValueError("allowed_gid must be a non-negative integer")
+        self.path = Path(socket_path)
+        if not self.path.is_absolute() or len(os.fsencode(self.path)) >= 104:
+            raise ValueError("socket_path must be absolute and fit AF_UNIX limits")
+        self.coordinator = coordinator
+        self.expected_uid = expected_uid
+        self.allowed_gid = allowed_gid
+        self._server: socket.socket | None = None
+        self._stop = threading.Event()
+        self._socket_identity: tuple[int, int] | None = None
+
+    def bind(self) -> None:
+        if self._server is not None:
+            raise GuardianSessionRequestIPCError("server is already bound")
+        try:
+            parent = self.path.parent.stat()
+        except OSError as exc:
+            raise GuardianSessionRequestIPCError("socket parent directory is unavailable") from exc
+        if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid()
+                or parent.st_mode & 0o022):
+            raise GuardianSessionRequestIPCError(
+                "socket parent must be service-user-owned and not group/world writable"
+            )
+        if self.path.exists() or self.path.is_symlink():
+            raise GuardianSessionRequestIPCError("refusing to replace an existing socket path")
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            server.bind(str(self.path))
+            os.chmod(self.path, 0o600)
+            info = self.path.lstat()
+            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid():
+                raise GuardianSessionRequestIPCError("bound socket ownership or type is invalid")
+            self._socket_identity = (info.st_dev, info.st_ino)
+            server.listen(8)
+            server.settimeout(0.25)
+            self._server = server
+        except Exception:
+            server.close()
+            self._remove_owned_socket()
+            raise
+
+    def serve_forever(self) -> None:
+        if self._server is None:
+            raise GuardianSessionRequestIPCError("bind() must be called before serving")
+        while not self._stop.is_set():
+            try:
+                connection, _ = self._server.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                if self._stop.is_set():
+                    break
+                raise
+            with connection:
+                self._handle_connection(connection)
+
+    def close(self) -> None:
+        self._stop.set()
+        server, self._server = self._server, None
+        if server is not None:
+            server.close()
+        self._remove_owned_socket()
+
+    def _handle_connection(self, connection: socket.socket) -> None:
+        connection.settimeout(self.READ_TIMEOUT_SECONDS)
+        try:
+            pid, uid, gid = self._peer_credentials(connection)
+            if uid != self.expected_uid:
+                self._reply(connection, False, "peer_uid_denied")
+                return
+            if self.allowed_gid is not None and gid != self.allowed_gid:
+                self._reply(connection, False, "peer_gid_denied")
+                return
+            request = self._read_request(connection)
+            if request is None:
+                self._reply(connection, False, "invalid_request")
+                return
+            operation = request["operation"]
+            if operation == "bind":
+                snapshot = self.coordinator.bind_peer(pid, uid)
+            elif operation == "revalidate":
+                snapshot = self.coordinator.revalidate_peer(pid, uid)
+            else:
+                self._reply(connection, False, "unsupported_operation")
+                return
+            self._reply(connection, True, "accepted", snapshot)
+        except Exception:
+            # Never leak internal resolver, process, or policy details to clients.
+            self._reply(connection, False, "request_rejected")
+
+    @staticmethod
+    def _peer_credentials(connection: socket.socket) -> tuple[int, int, int]:
+        if not hasattr(socket, "SO_PEERCRED"):
+            raise GuardianSessionRequestIPCError("SO_PEERCRED is unavailable")
+        raw = connection.getsockopt(
+            socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")
+        )
+        pid, uid, gid = struct.unpack("3i", raw)
+        if pid <= 0 or uid < 0 or gid < 0:
+            raise GuardianSessionRequestIPCError("invalid kernel peer credentials")
+        return pid, uid, gid
+
+    @classmethod
+    def _read_request(cls, connection: socket.socket) -> dict[str, str] | None:
+        data = bytearray()
+        while len(data) <= cls.MAX_MESSAGE_BYTES:
+            chunk = connection.recv(min(256, cls.MAX_MESSAGE_BYTES + 1 - len(data)))
+            if not chunk:
+                break
+            newline = chunk.find(b"\n")
+            if newline >= 0:
+                data.extend(chunk[:newline])
+                if chunk[newline + 1:].strip():
+                    return None
+                break
+            data.extend(chunk)
+        if not data or len(data) > cls.MAX_MESSAGE_BYTES:
+            return None
+        try:
+            payload = json.loads(data.decode("utf-8"), object_pairs_hook=cls._unique_object)
+        except (UnicodeError, json.JSONDecodeError, ValueError):
+            return None
+        if (not isinstance(payload, dict) or set(payload) != {"protocol", "operation"}
+                or payload.get("protocol") != cls.PROTOCOL
+                or payload.get("operation") not in {"bind", "revalidate"}):
+            return None
+        return payload
+
+    @staticmethod
+    def _unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    @staticmethod
+    def _reply(
+        connection: socket.socket,
+        ok: bool,
+        code: str,
+        snapshot: GuardianLifecycleSnapshot | None = None,
+    ) -> None:
+        response: dict[str, object] = {"ok": ok, "code": code}
+        if snapshot is not None:
+            response["state"] = snapshot.state.value
+            response["session_id"] = snapshot.session_id
+            response["generation"] = snapshot.generation
+            response["reason"] = snapshot.reason
+        try:
+            connection.sendall(json.dumps(response, separators=(",", ":")).encode() + b"\n")
+        except OSError:
+            pass
+
+    def _remove_owned_socket(self) -> None:
+        identity, self._socket_identity = self._socket_identity, None
+        if identity is None:
+            return
+        try:
+            info = self.path.lstat()
+            if stat.S_ISSOCK(info.st_mode) and (info.st_dev, info.st_ino) == identity:
+                self.path.unlink()
+        except FileNotFoundError:
+            pass
+
+    def __enter__(self):
+        self.bind()
+        return self
+
+    def __exit__(self, *_args):
+        self.close()
