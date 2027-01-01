@@ -420,3 +420,25 @@ launcher that supplies the connected descriptor, actual OS microphone
 permission evidence, and a real PipeWire hardware test. The current Guardian
 service intentionally reports microphone permission/availability as false,
 so the broker cannot start a real capture session on the present system.
+
+### 21. Desktop PCM broker socket listener
+
+A separate AF_UNIX listener primitive is now implemented in
+`guardian_pcm_unix_listener.py`. It binds only beneath an existing
+desktop-owned runtime directory whose group and mode are explicitly verified
+(owner = current desktop UID, group = configured transport GID, mode = 0710).
+The socket is created with exact owner/group and mode 0660, refuses to replace
+an existing path, and removes only a socket it still owns. It supports bounded
+accept timeouts and is staged in the desktop image with dedicated tests.
+
+This listener is deliberately not activated or connected to the app yet. The
+current `alpha-guardian` group is also used for Guardian authority IPC, so it
+must not be reused as the PCM worker's transport group without a separate
+security review: adding `alpha-voice` to that group could broaden access to
+Guardian control sockets. Before enabling the listener, installer provisioning
+must create a dedicated transport-only group containing the selected desktop
+account and the `alpha-voice` worker, while keeping the Guardian authority
+group separate. The desktop broker must also obtain a fresh Guardian snapshot
+and use the existing SO_PEERCRED UID check on every accepted worker connection.
+
+No worker service or microphone capture is enabled by this change.
