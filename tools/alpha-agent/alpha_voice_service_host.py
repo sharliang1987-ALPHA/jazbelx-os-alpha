@@ -111,7 +111,8 @@ class AlphaVoiceServiceHost:
                 if self._snapshot_store is not None:
                     snapshot_server = GuardianSnapshotUnixIPCServer(
                         self._snapshot_socket_path, self._snapshot_store,
-                        expected_uid=self._expected_uid, allowed_gid=self._allowed_gid)
+                        expected_uid=self._expected_uid, allowed_gid=self._allowed_gid,
+                        on_snapshot=self._on_guardian_snapshot)
                     snapshot_server.bind()
             except Exception:
                 server.close()
@@ -139,6 +140,26 @@ class AlphaVoiceServiceHost:
                     snapshot_server.close()
                 self._state = AlphaVoiceHostState.FAILED
                 raise
+
+    def _on_guardian_snapshot(self, snapshot):
+        """Immediately interrupt output when Guardian withdraws a required capability."""
+        permitted = bool(
+            snapshot.guardian_healthy
+            and snapshot.user_consent
+            and snapshot.speaker_permission
+            and snapshot.speaker_available
+            and snapshot.renderer_permission
+            and snapshot.renderer_available
+        )
+        if permitted:
+            return
+        # Revoke model workers first, then stop any output pump that may be
+        # blocked in a device write. Both operations are fail-closed.
+        self._registry.revoke_all()
+        with self._lock:
+            controllers = tuple(self._controllers.values())
+        for controller in controllers:
+            controller.stop()
 
     def _serve(self):
         try:
