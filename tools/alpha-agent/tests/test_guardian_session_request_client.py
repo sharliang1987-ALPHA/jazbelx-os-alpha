@@ -41,6 +41,7 @@ class FakeGuardianSocket:
 
     def close(self):
         self.server.close()
+        Path(self.path).unlink(missing_ok=True)
         self.thread.join(timeout=1)
 
 
