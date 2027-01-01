@@ -11,7 +11,6 @@ from guardian_lifecycle_snapshot_adapter import (
 )
 from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
 from guardian_snapshot_publication_service import GuardianSnapshotPublicationService
-from guardian_snapshot_sequence_store import FileGuardianSequenceProvider
 from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
 from pipewire_capability_probe import (
     PipeWireCapabilityProbe,
@@ -34,9 +33,10 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.sequence_path = Path(self.temp.name) / "sequence.json"
         self.generation_path = Path(self.temp.name) / "generation.json"
-        # Reserve a fresh, durable generation floor once per daemon boot.
-        generation_floor = FileGuardianSequenceProvider(self.generation_path)() * (2**32)
-        self.lifecycle = GuardianAuthorityLifecycle(initial_generation=generation_floor)
+        # Production bootstrap path: reserve a durable epoch and start clean.
+        self.lifecycle = GuardianAuthorityLifecycle.from_persistent_generation_state(
+            str(self.generation_path)
+        )
         self.path = Path(self.temp.name) / "guardian.sock"
         self.store = GuardianVoiceSnapshotStore(
             expected_uid=os.getuid(),
@@ -96,8 +96,9 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
         self.service.publish_current()
         previous_generation = self.store.get_snapshot().generation
 
-        restarted_floor = FileGuardianSequenceProvider(self.generation_path)() * (2**32)
-        restarted_lifecycle = GuardianAuthorityLifecycle(initial_generation=restarted_floor)
+        restarted_lifecycle = GuardianAuthorityLifecycle.from_persistent_generation_state(
+            str(self.generation_path)
+        )
         restarted_adapter = GuardianLifecycleSnapshotAdapter(
             restarted_lifecycle,
             lambda _snapshot: GuardianOSPermissionEvidence(True, True, True),
