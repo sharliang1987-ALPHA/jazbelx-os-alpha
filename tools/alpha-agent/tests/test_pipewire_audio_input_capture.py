@@ -68,6 +68,8 @@ class PipeWireAudioInputCaptureTests(unittest.TestCase):
         self.factory = factory
 
     def make_capture(self, provider=None, **kwargs):
+        kwargs.setdefault("required_uid", 986)
+        kwargs.setdefault("required_gid", 986)
         return PipeWireAudioInputCapture(
             provider or (lambda: self.allowed),
             self.gate,
