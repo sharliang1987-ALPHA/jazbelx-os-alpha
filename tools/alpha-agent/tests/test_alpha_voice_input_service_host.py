@@ -21,13 +21,17 @@ class FakeListener:
 
 
 class FakeBroker:
-    def __init__(self, *args, **kwargs):
+    def __init__(self, listener, *args, **kwargs):
+        self.listener = listener
         self.stopped = threading.Event()
     def serve_once(self, **kwargs):
         self.stopped.wait(0.01)
         return 0
     def stop(self):
         self.stopped.set()
+    def close(self):
+        self.stop()
+        self.listener.close()
 
 
 class FakeWorker:
