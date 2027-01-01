@@ -14,6 +14,7 @@ from agent_runtime import AgentRuntime, AgentRuntimeError
 from memory_window import MemoryWindow
 from activity_log import record_event
 from alpha_voice_ui_controller import AlphaVoiceUiController
+from alpha_voice_bootstrap import create_voice_runtime
 
 
 def log_activity(message: str, severity: str = "info") -> None:
@@ -379,7 +380,7 @@ class AlphaAssistant:
 
 def main():
     root = tk.Tk()
-    AlphaAssistant(root)
+    AlphaAssistant(root, voice_runtime_factory=create_voice_runtime)
     root.mainloop()
 
 
