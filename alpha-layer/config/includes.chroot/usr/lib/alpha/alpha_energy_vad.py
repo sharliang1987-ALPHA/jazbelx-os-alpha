@@ -81,6 +81,14 @@ class AlphaEnergyVAD:
         return self._active
 
     @property
+    def speech_duration_ms(self) -> int:
+        return self._speech_duration_ms if self._active else 0
+
+    @property
+    def min_speech_duration_ms(self) -> int:
+        return self.min_speech_ms
+
+    @property
     def buffered_bytes(self) -> int:
         return sum(len(frame.payload) for frame, _duration, _level in self._pre_roll) + sum(
             len(part) for part in self._parts
