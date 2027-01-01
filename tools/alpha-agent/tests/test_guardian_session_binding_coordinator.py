@@ -32,6 +32,26 @@ def ready_lifecycle():
 
 
 class GuardianSessionBindingCoordinatorTests(unittest.TestCase):
+    def test_lifecycle_callback_observes_bind_consent_revoke_and_session_loss(self):
+        lifecycle = ready_lifecycle()
+        observed = []
+        coordinator = GuardianSessionBindingCoordinator(
+            lifecycle, FakeResolver(), on_snapshot=observed.append
+        )
+        coordinator.bind_peer(55, 1000)
+        coordinator.grant_consent({"microphone"})
+        coordinator.revoke_consent()
+        coordinator.session_lost()
+        self.assertEqual(
+            [item.state for item in observed],
+            [GuardianLifecycleState.SESSION_BOUND, GuardianLifecycleState.AUTHORIZED,
+             GuardianLifecycleState.SESSION_BOUND, GuardianLifecycleState.READY],
+        )
+        self.assertEqual(
+            [item.generation for item in observed],
+            sorted(item.generation for item in observed),
+        )
+
     def test_binds_only_resolved_session(self):
         lifecycle = ready_lifecycle()
         coordinator = GuardianSessionBindingCoordinator(lifecycle, FakeResolver())
