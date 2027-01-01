@@ -112,7 +112,7 @@ class FileGuardianSequenceProvider:
         payload = json.dumps(
             {"version": self.VERSION, "last_sequence": sequence},
             separators=(",", ":"), sort_keys=True,
-        ).encode("utf-8") + b"\\n"
+        ).encode("utf-8") + b"\n"
         temp = self.path.with_name(
             f".{self.path.name}.{os.getpid()}.{secrets.token_hex(8)}.tmp"
         )
