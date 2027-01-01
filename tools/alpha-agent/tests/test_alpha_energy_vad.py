@@ -57,6 +57,23 @@ class AlphaEnergyVADTests(unittest.TestCase):
         segment = vad.process(frame(1, 0))
         self.assertIsNone(segment)
 
+    def test_single_impulse_followed_by_silence_is_discarded(self):
+        vad = AlphaEnergyVAD(
+            start_rms=500, stop_rms=250, silence_duration_ms=120,
+            pre_roll_ms=0, min_speech_ms=100, max_utterance_ms=500,
+        )
+        self.assertIsNone(vad.process(frame(0, 900)))
+        segment = None
+        for sequence in range(1, 13):
+            segment = vad.process(frame(sequence, 0))
+        self.assertIsNone(segment)
+
+    def test_active_frames_include_preroll_for_pipeline(self):
+        vad = AlphaEnergyVAD(start_rms=500, stop_rms=250, pre_roll_ms=20)
+        vad.process(frame(0, 20))
+        vad.process(frame(1, 900))
+        self.assertEqual([item.sequence for item in vad.active_frames], [0, 1])
+
     def test_maximum_utterance_is_bounded(self):
         vad = AlphaEnergyVAD(
             start_rms=400, stop_rms=200, silence_duration_ms=1000,
