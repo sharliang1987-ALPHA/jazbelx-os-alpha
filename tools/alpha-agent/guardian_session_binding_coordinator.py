@@ -77,7 +77,7 @@ class GuardianSessionBindingCoordinator:
                     raise GuardianSessionResolutionError("resolver returned an invalid peer session")
             except GuardianSessionResolutionError:
                 self._end_bound_session()
-                return self._lifecycle.snapshot()
+                return self._notify(self._lifecycle.snapshot())
 
             current = self._lifecycle.snapshot()
             if current.session_id != session.session_id:
