@@ -27,13 +27,14 @@ class FakeResolver:
 class GuardianSessionRequestIPCServerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
+        os.chmod(self.temp.name, 0o750)
         self.path = self.temp.name + "/guardian-session.sock"
         lifecycle = GuardianAuthorityLifecycle()
         lifecycle.start()
         lifecycle.mark_ready()
         self.coordinator = GuardianSessionBindingCoordinator(lifecycle, FakeResolver())
         self.server = GuardianSessionRequestUnixServer(
-            self.path, self.coordinator, expected_uid=os.getuid()
+            self.path, self.coordinator, expected_uid=os.getuid(), allowed_gid=os.getgid()
         )
         self.server.bind()
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -56,6 +57,11 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
                     break
                 data.extend(chunk)
             return json.loads(bytes(data).split(b"\n", 1)[0])
+
+    def test_socket_is_group_accessible_only_to_configured_peer_group(self):
+        info = os.stat(self.path)
+        self.assertEqual(info.st_gid, os.getgid())
+        self.assertEqual(info.st_mode & 0o777, 0o660)
 
     def test_bind_uses_kernel_peer_credentials_and_returns_session(self):
         response = self.request({
