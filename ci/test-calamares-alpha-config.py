@@ -18,6 +18,7 @@ configs = {name: yaml.safe_load((MODULES / name).read_text(encoding="utf-8"))
                         "remove-live-autologin.conf", "remove-installer-from-target.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf", "enable-guardian-service.conf")}
 settings_data = yaml.safe_load(settings)
 partition_data = yaml.safe_load(partition)
+instances = {item["id"]: item for item in settings_data.get("instances", [])}
 
 def require(condition, message):
     if not condition:
