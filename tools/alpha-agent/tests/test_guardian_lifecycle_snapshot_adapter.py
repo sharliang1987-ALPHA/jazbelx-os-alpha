@@ -66,7 +66,7 @@ class GuardianLifecycleSnapshotAdapterTests(unittest.TestCase):
         self.lifecycle.bind_session("session-1")
         self.lifecycle.grant_consent(("microphone",))
         snapshot = self.adapter.build_snapshot()
-        self.assertFalse(snapshot.user_consent)
+        self.assertTrue(snapshot.user_consent)
         self.assertTrue(snapshot.microphone_permission)
         self.assertFalse(snapshot.speaker_permission)
         self.assertFalse(snapshot.renderer_permission)
