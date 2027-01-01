@@ -11,6 +11,15 @@ from alpha_voice_input_service_host import (
 from guardian_voice_gate import GuardianVoiceGate, GuardianVoiceSnapshot
 
 
+class FakeListener:
+    def __init__(self):
+        self.bound = False
+    def bind(self):
+        self.bound = True
+    def close(self):
+        self.bound = False
+
+
 class FakeBroker:
     def __init__(self, *args, **kwargs):
         self.stopped = threading.Event()
@@ -62,7 +71,7 @@ class AlphaVoiceInputServiceHostTests(unittest.TestCase):
             authority=self.authority,
             snapshot_provider=lambda: self.snapshot,
             gate=GuardianVoiceGate(clock_ms=lambda: self.now, max_snapshot_age_ms=500),
-            listener=object(), capture_factory=Mock(), expected_worker_uid=1200,
+            listener=FakeListener(), capture_factory=Mock(), expected_worker_uid=1200,
             pcm_socket="/run/alpha-pcm/1000/worker.sock",
             snapshot_socket="/run/alpha-voice-worker/1000/guardian-snapshot.sock",
             desktop_uid=1000, worker_uid=1200, transport_gid=1300,
@@ -95,6 +104,7 @@ class AlphaVoiceInputServiceHostTests(unittest.TestCase):
         self.host.grant_listen_consent()
         self.host.start_listening()
         self.assertEqual(self.host.state, AlphaVoiceInputHostState.LISTENING)
+        self.assertTrue(self.host._listener.bound)
         self.assertIn("--session-id", self.argv)
         self.assertEqual(self.argv[self.argv.index("--session-id") + 1], "session-1")
         self.assertEqual(self.argv[self.argv.index("--generation") + 1], "4")
