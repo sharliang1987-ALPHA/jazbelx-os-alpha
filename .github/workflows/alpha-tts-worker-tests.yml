@@ -41,6 +41,9 @@ jobs:
       - name: Run authenticated Guardian session request IPC tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_session_request_ipc_server.py' -v
+      - name: Run desktop Guardian session request client tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_session_request_client.py' -v
       - name: Run Guardian session liveness monitor tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_session_liveness_monitor.py' -v
