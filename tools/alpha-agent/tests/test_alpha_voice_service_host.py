@@ -224,6 +224,29 @@ class AlphaVoiceServiceHostTests(unittest.TestCase):
             self.assertTrue(response["ok"])
             self.assertTrue(host.snapshot_provider().user_consent)
             self.assertEqual(host.snapshot_provider().generation, 1)
+
+            worker = FakeWorker()
+            self.registry.register("snapshot-revocation-test", worker)
+            revoked_payload = {
+                "protocol": "alpha.guardian.voice-snapshot.v1",
+                "sequence": 2,
+                "snapshot": {
+                    "guardian_healthy": True, "user_consent": False,
+                    "microphone_permission": False, "microphone_available": False,
+                    "speaker_permission": False, "speaker_available": False,
+                    "renderer_permission": False, "renderer_available": False,
+                    "captured_monotonic_ms": self.now, "generation": 2,
+                },
+            }
+            client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            client.settimeout(2)
+            client.connect(str(snapshot_path))
+            client.sendall(json.dumps(revoked_payload).encode() + b"\\n")
+            revoked_response = json.loads(client.recv(1024))
+            client.close()
+            self.assertTrue(revoked_response["ok"])
+            self.assertTrue(worker.revoked)
+            self.assertEqual(self.registry.registered_sessions, ())
         finally:
             host.close()
         self.assertFalse(snapshot_path.exists())
