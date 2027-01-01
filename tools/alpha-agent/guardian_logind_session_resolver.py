@@ -72,7 +72,7 @@ class LogindPeerSessionResolver:
             raise GuardianSessionResolutionError("logind response is invalid or oversized")
         return output
 
-    def _process_identity(self, pid: int) -> tuple[int, int]:
+    def _process_identity(self, pid: int) -> tuple[int, int, str]:
         if type(pid) is not int or pid <= 0:
             raise GuardianSessionResolutionError("invalid peer PID")
         base = self._proc / str(pid)
@@ -102,7 +102,7 @@ class LogindPeerSessionResolver:
             effective_uid = int(uid_fields[1])
         except ValueError as exc:
             raise GuardianSessionResolutionError("invalid peer effective UID") from exc
-        return effective_uid, start_time
+        return effective_uid, start_time, cgroup
 
     def _session_properties(self, session_id: str) -> dict[str, str]:
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", session_id):
@@ -128,7 +128,7 @@ class LogindPeerSessionResolver:
     def resolve(self, peer_pid: int, peer_uid: int) -> GuardianLogindSession:
         if type(peer_uid) is not int or peer_uid < 0:
             raise GuardianSessionResolutionError("invalid peer UID")
-        effective_uid, start_before = self._process_identity(peer_pid)
+        effective_uid, start_before, cgroup_before = self._process_identity(peer_pid)
         if effective_uid != peer_uid:
             raise GuardianSessionResolutionError("kernel peer UID does not match process identity")
 
@@ -153,13 +153,8 @@ class LogindPeerSessionResolver:
                 continue
             if props["Type"] not in {"x11", "wayland", "tty"}:
                 continue
-            cgroup_path = self._proc / str(peer_pid) / "cgroup"
-            try:
-                cgroups = cgroup_path.read_text(encoding="utf-8")
-            except (OSError, UnicodeError) as exc:
-                raise GuardianSessionResolutionError("peer cgroup disappeared") from exc
             expected = f"/session-{session_id}.scope"
-            if not any(line.endswith(expected) for line in cgroups.splitlines()):
+            if not any(line.endswith(expected) for line in cgroup_before.splitlines()):
                 continue
             matches.append(GuardianLogindSession(
                 session_id=session_id,
@@ -171,8 +166,9 @@ class LogindPeerSessionResolver:
                 leader_pid=leader_pid,
             ))
 
-        effective_uid_after, start_after = self._process_identity(peer_pid)
-        if effective_uid_after != peer_uid or start_after != start_before:
+        effective_uid_after, start_after, cgroup_after = self._process_identity(peer_pid)
+        if (effective_uid_after != peer_uid or start_after != start_before
+                or cgroup_after != cgroup_before):
             raise GuardianSessionResolutionError("peer process identity changed during resolution")
         if len(matches) != 1:
             raise GuardianSessionResolutionError("peer does not belong to exactly one active local session")
