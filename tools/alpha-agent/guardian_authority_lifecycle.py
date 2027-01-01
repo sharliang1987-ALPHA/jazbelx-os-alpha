@@ -132,8 +132,16 @@ class GuardianAuthorityLifecycle:
             )
 
     def grant_consent(self, resources: Iterable[str]) -> GuardianLifecycleSnapshot:
+        """Explicitly grant or extend resource consent for the bound session.
+
+        Additional consent is additive while already authorized. Revocation
+        remains a separate all-resources operation and advances the generation.
+        """
         with self._lock:
-            if self._state is not GuardianLifecycleState.SESSION_BOUND:
+            if self._state not in {
+                GuardianLifecycleState.SESSION_BOUND,
+                GuardianLifecycleState.AUTHORIZED,
+            }:
                 raise GuardianLifecycleError("consent requires a bound session")
             if isinstance(resources, (str, bytes)):
                 raise GuardianLifecycleError("resources must be an iterable of resource names")
@@ -145,11 +153,14 @@ class GuardianAuthorityLifecycle:
                 raise GuardianLifecycleError("consent must name supported resources")
             if any(not isinstance(item, str) for item in selected):
                 raise GuardianLifecycleError("consent resource names must be strings")
+            combined = self._consent_resources | selected
+            if combined == self._consent_resources:
+                return self.snapshot()
             return self._move(
                 GuardianLifecycleState.AUTHORIZED,
                 "explicit_consent_recorded_in_model",
                 session_id=self._session_id,
-                consent_resources=selected,
+                consent_resources=combined,
             )
 
     def revoke_consent(self, reason: str = "consent_revoked") -> GuardianLifecycleSnapshot:
