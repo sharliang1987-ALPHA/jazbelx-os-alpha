@@ -69,14 +69,14 @@ class GuardianSessionIPCLivenessIntegrationTests(unittest.TestCase):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(2)
             client.connect(str(self.server.path))
-            client.sendall(json.dumps(payload).encode("utf-8") + b"\\n")
+            client.sendall(json.dumps(payload).encode("utf-8") + b"\n")
             data = bytearray()
-            while b"\\n" not in data:
+            while b"\n" not in data:
                 chunk = client.recv(1024)
                 if not chunk:
                     break
                 data.extend(chunk)
-            return json.loads(bytes(data).split(b"\\n", 1)[0])
+            return json.loads(bytes(data).split(b"\n", 1)[0])
 
     def test_monitor_revalidates_the_peer_published_by_ipc_server(self):
         response = self.request("bind")
