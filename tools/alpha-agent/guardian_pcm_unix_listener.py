@@ -1,8 +1,8 @@
 """Secure desktop-session AF_UNIX listener for the Guardian PCM broker.
 
 The desktop-session process owns the socket. The socket is group-accessible
-only to the configured Guardian group, whose membership must include the
-dedicated alpha-voice worker. The accepted peer is still authenticated by
+only to the configured alpha-voice-transport group. The worker's systemd
+unit must receive this group through SupplementaryGroups= before connecting. The accepted peer is still authenticated by
 GuardianPCMStreamBroker using SO_PEERCRED.
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ class GuardianPCMUnixListener:
                 or parent.st_gid != self.allowed_gid
                 or stat.S_IMODE(parent.st_mode) != 0o710):
             raise GuardianPCMListenerError(
-                "PCM socket parent must be desktop-owned, Guardian-group, mode 0710"
+                "PCM socket parent must be desktop-owned, transport-group, mode 0710"
             )
         if self.path.exists() or self.path.is_symlink():
             raise GuardianPCMListenerError("refusing to replace an existing PCM socket path")
