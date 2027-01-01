@@ -50,3 +50,11 @@ The query socket is owned by the desktop account, group-owned by `alpha-voice`, 
 The desktop bootstrap provisions the query endpoint only after resolving the dedicated `alpha-voice` UID/GID. The runtime root is provisioned by tmpfiles as root-owned sticky `01777`; no group-wide access to the Guardian publisher socket is granted.
 
 This closes the cross-process snapshot-read dependency for the ASR worker. It does not start the PCM listener, launch the ASR worker, grant microphone consent, or enable capture. Those remain explicit runtime actions and require the existing Guardian microphone permission and consent gates.
+
+## Isolated streaming ASR worker entry point
+
+`alpha_voice_asr_worker.py` is the process entry point for the dedicated non-login `alpha-voice` identity. It validates the effective UID, requires the `alpha-voice-transport` supplementary group, and rejects membership in the `audio` or `alpha-guardian` groups. It reads the versioned es-MX sherpa-onnx profile, requires transcript persistence to remain disabled, obtains Guardian snapshots through the read-only authenticated query socket, and consumes PCM only from the desktop broker socket. It does not open PipeWire devices or grant consent.
+
+The worker emits ephemeral transcript events as JSON Lines on stdout. The parent supervisor is responsible for collecting that stream and delivering recognized text into the ALPHA agent conversation pipeline. The model directory is an explicit runtime argument; model weights remain optional and are not bundled. The selected model is still a candidate: Mexican Spanish accuracy, resource use, and license redistribution obligations require separate validation before production approval.
+
+This entry point is implemented and covered by CI, but it is not yet launched by the desktop app. A desktop-session PCM broker host and a supervised worker launcher still need to be composed, with Guardian session ID/generation supplied only after a successful bind. No microphone capture starts merely because this executable exists.
