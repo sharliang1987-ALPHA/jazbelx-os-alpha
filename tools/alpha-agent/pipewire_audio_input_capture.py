@@ -65,6 +65,9 @@ class PipeWireAudioInputCapture:
         read_poll_seconds: float = 0.1,
         monotonic: Callable[[], float] = time.monotonic,
         process_factory: Callable[..., object] = subprocess.Popen,
+        required_uid: int | None = None,
+        required_gid: int | None = None,
+        forbidden_gids: tuple[int, ...] = (),
     ):
         if not callable(snapshot_provider):
             raise TypeError("snapshot_provider must be callable")
@@ -99,7 +102,17 @@ class PipeWireAudioInputCapture:
         self._max_duration = float(max_duration_seconds)
         self._poll = float(read_poll_seconds)
         self._clock = monotonic
+        if required_uid is not None and (type(required_uid) is not int or required_uid < 1):
+            raise ValueError("required_uid must be a positive system UID")
+        if required_gid is not None and (type(required_gid) is not int or required_gid < 1):
+            raise ValueError("required_gid must be a positive system GID")
+        if (not isinstance(forbidden_gids, tuple)
+                or any(type(gid) is not int or gid < 1 for gid in forbidden_gids)):
+            raise ValueError("forbidden_gids must be a tuple of positive system GIDs")
         self._process_factory = process_factory
+        self._required_uid = required_uid
+        self._required_gid = required_gid
+        self._forbidden_gids = frozenset(forbidden_gids)
         self._lock = threading.RLock()
         self._process = None
         self._starting = False
@@ -127,6 +140,23 @@ class PipeWireAudioInputCapture:
                 "Guardian denied or could not verify microphone capture"
             ) from exc
 
+    def _validate_process_identity(self) -> None:
+        """Refuse to start capture outside the explicitly isolated worker identity."""
+        if self._required_uid is None and self._required_gid is None and not self._forbidden_gids:
+            return
+        try:
+            effective_uid = os.geteuid()
+            effective_gid = os.getegid()
+            supplementary_groups = set(os.getgroups())
+        except OSError as exc:
+            raise AudioInputAuthorizationError("could not verify audio worker process identity") from exc
+        if self._required_uid is not None and effective_uid != self._required_uid:
+            raise AudioInputAuthorizationError("microphone worker is not running under alpha-voice UID")
+        if self._required_gid is not None and effective_gid != self._required_gid:
+            raise AudioInputAuthorizationError("microphone worker primary GID is not alpha-voice")
+        if supplementary_groups.intersection(self._forbidden_gids):
+            raise AudioInputAuthorizationError("microphone worker has a forbidden supplementary group")
+
     def start(self) -> None:
         with self._lock:
             if self._process is not None or self._closed or self._starting:
@@ -134,6 +164,7 @@ class PipeWireAudioInputCapture:
             self._starting = True
         process = None
         try:
+            self._validate_process_identity()
             self._authorize()
             if not shutil.which(self._executable):
                 raise AudioInputCaptureError("PipeWire pw-cat executable is unavailable")
