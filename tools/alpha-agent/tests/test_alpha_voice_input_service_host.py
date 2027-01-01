@@ -49,6 +49,12 @@ class FakeWorker:
         self.code = -9
 
 
+class FailingBroker(FakeBroker):
+    def serve_once(self, **kwargs):
+        time.sleep(0.02)
+        raise RuntimeError("simulated PCM broker failure")
+
+
 class AlphaVoiceInputServiceHostTests(unittest.TestCase):
     def setUp(self):
         self.now = 1000
@@ -127,6 +133,26 @@ class AlphaVoiceInputServiceHostTests(unittest.TestCase):
         bad = dict(good, generation=3)
         with self.assertRaisesRegex(AlphaVoiceInputHostError, "bound Guardian session"):
             self.host._accept_transcript_line(json.dumps(bad))
+
+    def test_broker_failure_closes_listener_and_revokes_consent(self):
+        self.host._broker_factory = FailingBroker
+        self.host.bind()
+        self.snapshot = GuardianVoiceSnapshot(
+            guardian_healthy=True, user_consent=True,
+            microphone_permission=True, microphone_available=True,
+            speaker_permission=True, speaker_available=True,
+            renderer_permission=True, renderer_available=True,
+            captured_monotonic_ms=self.now, generation=4,
+        )
+        self.host.grant_listen_consent()
+        self.host.start_listening()
+        deadline = time.monotonic() + 1.0
+        while self.host.state is AlphaVoiceInputHostState.LISTENING and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(self.host.state, AlphaVoiceInputHostState.FAILED)
+        self.assertFalse(self.host._listener.bound)
+        self.authority.revoke_consent.assert_called()
+        self.assertTrue(self.worker.terminated)
 
     def test_close_revokes_guardian_consent(self):
         self.host.bind()
