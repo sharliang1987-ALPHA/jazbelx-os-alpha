@@ -16,13 +16,11 @@ EXPECTED = {
 def analyze_boundary_graph(edges):
     """Return connected boundary components and whether each is a simple cycle."""
     adjacency = defaultdict(set)
-    normalized = []
     for a, b in edges:
         if a == b:
             raise ValueError("boundary edge cannot be a self-loop")
         adjacency[a].add(b)
         adjacency[b].add(a)
-        normalized.append((a, b))
     unseen = set(adjacency)
     components = []
     while unseen:
@@ -90,8 +88,8 @@ def inspect_scene():
     report = {
         "status": "READ_ONLY_PELVIS_BOUNDARY_INSPECTION",
         "objects": results,
-        "scaffold_objects_are_separate": True,
-        "integrated_bifurcation_patch_present": False,
+        "scaffold_objects_are_separate": len([name for name in EXPECTED if bpy.data.objects.get(name) is not None]) == len(EXPECTED),
+        "integrated_bifurcation_patch_present": bpy.data.objects.get("ALPHA_PelvisToThigh_BifurcationPatch_v0_1") is not None,
         "geometry_modified": False,
         "mesh_welded": False,
         "anatomy_verified": False,
