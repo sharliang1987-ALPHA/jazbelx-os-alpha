@@ -47,9 +47,10 @@ class AlphaVoiceInputPipeline:
             raise AlphaVoiceInputPipelineError("voice pipeline requires mono PCM16LE at 16000 Hz")
         identity = (frame.session_id, frame.generation)
         was_active = self._vad.active
+        same_active_context = was_active and self._asr_context == identity
         updates = []
         try:
-            if was_active and self._asr_context == identity:
+            if same_active_context:
                 partial = self._asr.accept_frame(frame)
             else:
                 partial = None
@@ -57,7 +58,7 @@ class AlphaVoiceInputPipeline:
                     self._asr.reset()
                     self._asr_context = None
             segment = self._vad.process(frame)
-            if not was_active and self._vad.active:
+            if self._vad.active and not same_active_context:
                 self._asr.reset()
                 self._asr_context = identity
                 partial = None
@@ -72,7 +73,8 @@ class AlphaVoiceInputPipeline:
                 self._asr_context = None
                 return tuple(updates)
             if self._vad.active and self._asr_context == identity:
-                if self._vad.speech_duration_ms >= self._vad.min_speech_duration_ms:
+                if (self._vad.last_frame_speech
+                        and self._vad.speech_duration_ms >= self._vad.min_speech_duration_ms):
                     self._publish(partial, updates)
             elif not self._vad.active and self._asr_context is not None:
                 self._asr.reset()
