@@ -97,7 +97,8 @@ class GuardianSnapshotUnixQueryServer:
                 raise GuardianSnapshotQueryError("SO_PEERCRED is unavailable")
             raw = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
             pid, uid, gid = struct.unpack("3i", raw)
-            if pid <= 0 or uid != self.expected_uid or gid != self.allowed_gid:
+            if (pid <= 0 or uid != self.expected_uid
+                    or not self._peer_has_allowed_group(connection, gid, self.allowed_gid)):
                 self._reply(connection, {"ok": False, "code": "peer_denied"})
                 return
             request = self._read_request(connection)
@@ -118,6 +119,24 @@ class GuardianSnapshotUnixQueryServer:
         except (OSError, ValueError, TypeError, GuardianSnapshotProviderError,
                 GuardianSnapshotQueryError):
             self._reply(connection, {"ok": False, "code": "snapshot_unavailable"})
+
+    @staticmethod
+    def _peer_has_allowed_group(connection, primary_gid, allowed_gid):
+        """Authorize primary or kernel-reported supplementary transport membership."""
+        if primary_gid == allowed_gid:
+            return True
+        option = getattr(socket, "SO_PEERGROUPS", 59)
+        try:
+            raw = connection.getsockopt(socket.SOL_SOCKET, option, 4 * 65536)
+        except OSError:
+            return False
+        if not raw or len(raw) % 4:
+            return False
+        try:
+            groups = struct.unpack(f"{len(raw) // 4}I", raw)
+        except struct.error:
+            return False
+        return allowed_gid in groups
 
     def _read_request(self, connection):
         data = bytearray()
