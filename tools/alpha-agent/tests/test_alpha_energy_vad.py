@@ -21,7 +21,7 @@ def frame(sequence, amplitude, *, timestamp=None, session="s1", generation=1,
 class AlphaEnergyVADTests(unittest.TestCase):
     def test_detects_speech_with_preroll_and_silence_hangover(self):
         vad = AlphaEnergyVAD(
-            start_rms=500, stop_rms=250, silence_duration_ms=30,
+            start_rms=500, stop_rms=250, silence_duration_ms=20,
             pre_roll_ms=20, min_speech_ms=20, max_utterance_ms=500,
         )
         self.assertIsNone(vad.process(frame(0, 50)))
