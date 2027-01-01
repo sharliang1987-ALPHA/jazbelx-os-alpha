@@ -40,6 +40,25 @@ class AlphaVoiceBootstrapError(RuntimeError):
     """The installed desktop voice runtime cannot be safely composed."""
 
 
+def resolve_guardian_service_identity(*, desktop_uid: int | None = None) -> tuple[int, int]:
+    """Resolve the dedicated Guardian UID/GID; never assume numeric identities."""
+    if desktop_uid is None:
+        desktop_uid = os.getuid()
+    if type(desktop_uid) is not int or desktop_uid < 0:
+        raise AlphaVoiceBootstrapError("UID de escritorio inválido.")
+    try:
+        group = grp.getgrnam("alpha-guardian")
+        account = pwd.getpwnam("alpha-guardian")
+    except KeyError as exc:
+        raise AlphaVoiceBootstrapError("No existe la identidad de servicio alpha-guardian.") from exc
+    guardian_uid, guardian_gid = account.pw_uid, group.gr_gid
+    if (type(guardian_uid) is not int or guardian_uid < 0
+            or type(guardian_gid) is not int or guardian_gid < 0
+            or guardian_uid == desktop_uid or account.pw_gid != guardian_gid):
+        raise AlphaVoiceBootstrapError("La identidad de Guardian no está aislada del usuario de escritorio.")
+    return guardian_uid, guardian_gid
+
+
 def create_voice_runtime(config_path: str | Path = DEFAULT_CONFIG) -> AlphaVoiceRuntime:
     config = configparser.ConfigParser(interpolation=None)
     path = Path(config_path)
@@ -68,16 +87,7 @@ def create_voice_runtime(config_path: str | Path = DEFAULT_CONFIG) -> AlphaVoice
         raise AlphaVoiceBootstrapError("Piper no está instalado en el intérprete del worker.")
     if shutil.which("/usr/bin/pw-cat") is None:
         raise AlphaVoiceBootstrapError("PipeWire pw-cat no está disponible.")
-    try:
-        guardian_group = grp.getgrnam("alpha-guardian")
-        guardian_account = pwd.getpwnam("alpha-guardian")
-    except KeyError as exc:
-        raise AlphaVoiceBootstrapError("No existe la identidad de servicio alpha-guardian.") from exc
-    guardian_gid = guardian_group.gr_gid
-    guardian_uid = guardian_account.pw_uid
-    if guardian_uid == os.getuid() or guardian_account.pw_gid != guardian_gid:
-        raise AlphaVoiceBootstrapError("La identidad de Guardian no está aislada del usuario de escritorio.")
-
+    guardian_uid, guardian_gid = resolve_guardian_service_identity()
     uid = os.getuid()
     user_socket_dir = SNAPSHOT_BASE / str(uid)
     snapshot_path = user_socket_dir / "guardian-snapshot.sock"
