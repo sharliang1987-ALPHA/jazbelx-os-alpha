@@ -2,7 +2,7 @@ name: Validate ALPHA Calamares integration
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/alpha-digital-human-3d-v0.1"]
     paths:
       - "installer/calamares-alpha/**"
       - "ci/test-calamares-alpha-config.py"
@@ -81,7 +81,7 @@ jobs:
               exit 1
             fi
           done
-          for marker in 'luksbootkeyfile@luksbootkeyfile' 'machineid@machineid' 'shellprocess@remove-live-autologin' 'initramfs@initramfs'; do
+          for marker in 'luksbootkeyfile@luksbootkeyfile' 'machineid@machineid' 'shellprocess@create-guardian-access-group' 'shellprocess@remove-live-autologin' 'initramfs@initramfs'; do
             if ! grep -Fq "$marker" "$RUNNER_TEMP/calamares-debug.log"; then
               cat "$RUNNER_TEMP/calamares-debug.log"
               echo "Required Calamares startup job was not initialized: $marker" >&2
