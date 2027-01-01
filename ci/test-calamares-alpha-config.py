@@ -162,6 +162,7 @@ guardian_modules = ("guardian_authority_daemon.py", "guardian_authority_service.
 for name in guardian_modules:
     require((overlay / "usr/lib/alpha/guardian" / name).read_text(encoding="utf-8") == (ROOT / "tools/alpha-agent" / name).read_text(encoding="utf-8"), "ISO overlay stages the exact Guardian runtime module " + name)
 require((overlay / "etc/calamares/modules/enable-guardian-service.conf").read_text(encoding="utf-8") == (MODULES / "enable-guardian-service.conf").read_text(encoding="utf-8"), "ISO overlay contains the exact Guardian enablement job")
+require((overlay / "usr/lib/alpha/guardian_session_request_client.py").read_text(encoding="utf-8") == (ROOT / "tools/alpha-agent/guardian_session_request_client.py").read_text(encoding="utf-8"), "ISO overlay stages the exact desktop Guardian session request client")
 require((overlay / "etc/calamares/modules/create-guardian-access-group.conf").read_text(encoding="utf-8") == (MODULES / "create-guardian-access-group.conf").read_text(encoding="utf-8"), "ISO overlay contains the exact Guardian group provisioning job")
 require("enable alpha-guardian.service" in (overlay / "etc/systemd/system-preset/90-alpha.preset").read_text(encoding="utf-8"), "systemd preset enables the Guardian authority service")
 
