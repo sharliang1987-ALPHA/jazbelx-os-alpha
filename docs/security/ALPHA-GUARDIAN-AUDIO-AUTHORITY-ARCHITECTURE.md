@@ -206,3 +206,35 @@ evidence by design. Therefore the UI remains disabled until a trusted platform
 permission provider is implemented and deployed. The bootstrap is not evidence
 that Piper is installed or that a model is present; those are deployment
 requirements. Microphone capture and ASR are not connected to the assistant.
+
+### 12. Desktop peer identity correction and platform inventory
+
+The desktop voice bootstrap now resolves the dedicated `alpha-guardian`
+service account and group by name. It rejects a missing account, a Guardian UID
+equal to the desktop UID, or a service account whose primary GID does not match
+the Guardian group. The snapshot store and both desktop IPC ingress servers pin
+the expected publisher UID to the dedicated Guardian service UID. The desktop
+UID remains the owner of its per-user runtime directory and the expected server
+UID checked by the Guardian-side snapshot publisher. These are opposite sides
+of the local socket connection and must not be interchanged.
+
+Unit tests cover successful identity resolution and reject UID collision and
+primary-group mismatch. The authoritative bootstrap source and its installed
+overlay copy are synchronized.
+
+The current Debian package manifest explicitly includes `pipewire`,
+`pipewire-pulse`, `pipewire-bin`, and `wireplumber`. It does not explicitly
+declare `xdg-desktop-portal` or a portal backend, and no ALPHA WirePlumber
+policy configuration is currently staged. The Guardian system unit has
+`PrivateDevices=true` and `ProtectHome=true`; therefore its system-service
+process is intentionally unable to inspect the desktop user's PipeWire
+runtime or home state. This is why the daemon's permission provider remains
+fail-closed and its PipeWire probe remains unavailable.
+
+The next enforcement gate is not to weaken Guardian's systemd sandbox or to
+turn a `pw-dump` node count into permission. It is to select and test a
+session-scoped WirePlumber policy that restricts microphone capture to the
+supervised ALPHA worker boundary, and separately validate the permitted output
+path. A negative test must demonstrate that an unauthorized process cannot
+open microphone capture before Guardian can publish microphone permission as
+true. Until that proof exists, microphone permission remains false.
