@@ -175,3 +175,34 @@ as unavailable; it does not inspect the user's PipeWire session or infer
 permission from device discovery. The desktop host source now provisions the
 private directory before binding the snapshot ingress. The complete desktop
 host/application wiring and real hardware permission provider remain pending.
+
+### 11. Desktop voice bootstrap, explicit consent, and snapshot revocation
+
+The ALPHA Assistant entry point now supplies a fail-closed voice bootstrap
+factory. It requires an explicit `/etc/alpha/voice.conf` configuration, an
+existing local Piper ONNX model, the isolated worker entry point, the Piper
+runtime dependency, PipeWire, and the Guardian access group. Missing
+configuration or dependencies leaves the assistant in text-only mode.
+
+The runtime binds the current desktop session through the Guardian request
+client. The voice-output control is enabled only if a fresh authenticated
+Guardian snapshot reports speaker and renderer permission plus device
+availability. Enabling the control requests explicit `speaker` and
+`renderer` consent; disabling it revokes that consent. The runtime refuses
+spoken output unless Guardian confirms the consent.
+
+The desktop event socket now uses the Guardian group (mode `0660`) when a
+group is configured. Both desktop sockets are created only after the private
+per-UID runtime directory has been provisioned. On every authenticated
+Guardian snapshot, the desktop host immediately revokes all TTS workers and
+stops playback controllers if Guardian health, consent, speaker permission,
+speaker availability, renderer permission, or renderer availability is lost.
+The trusted snapshot is committed before the interruption callback runs, so
+the voice gate independently denies any subsequent chunk even if a worker
+interruption callback reports an error.
+
+The production Guardian service still supplies unavailable OS-permission
+evidence by design. Therefore the UI remains disabled until a trusted platform
+permission provider is implemented and deployed. The bootstrap is not evidence
+that Piper is installed or that a model is present; those are deployment
+requirements. Microphone capture and ASR are not connected to the assistant.
