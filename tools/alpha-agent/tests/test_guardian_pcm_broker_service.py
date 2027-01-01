@@ -88,6 +88,16 @@ class GuardianPCMBrokerServiceTests(unittest.TestCase):
             service.serve_once(max_frames=1)
         self.assertEqual(self.capture_calls, [])
 
+    def test_stop_before_accept_never_opens_capture(self):
+        left, right = socket.socketpair()
+        self.addCleanup(right.close)
+        service = self.service(left)
+        service.stop()
+        with self.assertRaisesRegex(GuardianPCMBrokerServiceError, "stopping"):
+            service.serve_once(max_frames=1)
+        self.assertEqual(self.capture_calls, [])
+        self.assertFalse(self.capture.stopped)
+
     def test_close_closes_listener(self):
         left, right = socket.socketpair()
         self.addCleanup(right.close)
