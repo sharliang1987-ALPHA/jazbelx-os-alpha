@@ -41,12 +41,16 @@ class GuardianAuthorityLifecycle:
 
     RESOURCES = frozenset({"microphone", "speaker", "renderer"})
 
-    def __init__(self) -> None:
+    def __init__(self, initial_generation: int = 0) -> None:
+        if type(initial_generation) is not int or initial_generation < 0 or initial_generation > (2**63 - 1):
+            raise ValueError("initial_generation must be a non-negative int64")
         self._lock = threading.RLock()
         self._state = GuardianLifecycleState.STOPPED
         self._session_id: str | None = None
         self._consent_resources: frozenset[str] = frozenset()
-        self._generation = 0
+        # A durable epoch floor may be injected by the Guardian daemon at boot.
+        # The lifecycle itself never persists authority or session consent.
+        self._generation = initial_generation
         self._reason = "not_started"
 
     def snapshot(self) -> GuardianLifecycleSnapshot:
