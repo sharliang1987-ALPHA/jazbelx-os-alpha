@@ -78,3 +78,7 @@ The input host now treats a PCM broker exception as a session failure: it closes
 ### ASR launcher failure rollback
 
 If the platform worker-launch adapter fails after the desktop PCM broker has been prepared, the input host now rolls back the whole attempted session: it marks the host failed, clears its in-memory consent and broker/thread/worker references, closes the broker/listener, joins the broker thread with a bounded wait, terminates any worker handle, and attempts Guardian consent revocation. A failure-injection test verifies that the listener is closed and consent revocation is requested. This is local rollback hardening; it does not implement the privileged systemd launcher or claim live microphone operation.
+
+### Supplementary-group authentication for worker snapshot queries
+
+The desktop-owned read-only Guardian snapshot query socket now authorizes the `alpha-voice` worker using the kernel-reported primary or supplementary group credentials. This is required because the worker's primary group is `alpha-voice`, while `alpha-voice-transport` is deliberately supplementary. The server uses Linux `SO_PEERGROUPS` when the primary GID does not match and fails closed if the kernel cannot provide a valid group list. It does not trust group claims supplied in the request. Tests cover supplementary-group acceptance, missing membership, unavailable peer-group evidence, and malformed credential data.
