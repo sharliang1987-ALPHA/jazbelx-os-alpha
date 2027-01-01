@@ -25,9 +25,10 @@ class AlphaGuardianPCMInputRuntimeTests(unittest.TestCase):
         self.snapshot=GuardianVoiceSnapshot(True,True,True,True,True,True,True,True,self.now,4)
         self.gate=GuardianVoiceGate(clock_ms=lambda:self.now,max_snapshot_age_ms=5000)
         self.asr=FakeASR()
+        self.updates=[]
         self.pipeline=AlphaVoiceInputPipeline(self.asr,vad=AlphaEnergyVAD(
             start_rms=500,stop_rms=250,silence_duration_ms=20,pre_roll_ms=0,
-            min_speech_ms=10,max_utterance_ms=500))
+            min_speech_ms=10,max_utterance_ms=500),on_transcript=self.updates.append)
         self.left,self.right=socket.socketpair()
         self.runtime=AlphaGuardianPCMInputRuntime(socket_path="/unused/pcm.sock",
             expected_broker_uid=__import__("os").geteuid(),session_id="session-1",generation=4,
@@ -37,6 +38,7 @@ class AlphaGuardianPCMInputRuntimeTests(unittest.TestCase):
 
     def tearDown(self):
         self.runtime.close()
+        self.left.close()
         self.right.close()
 
     def test_authenticates_and_processes_frames_through_pipeline(self):
@@ -54,7 +56,8 @@ class AlphaGuardianPCMInputRuntimeTests(unittest.TestCase):
         thread.join(1)
         self.assertFalse(thread.is_alive())
         self.assertEqual(errors,[])
-        self.assertEqual(len(self.asr.frames),2)
+        self.assertEqual(len(self.updates),2)
+        self.assertTrue(all(update.session_id == "session-1" for update in self.updates))
 
     def _run(self,errors):
         try: self.runtime.run()
