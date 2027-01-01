@@ -149,3 +149,27 @@ The desktop-side `guardian_session_request_client.py` now implements the same bo
 `tools/alpha-agent/pipewire_audio_input_capture.py` adds a bounded PipeWire capture primitive. It launches `pw-cat` in raw 16 kHz mono PCM16 record mode, requires a fresh authenticated Guardian snapshot with `LISTEN` authorization before launch and before every read, and enforces chunk, total-byte, and session-duration budgets. Guardian denial, process failure, stream EOF, and budget violations stop capture and fail closed.
 
 The component is capture-only: it does not perform speech recognition, persist audio, or claim that device presence is OS permission. It is not yet staged into the installed image or connected to `assistant_app.py`; a trusted snapshot publisher, platform permission evidence, a speech-recognition worker, and a consent-driven desktop lifecycle remain required before microphone interaction can be called operational.
+
+### 10. Desktop-to-Guardian snapshot socket directory (implemented; runtime wiring pending)
+
+The desktop snapshot ingress must be created by the desktop user, while the
+Guardian system service connects as the dedicated `alpha-guardian` account.
+The image now provisions `/run/alpha-voice` as a root-owned sticky directory
+(mode `01777`). The desktop user creates only its own UID-named child,
+changes its group to `alpha-guardian`, and restricts it to mode `0710`.
+Guardian can traverse that child through group execute but cannot list or
+modify it. The desktop snapshot server creates the socket there, assigns the
+Guardian group, and applies mode `0660`.
+
+The helper rejects a non-sticky or incorrectly owned runtime root, symlink
+children, another user's UID, and pre-existing child directories with incorrect
+owner/group/mode. It does not create permissions or consent. The publisher's
+optional `SO_PEERCRED` UID pinning separately verifies that the connected
+snapshot socket is owned by the expected desktop account.
+
+This is directory provisioning and a tested security contract, not yet an
+operational end-to-end service connection. The desktop host still needs to
+call the helper before binding its snapshot socket, and the Guardian daemon
+still needs to instantiate and run the publication service with an explicit
+fail-closed OS-permission provider. No microphone or speaker permission is
+inferred from device discovery.
