@@ -39,8 +39,8 @@ class GuardianSessionRequestUnixServer:
             raise TypeError("coordinator must be a GuardianSessionBindingCoordinator")
         if type(expected_uid) is not int or expected_uid < 0:
             raise ValueError("expected_uid must be a non-negative integer")
-        if allowed_gid is not None and (type(allowed_gid) is not int or allowed_gid < 0):
-            raise ValueError("allowed_gid must be a non-negative integer")
+        if type(allowed_gid) is not int or allowed_gid < 0:
+            raise ValueError("allowed_gid is required and must be a non-negative integer")
         self.path = Path(socket_path)
         if not self.path.is_absolute() or len(os.fsencode(self.path)) >= 104:
             raise ValueError("socket_path must be absolute and fit AF_UNIX limits")
@@ -68,10 +68,12 @@ class GuardianSessionRequestUnixServer:
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             server.bind(str(self.path))
-            os.chmod(self.path, 0o600)
+            os.chown(self.path, -1, self.allowed_gid)
+            os.chmod(self.path, 0o660)
             info = self.path.lstat()
-            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid():
-                raise GuardianSessionRequestIPCError("bound socket ownership or type is invalid")
+            if (not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid()
+                    or info.st_gid != self.allowed_gid or stat.S_IMODE(info.st_mode) != 0o660):
+                raise GuardianSessionRequestIPCError("bound socket ownership, mode, or type is invalid")
             self._socket_identity = (info.st_dev, info.st_ino)
             server.listen(8)
             server.settimeout(0.25)
