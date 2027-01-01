@@ -93,12 +93,18 @@ class GuardianSessionBindingCoordinator:
             return current
 
     def grant_consent(self, resources) -> GuardianLifecycleSnapshot:
-        """Record explicit resource consent for the already-bound peer session."""
+        """Record or extend explicit resource consent for the bound peer session."""
         with self._lock:
             current = self._lifecycle.snapshot()
-            if current.state is not GuardianLifecycleState.SESSION_BOUND:
+            if current.state not in {
+                GuardianLifecycleState.SESSION_BOUND,
+                GuardianLifecycleState.AUTHORIZED,
+            }:
                 raise GuardianLifecycleError("consent requires the bound peer session")
-            return self._notify(self._lifecycle.grant_consent(resources))
+            updated = self._lifecycle.grant_consent(resources)
+            if updated.generation == current.generation:
+                return updated
+            return self._notify(updated)
 
     def revoke_consent(self, reason: str = "consent_revoked") -> GuardianLifecycleSnapshot:
         """Revoke resource consent without ending the authenticated session."""
