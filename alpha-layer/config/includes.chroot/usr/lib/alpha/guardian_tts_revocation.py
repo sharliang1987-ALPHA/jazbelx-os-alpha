@@ -52,6 +52,28 @@ class GuardianTTSRevocationRegistry:
         with self._lock:
             return tuple(sorted(self._workers))
 
+    def revoke_all(self) -> tuple[str, ...]:
+        """Revoke every active TTS worker after a trusted global capability loss."""
+        with self._lock:
+            selected = [
+                (session_id, worker)
+                for session_id, workers in self._workers.items()
+                for worker in workers.values()
+            ]
+            self._workers.clear()
+        failures = []
+        revoked = []
+        for session_id, worker in selected:
+            try:
+                worker.revoke()
+                revoked.append(session_id)
+            except Exception as exc:
+                failures.append((session_id, exc))
+        if failures:
+            detail = ", ".join(session_id for session_id, _ in failures)
+            raise GuardianTTSRevocationError("failed to revoke TTS worker(s): " + detail)
+        return tuple(sorted(set(revoked)))
+
     def handle_verified_event(
         self, event: VerifiedGuardianEvent, affected_sessions: tuple[str, ...] = ()
     ) -> tuple[str, ...]:
