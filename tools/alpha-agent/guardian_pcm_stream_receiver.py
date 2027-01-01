@@ -59,6 +59,8 @@ class GuardianPCMStreamReceiver:
         except OSError as exc:
             raise GuardianPCMStreamError("cannot authenticate PCM broker peer") from exc
         if pid <= 0 or uid != expected_peer_uid or gid < 0:
+            connection.close()
+            self._closed = True
             raise GuardianPCMStreamError("PCM broker peer credentials denied")
         self.peer_pid = pid
         self.peer_uid = uid
@@ -114,7 +116,12 @@ class GuardianPCMStreamReceiver:
             payload = self._recv_exact(payload_size)
             try:
                 frame = decode_pcm_frame(prefix + header + payload)
-                return self._validator.validate(frame)
+                validated = self._validator.validate(frame)
+                # Revocation during a bounded socket read must discard the
+                # just-received frame rather than deliver it after consent ends.
+                if self._authorization_check() is not True:
+                    raise GuardianPCMStreamError("Guardian authorization was revoked during frame receive")
+                return validated
             except GuardianPCMProtocolError as exc:
                 raise GuardianPCMStreamError(str(exc)) from exc
         except Exception:
