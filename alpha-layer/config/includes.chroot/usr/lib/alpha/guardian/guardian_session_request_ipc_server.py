@@ -1,8 +1,9 @@
-"""Authenticated Unix-socket ingress for ALPHA desktop session requests.
+"""Authenticated Unix-socket ingress for ALPHA desktop session authority.
 
-This endpoint binds/revalidates a peer's active logind session only. It does
-not grant audio consent, publish voice authority, or accept caller-supplied
-PID, UID, session ID, permission, or consent fields.
+This endpoint binds/revalidates the kernel-authenticated peer's logind session
+and records/revokes explicit resource consent for that bound session. It does
+not grant OS permissions, publish voice snapshots, or accept caller-supplied
+PID, UID, session ID, or permission evidence.
 """
 from __future__ import annotations
 
@@ -154,6 +155,26 @@ class GuardianSessionRequestUnixServer:
                     snapshot = self.coordinator.revalidate_peer(pid, uid)
                     if snapshot.session_id is None:
                         self._active_peer = None
+                elif operation == "grant_consent":
+                    if self._active_peer != peer:
+                        self._reply(connection, False, "peer_not_bound")
+                        return
+                    current = self.coordinator.revalidate_peer(pid, uid)
+                    if current.session_id is None:
+                        self._active_peer = None
+                        self._reply(connection, False, "peer_session_lost")
+                        return
+                    snapshot = self.coordinator.grant_consent(request["resources"])
+                elif operation == "revoke_consent":
+                    if self._active_peer != peer:
+                        self._reply(connection, False, "peer_not_bound")
+                        return
+                    current = self.coordinator.revalidate_peer(pid, uid)
+                    if current.session_id is None:
+                        self._active_peer = None
+                        self._reply(connection, False, "peer_session_lost")
+                        return
+                    snapshot = self.coordinator.revoke_consent()
                 else:
                     self._reply(connection, False, "unsupported_operation")
                     return
@@ -203,7 +224,7 @@ class GuardianSessionRequestUnixServer:
         return pid, uid, gid
 
     @classmethod
-    def _read_request(cls, connection: socket.socket) -> dict[str, str] | None:
+    def _read_request(cls, connection: socket.socket) -> dict[str, object] | None:
         data = bytearray()
         while len(data) <= cls.MAX_MESSAGE_BYTES:
             chunk = connection.recv(min(256, cls.MAX_MESSAGE_BYTES + 1 - len(data)))
@@ -222,9 +243,23 @@ class GuardianSessionRequestUnixServer:
             payload = json.loads(data.decode("utf-8"), object_pairs_hook=cls._unique_object)
         except (UnicodeError, json.JSONDecodeError, ValueError):
             return None
-        if (not isinstance(payload, dict) or set(payload) != {"protocol", "operation"}
-                or payload.get("protocol") != cls.PROTOCOL
-                or payload.get("operation") not in {"bind", "revalidate"}):
+        if not isinstance(payload, dict) or payload.get("protocol") != cls.PROTOCOL:
+            return None
+        operation = payload.get("operation")
+        if operation in {"bind", "revalidate", "revoke_consent"}:
+            if set(payload) != {"protocol", "operation"}:
+                return None
+        elif operation == "grant_consent":
+            if set(payload) != {"protocol", "operation", "resources"}:
+                return None
+            resources = payload.get("resources")
+            if (not isinstance(resources, list) or not resources
+                    or len(resources) > 3
+                    or any(not isinstance(item, str) for item in resources)
+                    or len(set(resources)) != len(resources)
+                    or not set(resources).issubset({"microphone", "speaker", "renderer"})):
+                return None
+        else:
             return None
         return payload
 
