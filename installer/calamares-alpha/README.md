@@ -6,7 +6,7 @@ Target platform: Debian 13 Trixie amd64, Calamares 3.3.14-1.
 
 ## Configured components
 - Explicit Calamares sequence for a normal chroot-based installation.
-- users.conf creates one selected user, grants the Debian sudo group, disables root-password setup and disables autologin.
+- A target-chroot shellprocess creates the dedicated system group `alpha-guardian` before the users module runs. users.conf adds the selected desktop user to that group as well as Debian's sudo group; root-password setup and autologin remain disabled.
 - Password policy requires at least eight characters; home directory permissions are private (0700).
 - displaymanager.conf selects LightDM and Openbox.
 - bootloader.conf selects GRUB for BIOS/UEFI, keeps Debian's EFI directory ID (required by Debian's GRUB EFI binary), and enables the EFI fallback loader.
@@ -24,7 +24,7 @@ The ISO boots with boot=live and stores the root image at /live/filesystem.squas
 ## Package closure draft
 alpha-installer.list.chroot stages Calamares plus Debian's matching settings package (module defaults and Qt dependencies), SquashFS extraction, rsync, sudo, partitioning, filesystem and BIOS/UEFI boot tools. ALPHA overrides the Debian settings and launcher; it does not use Debian's product identity or installer sequence. The build workflow now consumes this list when a manually approved 0.2 build is started. The staged dependency closure installs successfully on Debian Trixie amd64 CI. The module schemas for unpackfs, packages, grubcfg, fstab, displaymanager and bootloader are validated against the installed Debian package. The debug UI is smoke-tested; Python job modules are separately checked for installed descriptors/scripts because Calamares loads some jobs lazily.
 
-## Release boundary
+## Guardian account-group provisioning\n- `create-guardian-access-group.conf` runs in the target chroot after filesystem extraction and before the Calamares `users` module.\n- `/usr/sbin/groupadd --system --force alpha-guardian` lets Debian allocate the system GID and is safe to repeat if the group already exists.\n- The selected account receives membership through `users.conf`; no UID or GID is hard-coded.\n- This provisions only the group and account membership. It does not install the Guardian daemon modules, create its runtime/state directories, configure a systemd unit, or prove socket authorization on a booted installation. Those remain separate deployment and runtime gates.\n\n## Release boundary
 The installer package list, configuration, branding and launchers are staged in the ISO build overlay and consumed by the manual ISO build workflow. They are not present in the already released ALPHA OS 0.1 image. The next ISO build must remain gated until live-media discovery and disposable-disk installation tests pass.
 
 ## Blocking integration gates
@@ -44,7 +44,7 @@ Calamares is the installation transaction coordinator, not ALPHA's system intell
 
 ## Account lifecycle
 - Live session: temporary user, created by live-config during boot; the base SquashFS inspection found no such account.
-- Installer: collect display name, username and password through Calamares users module.
+- Installer: create `alpha-guardian` idempotently in the target, then collect display name, username and password through Calamares users module and add only that selected user to the Guardian access group.
 - Installed OS: exactly the selected account; no generic password, no known default password, no copied live account, no autologin.
 - First boot: verify the selected account can log in and elevate through sudo.
 
