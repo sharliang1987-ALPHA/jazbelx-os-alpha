@@ -12,6 +12,7 @@ from guardian_lifecycle_snapshot_adapter import (
 from guardian_snapshot_ipc_publisher import GuardianSnapshotUnixPublisher
 from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
 from guardian_snapshot_publication_service import GuardianSnapshotPublicationService
+from guardian_snapshot_sequence_store import FileGuardianSequenceProvider
 from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
 from pipewire_capability_probe import (
     PipeWireCapabilityProbe,
@@ -31,7 +32,8 @@ class FixedDeviceProbe(PipeWireCapabilityProbe):
 class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.now = 12000
-        self.sequence = 100
+        self.sequence_path = Path(self.temp.name) / "sequence.json"
+        self.sequence_provider = FileGuardianSequenceProvider(self.sequence_path)
         self.lifecycle = GuardianAuthorityLifecycle()
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "guardian.sock"
@@ -53,18 +55,13 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
             FixedDeviceProbe(),
             lambda: self.now,
         )
-        publisher = GuardianSnapshotUnixPublisher(self.path, self.next_sequence)
+        publisher = GuardianSnapshotUnixPublisher(self.path, self.sequence_provider)
         self.service = GuardianSnapshotPublicationService(adapter, publisher)
 
     def tearDown(self):
         self.server.close()
         self.thread.join(timeout=1)
         self.temp.cleanup()
-
-    def next_sequence(self):
-        value = self.sequence
-        self.sequence += 1
-        return value
 
     def authorize(self):
         self.lifecycle.start()
@@ -75,13 +72,26 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
     def test_lifecycle_snapshot_is_published_through_authenticated_ipc(self):
         self.authorize()
         sequence = self.service.publish_current()
-        self.assertEqual(sequence, 100)
+        self.assertEqual(sequence, 0)
         snapshot = self.store.get_snapshot()
         self.assertTrue(snapshot.guardian_healthy)
         self.assertTrue(snapshot.user_consent)
         self.assertTrue(snapshot.microphone_permission)
         self.assertTrue(snapshot.speaker_permission)
         self.assertEqual(snapshot.generation, self.lifecycle.snapshot().generation)
+
+    def test_publication_sequence_survives_producer_recreation(self):
+        self.authorize()
+        self.assertEqual(self.service.publish_current(), 0)
+        restarted_provider = FileGuardianSequenceProvider(self.sequence_path)
+        restarted_publisher = GuardianSnapshotUnixPublisher(
+            self.path, restarted_provider
+        )
+        restarted_service = GuardianSnapshotPublicationService(
+            self.service._adapter, restarted_publisher
+        )
+        self.assertEqual(restarted_service.publish_current(), 1)
+        self.assertEqual(self.store.last_sequence, 1)
 
     def test_revocation_is_published_as_new_generation(self):
         self.authorize()
