@@ -129,6 +129,10 @@ def inspect_scene():
         [(edge.vertices[0], edge.vertices[1]) for edge in mesh.edges],
         [tuple(poly.vertices) for poly in mesh.polygons],
     )
+    orientation = analyze_face_orientation([tuple(poly.vertices) for poly in mesh.polygons])
+    result["orientability_check"] = orientation
+    result["orientability_verified"] = orientation["orientable"]
+    result["topology_contract_match"] = result["topology_contract_match"] and orientation["orientable"]
     report = {"status": "READ_ONLY_PATCH_TOPOLOGY_INSPECTION", "object": obj.name,
               **result, "geometry_modified": False}
     print(json.dumps(report, indent=2))
