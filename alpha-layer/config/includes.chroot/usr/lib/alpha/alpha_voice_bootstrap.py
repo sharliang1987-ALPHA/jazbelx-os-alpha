@@ -119,10 +119,12 @@ def create_voice_runtime(config_path: str | Path = DEFAULT_CONFIG) -> AlphaVoice
     if shutil.which("/usr/bin/pw-cat") is None:
         raise AlphaVoiceBootstrapError("PipeWire pw-cat no está disponible.")
     guardian_uid, guardian_gid = resolve_guardian_service_identity()
+    voice_uid, voice_gid = resolve_voice_worker_identity()
     uid = os.getuid()
     user_socket_dir = SNAPSHOT_BASE / str(uid)
     snapshot_path = user_socket_dir / "guardian-snapshot.sock"
     event_path = user_socket_dir / "guardian-events.sock"
+    worker_snapshot_path = Path("/run/alpha-voice-worker") / str(uid) / "guardian-snapshot.sock"
     clock_ms = lambda: time.monotonic_ns() // 1_000_000
     store = GuardianVoiceSnapshotStore(
         expected_uid=guardian_uid, clock_ms=clock_ms, max_age_ms=1500
@@ -148,6 +150,10 @@ def create_voice_runtime(config_path: str | Path = DEFAULT_CONFIG) -> AlphaVoice
         expected_uid=guardian_uid,
         allowed_gid=guardian_gid,
         snapshot_access_group_name="alpha-guardian",
+        worker_snapshot_socket_path=worker_snapshot_path,
+        worker_snapshot_expected_uid=voice_uid,
+        worker_snapshot_allowed_gid=voice_gid,
+        worker_snapshot_group_name="alpha-voice",
     )
     worker_config = TTSWorkerConfig(
         provider_id=provider_id,
