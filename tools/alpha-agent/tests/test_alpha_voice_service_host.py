@@ -305,7 +305,7 @@ class AlphaVoiceServiceHostTests(unittest.TestCase):
                     "captured_monotonic_ms": self.now, "generation": 7,
                 },
             }
-            ingress.sendall(json.dumps(payload).encode() + b"\\n")
+            ingress.sendall(json.dumps(payload).encode() + b"\n")
             self.assertTrue(json.loads(ingress.recv(1024))["ok"])
             ingress.close()
             query = GuardianSnapshotUnixQueryClient(
