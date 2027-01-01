@@ -74,7 +74,7 @@ require("RuntimeDirectoryMode=0750" in guardian_unit and "StateDirectoryMode=070
 require("NoNewPrivileges=true" in guardian_unit and "ProtectSystem=strict" in guardian_unit and "ProtectHome=true" in guardian_unit and "CapabilityBoundingSet=" in guardian_unit, "Guardian systemd unit applies privilege and filesystem hardening")
 require("RestrictAddressFamilies=AF_UNIX" in guardian_unit and "Restart=on-failure" in guardian_unit, "Guardian is supervised with a Unix-socket-only network surface")
 voice_sysusers = (overlay / "usr/lib/sysusers.d/alpha-voice.conf").read_text(encoding="utf-8")
-require("g alpha-voice-transport -" in voice_sysusers and "m alpha-voice-transport alpha-voice" in voice_sysusers, "isolated alpha-voice worker receives only the dedicated PCM transport group")
+require("g alpha-voice-transport -" in voice_sysusers and "\nm alpha-voice-transport " not in voice_sysusers, "systemd-sysusers creates a dedicated PCM group without broadening worker identity")
 voice_tmpfiles = (overlay / "etc/tmpfiles.d/alpha-voice.conf").read_text(encoding="utf-8")
 require("d /run/alpha-pcm 1777 root root -" in voice_tmpfiles, "PCM sockets use a separate root-owned sticky runtime root")
 
