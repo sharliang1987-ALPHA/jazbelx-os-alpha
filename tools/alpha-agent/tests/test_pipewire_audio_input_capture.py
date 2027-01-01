@@ -55,6 +55,14 @@ def snapshot(*, consent=True, microphone=True, generation=1):
 
 class PipeWireAudioInputCaptureTests(unittest.TestCase):
     def setUp(self):
+        for target, value in (
+            ("pipewire_audio_input_capture.os.geteuid", 986),
+            ("pipewire_audio_input_capture.os.getegid", 986),
+            ("pipewire_audio_input_capture.os.getgroups", []),
+        ):
+            patcher = patch(target, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.allowed = snapshot()
         self.gate = GuardianVoiceGate(clock_ms=lambda: 1000)
         self.processes = []
