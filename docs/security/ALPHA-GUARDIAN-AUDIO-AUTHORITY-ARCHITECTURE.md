@@ -510,3 +510,25 @@ verification, desktop-app factory wiring, microphone OS permission evidence,
 or physical microphone test has been delivered. The current test uses local
 Unix socket credentials and a fake capture; it does not claim real hardware
 capture or end-to-end spoken interaction.
+
+### 25. Persistent PCM worker runtime
+
+The new `guardian_pcm_worker.py` provides a single-use, persistent frame
+consumer around `GuardianPCMStreamReceiver`. It delivers each already
+authenticated, bounded and freshness-checked PCM frame to an injected
+consumer, counts processed frames, and closes the receiver on stop, stream
+failure, or consumer failure. It retains no audio itself and does not open
+devices, grant consent, or implement speech recognition. The consumer callback
+is the explicit future VAD/ASR integration seam.
+
+Five tests cover authenticated frame delivery, consumer failure shutdown,
+stop-before-run, single-use lifecycle, and invalid frame limits. The worker
+module is staged in the image overlay and the tests are part of voice CI.
+
+The systemd unit is intentionally still deferred: there is not yet a concrete
+production consumer (VAD/ASR), nor an application-owned broker listener and
+Guardian authorization callback that can be supplied to a worker entrypoint.
+Starting a service that merely drains and discards microphone audio would
+misrepresent progress and waste resources. The next integration step is to
+implement the local streaming consumer contract and bind it to the desktop
+session lifecycle; only then should a systemd worker unit be enabled.
