@@ -27,3 +27,18 @@ grep -Eq '^alpha-guardian:[^:]*:[0-9]+:alpha-desktop$' "$ROOT/etc/group"
 grep -Eq '^alpha-desktop:[^:]*:[0-9]+:[0-9]+:' "$ROOT/etc/passwd"
 
 echo "[PASS] Guardian service identity, pre-created group, and desktop supplementary membership are provisioned consistently."
+
+# Provision the dedicated audio worker as a separate non-login system identity.
+systemd-sysusers --root="$ROOT" \
+  alpha-layer/config/includes.chroot/usr/lib/sysusers.d/alpha-voice.conf
+
+grep -Eq '^alpha-voice:[^:]*:[0-9]+:[0-9]+:ALPHA voice capture worker:/nonexistent:/usr/sbin/nologin "$ROOT/etc/passwd"
+grep -Eq '^alpha-voice:[^:]*:[0-9]+: "$ROOT/etc/group"
+
+# The capture identity must not inherit desktop audio or Guardian authority.
+if id -G --root "$ROOT" alpha-voice 2>/dev/null | grep -Eq '(^| )(audio|alpha-guardian)( |$)'; then
+  echo "[FAIL] alpha-voice unexpectedly belongs to a privileged desktop group." >&2
+  exit 1
+fi
+
+echo "[PASS] alpha-voice is isolated as a non-login system account without audio or Guardian group membership."
