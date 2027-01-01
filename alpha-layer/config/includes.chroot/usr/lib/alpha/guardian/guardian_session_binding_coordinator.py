@@ -1,0 +1,105 @@
+"""Bind authenticated desktop peer credentials to one active logind session.
+
+This coordinator belongs at the Guardian daemon's desktop-client ingress. It
+must receive PID/UID values obtained directly from SO_PEERCRED on that socket;
+it must never accept caller-supplied session IDs or credentials.
+"""
+from __future__ import annotations
+
+import threading
+from typing import Protocol
+
+from guardian_authority_lifecycle import (
+    GuardianAuthorityLifecycle,
+    GuardianLifecycleError,
+    GuardianLifecycleSnapshot,
+    GuardianLifecycleState,
+)
+from guardian_logind_session_resolver import (
+    GuardianLogindSession,
+    GuardianSessionResolutionError,
+    LogindPeerSessionResolver,
+)
+
+
+class _SessionResolver(Protocol):
+    def resolve(self, peer_pid: int, peer_uid: int) -> GuardianLogindSession: ...
+
+
+class GuardianSessionBindingCoordinator:
+    """Resolve peer credentials, bind lifecycle, and fail closed on session loss."""
+
+    def __init__(
+        self,
+        lifecycle: GuardianAuthorityLifecycle,
+        resolver: _SessionResolver,
+    ) -> None:
+        if not isinstance(lifecycle, GuardianAuthorityLifecycle):
+            raise TypeError("lifecycle must be a GuardianAuthorityLifecycle")
+        if not callable(getattr(resolver, "resolve", None)):
+            raise TypeError("resolver must provide resolve(peer_pid, peer_uid)")
+        self._lifecycle = lifecycle
+        self._resolver = resolver
+        self._lock = threading.RLock()
+
+    def bind_peer(self, peer_pid: int, peer_uid: int) -> GuardianLifecycleSnapshot:
+        """Bind only a session derived from kernel-authenticated peer credentials."""
+        with self._lock:
+            session = self._resolver.resolve(peer_pid, peer_uid)
+            if not isinstance(session, GuardianLogindSession) or session.uid != peer_uid:
+                raise GuardianSessionResolutionError("resolver returned an invalid peer session")
+            current = self._lifecycle.snapshot()
+            if current.session_id == session.session_id and current.state in {
+                GuardianLifecycleState.SESSION_BOUND,
+                GuardianLifecycleState.AUTHORIZED,
+            }:
+                return current
+            if current.state in {
+                GuardianLifecycleState.SESSION_BOUND,
+                GuardianLifecycleState.AUTHORIZED,
+            }:
+                self._end_bound_session()
+                current = self._lifecycle.snapshot()
+            if current.state is not GuardianLifecycleState.READY:
+                raise GuardianLifecycleError("session binding requires a ready Guardian lifecycle")
+            return self._lifecycle.bind_session(session.session_id)
+
+    def revalidate_peer(self, peer_pid: int, peer_uid: int) -> GuardianLifecycleSnapshot:
+        """Re-resolve the same peer; revoke and unbind if its session is no longer valid."""
+        with self._lock:
+            try:
+                session = self._resolver.resolve(peer_pid, peer_uid)
+                if not isinstance(session, GuardianLogindSession) or session.uid != peer_uid:
+                    raise GuardianSessionResolutionError("resolver returned an invalid peer session")
+            except GuardianSessionResolutionError:
+                self._end_bound_session()
+                return self._lifecycle.snapshot()
+
+            current = self._lifecycle.snapshot()
+            if current.session_id != session.session_id:
+                if current.state in {
+                    GuardianLifecycleState.SESSION_BOUND,
+                    GuardianLifecycleState.AUTHORIZED,
+                }:
+                    self._end_bound_session()
+                    current = self._lifecycle.snapshot()
+                if current.state is GuardianLifecycleState.READY:
+                    return self._lifecycle.bind_session(session.session_id)
+                raise GuardianLifecycleError("cannot rebind session in current lifecycle state")
+            return current
+
+    def session_lost(self, reason: str = "logind_session_lost") -> GuardianLifecycleSnapshot:
+        """Explicitly revoke authority and clear the current session binding."""
+        with self._lock:
+            if not isinstance(reason, str) or not reason.strip():
+                raise ValueError("reason must be a non-empty string")
+            self._end_bound_session(reason)
+            return self._lifecycle.snapshot()
+
+    def _end_bound_session(self, reason: str = "logind_session_lost") -> None:
+        current = self._lifecycle.snapshot()
+        if current.state is GuardianLifecycleState.AUTHORIZED:
+            self._lifecycle.revoke_consent(reason)
+            current = self._lifecycle.snapshot()
+        if current.state is GuardianLifecycleState.SESSION_BOUND:
+            self._lifecycle.end_session()
