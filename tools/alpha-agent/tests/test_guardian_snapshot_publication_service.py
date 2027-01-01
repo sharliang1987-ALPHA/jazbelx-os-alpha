@@ -35,7 +35,7 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
         self.sequence_path = Path(self.temp.name) / "sequence.json"
         self.generation_path = Path(self.temp.name) / "generation.json"
         # Reserve a fresh, durable generation floor once per daemon boot.
-        generation_floor = FileGuardianSequenceProvider(self.generation_path)()
+        generation_floor = FileGuardianSequenceProvider(self.generation_path)() * (2**32)
         self.lifecycle = GuardianAuthorityLifecycle(initial_generation=generation_floor)
         self.path = Path(self.temp.name) / "guardian.sock"
         self.store = GuardianVoiceSnapshotStore(
@@ -96,7 +96,7 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
         self.service.publish_current()
         previous_generation = self.store.get_snapshot().generation
 
-        restarted_floor = FileGuardianSequenceProvider(self.generation_path)()
+        restarted_floor = FileGuardianSequenceProvider(self.generation_path)() * (2**32)
         restarted_lifecycle = GuardianAuthorityLifecycle(initial_generation=restarted_floor)
         restarted_adapter = GuardianLifecycleSnapshotAdapter(
             restarted_lifecycle,
