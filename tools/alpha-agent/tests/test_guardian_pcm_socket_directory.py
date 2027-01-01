@@ -28,7 +28,6 @@ class GuardianPCMSocketDirectoryTests(unittest.TestCase):
         self.addCleanup(self.group_patch.stop)
 
     def test_creates_uid_scoped_transport_directory(self):
-        entry = grp.struct_group(("alpha-voice-transport", "x", self.gid, []))
         child = provision_pcm_socket_directory(
             self.base, base_owner_uid=os.getuid(), base_group_gid=os.getgid()
         )
