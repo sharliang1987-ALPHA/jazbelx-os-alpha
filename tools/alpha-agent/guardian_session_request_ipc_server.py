@@ -129,7 +129,9 @@ class GuardianSessionRequestUnixServer:
             if uid != self.expected_uid:
                 self._reply(connection, False, "peer_uid_denied")
                 return
-            if self.allowed_gid is not None and gid != self.allowed_gid:
+            if self.allowed_gid is not None and not self._peer_has_allowed_group(
+                connection, gid, self.allowed_gid
+            ):
                 self._reply(connection, False, "peer_gid_denied")
                 return
             request = self._read_request(connection)
@@ -159,6 +161,34 @@ class GuardianSessionRequestUnixServer:
         except Exception:
             # Never leak internal resolver, process, or policy details to clients.
             self._reply(connection, False, "request_rejected")
+
+    @staticmethod
+    def _peer_has_allowed_group(
+        connection: socket.socket, primary_gid: int, allowed_gid: int
+    ) -> bool:
+        """Authorize the socket group from primary or kernel-reported supplementary groups.
+
+        SO_PEERCRED reports only the effective primary GID. A desktop user
+        normally receives the Guardian socket group as a supplementary group,
+        so use Linux SO_PEERGROUPS rather than trusting client-supplied group
+        claims. If the kernel/API cannot provide the group list, fail closed.
+        """
+        if primary_gid == allowed_gid:
+            return True
+        option = getattr(socket, "SO_PEERGROUPS", 59)
+        try:
+            raw = connection.getsockopt(
+                socket.SOL_SOCKET, option, 4 * 65536
+            )
+        except OSError:
+            return False
+        if not raw or len(raw) % 4:
+            return False
+        try:
+            groups = struct.unpack(f"{len(raw) // 4}I", raw)
+        except struct.error:
+            return False
+        return allowed_gid in groups
 
     @staticmethod
     def _peer_credentials(connection: socket.socket) -> tuple[int, int, int]:
