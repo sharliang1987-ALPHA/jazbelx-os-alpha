@@ -1,0 +1,94 @@
+import io
+import subprocess
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from alpha_systemd_asr_worker_launcher import (
+    AlphaSystemdASRLauncherError, AlphaSystemdASRWorkerLauncher,
+)
+
+
+class FakeProcess:
+    def __init__(self):
+        self.stdout = io.StringIO("")
+        self.code = None
+        self.terminated = False
+    def poll(self):
+        return self.code
+    def terminate(self):
+        self.terminated = True
+        self.code = -15
+    def wait(self, timeout=None):
+        return self.code
+    def kill(self):
+        self.code = -9
+
+
+class AlphaSystemdASRLauncherTests(unittest.TestCase):
+    def setUp(self):
+        self.account = SimpleNamespace(pw_uid=1200, pw_gid=1201,
+                                       pw_shell="/usr/sbin/nologin",
+                                       pw_dir="/nonexistent")
+        self.popen = Mock(return_value=FakeProcess())
+        self.run = Mock()
+        with patch("alpha_systemd_asr_worker_launcher.pwd.getpwnam", return_value=self.account), \
+             patch("alpha_systemd_asr_worker_launcher.grp.getgrnam", side_effect=[
+                 SimpleNamespace(gr_gid=1201), SimpleNamespace(gr_gid=1300)]):
+            self.launcher = AlphaSystemdASRWorkerLauncher(
+                worker_uid=1200, worker_gid=1201, transport_gid=1300,
+                popen=self.popen, run=self.run)
+
+        self.argv = [
+            "/usr/bin/python3", "/usr/lib/alpha/alpha_voice_asr_worker.py",
+            "--pcm-socket", "/run/alpha-pcm/1000/worker.sock",
+            "--snapshot-socket", "/run/alpha-voice-worker/1000/guardian-snapshot.sock",
+            "--broker-uid", "1000", "--desktop-uid", "1000",
+            "--worker-uid", "1200", "--transport-gid", "1300",
+            "--session-id", "session-1", "--generation", "4",
+            "--model-dir", "/var/lib/alpha/asr/es-mx",
+            "--profile", "/etc/alpha/alpha-asr-profile.json",
+        ]
+
+    def test_launches_only_fixed_worker_under_restricted_systemd_identity(self):
+        callback = Mock()
+        handle = self.launcher(self.argv, callback)
+        command = self.popen.call_args.args[0]
+        self.assertIn("--system", command)
+        self.assertIn("--pipe", command)
+        self.assertIn("--property=User=alpha-voice", command)
+        self.assertIn("--property=Group=alpha-voice", command)
+        self.assertIn("--property=SupplementaryGroups=alpha-voice-transport", command)
+        self.assertIn("--property=NoNewPrivileges=yes", command)
+        self.assertIn("--property=PrivateDevices=yes", command)
+        self.assertIn("--property=RestrictAddressFamilies=AF_UNIX", command)
+        self.assertEqual(command[-len(self.argv):], self.argv)
+        self.assertIsNotNone(handle)
+
+    def test_rejects_other_executable_and_mismatched_worker_identity(self):
+        with self.assertRaises(AlphaSystemdASRLauncherError):
+            self.launcher(["/bin/sh", "-c", "id"], Mock())
+        bad = list(self.argv)
+        bad[bad.index("--worker-uid") + 1] = "1000"
+        with self.assertRaises(AlphaSystemdASRLauncherError):
+            self.launcher(bad, Mock())
+        self.popen.assert_not_called()
+
+    def test_rejects_duplicate_or_incomplete_arguments(self):
+        duplicate = list(self.argv)
+        duplicate[4] = "--pcm-socket"
+        with self.assertRaises(AlphaSystemdASRLauncherError):
+            self.launcher(duplicate, Mock())
+        with self.assertRaises(AlphaSystemdASRLauncherError):
+            self.launcher(self.argv[:-2], Mock())
+        self.popen.assert_not_called()
+
+    def test_systemd_request_failure_is_reported_without_fallback(self):
+        self.popen.side_effect = OSError("polkit denied")
+        with self.assertRaisesRegex(AlphaSystemdASRLauncherError, "isolated systemd ASR"):
+            self.launcher(self.argv, Mock())
+        self.assertEqual(self.popen.call_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
