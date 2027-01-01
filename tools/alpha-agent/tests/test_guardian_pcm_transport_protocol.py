@@ -13,7 +13,7 @@ class GuardianPCMTransportProtocolTests(unittest.TestCase):
         values = dict(
             session_id="session-42", generation=7, sequence=0,
             captured_monotonic_ms=1000, sample_rate_hz=16000,
-            channels=1, payload=b"\\x00\\x01" * 160,
+            channels=1, payload=b"\x00\x01" * 160,
         )
         values.update(changes)
         return GuardianPCMFrame(**values)
@@ -35,7 +35,7 @@ class GuardianPCMTransportProtocolTests(unittest.TestCase):
                   b'"session_id":"s","generation":1,"sequence":0,"captured_monotonic_ms":1000,'
                   b'"sample_rate_hz":16000,"channels":1,"encoding":"pcm_s16le","payload_length":2}')
         with self.assertRaises(GuardianPCMProtocolError):
-            decode_pcm_frame(struct.pack("!I", len(header)) + header + b"\\x00\\x00")
+            decode_pcm_frame(struct.pack("!I", len(header)) + header + b"\x00\x00")
 
     def test_rejects_trailing_bytes_and_length_mismatch(self):
         encoded = encode_pcm_frame(self.frame())
