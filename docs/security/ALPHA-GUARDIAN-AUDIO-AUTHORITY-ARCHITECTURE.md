@@ -296,3 +296,26 @@ The corresponding WirePlumber policy must authenticate the peer UID and apply
 Guardian's current microphone authorization to source-node permissions. Until
 that transport and both positive/negative live-session tests exist, the
 microphone capability remains unavailable in production.
+
+### 15. Capture process identity precondition
+
+The PipeWire PCM capture primitive now supports an optional strict process
+identity contract: when configured with `required_uid` and `required_gid`,
+it checks the effective UID and primary GID before launching `pw-cat`. It can
+also reject explicitly forbidden supplementary group IDs. A mismatch aborts
+before any capture subprocess is created. Unit tests cover the authorized
+identity, a wrong effective UID, and a forbidden supplementary group.
+
+The updated module is staged at
+`/usr/lib/alpha/pipewire_audio_input_capture.py` in the desktop image. This
+does not mean the application has begun using it: the desktop runtime factory
+does not yet construct or start a microphone capture worker, and no deployed
+configuration currently supplies the required identity values. The optional
+identity check is therefore a hardened primitive, not an active system-wide
+restriction.
+
+The next integration must provision and resolve the `alpha-voice` UID/GID,
+launch the capture process under that identity, and establish a session-bound
+PipeWire socket transport. The service must pass those resolved identity values
+to the capture primitive. Until then, the microphone remains unavailable to
+ALPHA and Guardian's OS-permission evidence must remain false.
