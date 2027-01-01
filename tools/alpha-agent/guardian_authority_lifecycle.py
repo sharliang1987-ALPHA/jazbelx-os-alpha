@@ -53,6 +53,24 @@ class GuardianAuthorityLifecycle:
         self._generation = initial_generation
         self._reason = "not_started"
 
+    @classmethod
+    def from_persistent_generation_state(
+        cls, state_path: str
+    ) -> "GuardianAuthorityLifecycle":
+        """Create a clean lifecycle with a durable, disjoint boot generation epoch.
+
+        The caller must provide a pre-provisioned private state directory owned
+        by the Guardian service account. A reservation is consumed per process
+        start; failed starts may leave gaps, which are safe.
+        """
+        from guardian_snapshot_sequence_store import FileGuardianSequenceProvider
+
+        epoch = FileGuardianSequenceProvider(state_path)()
+        floor = epoch * (2**32)
+        if floor > (2**63 - 1) - (2**32):
+            raise GuardianLifecycleError("lifecycle generation epoch space exhausted")
+        return cls(initial_generation=floor)
+
     def snapshot(self) -> GuardianLifecycleSnapshot:
         with self._lock:
             return GuardianLifecycleSnapshot(
