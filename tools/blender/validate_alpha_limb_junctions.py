@@ -32,8 +32,8 @@ def _angle_degrees(a, b):
 def inspect_pair(first, second, center_tolerance=1e-8, radius_tolerance=1e-8):
     if center_tolerance < 0 or radius_tolerance < 0:
         raise ValueError("tolerances must be non-negative")
-    a0, a1, ar0, ar1 = first
-    b0, b1, br0, br1 = second
+    _, a0, a1, ar0, ar1 = first
+    _, b0, b1, br0, br1 = second
     center_gap = _distance(a1, b0)
     radius_gap = abs(ar1 - br0)
     incoming = _unit_direction(a0, a1)
