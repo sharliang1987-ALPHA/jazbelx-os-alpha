@@ -1,0 +1,133 @@
+import json
+import threading
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from alpha_voice_input_service_host import (
+    AlphaVoiceInputHostError, AlphaVoiceInputHostState, AlphaVoiceInputServiceHost,
+)
+from guardian_voice_gate import GuardianVoiceGate, GuardianVoiceSnapshot
+
+
+class FakeBroker:
+    def __init__(self, *args, **kwargs):
+        self.stopped = threading.Event()
+    def serve_once(self, **kwargs):
+        self.stopped.wait(0.01)
+        return 0
+    def stop(self):
+        self.stopped.set()
+
+
+class FakeWorker:
+    def __init__(self):
+        self.code = None
+        self.terminated = False
+    def poll(self):
+        return self.code
+    def terminate(self):
+        self.terminated = True
+        self.code = -15
+    def wait(self, timeout=None):
+        return self.code
+    def kill(self):
+        self.code = -9
+
+
+class AlphaVoiceInputServiceHostTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 1000
+        self.snapshot = GuardianVoiceSnapshot(
+            guardian_healthy=True, user_consent=False,
+            microphone_permission=True, microphone_available=True,
+            speaker_permission=True, speaker_available=True,
+            renderer_permission=True, renderer_available=True,
+            captured_monotonic_ms=self.now, generation=4,
+        )
+        self.authority = Mock()
+        self.authority.bind.return_value = SimpleNamespace(session_id="session-1", generation=4)
+        self.authority.revalidate.return_value = SimpleNamespace(session_id="session-1", generation=4)
+        self.authority.grant_consent.return_value = SimpleNamespace(state="authorized")
+        self.authority.revoke_consent.return_value = SimpleNamespace(state="session_bound")
+        self.delivered = []
+        self.worker = FakeWorker()
+        self.argv = None
+        def launcher(argv, callback):
+            self.argv = argv
+            self.callback = callback
+            return self.worker
+        self.host = AlphaVoiceInputServiceHost(
+            authority=self.authority,
+            snapshot_provider=lambda: self.snapshot,
+            gate=GuardianVoiceGate(clock_ms=lambda: self.now, max_snapshot_age_ms=500),
+            listener=object(), capture_factory=Mock(), expected_worker_uid=1200,
+            pcm_socket="/run/alpha-pcm/1000/worker.sock",
+            snapshot_socket="/run/alpha-voice-worker/1000/guardian-snapshot.sock",
+            desktop_uid=1000, worker_uid=1200, transport_gid=1300,
+            model_dir="/var/lib/alpha/asr/es-mx",
+            worker_launcher=launcher, on_transcript=self.delivered.append,
+            broker_service_factory=FakeBroker,
+        )
+
+    def test_bind_does_not_launch_worker_or_capture(self):
+        self.host.bind()
+        self.assertEqual(self.host.state, AlphaVoiceInputHostState.BOUND)
+        self.assertIsNone(self.argv)
+        self.authority.grant_consent.assert_not_called()
+
+    def test_listening_requires_explicit_consent(self):
+        self.host.bind()
+        with self.assertRaisesRegex(AlphaVoiceInputHostError, "consent"):
+            self.host.start_listening()
+        self.assertIsNone(self.argv)
+
+    def test_worker_launch_is_bound_to_guardian_session(self):
+        self.host.bind()
+        self.snapshot = GuardianVoiceSnapshot(
+            guardian_healthy=True, user_consent=True,
+            microphone_permission=True, microphone_available=True,
+            speaker_permission=True, speaker_available=True,
+            renderer_permission=True, renderer_available=True,
+            captured_monotonic_ms=self.now, generation=4,
+        )
+        self.host.grant_listen_consent()
+        self.host.start_listening()
+        self.assertEqual(self.host.state, AlphaVoiceInputHostState.LISTENING)
+        self.assertIn("--session-id", self.argv)
+        self.assertEqual(self.argv[self.argv.index("--session-id") + 1], "session-1")
+        self.assertEqual(self.argv[self.argv.index("--generation") + 1], "4")
+        self.host.close()
+        self.assertTrue(self.worker.terminated)
+
+    def test_transcript_must_match_bound_session_and_generation(self):
+        self.host.bind()
+        good = {
+            "type": "alpha.transcript", "session_id": "session-1",
+            "generation": 4, "text": "Hola", "final": True,
+            "audio_duration_ms": 1200,
+        }
+        self.host._accept_transcript_line(json.dumps(good))
+        self.assertEqual(self.delivered, [good])
+        bad = dict(good, generation=3)
+        with self.assertRaisesRegex(AlphaVoiceInputHostError, "bound Guardian session"):
+            self.host._accept_transcript_line(json.dumps(bad))
+
+    def test_close_revokes_guardian_consent(self):
+        self.host.bind()
+        self.snapshot = GuardianVoiceSnapshot(
+            guardian_healthy=True, user_consent=True,
+            microphone_permission=True, microphone_available=True,
+            speaker_permission=True, speaker_available=True,
+            renderer_permission=True, renderer_available=True,
+            captured_monotonic_ms=self.now, generation=4,
+        )
+        self.host.grant_listen_consent()
+        self.host.close()
+        self.authority.revoke_consent.assert_called_once_with()
+        self.assertEqual(self.host.state, AlphaVoiceInputHostState.STOPPED)
+
+
+if __name__ == "__main__":
+    unittest.main()
