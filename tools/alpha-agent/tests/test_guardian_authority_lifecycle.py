@@ -44,6 +44,18 @@ class GuardianAuthorityLifecycleTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 GuardianAuthorityLifecycle(initial_generation=value)
 
+    def test_generation_limit_fails_closed_without_mutating_state(self):
+        lifecycle = GuardianAuthorityLifecycle(initial_generation=9, generation_limit=9)
+        before = lifecycle.snapshot()
+        with self.assertRaises(GuardianLifecycleError):
+            lifecycle.start()
+        self.assertEqual(lifecycle.snapshot(), before)
+
+    def test_invalid_generation_limit_is_rejected(self):
+        for value in (True, -1, 8, 2**63):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                GuardianAuthorityLifecycle(initial_generation=9, generation_limit=value)
+
     def test_start_ready_and_session_binding(self):
         self.assertEqual(self.lifecycle.start().state, State.STARTING)
         self.assertEqual(self.lifecycle.mark_ready().state, State.READY)
