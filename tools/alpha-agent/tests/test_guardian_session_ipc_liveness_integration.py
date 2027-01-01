@@ -10,6 +10,7 @@ from guardian_logind_session_resolver import GuardianLogindSession, GuardianSess
 from guardian_session_binding_coordinator import GuardianSessionBindingCoordinator
 from guardian_session_liveness_monitor import GuardianSessionLivenessMonitor
 from guardian_session_request_ipc_server import GuardianSessionRequestUnixServer
+from guardian_session_request_client import GuardianSessionRequestClient
 
 
 class FakeResolver:
@@ -49,6 +50,7 @@ class GuardianSessionIPCLivenessIntegrationTests(unittest.TestCase):
             target=self.server.serve_forever, daemon=True
         )
         self.server_thread.start()
+        self.client = GuardianSessionRequestClient(self.server.path)
         self.monitor = GuardianSessionLivenessMonitor(
             self.coordinator,
             lambda: self.server.active_peer,
@@ -77,6 +79,26 @@ class GuardianSessionIPCLivenessIntegrationTests(unittest.TestCase):
                     break
                 data.extend(chunk)
             return json.loads(bytes(data).split(b"\n", 1)[0])
+
+    def test_desktop_client_completes_real_bind_consent_and_revocation_protocol(self):
+        bound = self.client.bind()
+        self.assertEqual(bound.state, "session_bound")
+        self.assertEqual(bound.session_id, "session-integration")
+        self.assertEqual(self.server.active_peer, (os.getpid(), os.getuid()))
+
+        authorized = self.client.grant_consent(["microphone", "speaker"])
+        self.assertEqual(authorized.state, "authorized")
+        self.assertGreater(authorized.generation, bound.generation)
+        self.assertEqual(
+            self.lifecycle.snapshot().consent_resources,
+            ("microphone", "speaker"),
+        )
+
+        revoked = self.client.revoke_consent()
+        self.assertEqual(revoked.state, "session_bound")
+        self.assertGreater(revoked.generation, authorized.generation)
+        self.assertEqual(self.lifecycle.snapshot().consent_resources, ())
+        self.assertEqual(self.server.active_peer, (os.getpid(), os.getuid()))
 
     def test_monitor_revalidates_the_peer_published_by_ipc_server(self):
         response = self.request("bind")
