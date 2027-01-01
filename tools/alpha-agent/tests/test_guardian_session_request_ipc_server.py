@@ -1,0 +1,100 @@
+import json
+import os
+import socket
+import tempfile
+import threading
+import time
+import unittest
+
+from guardian_authority_lifecycle import GuardianAuthorityLifecycle
+from guardian_logind_session_resolver import GuardianLogindSession
+from guardian_session_binding_coordinator import GuardianSessionBindingCoordinator
+from guardian_session_request_ipc_server import GuardianSessionRequestUnixServer
+
+
+class FakeResolver:
+    def __init__(self):
+        self.session = GuardianLogindSession(
+            "session-a", os.getuid(), "seat0", "wayland", "user", "active", os.getpid()
+        )
+
+    def resolve(self, pid, uid):
+        if pid <= 0 or uid != os.getuid():
+            raise RuntimeError("peer rejected")
+        return self.session
+
+
+class GuardianSessionRequestIPCServerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = self.temp.name + "/guardian-session.sock"
+        lifecycle = GuardianAuthorityLifecycle()
+        lifecycle.start()
+        lifecycle.mark_ready()
+        self.coordinator = GuardianSessionBindingCoordinator(lifecycle, FakeResolver())
+        self.server = GuardianSessionRequestUnixServer(
+            self.path, self.coordinator, expected_uid=os.getuid()
+        )
+        self.server.bind()
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.close()
+        self.thread.join(timeout=2)
+        self.temp.cleanup()
+
+    def request(self, payload):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(2)
+            client.connect(self.path)
+            client.sendall(json.dumps(payload).encode() + b"\n")
+            data = bytearray()
+            while b"\n" not in data:
+                chunk = client.recv(1024)
+                if not chunk:
+                    break
+                data.extend(chunk)
+            return json.loads(bytes(data).split(b"\n", 1)[0])
+
+    def test_bind_uses_kernel_peer_credentials_and_returns_session(self):
+        response = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "bind",
+        })
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["session_id"], "session-a")
+        self.assertEqual(response["state"], "session_bound")
+
+    def test_rejects_caller_supplied_pid_uid_or_session(self):
+        for extra in ({"pid": os.getpid()}, {"uid": os.getuid()}, {"session_id": "forged"}):
+            response = self.request({
+                "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+                "operation": "bind",
+                **extra,
+            })
+            self.assertFalse(response["ok"])
+            self.assertEqual(response["code"], "invalid_request")
+
+    def test_rejects_unknown_operation(self):
+        response = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "grant_consent",
+        })
+        self.assertFalse(response["ok"])
+
+    def test_revalidate_returns_same_bound_session(self):
+        self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "bind",
+        })
+        response = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "revalidate",
+        })
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["session_id"], "session-a")
+
+
+if __name__ == "__main__":
+    unittest.main()
