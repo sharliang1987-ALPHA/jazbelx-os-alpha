@@ -30,14 +30,14 @@ class FakeGuardianSocket:
                 return
             with conn:
                 data = bytearray()
-                while b"\\n" not in data:
+                while b"\n" not in data:
                     chunk = conn.recv(1024)
                     if not chunk:
                         break
                     data.extend(chunk)
-                self.requests.append(json.loads(bytes(data).split(b"\\n", 1)[0]))
+                self.requests.append(json.loads(bytes(data).split(b"\n", 1)[0]))
                 response = self.response
-                conn.sendall(json.dumps(response, separators=(",", ":")).encode() + b"\\n")
+                conn.sendall(json.dumps(response, separators=(",", ":")).encode() + b"\n")
 
     def close(self):
         self.server.close()
