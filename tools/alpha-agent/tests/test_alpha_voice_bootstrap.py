@@ -38,10 +38,10 @@ class AlphaVoiceBootstrapTests(unittest.TestCase):
             SimpleNamespace(gr_gid=991, gr_mem=[]),
         ]
         with patch("alpha_voice_bootstrap.grp.getgrnam", side_effect=[
-                 SimpleNamespace(gr_gid=992), SimpleNamespace(gr_gid=991)]), \
+                 SimpleNamespace(gr_gid=992), SimpleNamespace(gr_gid=29), SimpleNamespace(gr_gid=991)]), \
              patch("alpha_voice_bootstrap.grp.getgrall", return_value=groups), \
              patch("alpha_voice_bootstrap.pwd.getpwnam", return_value=SimpleNamespace(
-                 pw_name="alpha-voice", pw_uid=993, pw_gid=991,
+                 pw_name="alpha-voice", pw_uid=993, pw_gid=992,
                  pw_dir="/nonexistent", pw_shell="/usr/sbin/nologin")), \
              patch("alpha_voice_bootstrap.os.getuid", return_value=1000):
             self.assertEqual(resolve_voice_worker_identity(), (993, 991))
@@ -58,12 +58,12 @@ class AlphaVoiceBootstrapTests(unittest.TestCase):
 
     def test_rejects_alpha_voice_membership_in_audio_or_guardian_group(self):
         with patch("alpha_voice_bootstrap.grp.getgrnam", side_effect=[
-                 SimpleNamespace(gr_gid=992), SimpleNamespace(gr_gid=991)]), \
+                 SimpleNamespace(gr_gid=992), SimpleNamespace(gr_gid=29), SimpleNamespace(gr_gid=991)]), \
              patch("alpha_voice_bootstrap.grp.getgrall", return_value=[
                  SimpleNamespace(gr_gid=29, gr_mem=["alpha-voice"]),
                  SimpleNamespace(gr_gid=991, gr_mem=[])]), \
              patch("alpha_voice_bootstrap.pwd.getpwnam", return_value=SimpleNamespace(
-                 pw_name="alpha-voice", pw_uid=993, pw_gid=993,
+                 pw_name="alpha-voice", pw_uid=993, pw_gid=992,
                  pw_dir="/nonexistent", pw_shell="/usr/sbin/nologin")):
             with self.assertRaises(AlphaVoiceBootstrapError):
                 resolve_voice_worker_identity(desktop_uid=1000)
