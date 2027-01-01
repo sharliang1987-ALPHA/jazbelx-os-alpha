@@ -54,17 +54,20 @@ class GuardianAuthorityServiceTests(unittest.TestCase):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(2)
             client.connect(self.socket_path)
-            client.sendall(json.dumps({
+            request = {
                 "protocol": "alpha.guardian.session-request.v1",
                 "operation": operation,
-            }).encode() + b"\n")
+            }
+            if resources is not None:
+                request["resources"] = resources
+            client.sendall(json.dumps(request).encode() + b"\\n")
             data = bytearray()
-            while b"\n" not in data:
+            while b"\\n" not in data:
                 chunk = client.recv(1024)
                 if not chunk:
                     break
                 data.extend(chunk)
-            return json.loads(bytes(data).split(b"\n", 1)[0])
+            return json.loads(bytes(data).split(b"\\n", 1)[0])
 
     def test_start_composes_ipc_and_monitor_then_shutdown_revokes_session(self):
         service = self.make_service()
