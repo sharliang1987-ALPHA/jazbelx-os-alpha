@@ -12,7 +12,6 @@ from guardian_lifecycle_snapshot_adapter import (
 from guardian_snapshot_ipc_publisher import GuardianSnapshotUnixPublisher
 from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
 from guardian_snapshot_publication_service import GuardianSnapshotPublicationService
-from guardian_snapshot_sequence_store import FileGuardianSequenceProvider
 from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
 from pipewire_capability_probe import (
     PipeWireCapabilityProbe,
@@ -33,7 +32,6 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.now = 12000
         self.sequence_path = Path(self.temp.name) / "sequence.json"
-        self.sequence_provider = FileGuardianSequenceProvider(self.sequence_path)
         self.lifecycle = GuardianAuthorityLifecycle()
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "guardian.sock"
@@ -55,8 +53,9 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
             FixedDeviceProbe(),
             lambda: self.now,
         )
-        publisher = GuardianSnapshotUnixPublisher(self.path, self.sequence_provider)
-        self.service = GuardianSnapshotPublicationService(self.adapter, publisher)
+        self.service = GuardianSnapshotPublicationService.from_persistent_state(
+            self.adapter, self.path, self.sequence_path
+        )
 
     def tearDown(self):
         self.server.close()
@@ -83,12 +82,8 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
     def test_publication_sequence_survives_producer_recreation(self):
         self.authorize()
         self.assertEqual(self.service.publish_current(), 0)
-        restarted_provider = FileGuardianSequenceProvider(self.sequence_path)
-        restarted_publisher = GuardianSnapshotUnixPublisher(
-            self.path, restarted_provider
-        )
-        restarted_service = GuardianSnapshotPublicationService(
-            self.adapter, restarted_publisher
+        restarted_service = GuardianSnapshotPublicationService.from_persistent_state(
+            self.adapter, self.path, self.sequence_path
         )
         self.assertEqual(restarted_service.publish_current(), 1)
         self.assertEqual(self.store.last_sequence, 1)
