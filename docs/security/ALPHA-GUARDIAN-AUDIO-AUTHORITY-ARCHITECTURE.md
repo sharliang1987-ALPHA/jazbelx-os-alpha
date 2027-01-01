@@ -238,3 +238,37 @@ supervised ALPHA worker boundary, and separately validate the permitted output
 path. A negative test must demonstrate that an unauthorized process cannot
 open microphone capture before Guardian can publish microphone permission as
 true. Until that proof exists, microphone permission remains false.
+
+### 13. PipeWire peer identity contract (pre-enforcement)
+
+The WirePlumber 0.5.19 access-control design is based on per-client,
+per-object PipeWire permissions. PipeWire's `pipewire.sec.uid` and
+`pipewire.sec.gid` are protocol-populated peer credentials and are marked
+read-only; application labels such as `application.name` are not suitable
+security identities. The new source contract
+`guardian_pipewire_client_policy.py` accepts only the `pipewire.sec.*`
+credentials and requires the dedicated voice-worker UID plus a fresh
+Guardian snapshot authorizing the requested LISTEN or SPEAK action.
+
+This module is a testable authorization contract, **not** a WirePlumber hook
+and does not yet enforce PipeWire permissions. It is deliberately not copied
+into the system image or enabled as a policy. The CI tests prove that spoofed
+application names, missing credentials, a different UID, stale snapshots, and
+missing microphone consent/permission are rejected.
+
+The next implementation boundary is process isolation: the microphone capture
+worker must run under a dedicated non-login `alpha-voice` system UID, with a
+narrowly provisioned connection to the logged-in user's PipeWire socket.
+Guardian must be the only component allowed to start and terminate that worker.
+Only after that boundary exists can a WirePlumber 0.5.19 `select-access`
+hook safely grant `Audio/Source*` object permissions to the authenticated
+`pipewire.sec.uid` and deny them to ordinary desktop clients. A simple
+`application.name` or `application.process.binary` match is explicitly
+prohibited because those labels are client-controlled.
+
+No global microphone-deny policy is enabled yet: doing so before the isolated
+worker and its PipeWire socket access are deployed would disable microphone
+capture for ALPHA and other desktop applications without providing a working
+authorized path. Guardian's production OS-permission evidence therefore
+remains false until both the positive ALPHA capture test and negative
+unauthorized-client capture test pass on a real PipeWire session.
