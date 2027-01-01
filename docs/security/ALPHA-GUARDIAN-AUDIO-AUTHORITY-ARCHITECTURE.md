@@ -469,3 +469,20 @@ is provisioned separately and rejects worker membership in either the desktop
 only: no worker service is started, no broker is activated, and no microphone
 permission is granted by this change. First-boot group resolution and a real
 socket connection test in the installed target remain outstanding.
+
+### 23. PCM UID-scoped runtime directory
+
+The desktop-side PCM socket now has its own provisioning wrapper,
+`guardian_pcm_socket_directory.py`. It reuses the existing hardened
+UID-scoped directory contract but resolves the dedicated
+`alpha-voice-transport` group and the separate `/run/alpha-pcm` sticky
+runtime root. The resulting desktop-owned child is mode 0710 and group-owned
+by the transport group; the listener creates its socket as 0660. The wrapper
+and its tests are included in the image overlay and voice CI.
+
+The listener's documentation and parent-directory error now explicitly refer
+to the transport group, not `alpha-guardian`. The desktop broker can therefore
+publish a socket accessible to a worker that is granted only the transport
+group by its future systemd unit. That worker unit does not exist yet, and the
+desktop application still does not start this listener or broker. This remains
+a secured provisioning primitive, not an active PCM connection.
