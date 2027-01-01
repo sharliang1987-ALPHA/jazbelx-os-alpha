@@ -207,6 +207,22 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
                 self.assertFalse(response["ok"])
                 self.assertEqual(response["code"], "invalid_request")
 
+    def test_consent_revalidates_logind_and_rejects_lost_session(self):
+        self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "bind",
+        })
+        self.coordinator._resolver.session = None
+        response = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "grant_consent",
+            "resources": ["microphone"],
+        })
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["code"], "peer_session_lost")
+        self.assertIsNone(self.server.active_peer)
+        self.assertEqual(self.coordinator._lifecycle.snapshot().state.value, "ready")
+
     def test_consent_request_rejects_caller_supplied_identity_or_session(self):
         self.request({
             "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
