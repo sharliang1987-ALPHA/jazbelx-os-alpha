@@ -23,6 +23,8 @@ class GuardianDaemonConfig:
     access_group: str
     expected_uid: int
     allowed_gid: int
+    snapshot_socket_path: str
+    snapshot_sequence_state_path: str
 
 
 def _required(env: Mapping[str, str], key: str) -> str:
@@ -55,18 +57,29 @@ def load_config(env: Mapping[str, str] | None = None) -> GuardianDaemonConfig:
     socket_path = _required(source, "ALPHA_GUARDIAN_SOCKET")
     generation_path = _required(source, "ALPHA_GUARDIAN_GENERATION_STATE")
     access_group = _required(source, "ALPHA_GUARDIAN_ACCESS_GROUP")
+    snapshot_base = source.get("ALPHA_GUARDIAN_SNAPSHOT_SOCKET_BASE", "/run/alpha-voice")
+    if not isinstance(snapshot_base, str) or not os.path.isabs(snapshot_base):
+        raise ValueError("Guardian snapshot socket base must be an absolute path")
     if not os.path.isabs(socket_path) or not os.path.isabs(generation_path):
         raise ValueError("Guardian socket and generation paths must be absolute")
     if any(char.isspace() for char in access_group) or "/" in access_group:
         raise ValueError("Guardian access group name is malformed")
 
     expected_uid, allowed_gid = _resolve_group_identity(access_group)
+    snapshot_socket_path = os.path.join(
+        snapshot_base, str(expected_uid), "guardian-snapshot.sock"
+    )
+    snapshot_sequence_state_path = os.path.join(
+        os.path.dirname(generation_path), "snapshot-sequence.json"
+    )
     return GuardianDaemonConfig(
         socket_path=socket_path,
         generation_state_path=generation_path,
         access_group=access_group,
         expected_uid=expected_uid,
         allowed_gid=allowed_gid,
+        snapshot_socket_path=snapshot_socket_path,
+        snapshot_sequence_state_path=snapshot_sequence_state_path,
     )
 
 
@@ -77,6 +90,8 @@ def main() -> int:
         generation_state_path=config.generation_state_path,
         expected_uid=config.expected_uid,
         allowed_gid=config.allowed_gid,
+        snapshot_socket_path=config.snapshot_socket_path,
+        snapshot_sequence_state_path=config.snapshot_sequence_state_path,
     )
     stop_requested = threading.Event()
 
