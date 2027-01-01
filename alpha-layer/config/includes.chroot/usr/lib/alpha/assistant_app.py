@@ -74,7 +74,7 @@ class AlphaAssistant:
         ttk.Button(controls, text="Diagnóstico del sistema", command=self.run_diagnostics).pack(side="left", padx=(8, 0))
         memory_installed = Path("/usr/bin/alpha-memory").is_file() and os.access("/usr/bin/alpha-memory", os.X_OK)
         self.voice_var = tk.BooleanVar(value=False)
-        self.voice_toggle = ttk.Checkbutton(controls, text="Leer respuestas en voz alta", variable=self.voice_var)
+        self.voice_toggle = ttk.Checkbutton(controls, text="Leer respuestas en voz alta (consentimiento Guardian)", variable=self.voice_var, command=self._voice_consent_changed)
         self.voice_toggle.pack(side="left", padx=(8, 0))
         self.voice_toggle.configure(state="disabled")
         self.memory_var = tk.BooleanVar(value=False)
@@ -108,15 +108,58 @@ class AlphaAssistant:
             self._voice_failed(str(exc))
 
     def _voice_ready(self):
-        self.voice_toggle.configure(state='normal')
-        self.status.configure(text='● ALPHA voz disponible · Guardian activo', foreground='#5eead4')
-        log_activity('Runtime de voz Guardian iniciado', 'success')
+        if self._voice_controller is not None and self._voice_controller.output_capable:
+            self.voice_toggle.configure(state='normal')
+            self.status.configure(text='● Guardian activo · salida de voz disponible', foreground='#5eead4')
+        else:
+            self.voice_var.set(False)
+            self.voice_toggle.configure(state='disabled')
+            self.status.configure(text='● Guardian activo · permisos de audio pendientes', foreground='#ffbf69')
+            self._append('VOZ ALPHA', 'La sesión Guardian está vinculada, pero todavía no existe evidencia válida de permisos de altavoz y renderer. La voz permanece deshabilitada.')
+        log_activity('Runtime de voz Guardian iniciado; capacidades comprobadas', 'success')
 
     def _voice_failed(self, reason):
         self.voice_var.set(False)
         self.voice_toggle.configure(state='disabled')
         self._append('VOZ ALPHA', 'Voz no disponible; se mantiene el modo de texto. ' + reason)
         log_activity('Runtime de voz no disponible; modo texto conservado', 'warning')
+
+    def _voice_consent_changed(self):
+        enabled = bool(self.voice_var.get())
+        if self._voice_controller is None:
+            self.voice_var.set(False)
+            return
+        if enabled and not self._voice_controller.output_capable:
+            self.voice_var.set(False)
+            messagebox.showwarning(
+                "ALPHA VOZ",
+                "Guardian todavía no ha validado los permisos del altavoz y del renderer. No se concedió consentimiento.",
+                parent=self.root,
+            )
+            return
+        self.voice_toggle.configure(state='disabled')
+        accepted = self._voice_controller.set_consent_async(
+            enabled, self._voice_consent_ready, self._voice_consent_failed
+        )
+        if not accepted:
+            self.voice_var.set(False)
+            self.voice_toggle.configure(state='normal' if self._voice_controller.output_capable else 'disabled')
+
+    def _voice_consent_ready(self, enabled):
+        self.voice_var.set(enabled)
+        self.voice_toggle.configure(state='normal' if self._voice_controller.output_capable else 'disabled')
+        if enabled:
+            self.status.configure(text='● ALPHA voz autorizada por Guardian', foreground='#5eead4')
+            log_activity('Consentimiento explícito de salida de voz concedido', 'success')
+        else:
+            self.status.configure(text='● Consentimiento de voz revocado', foreground='#ffbf69')
+            log_activity('Consentimiento de salida de voz revocado', 'info')
+
+    def _voice_consent_failed(self, reason):
+        self.voice_var.set(False)
+        self.voice_toggle.configure(state='normal' if self._voice_controller and self._voice_controller.output_capable else 'disabled')
+        self._append('VOZ ALPHA', 'Guardian no confirmó el consentimiento. ' + reason)
+        log_activity('Consentimiento de voz no confirmado por Guardian', 'warning')
 
     def _voice_started(self, session_id):
         if session_id:
