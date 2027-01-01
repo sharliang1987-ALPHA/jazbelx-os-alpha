@@ -372,3 +372,26 @@ authenticate its client with kernel peer credentials before decoding frames,
 re-check Guardian authorization for each bounded read, and terminate the
 stream on revocation or generation change. No microphone capture is enabled
 by this change.
+
+### 19. Authenticated PCM stream receiver
+
+The isolated receiver now has a dedicated AF_UNIX stream adapter,
+`guardian_pcm_stream_receiver.py`. On connection it obtains peer credentials
+from the kernel using `SO_PEERCRED` and rejects any broker UID other than the
+configured desktop UID. It reads one bounded frame at a time, enforces the
+protocol's header and payload limits, validates session/generation/sequence
+and freshness, and closes the stream on any protocol or authorization error.
+
+Guardian authorization is checked both before beginning a frame read and
+again after the complete frame has been received and validated. The second
+check discards a frame if consent or session authority is revoked while bytes
+are in transit. The receiver is staged in the desktop image and has tests for
+peer UID denial, replay, successful frame delivery, and revocation during
+receive.
+
+This is the receiving endpoint primitive only. No broker-side PipeWire capture
+loop, socket listener lifecycle, systemd sandbox, or end-to-end worker launch
+has been wired yet. The current implementation also relies on the socket
+filesystem ACL to constrain who can connect; SO_PEERCRED independently
+authenticates the connecting process UID. This must be paired with a broker
+that owns the socket and an explicit socket-directory policy before activation.
