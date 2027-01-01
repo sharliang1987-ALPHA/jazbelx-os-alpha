@@ -97,6 +97,12 @@ jobs:
       - name: Run authenticated Guardian PCM input runtime tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_alpha_guardian_pcm_input_runtime.py' -v
+      - name: Run Guardian snapshot query IPC tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_snapshot_query_ipc.py' -v
+      - name: Run desktop voice host query integration tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_alpha_voice_service_host.py' -v
       - name: Run Guardian PCM stream broker tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pcm_stream_broker.py' -v
