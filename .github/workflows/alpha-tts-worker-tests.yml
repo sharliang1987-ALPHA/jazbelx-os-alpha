@@ -109,6 +109,9 @@ jobs:
       - name: Run Guardian microphone input session host tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_alpha_voice_input_service_host.py' -v
+      - name: Run restricted systemd ASR worker launcher tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_alpha_systemd_asr_worker_launcher.py' -v
       - name: Verify Guardian and isolated voice sysusers provisioning
         run: bash ci/test-guardian-sysusers.sh
       - name: Run desktop PipeWire microphone capture tests
