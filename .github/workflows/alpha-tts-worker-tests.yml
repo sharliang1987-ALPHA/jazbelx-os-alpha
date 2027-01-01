@@ -85,6 +85,9 @@ jobs:
       - name: Run Guardian PCM stream broker tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pcm_stream_broker.py' -v
+      - name: Run authenticated Guardian PCM broker lifecycle tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_pcm_broker_service.py' -v
       - name: Run secure Guardian PCM Unix listener tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_pcm_unix_listener.py' -v
