@@ -55,7 +55,7 @@ class FileGuardianSequenceProvider:
 
     def _validate_directory(self) -> None:
         try:
-            info = self.path.parent.stat()
+            info = self.path.parent.lstat()
         except OSError as exc:
             raise GuardianSequenceStoreError("state directory is unavailable") from exc
         if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
