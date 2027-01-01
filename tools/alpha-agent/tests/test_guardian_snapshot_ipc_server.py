@@ -127,6 +127,52 @@ class GuardianSnapshotUnixIPCServerTests(unittest.TestCase):
                 self.assertFalse(self.send(self.envelope(captured_monotonic_ms=stamp))["ok"])
         self.assertFalse(self.store.available)
 
+    def test_socket_is_group_accessible_to_configured_guardian_service(self):
+        group_dir = Path(self.temp.name) / "guardian-group"
+        group_dir.mkdir(mode=0o750)
+        os.chown(group_dir, os.getuid(), os.getgid())
+        os.chmod(group_dir, 0o750)
+        path = group_dir / "voice-snapshot.sock"
+        server = GuardianSnapshotUnixIPCServer(
+            path, self.store, expected_uid=os.getuid(), allowed_gid=os.getgid()
+        )
+        server.bind()
+        try:
+            info = path.lstat()
+            self.assertEqual(info.st_uid, os.getuid())
+            self.assertEqual(info.st_gid, os.getgid())
+            self.assertEqual(info.st_mode & 0o777, 0o660)
+        finally:
+            server.close()
+
+    def test_group_accessible_socket_rejects_unsearchable_or_wrong_group_parent(self):
+        group_dir = Path(self.temp.name) / "guardian-wrong-group"
+        group_dir.mkdir(mode=0o700)
+        os.chown(group_dir, os.getuid(), os.getgid())
+        os.chmod(group_dir, 0o700)
+        server = GuardianSnapshotUnixIPCServer(
+            group_dir / "voice-snapshot.sock",
+            self.store,
+            expected_uid=os.getuid(),
+            allowed_gid=os.getgid(),
+        )
+        with self.assertRaises(GuardianSnapshotIPCError):
+            server.bind()
+        self.assertFalse((group_dir / "voice-snapshot.sock").exists())
+
+    def test_socket_parent_symlink_is_rejected(self):
+        real_dir = Path(self.temp.name) / "real-parent"
+        real_dir.mkdir(mode=0o750)
+        os.chown(real_dir, os.getuid(), os.getgid())
+        os.chmod(real_dir, 0o750)
+        link_dir = Path(self.temp.name) / "linked-parent"
+        link_dir.symlink_to(real_dir, target_is_directory=True)
+        server = GuardianSnapshotUnixIPCServer(
+            link_dir / "voice-snapshot.sock", self.store, expected_uid=os.getuid()
+        )
+        with self.assertRaises(GuardianSnapshotIPCError):
+            server.bind()
+
     def test_socket_is_private_and_removed_on_close(self):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.server.close()
