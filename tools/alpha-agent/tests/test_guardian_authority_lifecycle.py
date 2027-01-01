@@ -70,6 +70,20 @@ class GuardianAuthorityLifecycleTests(unittest.TestCase):
         self.assertEqual(granted.state, State.AUTHORIZED)
         self.assertEqual(granted.consent_resources, ("microphone",))
 
+    def test_authorized_session_can_explicitly_extend_resource_consent(self):
+        self.bound()
+        first = self.lifecycle.grant_consent({"speaker", "renderer"})
+        extended = self.lifecycle.grant_consent({"microphone", "renderer"})
+        self.assertEqual(extended.state, State.AUTHORIZED)
+        self.assertEqual(extended.consent_resources, ("microphone", "renderer", "speaker"))
+        self.assertGreater(extended.generation, first.generation)
+
+    def test_repeated_consent_for_already_granted_resources_is_idempotent(self):
+        self.bound()
+        first = self.lifecycle.grant_consent({"speaker", "renderer"})
+        repeated = self.lifecycle.grant_consent({"speaker"})
+        self.assertEqual(repeated, first)
+
     def test_invalid_or_empty_consent_is_rejected_without_generation_change(self):
         self.bound()
         generation = self.lifecycle.snapshot().generation
