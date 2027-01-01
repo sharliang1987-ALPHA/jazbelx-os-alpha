@@ -1,8 +1,9 @@
-"""Guardian-gated, bounded PipeWire microphone capture.
+"""Guardian-gated, bounded PipeWire microphone capture in the desktop session.
 
-This module captures raw PCM only. It does not perform speech recognition,
-persist recordings, or infer OS permission from device presence. Every read
-rechecks the latest authenticated Guardian snapshot before releasing samples.
+The capture process must run as the logged-in desktop UID/GID so it can access
+that session's PipeWire socket. It is not the isolated alpha-voice ASR worker.
+Raw PCM is forwarded over the authenticated broker to that separate worker.
+This module never performs speech recognition or persists recordings.
 """
 from __future__ import annotations
 
@@ -141,7 +142,7 @@ class PipeWireAudioInputCapture:
             ) from exc
 
     def _validate_process_identity(self) -> None:
-        """Refuse to start capture outside the explicitly isolated worker identity."""
+        """Require the logged-in desktop session identity for PipeWire access."""
         try:
             effective_uid = os.geteuid()
             effective_gid = os.getegid()
@@ -149,11 +150,11 @@ class PipeWireAudioInputCapture:
         except OSError as exc:
             raise AudioInputAuthorizationError("could not verify audio worker process identity") from exc
         if effective_uid != self._required_uid:
-            raise AudioInputAuthorizationError("microphone worker is not running under alpha-voice UID")
+            raise AudioInputAuthorizationError("PipeWire capture is not running under the required desktop-session UID")
         if effective_gid != self._required_gid:
-            raise AudioInputAuthorizationError("microphone worker primary GID is not alpha-voice")
+            raise AudioInputAuthorizationError("PipeWire capture primary GID does not match the desktop session")
         if supplementary_groups.intersection(self._forbidden_gids):
-            raise AudioInputAuthorizationError("microphone worker has a forbidden supplementary group")
+            raise AudioInputAuthorizationError("PipeWire capture has a forbidden supplementary group")
 
     def start(self) -> None:
         with self._lock:
