@@ -15,7 +15,7 @@ partition = (MODULES / "partition.conf").read_text(encoding="utf-8")
 readme = (BASE / "README.md").read_text(encoding="utf-8")
 configs = {name: yaml.safe_load((MODULES / name).read_text(encoding="utf-8"))
            for name in ("users.conf", "displaymanager.conf", "unpackfs.conf",
-                        "remove-live-autologin.conf", "remove-installer-from-target.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf", "enable-guardian-service.conf")}
+                        "remove-live-autologin.conf", "remove-installer-from-target.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf", "create-voice-transport-group.conf", "enable-guardian-service.conf")}
 settings_data = yaml.safe_load(settings)
 partition_data = yaml.safe_load(partition)
 instances = {item["id"]: item for item in settings_data.get("instances", [])}
@@ -54,13 +54,17 @@ require("      - shellprocess@create-guardian-access-group\n      - users" in se
 guardian_group = configs["create-guardian-access-group.conf"]
 require(guardian_group.get("dontChroot") is False, "Guardian access group provisioning runs inside the installed target")
 require(guardian_group.get("script") == ["/usr/sbin/groupadd --system --force alpha-guardian"], "Guardian access group provisioning is idempotent and uses Debian system-group allocation")
+voice_transport_group = configs["create-voice-transport-group.conf"]
+require(voice_transport_group.get("dontChroot") is False and voice_transport_group.get("script") == ["/usr/sbin/groupadd --system --force alpha-voice-transport"], "PCM transport group is provisioned separately and idempotently inside the installed target")
 require("alpha-guardian" in configs["users.conf"].get("defaultGroups", []), "Calamares adds the selected desktop user to the dedicated Guardian access group")
+require("alpha-voice-transport" in configs["users.conf"].get("defaultGroups", []), "Calamares adds the selected desktop user only to the separate PCM transport group")
 
 guardian_enable = configs["enable-guardian-service.conf"]
 require(guardian_enable.get("dontChroot") is False, "Guardian enablement runs inside the installed target")
 require(guardian_enable.get("script") == ["/usr/bin/systemctl --root=/ enable alpha-guardian.service"], "Calamares enables Guardian offline in the installed target")
 require(instances.get("enable-guardian-service", {}).get("config") == "enable-guardian-service.conf", "Guardian service enablement instance is registered")
 require(settings_data.get("sequence", [{}])[1].get("exec", []).index("shellprocess@create-guardian-access-group") < settings_data.get("sequence", [{}])[1].get("exec", []).index("users"), "Guardian group is provisioned before user creation")
+require(settings_data.get("sequence", [{}])[1].get("exec", []).index("shellprocess@create-voice-transport-group") < settings_data.get("sequence", [{}])[1].get("exec", []).index("users"), "PCM transport group is provisioned before user creation")
 require(settings_data.get("sequence", [{}])[1].get("exec", []).index("packages") < settings_data.get("sequence", [{}])[1].get("exec", []).index("shellprocess@enable-guardian-service"), "Guardian is enabled after target package cleanup")
 sysusers = (overlay / "usr/lib/sysusers.d/alpha-guardian.conf").read_text(encoding="utf-8")
 require('g alpha-guardian -' in sysusers and 'u alpha-guardian - "ALPHA Guardian service" /var/lib/alpha-guardian /usr/sbin/nologin' in sysusers, "systemd-sysusers provisions a dedicated unprivileged Guardian service account")
@@ -69,6 +73,10 @@ require("User=alpha-guardian" in guardian_unit and "Group=alpha-guardian" in gua
 require("RuntimeDirectoryMode=0750" in guardian_unit and "StateDirectoryMode=0700" in guardian_unit, "Guardian runtime and persistent state directories use restrictive modes")
 require("NoNewPrivileges=true" in guardian_unit and "ProtectSystem=strict" in guardian_unit and "ProtectHome=true" in guardian_unit and "CapabilityBoundingSet=" in guardian_unit, "Guardian systemd unit applies privilege and filesystem hardening")
 require("RestrictAddressFamilies=AF_UNIX" in guardian_unit and "Restart=on-failure" in guardian_unit, "Guardian is supervised with a Unix-socket-only network surface")
+voice_sysusers = (overlay / "usr/lib/sysusers.d/alpha-voice.conf").read_text(encoding="utf-8")
+require("g alpha-voice-transport -" in voice_sysusers and "m alpha-voice-transport alpha-voice" in voice_sysusers, "isolated alpha-voice worker receives only the dedicated PCM transport group")
+voice_tmpfiles = (overlay / "etc/tmpfiles.d/alpha-voice.conf").read_text(encoding="utf-8")
+require("d /run/alpha-pcm 1777 root root -" in voice_tmpfiles, "PCM sockets use a separate root-owned sticky runtime root")
 
 
 require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are in the execution sequence")
@@ -152,7 +160,7 @@ require((overlay / "etc/calamares/settings.conf").read_text(encoding="utf-8") ==
 require((BASE / "partition.conf").read_text(encoding="utf-8") == partition, "legacy partition prototype and active module config remain synchronized")
 require((overlay / "etc/calamares/branding/alpha/branding.desc").read_text(encoding="utf-8") == (BASE / "branding/alpha/branding.desc").read_text(encoding="utf-8"), "ISO overlay branding descriptor matches validated ALPHA branding")
 require((overlay / "etc/calamares/branding/alpha/alpha-mark.svg").read_bytes() == (BASE / "branding/alpha/alpha-mark.svg").read_bytes(), "ISO overlay includes the exact ALPHA branding logo")
-for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "remove-installer-from-target.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf", "enable-guardian-service.conf"):
+for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "remove-installer-from-target.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf", "create-voice-transport-group.conf", "enable-guardian-service.conf"):
     require((overlay / "etc/calamares/modules" / name).read_text(encoding="utf-8") == (MODULES / name).read_text(encoding="utf-8"), "ISO overlay module matches validated " + name)
 overlay_packages = {line.strip() for line in (ROOT / "alpha-layer/config/package-lists/alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")}
 require(overlay_packages == packages, "ISO installer package list exactly matches validated dependency list")
