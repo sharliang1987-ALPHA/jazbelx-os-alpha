@@ -157,7 +157,7 @@ def test_rejects_missing_right_gluteal_path():
  assert validate_layout(d)["valid"] is False
 def test_rejects_disconnected_graph():
  import copy
- d=copy.deepcopy(DATA); d["flow_graph"]["edges"].remove(["pelvis_outer","lower_abdominal_center"])
+ d=copy.deepcopy(DATA); d["flow_graph"]["edges"]=[edge for edge in d["flow_graph"]["edges"] if "pelvis_outer" not in edge]
  assert validate_layout(d)["valid"] is False
 def test_rejects_boundary_count_change():
  import copy
