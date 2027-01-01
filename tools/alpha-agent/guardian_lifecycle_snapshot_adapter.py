@@ -84,7 +84,7 @@ class GuardianLifecycleSnapshotAdapter:
         # Consent is necessary but never sufficient for OS permission.
         authority = GuardianVoiceAuthorityState(
             guardian_healthy=active,
-            user_consent=authorized and {"microphone", "speaker", "renderer"}.issubset(consent),
+            user_consent=authorized and bool(consent),
             microphone_permission=authorized and "microphone" in consent and evidence.microphone,
             speaker_permission=authorized and "speaker" in consent and evidence.speaker,
             renderer_permission=authorized and "renderer" in consent and evidence.renderer,
