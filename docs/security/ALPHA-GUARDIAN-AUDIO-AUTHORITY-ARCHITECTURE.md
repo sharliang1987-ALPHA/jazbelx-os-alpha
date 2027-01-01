@@ -486,3 +486,27 @@ publish a socket accessible to a worker that is granted only the transport
 group by its future systemd unit. That worker unit does not exist yet, and the
 desktop application still does not start this listener or broker. This remains
 a secured provisioning primitive, not an active PCM connection.
+
+### 24. Authenticated PCM broker lifecycle coordinator
+
+The desktop-side `guardian_pcm_broker_service.py` now coordinates the
+previously separate Unix listener and PCM stream broker. It accepts one
+connection at a time, checks kernel-reported `SO_PEERCRED` PID/UID/GID,
+checks the current Guardian LISTEN authorization and generation, and only
+then invokes the microphone capture factory. The broker repeats peer
+authentication and checks Guardian authority both before capture and
+immediately before releasing each PCM frame. A worker with an unexpected UID
+or a denied/stale Guardian snapshot cannot cause the capture factory to run.
+
+The service owns the active broker lifecycle, closes capture and the socket
+when a session ends, and rejects concurrent workers. Four unit tests cover
+authenticated startup, wrong-UID rejection before capture, Guardian denial
+before capture, and service shutdown. The service is staged in the image
+overlay and included in voice CI.
+
+This coordinator is a lifecycle primitive, not yet an activated desktop
+feature. No systemd worker unit, installed-target SupplementaryGroups
+verification, desktop-app factory wiring, microphone OS permission evidence,
+or physical microphone test has been delivered. The current test uses local
+Unix socket credentials and a fake capture; it does not claim real hardware
+capture or end-to-end spoken interaction.
