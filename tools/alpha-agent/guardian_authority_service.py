@@ -102,6 +102,8 @@ class GuardianAuthorityService:
             lifecycle = GuardianAuthorityLifecycle.from_persistent_generation_state(
                 self._generation_state_path
             )
+            with self._lock:
+                self._lifecycle = lifecycle
             lifecycle.start()
             lifecycle.mark_ready()
             coordinator = GuardianSessionBindingCoordinator(lifecycle, self._resolver)
