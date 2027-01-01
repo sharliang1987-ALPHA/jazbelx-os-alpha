@@ -47,6 +47,8 @@ class AlphaVoiceInputServiceHost:
             raise TypeError("gate must be GuardianVoiceGate")
         if not callable(worker_launcher) or not callable(on_transcript):
             raise TypeError("worker_launcher and on_transcript must be callable")
+        if not callable(getattr(listener, "bind", None)) or not callable(getattr(listener, "close", None)):
+            raise TypeError("listener must implement bind and close")
         for name, value in (("expected_worker_uid", expected_worker_uid),
                             ("desktop_uid", desktop_uid), ("worker_uid", worker_uid),
                             ("transport_gid", transport_gid)):
@@ -151,10 +153,15 @@ class AlphaVoiceInputServiceHost:
             self._gate.authorize(VoiceAction.LISTEN, snapshot)
             if snapshot.generation != self._generation:
                 raise AlphaVoiceInputHostError("Guardian generation changed before capture")
-            broker = self._broker_factory(
-                self._listener, self._capture_factory, self._snapshot_provider, self._gate,
-                expected_worker_uid=self._expected_worker_uid,
-                session_id=self._session_id, generation=self._generation)
+            self._listener.bind()
+            try:
+                broker = self._broker_factory(
+                    self._listener, self._capture_factory, self._snapshot_provider, self._gate,
+                    expected_worker_uid=self._expected_worker_uid,
+                    session_id=self._session_id, generation=self._generation)
+            except Exception:
+                self._listener.close()
+                raise
             argv = [
                 "/usr/bin/python3", "/usr/lib/alpha/alpha_voice_asr_worker.py",
                 "--pcm-socket", self._pcm_socket,
@@ -180,7 +187,7 @@ class AlphaVoiceInputServiceHost:
             except Exception as exc:
                 self._state = AlphaVoiceInputHostState.FAILED
                 self._error = exc
-                broker.stop()
+                broker.close()
                 raise AlphaVoiceInputHostError("could not start the Guardian-gated ASR session") from exc
 
     def _serve_broker(self):
@@ -216,7 +223,7 @@ class AlphaVoiceInputServiceHost:
             if self._state not in {AlphaVoiceInputHostState.STOPPED, AlphaVoiceInputHostState.NEW}:
                 self._state = AlphaVoiceInputHostState.STOPPING
         if broker is not None:
-            broker.stop()
+            broker.close()
         self._terminate_handle(worker)
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=2.0)
