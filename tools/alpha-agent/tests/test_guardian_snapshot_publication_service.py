@@ -49,14 +49,14 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
         self.server.bind()
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
-        adapter = GuardianLifecycleSnapshotAdapter(
+        self.adapter = GuardianLifecycleSnapshotAdapter(
             self.lifecycle,
             lambda _snapshot: GuardianOSPermissionEvidence(True, True, True),
             FixedDeviceProbe(),
             lambda: self.now,
         )
         publisher = GuardianSnapshotUnixPublisher(self.path, self.sequence_provider)
-        self.service = GuardianSnapshotPublicationService(adapter, publisher)
+        self.service = GuardianSnapshotPublicationService(self.adapter, publisher)
 
     def tearDown(self):
         self.server.close()
@@ -88,7 +88,7 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
             self.path, restarted_provider
         )
         restarted_service = GuardianSnapshotPublicationService(
-            self.service._adapter, restarted_publisher
+            self.adapter, restarted_publisher
         )
         self.assertEqual(restarted_service.publish_current(), 1)
         self.assertEqual(self.store.last_sequence, 1)
