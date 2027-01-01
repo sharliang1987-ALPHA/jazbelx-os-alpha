@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import select
 import shutil
-import signal
 import subprocess
 import threading
 import time
@@ -103,6 +102,7 @@ class PipeWireAudioInputCapture:
         self._process_factory = process_factory
         self._lock = threading.RLock()
         self._process = None
+        self._starting = False
         self._started_at = None
         self._total_bytes = 0
         self._carry = b""
@@ -129,43 +129,64 @@ class PipeWireAudioInputCapture:
 
     def start(self) -> None:
         with self._lock:
-            if self._process is not None or self._closed:
+            if self._process is not None or self._closed or self._starting:
                 raise AudioInputCaptureError("capture object is single-use")
-        self._authorize()
-        if not shutil.which(self._executable):
-            raise AudioInputCaptureError("PipeWire pw-cat executable is unavailable")
-        command = [
-            self._executable,
-            "--record",
-            "--raw",
-            f"--rate={self._format.sample_rate_hz}",
-            f"--channels={self._format.channels}",
-            "--format=s16",
-            "-",
-        ]
+            self._starting = True
+        process = None
         try:
-            process = self._process_factory(
-                command,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                close_fds=True,
-                start_new_session=True,
-                bufsize=0,
-            )
-        except OSError as exc:
-            raise AudioInputCaptureError("could not start PipeWire microphone capture") from exc
-        if getattr(process, "stdout", None) is None:
+            self._authorize()
+            if not shutil.which(self._executable):
+                raise AudioInputCaptureError("PipeWire pw-cat executable is unavailable")
+            command = [
+                self._executable,
+                "--record",
+                "--raw",
+                f"--rate={self._format.sample_rate_hz}",
+                f"--channels={self._format.channels}",
+                "--format=s16",
+                "-",
+            ]
             try:
-                process.terminate()
-            except Exception:
-                pass
-            raise AudioInputCaptureError("PipeWire capture did not expose a PCM stream")
-        with self._lock:
-            self._process = process
-            self._started_at = self._clock()
-            self._total_bytes = 0
-            self._carry = b""
+                process = self._process_factory(
+                    command,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    close_fds=True,
+                    start_new_session=True,
+                    bufsize=0,
+                )
+            except OSError as exc:
+                raise AudioInputCaptureError("could not start PipeWire microphone capture") from exc
+            if getattr(process, "stdout", None) is None:
+                raise AudioInputCaptureError("PipeWire capture did not expose a PCM stream")
+            with self._lock:
+                if self._closed:
+                    raise AudioInputCaptureError("capture was stopped during startup")
+                self._process = process
+                self._started_at = self._clock()
+                self._total_bytes = 0
+                self._carry = b""
+        except Exception:
+            if process is not None:
+                try:
+                    process.terminate()
+                    process.wait(timeout=0.5)
+                except Exception:
+                    try:
+                        process.kill()
+                    except Exception:
+                        pass
+                stream = getattr(process, "stdout", None)
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
+            raise
+        finally:
+            with self._lock:
+                self._starting = False
 
     def read_chunk(self, *, timeout_seconds: float = 0.25) -> bytes | None:
         if (isinstance(timeout_seconds, bool)
