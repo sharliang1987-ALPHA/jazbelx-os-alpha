@@ -9,7 +9,6 @@ from guardian_lifecycle_snapshot_adapter import (
     GuardianLifecycleSnapshotAdapter,
     GuardianOSPermissionEvidence,
 )
-from guardian_snapshot_ipc_publisher import GuardianSnapshotUnixPublisher
 from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
 from guardian_snapshot_publication_service import GuardianSnapshotPublicationService
 from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
@@ -31,9 +30,9 @@ class FixedDeviceProbe(PipeWireCapabilityProbe):
 class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.now = 12000
+        self.temp = tempfile.TemporaryDirectory()
         self.sequence_path = Path(self.temp.name) / "sequence.json"
         self.lifecycle = GuardianAuthorityLifecycle()
-        self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "guardian.sock"
         self.store = GuardianVoiceSnapshotStore(
             expected_uid=os.getuid(),
