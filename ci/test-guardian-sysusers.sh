@@ -17,7 +17,24 @@ systemd-sysusers --root="$ROOT" \
 grep -Eq '^alpha-guardian:[^:]*:[0-9]+:[0-9]+:ALPHA Guardian service:/var/lib/alpha-guardian:/usr/sbin/nologin$' "$ROOT/etc/passwd"
 grep -Eq '^alpha-guardian:[^:]*:[0-9]+:$' "$ROOT/etc/group"
 grep -Eq '^alpha-voice:[^:]*:[0-9]+:[0-9]+:ALPHA voice capture worker:/nonexistent:/usr/sbin/nologin$' "$ROOT/etc/passwd"
-grep -Eq '^alpha-voice:[^:]*:[0-9]+:$' "$ROOT/etc/group"
+grep -Eq '^alpha-voice:[^:]*:[0-9]+:
+# The voice worker must not receive supplementary audio or Guardian access.
+if grep -Eq '^(audio|alpha-guardian):[^:]*:[0-9]+:([^,]*,)?alpha-voice(,|$)' "$ROOT/etc/group"; then
+  echo "[FAIL] alpha-voice unexpectedly belongs to a privileged desktop group." >&2
+  exit 1
+fi
+
+echo "[PASS] Guardian and alpha-voice accounts are provisioned; voice worker belongs only to the dedicated PCM transport group, not audio or Guardian."
+ "$ROOT/etc/group"
+grep -Eq '^alpha-voice-transport:[^:]*:[0-9]+:alpha-voice
+# The voice worker must not receive supplementary audio or Guardian access.
+if grep -Eq '^(audio|alpha-guardian):[^:]*:[0-9]+:([^,]*,)?alpha-voice(,|$)' "$ROOT/etc/group"; then
+  echo "[FAIL] alpha-voice unexpectedly belongs to a privileged desktop group." >&2
+  exit 1
+fi
+
+echo "[PASS] Guardian and alpha-voice system accounts are provisioned; voice worker has no audio or Guardian supplementary membership."
+ "$ROOT/etc/group"
 
 # The voice worker must not receive supplementary audio or Guardian access.
 if grep -Eq '^(audio|alpha-guardian):[^:]*:[0-9]+:([^,]*,)?alpha-voice(,|$)' "$ROOT/etc/group"; then
