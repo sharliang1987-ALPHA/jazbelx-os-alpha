@@ -50,6 +50,19 @@ class GuardianSessionRequestUnixServer:
         self._server: socket.socket | None = None
         self._stop = threading.Event()
         self._socket_identity: tuple[int, int] | None = None
+        self._peer_lock = threading.RLock()
+        self._active_peer: tuple[int, int] | None = None
+
+    @property
+    def active_peer(self) -> tuple[int, int] | None:
+        with self._peer_lock:
+            return self._active_peer
+
+    def clear_active_peer(self, peer: tuple[int, int], _snapshot=None) -> None:
+        """Clear only the peer whose session was just revoked by the monitor."""
+        with self._peer_lock:
+            if self._active_peer == peer:
+                self._active_peer = None
 
     def bind(self) -> None:
         if self._server is not None:
@@ -124,13 +137,24 @@ class GuardianSessionRequestUnixServer:
                 self._reply(connection, False, "invalid_request")
                 return
             operation = request["operation"]
-            if operation == "bind":
-                snapshot = self.coordinator.bind_peer(pid, uid)
-            elif operation == "revalidate":
-                snapshot = self.coordinator.revalidate_peer(pid, uid)
-            else:
-                self._reply(connection, False, "unsupported_operation")
-                return
+            peer = (pid, uid)
+            with self._peer_lock:
+                if operation == "bind":
+                    if self._active_peer is not None and self._active_peer != peer:
+                        self._reply(connection, False, "peer_already_bound")
+                        return
+                    snapshot = self.coordinator.bind_peer(pid, uid)
+                    self._active_peer = peer
+                elif operation == "revalidate":
+                    if self._active_peer != peer:
+                        self._reply(connection, False, "peer_not_bound")
+                        return
+                    snapshot = self.coordinator.revalidate_peer(pid, uid)
+                    if snapshot.session_id is None:
+                        self._active_peer = None
+                else:
+                    self._reply(connection, False, "unsupported_operation")
+                    return
             self._reply(connection, True, "accepted", snapshot)
         except Exception:
             # Never leak internal resolver, process, or policy details to clients.
