@@ -82,3 +82,7 @@ If the platform worker-launch adapter fails after the desktop PCM broker has bee
 ### Supplementary-group authentication for worker snapshot queries
 
 The desktop-owned read-only Guardian snapshot query socket now authorizes the `alpha-voice` worker using the kernel-reported primary or supplementary group credentials. This is required because the worker's primary group is `alpha-voice`, while `alpha-voice-transport` is deliberately supplementary. The server uses Linux `SO_PEERGROUPS` when the primary GID does not match and fails closed if the kernel cannot provide a valid group list. It does not trust group claims supplied in the request. Tests cover supplementary-group acceptance, missing membership, unavailable peer-group evidence, and malformed credential data.
+
+### Transcript delivery revocation boundary
+
+The desktop ASR input host now serializes transcript delivery with consent revocation and stop operations. A transcript is delivered to the application only while the host remains in `LISTENING` with its explicit listen consent active; late worker callbacks are discarded after authority withdrawal. The transcript JSON parser rejects duplicate keys and non-finite constants, requires an exact integer generation, caps text at 4,000 characters, rejects NUL characters, and retains the existing session/generation/duration checks. This protects the application boundary against stale or ambiguous worker output; it does not replace Guardian's PCM authorization or establish a privileged launcher.
