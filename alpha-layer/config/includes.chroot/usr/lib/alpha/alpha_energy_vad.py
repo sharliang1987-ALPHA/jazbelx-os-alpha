@@ -124,7 +124,7 @@ class AlphaEnergyVAD:
     def _start(self) -> None:
         if not self._pre_roll:
             return
-        first, _ = self._pre_roll[0]
+        first, _duration, _level = self._pre_roll[0]
         self._session_id = first.session_id
         self._generation = first.generation
         self._sample_rate = first.sample_rate_hz
