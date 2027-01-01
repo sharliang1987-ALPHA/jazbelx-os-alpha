@@ -306,8 +306,9 @@ class AlphaVoiceServiceHostTests(unittest.TestCase):
                 },
             }
             ingress.sendall(json.dumps(payload).encode() + b"\n")
-            self.assertTrue(json.loads(ingress.recv(1024))["ok"])
+            ingress_response = json.loads(ingress.recv(1024))
             ingress.close()
+            self.assertEqual(ingress_response, {"ok": True, "code": "accepted", "sequence": 1})
             query = GuardianSnapshotUnixQueryClient(
                 query_path, expected_peer_uid=os.getuid(),
                 clock_ms=lambda: self.now, max_age_ms=1000)
