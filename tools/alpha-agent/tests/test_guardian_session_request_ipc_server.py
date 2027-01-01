@@ -117,7 +117,7 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
 
         class Malformed:
             def getsockopt(self, *_args):
-                return b"\\x01\\x02\\x03"
+                return bytes((1, 2, 3))
 
         for peer in (Unavailable(), Malformed()):
             self.assertFalse(
