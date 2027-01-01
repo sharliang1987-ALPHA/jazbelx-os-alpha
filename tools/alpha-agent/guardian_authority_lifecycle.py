@@ -1,0 +1,177 @@
+"""Pure lifecycle state machine for the future ALPHA Guardian authority service.
+
+This module models service/session/consent lifecycle only. It does not inspect
+logind, authenticate IPC peers, grant OS permissions, or enforce PipeWire policy.
+Those operations must be supplied by a separately trusted service adapter.
+"""
+from __future__ import annotations
+
+import threading
+from dataclasses import dataclass
+from enum import Enum
+from typing import Iterable
+
+
+class GuardianLifecycleError(RuntimeError):
+    """Raised when a lifecycle event is invalid for the current state."""
+
+
+class GuardianLifecycleState(str, Enum):
+    STOPPED = "stopped"
+    STARTING = "starting"
+    READY = "ready"
+    SESSION_BOUND = "session_bound"
+    AUTHORIZED = "authorized"
+    DEGRADED = "degraded"
+    STOPPING = "stopping"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class GuardianLifecycleSnapshot:
+    state: GuardianLifecycleState
+    session_id: str | None
+    consent_resources: tuple[str, ...]
+    generation: int
+    reason: str
+
+
+class GuardianAuthorityLifecycle:
+    """Thread-safe, fail-closed lifecycle model with monotonic generations."""
+
+    RESOURCES = frozenset({"microphone", "speaker", "renderer"})
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._state = GuardianLifecycleState.STOPPED
+        self._session_id: str | None = None
+        self._consent_resources: frozenset[str] = frozenset()
+        self._generation = 0
+        self._reason = "not_started"
+
+    def snapshot(self) -> GuardianLifecycleSnapshot:
+        with self._lock:
+            return GuardianLifecycleSnapshot(
+                state=self._state,
+                session_id=self._session_id,
+                consent_resources=tuple(sorted(self._consent_resources)),
+                generation=self._generation,
+                reason=self._reason,
+            )
+
+    def _move(
+        self,
+        state: GuardianLifecycleState,
+        reason: str,
+        *,
+        session_id: str | None = None,
+        consent_resources: Iterable[str] = (),
+    ) -> GuardianLifecycleSnapshot:
+        self._state = state
+        self._reason = reason
+        self._session_id = session_id
+        self._consent_resources = frozenset(consent_resources)
+        self._generation += 1
+        return self.snapshot()
+
+    def start(self) -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state not in {GuardianLifecycleState.STOPPED, GuardianLifecycleState.FAILED}:
+                raise GuardianLifecycleError("start requires stopped or failed state")
+            return self._move(GuardianLifecycleState.STARTING, "service_starting")
+
+    def mark_ready(self) -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state is not GuardianLifecycleState.STARTING:
+                raise GuardianLifecycleError("ready requires starting state")
+            return self._move(GuardianLifecycleState.READY, "service_ready")
+
+    def bind_session(self, session_id: str) -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state is not GuardianLifecycleState.READY:
+                raise GuardianLifecycleError("session binding requires ready state")
+            if not isinstance(session_id, str) or not session_id.strip() or session_id != session_id.strip():
+                raise GuardianLifecycleError("a canonical non-empty session id is required")
+            return self._move(
+                GuardianLifecycleState.SESSION_BOUND,
+                "session_bound",
+                session_id=session_id,
+            )
+
+    def grant_consent(self, resources: Iterable[str]) -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state is not GuardianLifecycleState.SESSION_BOUND:
+                raise GuardianLifecycleError("consent requires a bound session")
+            if isinstance(resources, (str, bytes)):
+                raise GuardianLifecycleError("resources must be an iterable of resource names")
+            try:
+                selected = frozenset(resources)
+            except TypeError as exc:
+                raise GuardianLifecycleError("invalid consent resource collection") from exc
+            if not selected or not selected.issubset(self.RESOURCES):
+                raise GuardianLifecycleError("consent must name supported resources")
+            if any(not isinstance(item, str) for item in selected):
+                raise GuardianLifecycleError("consent resource names must be strings")
+            return self._move(
+                GuardianLifecycleState.AUTHORIZED,
+                "explicit_consent_recorded_in_model",
+                session_id=self._session_id,
+                consent_resources=selected,
+            )
+
+    def revoke_consent(self, reason: str = "consent_revoked") -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state is not GuardianLifecycleState.AUTHORIZED:
+                raise GuardianLifecycleError("consent revocation requires authorized state")
+            if not isinstance(reason, str) or not reason.strip():
+                raise GuardianLifecycleError("revocation reason is required")
+            return self._move(
+                GuardianLifecycleState.SESSION_BOUND,
+                reason,
+                session_id=self._session_id,
+            )
+
+    def end_session(self) -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state not in {GuardianLifecycleState.SESSION_BOUND, GuardianLifecycleState.AUTHORIZED}:
+                raise GuardianLifecycleError("session end requires a bound session")
+            return self._move(GuardianLifecycleState.READY, "session_ended")
+
+    def health_lost(self, reason: str = "service_health_lost") -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state not in {
+                GuardianLifecycleState.STARTING,
+                GuardianLifecycleState.READY,
+                GuardianLifecycleState.SESSION_BOUND,
+                GuardianLifecycleState.AUTHORIZED,
+            }:
+                raise GuardianLifecycleError("health loss is invalid in the current state")
+            if not isinstance(reason, str) or not reason.strip():
+                raise GuardianLifecycleError("health loss reason is required")
+            return self._move(GuardianLifecycleState.DEGRADED, reason)
+
+    def recover(self) -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state is not GuardianLifecycleState.DEGRADED:
+                raise GuardianLifecycleError("recovery requires degraded state")
+            return self._move(GuardianLifecycleState.STARTING, "recovery_starting")
+
+    def stop(self) -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state in {GuardianLifecycleState.STOPPED, GuardianLifecycleState.STOPPING}:
+                raise GuardianLifecycleError("stop requires a running or failed service")
+            return self._move(GuardianLifecycleState.STOPPING, "service_stopping")
+
+    def mark_stopped(self) -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state is not GuardianLifecycleState.STOPPING:
+                raise GuardianLifecycleError("stopped requires stopping state")
+            return self._move(GuardianLifecycleState.STOPPED, "service_stopped")
+
+    def crashed(self, reason: str = "service_crashed") -> GuardianLifecycleSnapshot:
+        with self._lock:
+            if self._state in {GuardianLifecycleState.STOPPED, GuardianLifecycleState.FAILED}:
+                raise GuardianLifecycleError("crash requires a live service state")
+            if not isinstance(reason, str) or not reason.strip():
+                raise GuardianLifecycleError("crash reason is required")
+            return self._move(GuardianLifecycleState.FAILED, reason)
