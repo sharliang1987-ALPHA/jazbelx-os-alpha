@@ -118,7 +118,7 @@ class GuardianSessionRequestClient:
             chunk = client.recv(1)
             if not chunk:
                 break
-            if chunk == b"\\n":
+            if chunk == b"\n":
                 trailing = client.recv(1)
                 if trailing:
                     raise GuardianSessionClientError("Guardian reply contains trailing data")
