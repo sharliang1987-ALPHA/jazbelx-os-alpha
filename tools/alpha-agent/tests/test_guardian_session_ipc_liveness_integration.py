@@ -92,7 +92,7 @@ class GuardianSessionIPCLivenessIntegrationTests(unittest.TestCase):
     def test_monitor_revocation_clears_ipc_peer_binding(self):
         response = self.request("bind")
         self.assertTrue(response["ok"])
-        self.lifecycle.grant_consent({"microphone", "speech_output"})
+        self.lifecycle.grant_consent({"microphone", "speaker"})
         self.assertIsNotNone(self.server.active_peer)
 
         self.resolver.error = GuardianSessionResolutionError("session disappeared")
