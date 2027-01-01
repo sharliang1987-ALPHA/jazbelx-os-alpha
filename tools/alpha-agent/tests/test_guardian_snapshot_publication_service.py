@@ -11,6 +11,7 @@ from guardian_lifecycle_snapshot_adapter import (
 )
 from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
 from guardian_snapshot_publication_service import GuardianSnapshotPublicationService
+from guardian_snapshot_sequence_store import FileGuardianSequenceProvider
 from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
 from pipewire_capability_probe import (
     PipeWireCapabilityProbe,
@@ -32,7 +33,10 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
         self.now = 12000
         self.temp = tempfile.TemporaryDirectory()
         self.sequence_path = Path(self.temp.name) / "sequence.json"
-        self.lifecycle = GuardianAuthorityLifecycle()
+        self.generation_path = Path(self.temp.name) / "generation.json"
+        # Reserve a fresh, durable generation floor once per daemon boot.
+        generation_floor = FileGuardianSequenceProvider(self.generation_path)()
+        self.lifecycle = GuardianAuthorityLifecycle(initial_generation=generation_floor)
         self.path = Path(self.temp.name) / "guardian.sock"
         self.store = GuardianVoiceSnapshotStore(
             expected_uid=os.getuid(),
@@ -86,6 +90,32 @@ class GuardianSnapshotPublicationServiceIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(restarted_service.publish_current(), 1)
         self.assertEqual(self.store.last_sequence, 1)
+
+    def test_guardian_restart_uses_new_generation_and_does_not_restore_authority(self):
+        self.authorize()
+        self.service.publish_current()
+        previous_generation = self.store.get_snapshot().generation
+
+        restarted_floor = FileGuardianSequenceProvider(self.generation_path)()
+        restarted_lifecycle = GuardianAuthorityLifecycle(initial_generation=restarted_floor)
+        restarted_adapter = GuardianLifecycleSnapshotAdapter(
+            restarted_lifecycle,
+            lambda _snapshot: GuardianOSPermissionEvidence(True, True, True),
+            FixedDeviceProbe(),
+            lambda: self.now,
+        )
+        restarted_service = GuardianSnapshotPublicationService.from_persistent_state(
+            restarted_adapter, self.path, self.sequence_path
+        )
+        restarted_service.publish_current()
+
+        snapshot = self.store.get_snapshot()
+        self.assertGreater(snapshot.generation, previous_generation)
+        self.assertFalse(snapshot.guardian_healthy)
+        self.assertFalse(snapshot.user_consent)
+        self.assertFalse(snapshot.microphone_permission)
+        self.assertFalse(snapshot.speaker_permission)
+        self.assertIsNone(restarted_lifecycle.snapshot().session_id)
 
     def test_revocation_is_published_as_new_generation(self):
         self.authorize()
