@@ -15,7 +15,7 @@ partition = (MODULES / "partition.conf").read_text(encoding="utf-8")
 readme = (BASE / "README.md").read_text(encoding="utf-8")
 configs = {name: yaml.safe_load((MODULES / name).read_text(encoding="utf-8"))
            for name in ("users.conf", "displaymanager.conf", "unpackfs.conf",
-                        "remove-live-autologin.conf", "remove-installer-from-target.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf")}
+                        "remove-live-autologin.conf", "remove-installer-from-target.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf", "enable-guardian-service.conf")}
 settings_data = yaml.safe_load(settings)
 partition_data = yaml.safe_load(partition)
 
@@ -54,6 +54,21 @@ guardian_group = configs["create-guardian-access-group.conf"]
 require(guardian_group.get("dontChroot") is False, "Guardian access group provisioning runs inside the installed target")
 require(guardian_group.get("script") == ["/usr/sbin/groupadd --system --force alpha-guardian"], "Guardian access group provisioning is idempotent and uses Debian system-group allocation")
 require("alpha-guardian" in configs["users.conf"].get("defaultGroups", []), "Calamares adds the selected desktop user to the dedicated Guardian access group")
+
+guardian_enable = configs["enable-guardian-service.conf"]
+require(guardian_enable.get("dontChroot") is False, "Guardian enablement runs inside the installed target")
+require(guardian_enable.get("script") == ["/usr/bin/systemctl --root=/ enable alpha-guardian.service"], "Calamares enables Guardian offline in the installed target")
+require(instances.get("enable-guardian-service", {}).get("config") == "enable-guardian-service.conf", "Guardian service enablement instance is registered")
+require(settings_data.get("sequence", [{}])[1].get("exec", []).index("shellprocess@create-guardian-access-group") < settings_data.get("sequence", [{}])[1].get("exec", []).index("users"), "Guardian group is provisioned before user creation")
+require(settings_data.get("sequence", [{}])[1].get("exec", []).index("packages") < settings_data.get("sequence", [{}])[1].get("exec", []).index("shellprocess@enable-guardian-service"), "Guardian is enabled after target package cleanup")
+sysusers = (overlay / "usr/lib/sysusers.d/alpha-guardian.conf").read_text(encoding="utf-8")
+require('g alpha-guardian -' in sysusers and 'u alpha-guardian - "ALPHA Guardian service" /var/lib/alpha-guardian /usr/sbin/nologin' in sysusers, "systemd-sysusers provisions a dedicated unprivileged Guardian service account")
+guardian_unit = (overlay / "etc/systemd/system/alpha-guardian.service").read_text(encoding="utf-8")
+require("User=alpha-guardian" in guardian_unit and "Group=alpha-guardian" in guardian_unit, "Guardian runs under its dedicated service identity")
+require("RuntimeDirectoryMode=0750" in guardian_unit and "StateDirectoryMode=0700" in guardian_unit, "Guardian runtime and persistent state directories use restrictive modes")
+require("NoNewPrivileges=true" in guardian_unit and "ProtectSystem=strict" in guardian_unit and "ProtectHome=true" in guardian_unit and "CapabilityBoundingSet=" in guardian_unit, "Guardian systemd unit applies privilege and filesystem hardening")
+require("RestrictAddressFamilies=AF_UNIX" in guardian_unit and "Restart=on-failure" in guardian_unit, "Guardian is supervised with a Unix-socket-only network surface")
+
 
 require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are in the execution sequence")
 require("      - luksbootkeyfile" in settings and "      - luksopenswaphookcfg" not in settings, "Debian LUKS path uses keyfile/initramfs-tools hooks, not mkinitcpio swap hook")
@@ -136,9 +151,17 @@ require((overlay / "etc/calamares/settings.conf").read_text(encoding="utf-8") ==
 require((BASE / "partition.conf").read_text(encoding="utf-8") == partition, "legacy partition prototype and active module config remain synchronized")
 require((overlay / "etc/calamares/branding/alpha/branding.desc").read_text(encoding="utf-8") == (BASE / "branding/alpha/branding.desc").read_text(encoding="utf-8"), "ISO overlay branding descriptor matches validated ALPHA branding")
 require((overlay / "etc/calamares/branding/alpha/alpha-mark.svg").read_bytes() == (BASE / "branding/alpha/alpha-mark.svg").read_bytes(), "ISO overlay includes the exact ALPHA branding logo")
-for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "remove-installer-from-target.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf"):
+for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "remove-installer-from-target.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf", "enable-guardian-service.conf"):
     require((overlay / "etc/calamares/modules" / name).read_text(encoding="utf-8") == (MODULES / name).read_text(encoding="utf-8"), "ISO overlay module matches validated " + name)
 overlay_packages = {line.strip() for line in (ROOT / "alpha-layer/config/package-lists/alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")}
 require(overlay_packages == packages, "ISO installer package list exactly matches validated dependency list")
 require((overlay / "usr/lib/alpha/remove_installer_from_target.py").read_text(encoding="utf-8") == cleanup_script, "ISO overlay contains the exact target installer cleanup helper")
+
+guardian_modules = ("guardian_authority_daemon.py", "guardian_authority_service.py", "guardian_authority_lifecycle.py", "guardian_snapshot_sequence_store.py", "guardian_logind_session_resolver.py", "guardian_session_binding_coordinator.py", "guardian_session_liveness_monitor.py", "guardian_session_request_ipc_server.py")
+for name in guardian_modules:
+    require((overlay / "usr/lib/alpha/guardian" / name).read_text(encoding="utf-8") == (ROOT / "tools/alpha-agent" / name).read_text(encoding="utf-8"), "ISO overlay stages the exact Guardian runtime module " + name)
+require((overlay / "etc/calamares/modules/enable-guardian-service.conf").read_text(encoding="utf-8") == (MODULES / "enable-guardian-service.conf").read_text(encoding="utf-8"), "ISO overlay contains the exact Guardian enablement job")
+require((overlay / "etc/calamares/modules/create-guardian-access-group.conf").read_text(encoding="utf-8") == (MODULES / "create-guardian-access-group.conf").read_text(encoding="utf-8"), "ISO overlay contains the exact Guardian group provisioning job")
+require("enable alpha-guardian.service" in (overlay / "etc/systemd/system-preset/90-alpha.preset").read_text(encoding="utf-8"), "systemd preset enables the Guardian authority service")
+
 print("[PASS] ALPHA Calamares configuration checks complete; this is not yet a real installation test.")
