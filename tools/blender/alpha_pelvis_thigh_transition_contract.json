@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0",
+  "asset": "ALPHA_PelvisToThighTransition",
+  "stage": "DESIGN_CONTRACT_ONLY",
+  "coordinate_basis": "existing_provisional_scaffold_coordinates",
+  "anatomy_verified": false,
+  "photo_dimensions_verified": false,
+  "quad_topology_approved": false,
+  "rig_ready": false,
+  "source_photos_must_remain_unchanged": true,
+  "source_body_preview_must_remain_unchanged": true,
+  "existing_scaffolds": {
+    "torso_pelvis_object": "ALPHA_TorsoPelvis_QuadScaffold_v0_1",
+    "torso_boundary_segments": 32,
+    "thigh_root_segments": 24,
+    "left_thigh_object": "ALPHA_Thigh_L_QuadScaffold_v0_1",
+    "right_thigh_object": "ALPHA_Thigh_R_QuadScaffold_v0_1",
+    "left_hip_guide": "ALPHA_RETOPO_GUIDE_hip_L",
+    "right_hip_guide": "ALPHA_RETOPO_GUIDE_hip_R"
+  },
+  "transition_requirements": {
+    "single_pelvis_shell_branches_to_two_thigh_roots": true,
+    "dedicated_bifurcation_patch_required": true,
+    "direct_torso_ring_to_single_thigh_ring_weld_allowed": false,
+    "direct_32_to_24_loop_weld_allowed": false,
+    "thigh_root_loops_must_remain_distinct": true,
+    "groin_bridge_must_be_explicitly_modeled": true,
+    "gluteal_and_inguinal_flow_must_be_reviewed": true,
+    "pole_vertices_at_groin_fold_allowed": false,
+    "automatic_geometry_generation_allowed": false
+  },
+  "required_surface_regions": [
+    "lower_abdomen",
+    "left_inguinal_transition",
+    "right_inguinal_transition",
+    "central_groin_bridge",
+    "left_gluteal_transition",
+    "right_gluteal_transition",
+    "left_thigh_root",
+    "right_thigh_root"
+  ],
+  "required_deformation_tests": [
+    "hip_flexion_left_and_right",
+    "hip_extension_left_and_right",
+    "hip_abduction_left_and_right",
+    "hip_adduction_left_and_right",
+    "pelvis_forward_tilt",
+    "pelvis_backward_tilt",
+    "combined_hip_flexion_and_abduction"
+  ],
+  "acceptance_gates": {
+    "source_reference_alignment_review": false,
+    "blender_surface_intersection_review": false,
+    "boundary_loop_correspondence_review": false,
+    "groin_fold_visual_review": false,
+    "gluteal_flow_visual_review": false,
+    "deformation_tests_passed": false,
+    "manifold_validation_passed": false,
+    "quad_topology_approved": false,
+    "rig_ready": false
+  },
+  "prohibited_shortcuts": [
+    "extend_elliptical_torso_loft_and_claim_leg_attachment",
+    "cap_thigh_roots",
+    "weld_32_vertex_torso_ring_directly_to_24_vertex_thigh_ring",
+    "hide_intersections_with_voxel_remesh",
+    "approve_topology_from_coordinate_proximity_alone"
+  ]
+}
