@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "asset": "ALPHA_ChestBreastSurface",
+  "stage": "DESIGN_CONTRACT_ONLY",
+  "coordinate_basis": "existing_provisional_torso_scaffold_coordinates",
+  "anatomy_verified": false,
+  "photo_dimensions_verified": false,
+  "surface_topology_approved": false,
+  "rig_ready": false,
+  "source_photos_must_remain_unchanged": true,
+  "source_body_preview_must_remain_unchanged": true,
+  "existing_torso_object": "ALPHA_TorsoPelvis_QuadScaffold_v0_1",
+  "design_principles": {
+    "breast_volumes_integrated_into_torso_surface": true,
+    "independent_sphere_or_capsule_attachments_allowed": false,
+    "sternal_cleavage_region_must_remain_continuous": true,
+    "left_right_symmetry_is_initial_scaffold_only": true,
+    "final_asymmetry_must_follow_reference_evidence": true,
+    "volume_must_follow_ribcage_and_pectoral_transition": true,
+    "inframammary_fold_must_be_modeled_as_surface_transition": true,
+    "nipple_areola_detail_requires_reference_review": true,
+    "automatic_anatomy_approval_allowed": false
+  },
+  "required_surface_regions": [
+    "upper_thorax",
+    "clavicle_and_deltoid_transition",
+    "left_pectoral_transition",
+    "right_pectoral_transition",
+    "left_breast_volume",
+    "right_breast_volume",
+    "central_sternal_region",
+    "left_inframammary_transition",
+    "right_inframammary_transition",
+    "lateral_chest_to_axilla_transition",
+    "lower_ribcage_to_upper_abdomen"
+  ],
+  "required_deformation_tests": [
+    "neutral_standing",
+    "arms_down",
+    "arms_forward",
+    "arms_overhead",
+    "torso_twist_left_and_right",
+    "torso_flexion_and_extension",
+    "shoulder_protraction_and_retraction",
+    "breathing_expansion"
+  ],
+  "acceptance_gates": {
+    "canonical_reference_alignment_review": false,
+    "front_side_three_quarter_visual_review": false,
+    "breast_volume_surface_continuity_review": false,
+    "sternal_region_continuity_review": false,
+    "inframammary_transition_review": false,
+    "axillary_transition_review": false,
+    "deformation_tests_passed": false,
+    "manifold_validation_passed": false,
+    "surface_topology_approved": false,
+    "rig_ready": false
+  },
+  "prohibited_shortcuts": [
+    "attach_two_spheres_to_front_of_torso",
+    "use_unreferenced_measurements_as_final_anatomy",
+    "force_perfect_left_right_symmetry_without_reference",
+    "create_deep_cleavage_by_intersecting_separate_meshes",
+    "approve_surface_from_front_view_only",
+    "modify_canonical_source_photographs"
+  ]
+}
