@@ -86,7 +86,7 @@ class FileGuardianSequenceProviderTests(unittest.TestCase):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(
             self.path.read_text(),
-            '{"last_sequence":0,"version":1}\\n',
+            '{"last_sequence":0,"version":1}\n',
         )
 
 
