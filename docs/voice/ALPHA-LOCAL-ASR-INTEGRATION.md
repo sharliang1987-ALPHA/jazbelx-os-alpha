@@ -26,3 +26,11 @@ The profile requests `es-MX` for ALPHA's interaction locale while the candidate 
 ## Integration status
 
 This is an adapter and test contract, not an operational ASR service. It is not yet connected to `GuardianPCMWorker`, the energy VAD, the desktop app, or a systemd unit. The CI tests use a fake sherpa recognizer and validate lifecycle and input contracts; they do not load model weights or prove transcription quality. Do not claim live microphone transcription until the full Guardian-authorized pipeline and a physical microphone test pass.
+
+## VAD-gated input pipeline
+
+`alpha_voice_input_pipeline.py` composes the energy VAD and the sherpa adapter. It withholds pre-roll from ASR until speech activation, then feeds buffered pre-roll and subsequent authenticated frames to the streaming recognizer. Partial results are withheld until the VAD minimum speech duration is met and are not emitted for silence frames. On VAD endpoint, the pipeline finalizes the utterance. A Guardian session/generation change resets the recognizer and does not combine frames across authority contexts. Explicit reset/close discards pending audio and partial transcript state.
+
+The VAD minimum duration is now based on actual frames above the stop-energy threshold, excluding silence hangover. This prevents a single impulse followed by a long silence from qualifying as a valid speech segment.
+
+The input pipeline is staged in the image overlay and covered by tests. It remains a library component: no production microphone listener, desktop application callback, ASR model download, or systemd activation has been enabled.
