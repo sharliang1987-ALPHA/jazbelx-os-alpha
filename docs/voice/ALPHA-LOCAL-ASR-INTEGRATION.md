@@ -40,3 +40,13 @@ The input pipeline is staged in the image overlay and covered by tests. It remai
 `alpha_guardian_pcm_input_runtime.py` now composes the existing AF_UNIX receiver, Guardian voice gate, PCM worker, and VAD-gated ASR pipeline. It authenticates the desktop broker with kernel `SO_PEERCRED`, validates the configured session and generation, and re-evaluates fresh Guardian LISTEN authorization before and after each received frame. A changed generation, stale snapshot, revoked consent, invalid peer, malformed frame, or pipeline exception closes the stream and resets pending ASR state.
 
 The runtime is intentionally dependency-injected: its snapshot provider must be backed by an authenticated Guardian snapshot transport in the alpha-voice process, and its ASR adapter must be configured with a separately installed model. This commit does not create that cross-process snapshot subscription, start a systemd service, connect a physical microphone, or enable ASR by default. The runtime is therefore an integration component with socket-level tests, not a claim of end-to-end desktop operation.
+
+## Read-only Guardian snapshot query for the isolated worker
+
+The desktop voice host now exposes a second, read-only AF_UNIX endpoint for the dedicated `alpha-voice` account. Guardian continues publishing authenticated lifecycle snapshots only to the desktop-owned ingress. The host then serves the latest trusted snapshot to `alpha-voice` through a separate socket under `/run/alpha-voice-worker/<desktop-uid>/guardian-snapshot.sock`.
+
+The query socket is owned by the desktop account, group-owned by `alpha-voice`, and mode `0660`; its UID-scoped parent is mode `0710`. The server authenticates the connecting worker's kernel UID and primary GID with `SO_PEERCRED`. The worker authenticates the desktop server UID with `SO_PEERCRED`, then validates the typed snapshot, monotonic freshness, sequence monotonicity, and generation through its local `GuardianVoiceSnapshotStore`. Repeated reads of an unchanged sequence are allowed only when the snapshot bytes are unchanged and remain fresh.
+
+The desktop bootstrap provisions the query endpoint only after resolving the dedicated `alpha-voice` UID/GID. The runtime root is provisioned by tmpfiles as root-owned sticky `01777`; no group-wide access to the Guardian publisher socket is granted.
+
+This closes the cross-process snapshot-read dependency for the ASR worker. It does not start the PCM listener, launch the ASR worker, grant microphone consent, or enable capture. Those remain explicit runtime actions and require the existing Guardian microphone permission and consent gates.
