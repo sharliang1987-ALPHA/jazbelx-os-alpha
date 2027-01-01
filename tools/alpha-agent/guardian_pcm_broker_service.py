@@ -76,6 +76,8 @@ class GuardianPCMBrokerService:
         with self._lock:
             if self._closed:
                 raise GuardianPCMBrokerServiceError("PCM broker service is closed")
+            if self._stopping.is_set():
+                raise GuardianPCMBrokerServiceError("PCM broker service is stopping")
             if self._active is not None:
                 raise GuardianPCMBrokerServiceError("a PCM worker is already connected")
         connection = self._listener.accept(timeout_seconds=accept_timeout_seconds)
@@ -98,7 +100,10 @@ class GuardianPCMBrokerService:
             self._gate.authorize(VoiceAction.LISTEN, snapshot)
             if snapshot.generation != self._generation:
                 raise GuardianPCMBrokerServiceError("Guardian generation changed before PCM capture")
-            capture = self._capture_factory()
+            with self._lock:
+                if self._closed or self._stopping.is_set():
+                    raise GuardianPCMBrokerServiceError("PCM broker service is stopping")
+                capture = self._capture_factory()
             kwargs = {
                 "expected_worker_uid": self._expected_uid,
                 "session_id": self._session_id,
