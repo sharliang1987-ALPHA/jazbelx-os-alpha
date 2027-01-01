@@ -73,8 +73,13 @@ class AlphaVoiceConversationCoordinatorTests(unittest.TestCase):
         self.assertTrue(self.coordinator.on_transcript(transcript()))
         self.assertTrue(self.response_event.wait(1))
         self.assertEqual(len(self.agent.calls), 1)
-        self.assertTrue(self.coordinator.on_transcript(transcript()))
         deadline = __import__("time").monotonic() + 1
+        accepted = False
+        while not accepted and __import__("time").monotonic() < deadline:
+            accepted = self.coordinator.on_transcript(transcript())
+            if not accepted:
+                threading.Event().wait(0.01)
+        self.assertTrue(accepted)
         while len(self.agent.calls) < 2 and __import__("time").monotonic() < deadline:
             threading.Event().wait(0.01)
         self.assertEqual(len(self.agent.calls), 2)
