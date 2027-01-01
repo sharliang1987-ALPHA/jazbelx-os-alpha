@@ -30,6 +30,20 @@ class GuardianAuthorityLifecycleTests(unittest.TestCase):
         self.assertEqual(state.consent_resources, ())
         self.assertEqual(state.generation, 0)
 
+    def test_initial_generation_floor_is_applied_without_authority(self):
+        lifecycle = GuardianAuthorityLifecycle(initial_generation=41)
+        snapshot = lifecycle.snapshot()
+        self.assertEqual(snapshot.generation, 41)
+        self.assertEqual(snapshot.state, State.STOPPED)
+        self.assertIsNone(snapshot.session_id)
+        self.assertEqual(snapshot.consent_resources, ())
+        self.assertEqual(lifecycle.start().generation, 42)
+
+    def test_invalid_initial_generation_is_rejected(self):
+        for value in (True, -1, 1.5, "4", 2**63):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                GuardianAuthorityLifecycle(initial_generation=value)
+
     def test_start_ready_and_session_binding(self):
         self.assertEqual(self.lifecycle.start().state, State.STARTING)
         self.assertEqual(self.lifecycle.mark_ready().state, State.READY)
