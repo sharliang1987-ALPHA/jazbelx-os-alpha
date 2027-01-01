@@ -32,7 +32,7 @@ class GuardianSnapshotUnixPublisherIntegrationTests(unittest.TestCase):
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.publisher = GuardianSnapshotUnixPublisher(
-            self.path, self.next_sequence
+            self.path, self.next_sequence, expected_peer_uid=os.getuid()
         )
 
     def tearDown(self):
@@ -79,7 +79,7 @@ class GuardianSnapshotUnixPublisherIntegrationTests(unittest.TestCase):
 
     def test_server_rejects_replayed_sequence(self):
         self.publisher.publish(self.snapshot())
-        replay = GuardianSnapshotUnixPublisher(self.path, lambda: 40)
+        replay = GuardianSnapshotUnixPublisher(self.path, lambda: 40, expected_peer_uid=os.getuid())
         with self.assertRaises(GuardianSnapshotPublisherError):
             replay.publish(self.snapshot())
         self.assertEqual(self.store.last_sequence, 40)
@@ -97,9 +97,17 @@ class GuardianSnapshotUnixPublisherIntegrationTests(unittest.TestCase):
         self.assertEqual(self.store.last_sequence, -1)
 
     def test_invalid_sequence_provider_is_rejected(self):
-        publisher = GuardianSnapshotUnixPublisher(self.path, lambda: True)
+        publisher = GuardianSnapshotUnixPublisher(self.path, lambda: True, expected_peer_uid=os.getuid())
         with self.assertRaises(GuardianSnapshotPublisherError):
             publisher.publish(self.snapshot())
+
+    def test_unexpected_socket_peer_uid_is_rejected_before_sending_snapshot(self):
+        publisher = GuardianSnapshotUnixPublisher(
+            self.path, self.next_sequence, expected_peer_uid=os.getuid() + 1
+        )
+        with self.assertRaises(GuardianSnapshotPublisherError):
+            publisher.publish(self.snapshot())
+        self.assertFalse(self.store.available)
 
     def test_unavailable_server_fails_without_false_success(self):
         self.server.close()
