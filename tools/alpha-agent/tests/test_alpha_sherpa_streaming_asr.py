@@ -19,6 +19,7 @@ class FakeStream:
 class FakeRecognizer:
     def __init__(self):
         self.streams = []
+        self.fixed_text = None
     def create_stream(self):
         stream = FakeStream()
         self.streams.append(stream)
@@ -27,7 +28,7 @@ class FakeRecognizer:
         return stream.ready
     def decode_stream(self, stream):
         stream.ready = False
-        stream.text = "transcript " + str(len(stream.chunks))
+        stream.text = self.fixed_text or ("transcript " + str(len(stream.chunks)))
     def get_result(self, stream):
         return stream.text
 
@@ -59,7 +60,7 @@ class SherpaStreamingASRTests(unittest.TestCase):
 
     def test_suppresses_unchanged_partial_result(self):
         self.adapter.accept_frame(pcm_frame(0))
-        self.recognizer.streams[0].text = "transcript 1"
+        self.recognizer.fixed_text = "transcript 1"
         self.assertIsNone(self.adapter.accept_frame(pcm_frame(1)))
 
     def test_rejects_stereo_and_wrong_sample_rate(self):
