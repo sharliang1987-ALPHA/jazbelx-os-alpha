@@ -69,11 +69,15 @@ class AlphaVoiceConversationCoordinatorTests(unittest.TestCase):
         self.assertFalse(self.agent.entered.wait(0.1))
         self.assertEqual(self.agent.calls, [])
 
-    def test_duplicate_final_transcript_is_ignored(self):
+    def test_same_phrase_can_be_spoken_again_after_previous_turn_finishes(self):
         self.assertTrue(self.coordinator.on_transcript(transcript()))
-        self.assertFalse(self.coordinator.on_transcript(transcript()))
         self.assertTrue(self.response_event.wait(1))
         self.assertEqual(len(self.agent.calls), 1)
+        self.assertTrue(self.coordinator.on_transcript(transcript()))
+        deadline = __import__("time").monotonic() + 1
+        while len(self.agent.calls) < 2 and __import__("time").monotonic() < deadline:
+            threading.Event().wait(0.01)
+        self.assertEqual(len(self.agent.calls), 2)
 
     def test_wrong_guardian_generation_is_ignored(self):
         self.assertFalse(self.coordinator.on_transcript(transcript(generation=4)))
