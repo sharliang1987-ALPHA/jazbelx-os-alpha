@@ -165,8 +165,6 @@ class AlphaVoiceConversationCoordinator:
                 return
             self._closed = True
             self._active_session = None
-            self._seen.clear()
-            self._seen_order.clear()
         # A running local model request may not support cancellation. Its result
         # is suppressed by _is_current(); queued requests are cancelled.
         self._executor.shutdown(wait=False, cancel_futures=True)
