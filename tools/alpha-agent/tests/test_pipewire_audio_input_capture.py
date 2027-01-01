@@ -89,7 +89,7 @@ class PipeWireAudioInputCaptureTests(unittest.TestCase):
     @patch("pipewire_audio_input_capture.os.getegid", return_value=986)
     @patch("pipewire_audio_input_capture.os.getgroups", return_value=[])
     @patch("pipewire_audio_input_capture.shutil.which", return_value="/usr/bin/pw-cat")
-    def test_capture_requires_dedicated_worker_identity(self, _which, _groups, _egid, _euid):
+    def test_capture_requires_configured_desktop_session_identity(self, _which, _groups, _egid, _euid):
         capture = self.make_capture(required_uid=986, required_gid=986, forbidden_gids=(29,))
         capture.start()
         self.assertTrue(capture.active)
@@ -97,9 +97,9 @@ class PipeWireAudioInputCaptureTests(unittest.TestCase):
 
     @patch("pipewire_audio_input_capture.os.geteuid", return_value=1000)
     @patch("pipewire_audio_input_capture.shutil.which", return_value="/usr/bin/pw-cat")
-    def test_capture_rejects_wrong_effective_uid_before_spawning_pw_cat(self, _which, _euid):
+    def test_capture_rejects_wrong_desktop_uid_before_spawning_pw_cat(self, _which, _euid):
         capture = self.make_capture(required_uid=986, required_gid=986)
-        with self.assertRaisesRegex(AudioInputAuthorizationError, "alpha-voice UID"):
+        with self.assertRaisesRegex(AudioInputAuthorizationError, "desktop-session UID"):
             capture.start()
         self.assertEqual(self.processes, [])
 
