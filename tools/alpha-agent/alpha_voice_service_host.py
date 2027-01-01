@@ -98,15 +98,17 @@ class AlphaVoiceServiceHost:
                 allowed_gid=self._allowed_gid, on_verified_event=self._registry)
             snapshot_server = None
             try:
+                if self._snapshot_store is not None and self._allowed_gid is not None:
+                    directory = provision_snapshot_socket_directory(
+                        self._snapshot_socket_path.parent.parent,
+                        group_name=self._snapshot_access_group_name,
+                    )
+                    if directory != self._snapshot_socket_path.parent:
+                        raise AlphaVoiceHostError("snapshot socket path does not match the provisioned desktop UID directory")
+                    if self._socket_path.parent != directory:
+                        raise AlphaVoiceHostError("Guardian event and snapshot sockets must share the secured desktop directory")
                 server.bind()
                 if self._snapshot_store is not None:
-                    if self._allowed_gid is not None:
-                        directory = provision_snapshot_socket_directory(
-                            self._snapshot_socket_path.parent.parent,
-                            group_name=self._snapshot_access_group_name,
-                        )
-                        if directory != self._snapshot_socket_path.parent:
-                            raise AlphaVoiceHostError("snapshot socket path does not match the provisioned desktop UID directory")
                     snapshot_server = GuardianSnapshotUnixIPCServer(
                         self._snapshot_socket_path, self._snapshot_store,
                         expected_uid=self._expected_uid, allowed_gid=self._allowed_gid)
