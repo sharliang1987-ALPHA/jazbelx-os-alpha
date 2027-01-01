@@ -73,6 +73,7 @@ class AlphaEnergyVAD:
         self._speech_duration_ms = 0
         self._frames: list[GuardianPCMFrame] = []
         self._silence_ms = 0
+        self._last_frame_speech = False
         self._started_ms = 0
         self._ended_ms = 0
 
@@ -83,6 +84,10 @@ class AlphaEnergyVAD:
     @property
     def speech_duration_ms(self) -> int:
         return self._speech_duration_ms if self._active else 0
+
+    @property
+    def last_frame_speech(self) -> bool:
+        return self._last_frame_speech
 
     @property
     def min_speech_duration_ms(self) -> int:
@@ -183,6 +188,7 @@ class AlphaEnergyVAD:
         if duration > 1000:
             raise AlphaVADError("individual PCM frame exceeds one second")
         level = self._rms(frame.payload)
+        self._last_frame_speech = level >= self.stop_rms
 
         if self._active:
             if (frame.session_id != self._session_id
