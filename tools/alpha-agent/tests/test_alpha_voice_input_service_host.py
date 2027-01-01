@@ -123,16 +123,54 @@ class AlphaVoiceInputServiceHostTests(unittest.TestCase):
 
     def test_transcript_must_match_bound_session_and_generation(self):
         self.host.bind()
+        self.host._consent = True
+        self.host._state = AlphaVoiceInputHostState.LISTENING
         good = {
             "type": "alpha.transcript", "session_id": "session-1",
             "generation": 4, "text": "Hola", "final": True,
             "audio_duration_ms": 1200,
         }
-        self.host._accept_transcript_line(json.dumps(good))
+        self.assertTrue(self.host._accept_transcript_line(json.dumps(good)))
         self.assertEqual(self.delivered, [good])
         bad = dict(good, generation=3)
         with self.assertRaisesRegex(AlphaVoiceInputHostError, "bound Guardian session"):
             self.host._accept_transcript_line(json.dumps(bad))
+
+    def test_late_transcript_is_dropped_after_listen_authority_is_withdrawn(self):
+        self.host.bind()
+        self.host._consent = True
+        self.host._state = AlphaVoiceInputHostState.LISTENING
+        event = {
+            "type": "alpha.transcript", "session_id": "session-1",
+            "generation": 4, "text": "No debe entregarse", "final": True,
+            "audio_duration_ms": 900,
+        }
+        self.host._consent = False
+        self.assertFalse(self.host._accept_transcript_line(json.dumps(event)))
+        self.assertEqual(self.delivered, [])
+
+    def test_duplicate_transcript_json_keys_are_rejected(self):
+        self.host.bind()
+        self.host._consent = True
+        self.host._state = AlphaVoiceInputHostState.LISTENING
+        raw = '{"type":"alpha.transcript","type":"alpha.transcript","session_id":"session-1","generation":4,"text":"Hola","final":true,"audio_duration_ms":900}'
+        with self.assertRaisesRegex(AlphaVoiceInputHostError, "invalid JSON"):
+            self.host._accept_transcript_line(raw)
+
+    def test_transcript_text_is_bounded_and_rejects_nul(self):
+        self.host.bind()
+        self.host._consent = True
+        self.host._state = AlphaVoiceInputHostState.LISTENING
+        event = {
+            "type": "alpha.transcript", "session_id": "session-1",
+            "generation": 4, "text": "x" * 4001, "final": True,
+            "audio_duration_ms": 900,
+        }
+        with self.assertRaisesRegex(AlphaVoiceInputHostError, "bound Guardian session"):
+            self.host._accept_transcript_line(json.dumps(event))
+        event["text"] = "Hola\\x00"
+        with self.assertRaisesRegex(AlphaVoiceInputHostError, "bound Guardian session"):
+            self.host._accept_transcript_line(json.dumps(event))
 
     def test_broker_failure_closes_listener_and_revokes_consent(self):
         self.host._broker_factory = FailingBroker
