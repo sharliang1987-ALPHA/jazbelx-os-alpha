@@ -58,6 +58,7 @@ class PipeWireAudioInputCaptureTests(unittest.TestCase):
         self.allowed = snapshot()
         self.gate = GuardianVoiceGate(clock_ms=lambda: 1000)
         self.processes = []
+        self.payload = b"\\x01\\x00" * 32
         def factory(command, **kwargs):
             self.command = command
             self.kwargs = kwargs
@@ -103,6 +104,7 @@ class PipeWireAudioInputCaptureTests(unittest.TestCase):
 
     @patch("pipewire_audio_input_capture.shutil.which", return_value="/usr/bin/pw-cat")
     def test_total_capture_budget_is_enforced(self, _which):
+        self.payload = b"\\x01\\x00" * 64
         capture = self.make_capture(max_chunk_bytes=32, max_total_bytes=64)
         capture.start()
         self.assertEqual(len(capture.read_chunk(timeout_seconds=1)), 32)
