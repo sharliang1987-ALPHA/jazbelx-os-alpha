@@ -15,7 +15,7 @@ partition = (MODULES / "partition.conf").read_text(encoding="utf-8")
 readme = (BASE / "README.md").read_text(encoding="utf-8")
 configs = {name: yaml.safe_load((MODULES / name).read_text(encoding="utf-8"))
            for name in ("users.conf", "displaymanager.conf", "unpackfs.conf",
-                        "remove-live-autologin.conf", "remove-installer-from-target.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf")}
+                        "remove-live-autologin.conf", "remove-installer-from-target.conf", "bootloader.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf")}
 settings_data = yaml.safe_load(settings)
 partition_data = yaml.safe_load(partition)
 
@@ -48,6 +48,13 @@ require(partition_data.get("defaultFileSystemType") == "ext4" and partition_data
 require(partition_data.get("enableLuksAutomatedPartitioning") is True, "automated encrypted partitioning is explicitly enabled")
 require(partition_data.get("lvm", {}).get("enable") is False, "LVM remains disabled until separately validated")
 require("      - partition\n      - users\n      - summary" in settings, "disk and account choices are reviewed before summary")
+
+require("      - shellprocess@create-guardian-access-group\\n      - users" in settings, "Guardian access group is created before Calamares creates the selected desktop user")
+guardian_group = configs["create-guardian-access-group.conf"]
+require(guardian_group.get("dontChroot") is False, "Guardian access group provisioning runs inside the installed target")
+require(guardian_group.get("script") == ["/usr/sbin/groupadd --system --force alpha-guardian"], "Guardian access group provisioning is idempotent and uses Debian system-group allocation")
+require("alpha-guardian" in users.get("defaultGroups", []), "Calamares adds the selected desktop user to the dedicated Guardian access group")
+
 require("      - unpackfs" in settings and "      - bootloader" in settings, "copy and bootloader jobs are in the execution sequence")
 require("      - luksbootkeyfile" in settings and "      - luksopenswaphookcfg" not in settings, "Debian LUKS path uses keyfile/initramfs-tools hooks, not mkinitcpio swap hook")
 require("      - packages" in settings and settings.index("      - packages\n") < settings.index("      - initramfscfg\n") < settings.index("      - initramfs\n"), "live packages are removed before initramfs regeneration")
@@ -129,7 +136,7 @@ require((overlay / "etc/calamares/settings.conf").read_text(encoding="utf-8") ==
 require((BASE / "partition.conf").read_text(encoding="utf-8") == partition, "legacy partition prototype and active module config remain synchronized")
 require((overlay / "etc/calamares/branding/alpha/branding.desc").read_text(encoding="utf-8") == (BASE / "branding/alpha/branding.desc").read_text(encoding="utf-8"), "ISO overlay branding descriptor matches validated ALPHA branding")
 require((overlay / "etc/calamares/branding/alpha/alpha-mark.svg").read_bytes() == (BASE / "branding/alpha/alpha-mark.svg").read_bytes(), "ISO overlay includes the exact ALPHA branding logo")
-for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "remove-installer-from-target.conf", "packages.conf", "grubcfg.conf", "fstab.conf"):
+for name in ("partition.conf", "users.conf", "displaymanager.conf", "unpackfs.conf", "bootloader.conf", "remove-live-autologin.conf", "remove-installer-from-target.conf", "packages.conf", "grubcfg.conf", "fstab.conf", "create-guardian-access-group.conf"):
     require((overlay / "etc/calamares/modules" / name).read_text(encoding="utf-8") == (MODULES / name).read_text(encoding="utf-8"), "ISO overlay module matches validated " + name)
 overlay_packages = {line.strip() for line in (ROOT / "alpha-layer/config/package-lists/alpha-installer.list.chroot").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")}
 require(overlay_packages == packages, "ISO installer package list exactly matches validated dependency list")
