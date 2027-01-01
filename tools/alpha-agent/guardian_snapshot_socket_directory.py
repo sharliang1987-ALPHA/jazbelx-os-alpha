@@ -23,6 +23,7 @@ def provision_snapshot_socket_directory(
     uid: int | None = None,
     group_name: str = "alpha-guardian",
     base_owner_uid: int = 0,
+    base_group_gid: int = 0,
 ) -> Path:
     """Create or validate the calling desktop user's private socket directory."""
     actual_uid = os.getuid()
@@ -31,6 +32,8 @@ def provision_snapshot_socket_directory(
         raise GuardianSnapshotDirectoryError("directory UID must match the calling desktop user")
     if type(base_owner_uid) is not int or base_owner_uid < 0:
         raise ValueError("base_owner_uid must be a non-negative integer")
+    if type(base_group_gid) is not int or base_group_gid < 0:
+        raise ValueError("base_group_gid must be a non-negative integer")
     if not isinstance(group_name, str) or not group_name or "/" in group_name or any(c.isspace() for c in group_name):
         raise ValueError("group_name is malformed")
     try:
@@ -47,7 +50,7 @@ def provision_snapshot_socket_directory(
         raise GuardianSnapshotDirectoryError("shared runtime directory is unavailable") from exc
     mode = stat.S_IMODE(info.st_mode)
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != base_owner_uid
-            or info.st_gid != 0 or mode != 0o1777):
+            or info.st_gid != base_group_gid or mode != 0o1777):
         raise GuardianSnapshotDirectoryError("shared runtime directory must be root-owned, sticky, and mode 01777")
 
     child = base / str(target_uid)
