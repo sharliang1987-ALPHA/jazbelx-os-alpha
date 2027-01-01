@@ -40,6 +40,9 @@ jobs:
       - name: Run Guardian session liveness monitor tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_session_liveness_monitor.py' -v
+      - name: Run Guardian daemon configuration tests
+        working-directory: tools/alpha-agent
+        run: python -m unittest discover -s tests -p 'test_guardian_authority_daemon.py' -v
       - name: Run composed Guardian authority service tests
         working-directory: tools/alpha-agent
         run: python -m unittest discover -s tests -p 'test_guardian_authority_service.py' -v
