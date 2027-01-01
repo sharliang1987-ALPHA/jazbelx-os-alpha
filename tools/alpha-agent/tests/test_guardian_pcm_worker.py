@@ -77,9 +77,15 @@ class GuardianPCMWorkerTests(unittest.TestCase):
         receiver, peer, _frame = self.make_pair()
         self.addCleanup(peer.close)
         worker = GuardianPCMWorker(receiver, lambda _frame: None, max_frames=1)
-        worker.run = worker.run
-        peer.close()
-        with self.assertRaises(GuardianPCMWorkerError):
+        now = int(time.monotonic() * 1000)
+        frame = GuardianPCMFrame(
+            session_id="session-a", generation=2, sequence=0,
+            captured_monotonic_ms=now, sample_rate_hz=16000,
+            channels=1, payload=b"\x00\x00" * 160,
+        )
+        peer.sendall(encode_pcm_frame(frame))
+        self.assertEqual(worker.run(), 1)
+        with self.assertRaisesRegex(GuardianPCMWorkerError, "closed"):
             worker.run()
 
     def test_rejects_unbounded_frame_count(self):
