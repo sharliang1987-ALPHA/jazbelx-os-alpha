@@ -10,6 +10,7 @@ import threading
 import time
 from enum import Enum
 from pathlib import Path
+from typing import Callable
 
 from guardian_authority_lifecycle import (
     GuardianAuthorityLifecycle,
@@ -71,6 +72,8 @@ class GuardianAuthorityService:
         monitor_interval_seconds: float = 0.5,
         snapshot_socket_path: str | Path | None = None,
         snapshot_sequence_state_path: str | Path | None = None,
+        permission_provider: Callable[[object], GuardianOSPermissionEvidence] | None = None,
+        device_probe: PipeWireCapabilityProbe | None = None,
     ) -> None:
         if type(expected_uid) is not int or expected_uid < 0:
             raise ValueError("expected_uid must be a non-negative integer")
@@ -87,6 +90,16 @@ class GuardianAuthorityService:
             raise ValueError("snapshot socket and sequence state paths must be provided together")
         self._snapshot_socket_path = snapshot_socket_path
         self._snapshot_sequence_state_path = snapshot_sequence_state_path
+        if permission_provider is not None and not callable(permission_provider):
+            raise TypeError("permission_provider must be callable")
+        if device_probe is not None and not isinstance(device_probe, PipeWireCapabilityProbe):
+            raise TypeError("device_probe must be a PipeWireCapabilityProbe")
+        # Production defaults remain fail-closed. Trusted platform adapters may
+        # be injected by the composition root once their OS enforcement is proven.
+        self._permission_provider = permission_provider or (
+            lambda _snapshot: GuardianOSPermissionEvidence(False, False, False)
+        )
+        self._device_probe = device_probe or _UnavailablePipeWireProbe()
         self._snapshot_publication = None
         self._snapshot_publication_error = None
         self._monitor_interval = monitor_interval_seconds
@@ -144,8 +157,8 @@ class GuardianAuthorityService:
             if self._snapshot_socket_path is not None:
                 adapter = GuardianLifecycleSnapshotAdapter(
                     lifecycle,
-                    lambda _snapshot: GuardianOSPermissionEvidence(False, False, False),
-                    _UnavailablePipeWireProbe(),
+                    self._permission_provider,
+                    self._device_probe,
                     lambda: time.monotonic_ns() // 1_000_000,
                 )
                 publication = GuardianSnapshotPublicationService.from_persistent_state(
