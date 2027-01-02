@@ -23,13 +23,14 @@ class DifferentiableDecoderTests(unittest.TestCase):
         }
 
     def run_block(self, values, requires_grad):
+        shapes = {
+            "q_weight": (2, 2), "k_weight": (2, 2),
+            "v_weight": (2, 2), "o_weight": (2, 2),
+            "ff1_weight": (3, 2), "ff2_weight": (2, 3),
+            "norm1_weight": (2,), "norm2_weight": (2,),
+        }
         parameters = {
-            name: GradTensor.from_values(
-                (2, 2) if name.endswith("_weight") and name not in ("norm1_weight", "norm2_weight")
-                else ((3, 2) if name == "ff1_weight" else
-                      ((2, 3) if name == "ff2_weight" else (2,))),
-                data, requires_grad=requires_grad
-            )
+            name: GradTensor.from_values(shapes[name], data, requires_grad=requires_grad)
             for name, data in values.items()
         }
         source = GradTensor.from_values((1, 2, 2), self.source, requires_grad=requires_grad)
