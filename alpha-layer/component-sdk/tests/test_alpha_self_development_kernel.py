@@ -75,6 +75,53 @@ class SelfDevelopmentKernelTests(unittest.TestCase):
                 toolchain_registry="/workspace/toolchains.toml")
         build.assert_not_called()
 
+    @patch("alpha_self_development_kernel.register_component_design_evidence")
+    @patch("alpha_self_development_kernel.prepare_build")
+    @patch("alpha_self_development_kernel.develop_from_request")
+    @patch("alpha_self_development_kernel.prepare_development_plan")
+    def test_registers_only_explicit_validated_design_evidence(self, plan, develop, build, register):
+        plan.return_value = self.plan
+        develop.return_value = self.development
+        build.return_value = {"status": "BLOCKED", "reason_code": "TOOLCHAIN_NOT_REGISTERED",
+                              "build_executed": False, "host_fallback": False}
+        register.return_value = {
+            "evidence_id": "d" * 64,
+            "evidence_type": "validated_test_design",
+            "execution_status": "not_executed",
+            "runtime_behavior_verified": False,
+            "coverage_established": False,
+            "approval_status": "not_approved",
+        }
+        result = kernel.run_development_cycle(
+            request_path="/requests/test.json", components_root="/workspace/components",
+            registry_path="/workspace/registry.json", workspace_root="/workspace/builds",
+            toolchain_registry="/workspace/toolchains.toml",
+            evidence_registry_path="/workspace/evidence.json",
+            validated_design_path="/workspace/validated-design.json",
+        )
+        register.assert_called_once_with(
+            component_dir="/workspace/components/org-alpha-test",
+            components_root="/workspace/components",
+            component_registry_path="/workspace/registry.json",
+            evidence_registry_path="/workspace/evidence.json",
+            validated_design_path="/workspace/validated-design.json",
+        )
+        self.assertEqual(result["evidence"]["status"], "DESIGN_EVIDENCE_REGISTERED")
+        self.assertFalse(result["evidence"]["runtime_behavior_verified"])
+        self.assertFalse(result["evidence"]["coverage_established"])
+        self.assertEqual(result["evidence"]["approval_status"], "not_approved")
+
+    @patch("alpha_self_development_kernel.prepare_development_plan")
+    def test_requires_both_evidence_paths_or_neither(self, plan):
+        with self.assertRaises(kernel.SelfDevelopmentError):
+            kernel.run_development_cycle(
+                request_path="/requests/test.json", components_root="/workspace/components",
+                registry_path="/workspace/registry.json", workspace_root="/workspace/builds",
+                toolchain_registry="/workspace/toolchains.toml",
+                evidence_registry_path="/workspace/evidence.json",
+            )
+        plan.assert_not_called()
+
     @patch("alpha_self_development_kernel.prepare_build")
     @patch("alpha_self_development_kernel.develop_from_request")
     @patch("alpha_self_development_kernel.prepare_development_plan")
