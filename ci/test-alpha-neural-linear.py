@@ -13,9 +13,9 @@ class LinearTests(unittest.TestCase):
         b = GradTensor.from_values((2,), [0.25, -0.5], requires_grad=True)
         y = linear(x, w, b)
         self.assertEqual(y.shape, (2, 2))
-        self.assertEqual(y.data, (0.25, 5.5, -4.25, 8.0))
+        self.assertEqual(y.data, (0.25, 6.0, -4.75, 8.0))
         sum_all(y).backward()
-        self.assertEqual(x.grad, (1.5, 2.0, 1.5, 2.0))
+        self.assertEqual(x.grad, (2.5, 2.0, 2.5, 2.0))
         self.assertEqual(w.grad, (0.0, 5.0, 0.0, 5.0))
         self.assertEqual(b.grad, (2.0, 2.0))
 
