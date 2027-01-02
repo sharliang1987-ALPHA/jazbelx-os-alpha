@@ -115,6 +115,35 @@ class AlphaVoiceRuntimeTests(unittest.TestCase):
                 output_pump_factory=lambda: AudioOutputPump(FakeSink(), lambda _sid: True),
                 provider_id="piper-tts")
 
+
+    def test_runtime_binds_one_guardian_session_and_shares_it_with_input_host(self):
+        authority = Mock()
+        authority.bind.return_value = type("Binding", (), {
+            "session_id": "shared-session", "generation": 9
+        })()
+        input_host = Mock()
+        input_host._authority = authority
+        input_host.bind_session = Mock()
+        runtime = AlphaVoiceRuntime(
+            host=self.host, coordinator=self.coordinator,
+            output_pump_factory=lambda: AudioOutputPump(FakeSink(), lambda _sid: True),
+            provider_id="piper-tts", session_authority=authority, input_host=input_host)
+        runtime.start()
+        authority.bind.assert_called_once_with()
+        input_host.bind_session.assert_called_once_with("shared-session", 9)
+        runtime.close()
+        input_host.close.assert_called_once_with()
+
+    def test_runtime_rejects_input_host_with_different_guardian_authority(self):
+        authority = Mock()
+        input_host = Mock()
+        input_host._authority = Mock()
+        with self.assertRaisesRegex(AlphaVoiceRuntimeError, "exact Guardian"):
+            AlphaVoiceRuntime(
+                host=self.host, coordinator=self.coordinator,
+                output_pump_factory=lambda: AudioOutputPump(FakeSink(), lambda _sid: True),
+                provider_id="piper-tts", session_authority=authority, input_host=input_host)
+
     def test_startup_and_explicit_speech_end_to_end(self):
         self.runtime.start()
         self.assertTrue(self.runtime.started)
