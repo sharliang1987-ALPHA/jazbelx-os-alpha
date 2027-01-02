@@ -167,6 +167,8 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
                 "generation_manifest": str(project / "alpha-generation-manifest.json"),
                 "generation_manifest_sha256": generation_manifest["manifest_sha256"],
                 "generated_artifact_count": len(generation_manifest["artifacts"]),
+                "acceptance_test_plan": test_plan_result["generated_file"],
+                "acceptance_test_case_count": test_plan_result["case_count"],
             },
             "dossier": dossier,
             "actions_performed": [
@@ -176,6 +178,7 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
                 "INTERFACE_DECLARATIONS_GENERATED",
                 *(["TYPE_DECLARATIONS_GENERATED"] if types_result else []),
                 *(["PURE_OPERATIONS_GENERATED"] if operations_result else []),
+                "ACCEPTANCE_TEST_DESIGN_PLAN_CREATED",
                 "GENERATION_PROVENANCE_MANIFEST_CREATED",
                 "STATIC_VALIDATION_PASSED",
                 "SOURCE_SNAPSHOT_REGISTERED",
@@ -193,7 +196,7 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
         }
     except (ComponentRequestError, ComponentCreationError,
             InterfaceGenerationError, TypeGenerationError, OperationGenerationError, GenerationManifestError,
-            ComponentValidationError,
+            AcceptanceTestPlanError, ComponentValidationError,
             RegistryError, OrchestrationError, OSError, ValueError) as exc:
         if created and not registered and destination.exists() and not destination.is_symlink():
             shutil.rmtree(destination)
