@@ -17,6 +17,11 @@ fn main() {
         let _ = writer.flush();
         return;
     }
+    if args.len() == 1 && args[0] == "hardware-capabilities" {
+        let report = alpha_isolation_runtime::hardware_capabilities::HardwareTrustCapabilityReport::collect();
+        println!("{}", report.to_json());
+        return;
+    }
     if args.len() == 1 && args[0] == "discover-tpm" {
         let report = alpha_isolation_runtime::hardware_discovery::discover_tpm();
         println!("{}", report.to_json());
