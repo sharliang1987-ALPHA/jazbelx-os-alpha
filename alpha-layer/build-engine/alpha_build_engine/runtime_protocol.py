@@ -98,7 +98,7 @@ def _parse_response(payload: bytes, expected_request_id: str) -> PreflightResult
         raise ProtocolError("response request_id mismatch or invalid")
     if raw["operation"] != "preflight":
         raise ProtocolError("unexpected response operation")
-    if raw["status"] not in _ALLOWED_STATES:
+    if not isinstance(raw["status"], str) or raw["status"] not in _ALLOWED_STATES:
         raise ProtocolError("invalid preflight status")
     if type(raw["execution_permitted"]) is not bool:
         raise ProtocolError("execution_permitted must be boolean")
@@ -111,7 +111,7 @@ def _parse_response(payload: bytes, expected_request_id: str) -> PreflightResult
             raise ProtocolError("invalid preflight check shape")
         if not isinstance(item["name"], str) or not item["name"] or len(item["name"]) > 128:
             raise ProtocolError("invalid preflight check name")
-        if item["state"] not in _ALLOWED_STATES:
+        if not isinstance(item["state"], str) or item["state"] not in _ALLOWED_STATES:
             raise ProtocolError("invalid preflight check state")
         if not isinstance(item["evidence"], str) or len(item["evidence"]) > 4096:
             raise ProtocolError("invalid preflight evidence")
