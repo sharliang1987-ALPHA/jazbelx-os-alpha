@@ -24,21 +24,29 @@ pub(crate) struct BuildExecutionAdmission {
 }
 
 impl BuildExecutionAdmission {
-    pub(crate) fn from_signed_message(
-        signed_message: Vec<u8>,
-        signature_base64: &str,
+    pub(crate) fn from_canonical_envelope(
+        envelope: &[u8],
     ) -> Result<Self, OwnerApprovalError> {
-        if signed_message.len() > 65_536 { return Err(OwnerApprovalError::InvalidEnvelope); }
-        let signature = decode_signature_base64(signature_base64)?;
-        let payload = signed_message.strip_prefix(BUILD_ADMISSION_DOMAIN)
-            .ok_or(OwnerApprovalError::InvalidEnvelope)?;
-        let value: Value = serde_json::from_slice(payload)
-            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?;
-        let canonical = serde_json::to_vec(&value)
-            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?;
-        if canonical.as_slice() != payload {
+        if envelope.len() > 65_536 {
             return Err(OwnerApprovalError::InvalidEnvelope);
         }
+        let mut value: Value = serde_json::from_slice(envelope)
+            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?;
+        let canonical_envelope = serde_json::to_vec(&value)
+            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?;
+        if canonical_envelope.as_slice() != envelope {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let object = value.as_object_mut().ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        let signature_text = object.get("signature_base64").and_then(Value::as_str)
+            .ok_or(OwnerApprovalError::InvalidEnvelope)?.to_owned();
+        object.remove("signature_base64");
+        let signature = decode_signature_base64(&signature_text)?;
+        let payload = serde_json::to_vec(&value)
+            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?;
+        let mut signed_message = Vec::with_capacity(BUILD_ADMISSION_DOMAIN.len() + payload.len());
+        signed_message.extend_from_slice(BUILD_ADMISSION_DOMAIN);
+        signed_message.extend_from_slice(&payload);
         let object = value.as_object().ok_or(OwnerApprovalError::InvalidEnvelope)?;
         const REQUIRED: &[&str] = &[
             "schema_version", "decision", "admission_id", "request_sha256",
@@ -323,9 +331,11 @@ mod tests {
             "capabilities": ["component.build"],
             "artifact_policy": {"max_artifact_bytes":10485760,"max_files":128,"allowed_relative_paths":["target/release/component"]}
         });
-        let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
-        message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
-        BuildExecutionAdmission::from_signed_message(message, &encode_signature(&[9u8; 64])).unwrap()
+        value.as_object_mut().unwrap().insert(
+            "signature_base64".into(),
+            Value::String(encode_signature(&[9u8; 64])),
+        );
+        BuildExecutionAdmission::from_canonical_envelope(&serde_json::to_vec(&value).unwrap()).unwrap()
     }
 
     struct TestSignature { accepted: bool, calls: Arc<AtomicUsize> }
@@ -431,7 +441,7 @@ mod tests {
         value["runtime"]["unreviewed"] = Value::Bool(true);
         let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
         message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
-        assert!(BuildExecutionAdmission::from_signed_message(message, &encode_signature(&[9u8; 64])).is_err());
+        assert!(BuildExecutionAdmission::from_canonical_envelope(&message).is_err());
 
         let mut value: Value = serde_json::from_slice(
             admission().signed_message.strip_prefix(BUILD_ADMISSION_DOMAIN).unwrap(),
@@ -458,10 +468,10 @@ mod tests {
     fn parser_rejects_duplicate_and_noncanonical_json() {
         let mut duplicate = BUILD_ADMISSION_DOMAIN.to_vec();
         duplicate.extend_from_slice(br#"{"schema_version":1,"schema_version":1}"#);
-        assert!(BuildExecutionAdmission::from_signed_message(duplicate, &encode_signature(&[9u8; 64])).is_err());
+        assert!(BuildExecutionAdmission::from_canonical_envelope(&duplicate).is_err());
 
         let mut trailing_space = BUILD_ADMISSION_DOMAIN.to_vec();
         trailing_space.extend_from_slice(b"{\"schema_version\":1} ");
-        assert!(BuildExecutionAdmission::from_signed_message(trailing_space, &encode_signature(&[9u8; 64])).is_err());
+        assert!(BuildExecutionAdmission::from_canonical_envelope(&trailing_space).is_err());
     }
 }
