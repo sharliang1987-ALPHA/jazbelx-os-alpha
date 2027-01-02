@@ -106,13 +106,16 @@ class GuardianSessionBindingCoordinator:
                 return updated
             return self._notify(updated)
 
-    def revoke_consent(self, reason: str = "consent_revoked") -> GuardianLifecycleSnapshot:
-        """Revoke resource consent without ending the authenticated session."""
+    def revoke_consent(self, resources=None, reason: str = "consent_revoked") -> GuardianLifecycleSnapshot:
+        """Revoke selected voice resources or all consent for the bound peer."""
         with self._lock:
             current = self._lifecycle.snapshot()
             if current.state is not GuardianLifecycleState.AUTHORIZED:
                 raise GuardianLifecycleError("consent revocation requires an authorized peer session")
-            return self._notify(self._lifecycle.revoke_consent(reason))
+            updated = self._lifecycle.revoke_consent(resources, reason)
+            if updated.generation == current.generation:
+                return updated
+            return self._notify(updated)
 
     def session_lost(self, reason: str = "logind_session_lost") -> GuardianLifecycleSnapshot:
         """Explicitly revoke authority and clear the current session binding."""
