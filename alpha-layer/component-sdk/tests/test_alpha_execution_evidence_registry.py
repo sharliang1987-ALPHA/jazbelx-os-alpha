@@ -84,10 +84,36 @@ def bound_documents():
         "schema_version": 1,
         "artifact": "alpha-test-execution-request",
         "component": component,
-        "test_case_ids": ["AT-001"],
-        "generation_manifest_sha256": manifest["manifest_sha256"],
         "acceptance_plan_sha256": plan["plan_sha256"],
         "validated_design_sha256": design["design_sha256"],
+        "test_case_ids": ["AT-001"],
+        "runtime_profile_id": "runtime-claim-v1",
+        "test_runner_id": "runner-claim-v1",
+        "isolation_profile_id": "isolation-claim-v1",
+        "resource_limits": {
+            "timeout_seconds": 120,
+            "memory_limit_bytes": 268435456,
+            "output_limit_bytes": 1048576,
+        },
+        "policy": {
+            "network_enabled": False,
+            "host_fallback_allowed": False,
+            "test_code_execution_permitted": False,
+            "process_spawn_permitted": False,
+            "execution_authorized": False,
+            "execution_performed": False,
+            "results_claimed": False,
+            "coverage_claimed": False,
+        },
+        "readiness": {
+            "design_validated": True,
+            "component_snapshot_bound": True,
+            "runtime_profile_verified": False,
+            "test_runner_verified": False,
+            "isolation_profile_verified": False,
+            "guardian_admission_verified": False,
+            "execution_status": "BLOCKED_PENDING_TRUSTED_RUNTIME_AND_GUARDIAN_ADMISSION",
+        },
     }, "request_sha256")
     claim = receipt()
     claim.update({
@@ -144,6 +170,25 @@ class ExecutionEvidenceRegistryTests(unittest.TestCase):
     def test_claim_rejects_request_digest_mismatch(self):
         claim, request, manifest, plan, design = bound_documents()
         claim["execution_request_sha256"] = "c" * 64
+        with self.assertRaises(ExecutionEvidenceError):
+            validate_execution_claim_bindings(
+                claim, execution_request=request, generation_manifest=manifest,
+                acceptance_plan=plan, validated_design=design,
+            )
+
+    def test_claim_rejects_request_that_claims_execution_authorization(self):
+        claim, request, manifest, plan, design = bound_documents()
+        request["policy"]["execution_authorized"] = True
+        request["request_sha256"] = digest({k: v for k, v in request.items() if k != "request_sha256"})
+        with self.assertRaises(ExecutionEvidenceError):
+            validate_execution_claim_bindings(
+                claim, execution_request=request, generation_manifest=manifest,
+                acceptance_plan=plan, validated_design=design,
+            )
+
+    def test_claim_rejects_runner_profile_mismatch(self):
+        claim, request, manifest, plan, design = bound_documents()
+        claim["runner_id"] = "different-runner"
         with self.assertRaises(ExecutionEvidenceError):
             validate_execution_claim_bindings(
                 claim, execution_request=request, generation_manifest=manifest,
