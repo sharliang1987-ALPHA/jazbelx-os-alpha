@@ -147,6 +147,92 @@ def create_design_evidence_record(*, component: dict[str, Any],
     return {"evidence_id": evidence_id, **payload}
 
 
+def register_component_design_evidence(*, component_dir: str | Path,
+                                      component_registry_path: str | Path,
+                                      evidence_registry_path: str | Path,
+                                      validated_design_path: str | Path) -> dict[str, Any]:
+    """Verify a registered component snapshot and register an external validated design.
+
+    The design document is deliberately stored outside the component tree so
+    adding evidence cannot silently change the component source snapshot.
+    """
+    from alpha_component_registry import _tree_digest, list_components
+
+    supplied = Path(component_dir).expanduser()
+    if supplied.is_symlink():
+        raise EvidenceRegistryError("Component directory must not be a symbolic link.")
+    root = supplied.resolve(strict=True)
+    if not root.is_dir():
+        raise EvidenceRegistryError("Component directory is invalid.")
+
+    manifest_path = root / "alpha-generation-manifest.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise EvidenceRegistryError("Generation manifest is missing or unsafe.")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise EvidenceRegistryError("Generation manifest is not valid UTF-8 JSON.") from exc
+    if not isinstance(manifest, dict):
+        raise EvidenceRegistryError("Generation manifest structure is invalid.")
+
+    plan_artifacts = [
+        item for item in manifest.get("artifacts", [])
+        if isinstance(item, dict) and item.get("artifact_id") == "acceptance-test-plan"
+    ]
+    if len(plan_artifacts) != 1:
+        raise EvidenceRegistryError("Manifest must identify exactly one acceptance test plan.")
+    plan_relative = plan_artifacts[0].get("path")
+    if not isinstance(plan_relative, str):
+        raise EvidenceRegistryError("Acceptance plan path is invalid.")
+    plan_path = root / plan_relative
+    if plan_path.is_symlink() or not plan_path.is_file():
+        raise EvidenceRegistryError("Acceptance plan file is missing or unsafe.")
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise EvidenceRegistryError("Acceptance plan is not valid UTF-8 JSON.") from exc
+    if not isinstance(plan, dict):
+        raise EvidenceRegistryError("Acceptance plan structure is invalid.")
+
+    design_path = Path(validated_design_path).expanduser()
+    if design_path.is_symlink() or not design_path.is_file():
+        raise EvidenceRegistryError("Validated design file is missing or unsafe.")
+    try:
+        design = json.loads(design_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise EvidenceRegistryError("Validated design is not valid UTF-8 JSON.") from exc
+    if not isinstance(design, dict):
+        raise EvidenceRegistryError("Validated design structure is invalid.")
+
+    registered = [
+        item for item in list_components(component_registry_path)
+        if item.get("component_id") == manifest.get("component_id")
+    ]
+    if len(registered) != 1:
+        raise EvidenceRegistryError("Component registry does not contain one matching component.")
+    component_record = registered[0]
+    expected_directory = (Path(component_registry_path).expanduser().resolve(strict=False).parent /
+                          component_record["relative_path"]).resolve(strict=True)
+    if expected_directory != root:
+        raise EvidenceRegistryError("Component directory does not match its registered location.")
+    live_digest, _, _ = _tree_digest(root)
+    if live_digest != component_record.get("source_sha256"):
+        raise EvidenceRegistryError("Live component source no longer matches its registered snapshot.")
+
+    component = {
+        "component_id": component_record["component_id"],
+        "version": component_record["version"],
+        "source_sha256": live_digest,
+    }
+    record = create_design_evidence_record(
+        component=component,
+        generation_manifest=manifest,
+        acceptance_plan=plan,
+        validated_design=design,
+    )
+    return register_design_evidence(evidence_registry_path, record)
+
+
 def _load(path: Path) -> dict[str, Any]:
     if path.is_symlink():
         raise EvidenceRegistryError("Evidence registry must not be a symbolic link.")
