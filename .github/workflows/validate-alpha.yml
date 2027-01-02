@@ -109,6 +109,13 @@ jobs:
           set -euo pipefail
           PYTHONPATH=alpha-layer/build-engine python3 -m unittest discover -s alpha-layer/build-engine/tests -v
 
+      - name: Test Component SDK and self-development coordinator
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile alpha-layer/component-sdk/alpha_component_build.py alpha-layer/component-sdk/alpha_self_development_kernel.py
+          PYTHONPATH=alpha-layer/component-sdk:alpha-layer/build-engine python3 -m unittest discover -s alpha-layer/component-sdk/tests -v
+
       - name: Test shared native isolation runtime
         shell: bash
         run: |
