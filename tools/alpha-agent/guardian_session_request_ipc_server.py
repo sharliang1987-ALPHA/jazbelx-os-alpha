@@ -174,7 +174,7 @@ class GuardianSessionRequestUnixServer:
                         self._active_peer = None
                         self._reply(connection, False, "peer_session_lost")
                         return
-                    snapshot = self.coordinator.revoke_consent(request.get("resources"))
+                    snapshot = self.coordinator.revoke_consent(resources=request.get("resources"))
                 else:
                     self._reply(connection, False, "unsupported_operation")
                     return
