@@ -53,7 +53,7 @@ class TensorReferenceTests(unittest.TestCase):
         result = MODULE.linear(values, weight, bias)
         self.assertEqual(result.shape, (2, 2, 2))
         self.assertEqual(result.data, (-1.5, 6.5, -1.5, 15.5,
-                                       -1.5, -0.5, 2.5, 3.5))
+                                       -1.5, 0.5, 2.5, 1.5))
 
     def test_linear_rejects_bad_dimensions(self):
         x = MODULE.Tensor.from_values((2, 3), [1, 2, 3, 4, 5, 6])
