@@ -77,6 +77,22 @@ class GuardianSessionRequestClientTests(unittest.TestCase):
                 self.client.grant_consent(resources)
         self.assertEqual(self.server.requests, [])
 
+    def test_resource_scoped_revocation_sends_only_selected_voice_resources(self):
+        result = self.client.revoke_consent(["microphone"])
+        self.assertEqual(result.state, "authorized")
+        request = self.server.requests[0]
+        self.assertEqual(request, {
+            "protocol": GuardianSessionRequestClient.PROTOCOL,
+            "operation": "revoke_consent",
+            "resources": ["microphone"],
+        })
+
+    def test_invalid_resource_scoped_revocation_is_rejected_before_transport(self):
+        for resources in ([], ["renderer"], ["microphone", "microphone"], "microphone"):
+            with self.subTest(resources=resources), self.assertRaises(ValueError):
+                self.client.revoke_consent(resources)
+        self.assertEqual(self.server.requests, [])
+
     def test_denied_request_raises_without_exposing_internal_details(self):
         self.server.response = {"ok": False, "code": "peer_not_bound"}
         with self.assertRaisesRegex(GuardianSessionClientError, "peer_not_bound"):
