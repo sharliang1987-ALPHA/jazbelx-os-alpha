@@ -49,7 +49,9 @@ jobs:
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tokenizer.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/dataset.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/autograd.py \
-            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/optim.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/optim.py \\
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/training.py \\
+            ci/test-alpha-neural-training.py \
             ci/test-alpha-neural-manifest.py \
             ci/test-alpha-neural-tensor.py \
             ci/test-alpha-neural-attention.py \
@@ -101,3 +103,5 @@ jobs:
         run: python ci/test-alpha-neural-attention-autograd.py
       - name: Run CPU optimizer tests
         run: python ci/test-alpha-neural-optim.py
+      - name: Run deterministic trainer and checkpoint tests
+        run: python ci/test-alpha-neural-training.py
