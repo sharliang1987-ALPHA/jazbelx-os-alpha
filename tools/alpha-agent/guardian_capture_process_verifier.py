@@ -8,7 +8,6 @@ already resolved by Guardian; never accept either from the desktop request.
 from __future__ import annotations
 
 import os
-import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
