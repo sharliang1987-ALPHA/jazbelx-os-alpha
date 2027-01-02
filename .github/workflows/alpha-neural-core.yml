@@ -44,8 +44,9 @@ jobs:
           python -m py_compile \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/manifest.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tensor.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/attention.py \
             ci/test-alpha-neural-manifest.py \
-            ci/test-alpha-neural-tensor.py \\
+            ci/test-alpha-neural-tensor.py \
             ci/test-alpha-neural-attention.py
       - name: Run manifest integrity tests
         run: python ci/test-alpha-neural-manifest.py
