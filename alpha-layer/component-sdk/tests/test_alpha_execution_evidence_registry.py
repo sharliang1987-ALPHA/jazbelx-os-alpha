@@ -16,6 +16,7 @@ from alpha_execution_evidence_registry import (
     create_unverified_execution_claim,
     register_unverified_execution_claim,
     list_execution_claims,
+    validate_execution_claim_bindings,
 )
 
 
@@ -54,6 +55,53 @@ def receipt():
     }
 
 
+def seal(document, field):
+    payload = dict(document)
+    payload[field] = digest(payload)
+    return payload
+
+
+def bound_documents():
+    source_request_sha = "b" * 64
+    component = {"component_id": "org.jazbelx.example", "version": "0.1.0", "source_sha256": "a" * 64}
+    manifest = seal({
+        "manifest": "alpha-component-generation-provenance",
+        "component_id": component["component_id"],
+        "source_request_sha256": source_request_sha,
+    }, "manifest_sha256")
+    plan = seal({
+        "artifact": "alpha-acceptance-test-design-plan",
+        "component_id": component["component_id"],
+        "source_request_sha256": source_request_sha,
+        "cases": [{"test_case_id": "AT-001"}],
+    }, "plan_sha256")
+    design = seal({
+        "artifact": "alpha-validated-test-design",
+        "source_plan_sha256": plan["plan_sha256"],
+        "cases": [{"test_case_id": "AT-001"}],
+    }, "design_sha256")
+    request = seal({
+        "schema_version": 1,
+        "artifact": "alpha-test-execution-request",
+        "component": component,
+        "test_case_ids": ["AT-001"],
+        "generation_manifest_sha256": manifest["manifest_sha256"],
+        "acceptance_plan_sha256": plan["plan_sha256"],
+        "validated_design_sha256": design["design_sha256"],
+    }, "request_sha256")
+    claim = receipt()
+    claim.update({
+        "execution_request_sha256": request["request_sha256"],
+        "component_id": component["component_id"],
+        "component_version": component["version"],
+        "component_source_sha256": component["source_sha256"],
+        "generation_manifest_sha256": manifest["manifest_sha256"],
+        "acceptance_plan_sha256": plan["plan_sha256"],
+        "validated_design_sha256": design["design_sha256"],
+    })
+    return claim, request, manifest, plan, design
+
+
 class ExecutionEvidenceRegistryTests(unittest.TestCase):
     def test_claim_is_always_unverified(self):
         record = create_unverified_execution_claim(receipt())
@@ -82,6 +130,34 @@ class ExecutionEvidenceRegistryTests(unittest.TestCase):
         bad["stdout_sha256"] = "not-a-digest"
         with self.assertRaises(ExecutionEvidenceError):
             create_unverified_execution_claim(bad)
+
+    def test_claim_binds_to_exact_request_and_artifacts_without_trust_upgrade(self):
+        claim, request, manifest, plan, design = bound_documents()
+        record = validate_execution_claim_bindings(
+            claim, execution_request=request, generation_manifest=manifest,
+            acceptance_plan=plan, validated_design=design,
+        )
+        self.assertEqual(record["evidence_status"], "unverified_execution_claim")
+        self.assertFalse(record["results_verified"])
+        self.assertFalse(record["guardian_admission_verified"])
+
+    def test_claim_rejects_request_digest_mismatch(self):
+        claim, request, manifest, plan, design = bound_documents()
+        claim["execution_request_sha256"] = "c" * 64
+        with self.assertRaises(ExecutionEvidenceError):
+            validate_execution_claim_bindings(
+                claim, execution_request=request, generation_manifest=manifest,
+                acceptance_plan=plan, validated_design=design,
+            )
+
+    def test_claim_rejects_case_set_mismatch(self):
+        claim, request, manifest, plan, design = bound_documents()
+        claim["case_results"][0]["test_case_id"] = "AT-999"
+        with self.assertRaises(ExecutionEvidenceError):
+            validate_execution_claim_bindings(
+                claim, execution_request=request, generation_manifest=manifest,
+                acceptance_plan=plan, validated_design=design,
+            )
 
     def test_registry_append_is_idempotent_and_lists_claim(self):
         with tempfile.TemporaryDirectory() as tmp:
