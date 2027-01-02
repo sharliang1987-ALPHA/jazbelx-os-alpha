@@ -91,6 +91,15 @@ class AlphaVoiceInputServiceHost:
         self._consent = False
         self._error = None
 
+    def set_transcript_handler(self, handler: Callable):
+        """Install the application transcript handoff before binding or capture."""
+        if not callable(handler):
+            raise TypeError("transcript handler must be callable")
+        with self._lock:
+            if self._state is not AlphaVoiceInputHostState.NEW:
+                raise AlphaVoiceInputHostError("transcript handler can only be set before binding")
+            self._on_transcript = handler
+
     @property
     def state(self):
         with self._lock:
@@ -126,7 +135,7 @@ class AlphaVoiceInputServiceHost:
                 raise AlphaVoiceInputHostError("input host can only bind once")
             self._session_id, self._generation = session_id, generation
             self._state = AlphaVoiceInputHostState.BOUND
-            return SimpleNamespace(session_id=session_id, generation=generation)
+            return (session_id, generation)
 
     def grant_listen_consent(self):
         with self._lock:
