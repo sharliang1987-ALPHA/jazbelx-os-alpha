@@ -144,6 +144,34 @@ class AlphaVoiceRuntimeTests(unittest.TestCase):
                 output_pump_factory=lambda: AudioOutputPump(FakeSink(), lambda _sid: True),
                 provider_id="piper-tts", session_authority=authority, input_host=input_host)
 
+    def test_runtime_connects_input_transcripts_and_activates_conversation_session(self):
+        authority = Mock()
+        authority.bind.return_value = type("Binding", (), {
+            "session_id": "conversation-session", "generation": 15
+        })()
+        input_host = Mock()
+        input_host._authority = authority
+        input_host.bind_session = Mock()
+        conversation = Mock()
+        runtime = AlphaVoiceRuntime(
+            host=self.host, coordinator=self.coordinator,
+            output_pump_factory=lambda: AudioOutputPump(FakeSink(), lambda _sid: True),
+            provider_id="piper-tts", session_authority=authority,
+            input_host=input_host, conversation_coordinator=conversation)
+        input_host.set_transcript_handler.assert_called_once_with(conversation.on_transcript)
+        runtime.start()
+        conversation.activate.assert_called_once_with("conversation-session", 15)
+        runtime.close()
+        conversation.deactivate.assert_called_once_with("conversation-session", 15)
+
+    def test_conversation_coordinator_requires_input_host(self):
+        conversation = Mock()
+        with self.assertRaisesRegex(AlphaVoiceRuntimeError, "input host"):
+            AlphaVoiceRuntime(
+                host=self.host, coordinator=self.coordinator,
+                output_pump_factory=lambda: AudioOutputPump(FakeSink(), lambda _sid: True),
+                provider_id="piper-tts", conversation_coordinator=conversation)
+
     def test_startup_and_explicit_speech_end_to_end(self):
         self.runtime.start()
         self.assertTrue(self.runtime.started)
