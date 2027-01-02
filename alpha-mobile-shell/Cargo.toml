@@ -1,0 +1,33 @@
+[package]
+name = "alpha_shell"
+version = "0.1.0"
+edition = "2021"
+description = "Alpha Mobile Shell - Native mobile interface for JAZBELX OS"
+authors = ["Jazbelx Labs"]
+
+[lib]
+name = "alpha_shell"
+crate-type = ["cdylib"]
+
+[dependencies]
+slint = "1.6.0"
+android-activity = { version = "0.6.0", features = ["native-activity"] }
+log = "0.4"
+android_logger = "0.14"
+
+[build-dependencies]
+slint-build = "1.6.0"
+
+[package.metadata.android]
+package = "com.jazbelx.alpha.shell"
+apk_name = "AlphaShell"
+
+[package.metadata.android.sdk]
+min_sdk_version = 24
+target_sdk_version = 34
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
