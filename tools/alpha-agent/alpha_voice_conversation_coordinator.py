@@ -28,6 +28,7 @@ class AlphaVoiceConversationCoordinator:
         use_memory_provider: Callable[[], bool] | None = None,
         speak: Callable[[str], object] | None = None,
         speak_requested_provider: Callable[[], bool] | None = None,
+        callback_dispatcher: Callable[[Callable[[], None]], None] | None = None,
         max_pending: int = 1,
     ):
         if not callable(getattr(agent, "chat", None)):
@@ -42,6 +43,8 @@ class AlphaVoiceConversationCoordinator:
             raise TypeError("speak must be callable")
         if speak_requested_provider is not None and not callable(speak_requested_provider):
             raise TypeError("speak_requested_provider must be callable")
+        if callback_dispatcher is not None and not callable(callback_dispatcher):
+            raise TypeError("callback_dispatcher must be callable")
         if type(max_pending) is not int or not 1 <= max_pending <= 8:
             raise ValueError("max_pending must be between 1 and 8")
         if speak_requested_provider is not None and speak is None:
@@ -51,6 +54,9 @@ class AlphaVoiceConversationCoordinator:
         self._model_id_provider = model_id_provider
         self._on_response = on_response
         self._on_error = on_error
+        # UI integrations inject root.after/dispatch_to_main_thread here.
+        # The default preserves headless/test compatibility.
+        self._callback_dispatcher = callback_dispatcher or (lambda callback: callback())
         self._use_memory_provider = use_memory_provider or (lambda: False)
         self._speak = speak
         self._speak_requested_provider = speak_requested_provider or (lambda: False)
@@ -127,6 +133,12 @@ class AlphaVoiceConversationCoordinator:
         with self._lock:
             return not self._closed and self._active_session == key[:2]
 
+    def _dispatch_if_current(self, callback: Callable[[], None], key) -> None:
+        def guarded_callback():
+            if self._is_current(key):
+                callback()
+        self._callback_dispatcher(guarded_callback)
+
     def _process(self, prompt: str, event: dict, key) -> None:
         try:
             model_id = self._model_id_provider()
@@ -142,7 +154,9 @@ class AlphaVoiceConversationCoordinator:
             if not self._is_current(key):
                 return
             answer = answer.strip()
-            self._on_response(answer, event)
+            self._dispatch_if_current(
+                lambda: self._on_response(answer, event), key
+            )
             # TTS is an independent, explicitly consented action. A missing
             # callback or false consent never starts synthesis.
             if (self._speak is not None and self._is_current(key)
@@ -150,7 +164,7 @@ class AlphaVoiceConversationCoordinator:
                 self._speak(answer)
         except Exception as exc:
             if self._on_error is not None and self._is_current(key):
-                self._on_error(exc, event)
+                self._dispatch_if_current(lambda: self._on_error(exc, event), key)
         finally:
             with self._lock:
                 self._pending = max(0, self._pending - 1)
