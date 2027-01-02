@@ -2,7 +2,7 @@ name: Validate ALPHA OS before ISO
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
     paths:
       - ".github/workflows/**"
       - "alpha-layer/**"
