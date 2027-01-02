@@ -238,10 +238,16 @@ def cross_entropy(logits: GradTensor, targets: Sequence[int], *,
 
 def linear(tensor: GradTensor, weight: GradTensor,
            bias: GradTensor | None = None) -> GradTensor:
-    """Differentiable affine projection: [N, I] @ [O, I].T + [O]."""
-    if len(tensor.shape) != 2 or len(weight.shape) != 2:
-        raise AutogradError("linear input and weight must be rank-2")
-    rows, input_width = tensor.shape
+    """Differentiable affine projection over the final input dimension.
+
+    Input may have any rank >= 2, e.g. [N,I] or [B,S,I]. Weight is [O,I]
+    and optional bias is [O]. Leading dimensions are preserved.
+    """
+    if len(tensor.shape) < 2 or len(weight.shape) != 2:
+        raise AutogradError("linear input must have rank >= 2 and weight rank 2")
+    input_width = tensor.shape[-1]
+    leading_shape = tensor.shape[:-1]
+    rows = len(tensor.data) // input_width
     output_width, weight_input_width = weight.shape
     if input_width != weight_input_width:
         raise AutogradError("linear input and weight dimensions do not match")
@@ -256,7 +262,7 @@ def linear(tensor: GradTensor, weight: GradTensor,
         for row in range(rows) for out_feature in range(output_width)
     )
     parents = (tensor, weight) if bias is None else (tensor, weight, bias)
-    output = GradTensor((rows, output_width), values,
+    output = GradTensor(leading_shape + (output_width,), values,
                         any(parent.requires_grad for parent in parents))
     output._parents = parents
 
