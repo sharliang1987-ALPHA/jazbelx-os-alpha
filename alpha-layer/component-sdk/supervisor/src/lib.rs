@@ -55,6 +55,7 @@ pub enum SupervisorError {
     ProcessExited,
     Poisoned,
     CgroupSetup,
+    AdmissionRequired,
 }
 
 impl From<io::Error> for SupervisorError {
@@ -114,40 +115,44 @@ impl ProcessSupervisor {
 
     /// Spawn one executable with a clean environment and no inherited stdio.
     /// Arguments are passed directly to exec; no shell is involved.
+    /// Execution remains disabled until Runtime admission and the complete
+    /// kernel isolation launcher are connected. This public entry point is
+    /// intentionally fail-closed; it must never spawn an unadmitted process.
     pub fn launch(
         &self,
-        component_id: &str,
-        executable: impl AsRef<Path>,
-        arguments: &[OsString],
+        _component_id: &str,
+        _executable: impl AsRef<Path>,
+        _arguments: &[OsString],
     ) -> Result<ProcessSnapshot, SupervisorError> {
-        self.launch_with_limits(component_id, executable, arguments, ResourceLimits::default())
+        Err(SupervisorError::AdmissionRequired)
     }
 
+    /// Resource limits alone are not an admission decision.
     pub fn launch_with_limits(
         &self,
-        component_id: &str,
-        executable: impl AsRef<Path>,
-        arguments: &[OsString],
-        limits: ResourceLimits,
+        _component_id: &str,
+        _executable: impl AsRef<Path>,
+        _arguments: &[OsString],
+        _limits: ResourceLimits,
     ) -> Result<ProcessSnapshot, SupervisorError> {
-        self.launch_internal(component_id, executable, arguments, limits, None)
+        Err(SupervisorError::AdmissionRequired)
     }
 
     /// Provision a delegated cgroup and attach the child before exec.
+    /// A cgroup is a resource boundary, not a substitute for admission.
+    /// Do not create a scope or spawn until the verified launcher is available.
     pub fn launch_in_cgroup(
         &self,
-        component_id: &str,
-        executable: impl AsRef<Path>,
-        arguments: &[OsString],
-        manager: &CgroupV2Manager,
-        policy: &ResourcePolicy,
+        _component_id: &str,
+        _executable: impl AsRef<Path>,
+        _arguments: &[OsString],
+        _manager: &CgroupV2Manager,
+        _policy: &ResourcePolicy,
     ) -> Result<ProcessSnapshot, SupervisorError> {
-        let scope = manager.prepare_scope(component_id, policy)
-            .map_err(|_| SupervisorError::CgroupSetup)?;
-        let limits = ResourceLimits { cpu_seconds: 86400, address_space_bytes: policy.memory_max_bytes.min(16 * 1024 * 1024 * 1024).max(16 * 1024 * 1024), max_open_files: 64, max_file_bytes: 64 * 1024 * 1024 };
-        self.launch_internal(component_id, executable, arguments, limits, Some(scope))
+        Err(SupervisorError::AdmissionRequired)
     }
 
+    #[cfg(test)]
     fn launch_internal(
         &self,
         component_id: &str,
@@ -350,6 +355,7 @@ fn validate_resource_limits(limits: ResourceLimits) -> Result<(), SupervisorErro
 #[derive(Clone, Copy)]
 struct LinuxRLimit { current: u64, maximum: u64 }
 
+#[cfg(test)]
 unsafe fn apply_child_limits(limits: ResourceLimits) -> io::Result<()> {
     extern "C" { fn setpgid(pid: i32, pgid: i32) -> i32; fn setrlimit(resource: i32, limit: *const LinuxRLimit) -> i32; }
     fn apply(resource: i32, value: u64) -> io::Result<()> {
@@ -449,10 +455,25 @@ mod tests {
         let outside = Path::new("/bin/sh");
         if outside.exists() && !fs::canonicalize(outside).unwrap().starts_with(fs::canonicalize(&root).unwrap()) {
             assert!(matches!(
-                supervisor.launch("org.alpha.test", outside, &[]),
+                supervisor.launch_internal("org.alpha.test", outside, &[], ResourceLimits::default(), None),
                 Err(SupervisorError::ExecutableOutsideApprovedRoot)
             ));
         }
+    }
+
+    #[test]
+    fn every_public_launch_entrypoint_fails_closed_without_admission() {
+        let root = std::env::temp_dir();
+        let supervisor = ProcessSupervisor::new(&root).unwrap();
+        let executable = root.join("not-opened");
+        assert!(matches!(
+            supervisor.launch("org.alpha.test", &executable, &[]),
+            Err(SupervisorError::AdmissionRequired)
+        ));
+        assert!(matches!(
+            supervisor.launch_with_limits("org.alpha.test", &executable, &[], ResourceLimits::default()),
+            Err(SupervisorError::AdmissionRequired)
+        ));
     }
 
     #[test]
@@ -467,7 +488,7 @@ mod tests {
 
         {
             let supervisor = ProcessSupervisor::new(&root).unwrap();
-            let started = supervisor.launch("org.alpha.worker", &executable, &[OsString::from("30")]).unwrap();
+            let started = supervisor.launch_internal("org.alpha.worker", &executable, &[OsString::from("30")], ResourceLimits::default(), None).unwrap();
             assert_eq!(started.state, ProcessState::Running);
             let peer = PeerCredentials { pid: started.pid, uid: started.uid, gid: started.gid };
             assert_eq!(supervisor.resolve_peer(peer), Some("org.alpha.worker".to_owned()));
