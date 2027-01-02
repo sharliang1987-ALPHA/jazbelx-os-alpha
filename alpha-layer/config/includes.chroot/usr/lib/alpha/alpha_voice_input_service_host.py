@@ -270,7 +270,7 @@ class AlphaVoiceInputServiceHost:
         with self._lock:
             self._consent = False
         try:
-            self._authority.revoke_consent()
+            self._authority.revoke_consent(["microphone"])
         finally:
             self.stop_listening()
 
