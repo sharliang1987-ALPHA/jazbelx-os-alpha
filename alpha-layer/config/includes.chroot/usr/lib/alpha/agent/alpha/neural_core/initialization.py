@@ -33,20 +33,18 @@ def initialize_parameters(
     rng = random.Random(seed)
     parameters: dict[str, GradTensor] = {}
     for name, shape in inventory.items():
-        if name.endswith(".weight") or name == "output.weight":
-            fan_out, fan_in = shape
-            bound = math.sqrt(6.0 / (fan_in + fan_out))
+        element_count = math.prod(shape)
+        if name.endswith(".norm1.weight") or name.endswith(".norm2.weight"):
+            values = (1.0,) * element_count
+        elif name.endswith(".bias") or name == "output.bias":
+            values = (0.0,) * element_count
         elif name == "embedding":
             _, width = shape
             bound = math.sqrt(3.0 / width)
+            values = tuple(rng.uniform(-bound, bound) for _ in range(element_count))
         else:
-            bound = 0.0
-
-        if name.endswith(".norm1.weight") or name.endswith(".norm2.weight"):
-            values = (1.0,) * math.prod(shape)
-        elif name.endswith(".bias") or name in ("output.bias",):
-            values = (0.0,) * math.prod(shape)
-        else:
-            values = tuple(rng.uniform(-bound, bound) for _ in range(math.prod(shape)))
+            fan_out, fan_in = shape
+            bound = math.sqrt(6.0 / (fan_in + fan_out))
+            values = tuple(rng.uniform(-bound, bound) for _ in range(element_count))
         parameters[name] = GradTensor(shape, values, requires_grad=True)
     return parameters
