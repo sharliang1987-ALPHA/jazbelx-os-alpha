@@ -121,8 +121,8 @@ def run_preflight(
         or not MIN_TIMEOUT_SECONDS <= timeout_seconds <= MAX_TIMEOUT_SECONDS
     ):
         raise RuntimeSupervisorError("timeout must be between 0.1 and 30 seconds")
-    runtime_fd, executable = _open_verified_runtime(binary)
     request = _request_frame(request_id)
+    runtime_fd, executable = _open_verified_runtime(binary)
     deadline = time.monotonic() + float(timeout_seconds)
 
     # Execute through the already-verified open descriptor. This prevents a
