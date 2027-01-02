@@ -7,6 +7,7 @@ from .tensor import (
 )
 from .transformer import decoder_block, sinusoidal_positions, token_embedding
 from .tokenizer import ByteTokenizer
+from .dataset import CorpusSplit, DatasetError, TokenExample, prepare_corpus
 
 __all__ = [
     "ModelManifestError", "validate_manifest", "verify_artifacts",
@@ -14,4 +15,5 @@ __all__ = [
     "matmul", "relu", "scale", "softmax", "transpose",
     "combine_heads", "scaled_dot_product_attention", "split_heads",
     "decoder_block", "sinusoidal_positions", "token_embedding", "ByteTokenizer",
+    "CorpusSplit", "DatasetError", "TokenExample", "prepare_corpus",
 ]
