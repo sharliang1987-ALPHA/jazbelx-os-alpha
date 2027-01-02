@@ -17,6 +17,7 @@ from alpha_development_specification import create_development_specification
 from alpha_component_build import prepare_build, ComponentBuildError, EngineError, BuildRegistryError
 from alpha_component_validate import ComponentValidationError
 from alpha_component_registry import RegistryError as ComponentRegistryError
+from alpha_evidence_registry import register_component_design_evidence, EvidenceRegistryError
 from alpha_build_engine.capability_catalog import load_capability_catalog
 from alpha_build_engine.development_planner import create_development_plan
 from alpha_build_engine.toolchain_inventory import inspect_toolchains
@@ -42,8 +43,12 @@ def prepare_development_plan(*, request_path: str | Path,
 def run_development_cycle(*, request_path: str | Path, components_root: str | Path,
                           registry_path: str | Path, workspace_root: str | Path,
                           toolchain_registry: str | Path,
-                          capability_catalog: str | Path | None = None) -> dict[str, Any]:
-    """Specify and plan first, then create/register the component and request a fail-closed build."""
+                          capability_catalog: str | Path | None = None,
+                          evidence_registry_path: str | Path | None = None,
+                          validated_design_path: str | Path | None = None) -> dict[str, Any]:
+    """Specify and plan first, create/register the component, optionally record explicit design evidence, then request a fail-closed build."""
+    if (evidence_registry_path is None) != (validated_design_path is None):
+        raise SelfDevelopmentError("Evidence registry and validated design paths must be supplied together.")
     development_plan = prepare_development_plan(
         request_path=request_path,
         toolchain_registry=toolchain_registry,
@@ -62,6 +67,33 @@ def run_development_cycle(*, request_path: str | Path, components_root: str | Pa
         raise SelfDevelopmentError("Component SDK returned no component directory.")
     if development.get("status") != "COMPONENT_CREATED_STATIC_PLAN_READY":
         raise SelfDevelopmentError("Component SDK did not reach STATIC_PLAN_READY.")
+
+    evidence: dict[str, Any] = {"status": "NOT_REQUESTED", "registered": False}
+    if evidence_registry_path is not None and validated_design_path is not None:
+        try:
+            record = register_component_design_evidence(
+                component_dir=component_dir,
+                components_root=components_root,
+                component_registry_path=registry_path,
+                evidence_registry_path=evidence_registry_path,
+                validated_design_path=validated_design_path,
+            )
+            evidence = {
+                "status": "DESIGN_EVIDENCE_REGISTERED",
+                "registered": True,
+                "evidence_id": record["evidence_id"],
+                "evidence_type": record["evidence_type"],
+                "execution_status": record["execution_status"],
+                "runtime_behavior_verified": record["runtime_behavior_verified"],
+                "coverage_established": record["coverage_established"],
+                "approval_status": record["approval_status"],
+            }
+        except (EvidenceRegistryError, OSError, ValueError) as exc:
+            evidence = {
+                "status": "EVIDENCE_REGISTRATION_BLOCKED",
+                "registered": False,
+                "reason": str(exc),
+            }
 
     try:
         build = prepare_build(
@@ -95,6 +127,7 @@ def run_development_cycle(*, request_path: str | Path, components_root: str | Pa
             "actions_not_performed": development.get("actions_not_performed", []),
         },
         "build": build,
+        "evidence": evidence,
         "safety": {
             "build_executed": bool(build.get("build_executed", False)),
             "host_fallback": bool(build.get("host_fallback", False)),
@@ -115,12 +148,15 @@ def main() -> int:
     parser.add_argument("--workspace-root", required=True)
     parser.add_argument("--toolchain-registry", default=str(BUILD_ENGINE / "toolchains.toml"))
     parser.add_argument("--capability-catalog", default=str(BUILD_ENGINE / "development-capabilities.toml"))
+    parser.add_argument("--evidence-registry")
+    parser.add_argument("--validated-design")
     args = parser.parse_args()
     try:
         result = run_development_cycle(
             request_path=args.request_path, components_root=args.components_root,
             registry_path=args.registry, workspace_root=args.workspace_root,
             toolchain_registry=args.toolchain_registry, capability_catalog=args.capability_catalog,
+            evidence_registry_path=args.evidence_registry, validated_design_path=args.validated_design,
         )
     except (DevelopmentError, SelfDevelopmentError, OSError, ValueError) as exc:
         result = {
