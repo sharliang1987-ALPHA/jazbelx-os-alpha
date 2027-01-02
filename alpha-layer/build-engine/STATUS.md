@@ -124,3 +124,12 @@ Esto todavía no demuestra rollback resistance de producción: el proveedor
 hardware/firmware real de `MonotonicTrustAnchor` no está integrado. Las pruebas
 con ancla en memoria solo validan el contrato. La ejecución de compiladores
 permanece bloqueada.
+
+
+### Live build admission bindings (2027-01-02)
+
+- The Rust build-admission verifier now requires a typed `BuildExecutionBindings` value supplied separately from the signed envelope.
+- Before signature verification or nonce consumption, it compares every execution-relevant signed claim against those live bindings: request digest, policy revision, runtime identity/protocol/profile/evidence, toolchain identity and digests, resource quotas, workspace/source/output policy, disabled network/egress, exact capabilities, and artifact limits/paths.
+- A mismatch fails closed with `WrongOperation`; signature verification and nonce ledger are not called.
+- A Rust regression test covers a quota mismatch and asserts both signature and nonce providers remain untouched.
+- Important: this is a verifier contract boundary, not proof that production composition currently obtains each binding from independently trusted live state. The caller wiring, production Ed25519 provider, trusted clock/root bootstrap, hardware-backed rollback resistance, and complete kernel isolation remain unvalidated. No build execution is authorized.
