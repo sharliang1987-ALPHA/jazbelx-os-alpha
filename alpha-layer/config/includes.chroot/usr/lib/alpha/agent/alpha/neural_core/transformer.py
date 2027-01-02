@@ -82,3 +82,25 @@ def decoder_block(
     feed_forward = gelu(linear(normalized, ff1_weight, ff1_bias))
     feed_forward = linear(feed_forward, ff2_weight, ff2_bias)
     return add(residual, feed_forward)
+
+
+
+def decoder_language_model(
+    token_ids: tuple[tuple[int, ...], ...],
+    embedding_table: Tensor,
+    blocks: tuple[dict[str, object], ...] | list[dict[str, object]],
+    output_weight: Tensor,
+    output_bias: Tensor | None = None,
+    *,
+    position_offset: int = 0,
+) -> Tensor:
+    """Run the CPU inference decoder and return [batch, sequence, vocabulary] logits."""
+    hidden = token_embedding(token_ids, embedding_table)
+    _, sequence, width = hidden.shape
+    positions = sinusoidal_positions(sequence, width, offset=position_offset)
+    hidden = add(hidden, positions)
+    for index, parameters in enumerate(blocks):
+        if not isinstance(parameters, dict):
+            raise TensorError(f"decoder block {index} parameters must be a dictionary")
+        hidden = decoder_block(hidden, **parameters)
+    return linear(hidden, output_weight, output_bias)
