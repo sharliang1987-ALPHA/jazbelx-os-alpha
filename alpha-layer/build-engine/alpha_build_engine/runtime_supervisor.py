@@ -32,8 +32,8 @@ class RuntimeBinary:
     sha256: str
 
 
-def verify_runtime_binary(binary: RuntimeBinary) -> Path:
-    """Verify an absolute, non-writable ELF executable against its pinned digest."""
+def _open_verified_runtime(binary: RuntimeBinary) -> tuple[int, Path]:
+    """Open and hash the executable once; return the pinned descriptor for execve."""
     path = binary.path
     if not isinstance(path, Path) or not path.is_absolute():
         raise RuntimeSupervisorError("runtime path must be an absolute Path")
@@ -43,30 +43,42 @@ def verify_runtime_binary(binary: RuntimeBinary) -> Path:
         or any(ch not in "0123456789abcdef" for ch in binary.sha256)
     ):
         raise RuntimeSupervisorError("runtime SHA-256 must be 64 lowercase hexadecimal characters")
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
-        metadata = path.lstat()
+        fd = os.open(path, flags)
     except OSError as exc:
-        raise RuntimeSupervisorError("runtime executable is unavailable") from exc
-    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
-        raise RuntimeSupervisorError("runtime must be a regular non-symlink file")
-    if metadata.st_mode & 0o022:
-        raise RuntimeSupervisorError("runtime must not be group- or world-writable")
-    if metadata.st_mode & 0o111 == 0:
-        raise RuntimeSupervisorError("runtime executable bit is missing")
+        raise RuntimeSupervisorError("runtime executable is unavailable or is a symlink") from exc
     try:
-        with path.open("rb") as stream:
-            if stream.read(4) != b"\\x7fELF":
-                raise RuntimeSupervisorError("runtime must be an ELF executable")
-            stream.seek(0)
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-    except OSError as exc:
-        raise RuntimeSupervisorError("cannot read runtime executable") from exc
-    if digest.hexdigest() != binary.sha256:
-        raise RuntimeSupervisorError("runtime executable SHA-256 mismatch")
-    return path
+        metadata = os.fstat(fd)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise RuntimeSupervisorError("runtime must be a regular file")
+        if metadata.st_mode & 0o022:
+            raise RuntimeSupervisorError("runtime must not be group- or world-writable")
+        if metadata.st_mode & 0o111 == 0:
+            raise RuntimeSupervisorError("runtime executable bit is missing")
+        if os.read(fd, 4) != b"\\x7fELF":
+            raise RuntimeSupervisorError("runtime must be an ELF executable")
+        os.lseek(fd, 0, os.SEEK_SET)
+        digest = hashlib.sha256()
+        while True:
+            chunk = os.read(fd, 1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+        if digest.hexdigest() != binary.sha256:
+            raise RuntimeSupervisorError("runtime executable SHA-256 mismatch")
+        os.lseek(fd, 0, os.SEEK_SET)
+        return fd, path
+    except Exception:
+        os.close(fd)
+        raise
 
+
+def verify_runtime_binary(binary: RuntimeBinary) -> Path:
+    """Verify an absolute, non-writable ELF executable against its pinned digest."""
+    fd, path = _open_verified_runtime(binary)
+    os.close(fd)
+    return path
 
 def _request_frame(request_id: str) -> bytes:
     if not _valid_request_id(request_id):
@@ -109,24 +121,31 @@ def run_preflight(
         or not MIN_TIMEOUT_SECONDS <= timeout_seconds <= MAX_TIMEOUT_SECONDS
     ):
         raise RuntimeSupervisorError("timeout must be between 0.1 and 30 seconds")
-    executable = verify_runtime_binary(binary)
+    runtime_fd, executable = _open_verified_runtime(binary)
     request = _request_frame(request_id)
     deadline = time.monotonic() + float(timeout_seconds)
 
+    # Execute through the already-verified open descriptor. This prevents a
+    # path replacement between hashing the runtime and the kernel's exec.
+    descriptor_path = f"/proc/self/fd/{runtime_fd}"
     try:
         process = subprocess.Popen(
-            [str(executable), "serve-stdio"],
+            [descriptor_path, "serve-stdio"],
+            executable=descriptor_path,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             cwd=str(executable.parent),
             env={"LANG": "C", "LC_ALL": "C"},
             close_fds=True,
+            pass_fds=(runtime_fd,),
             start_new_session=True,
             bufsize=0,
         )
     except OSError as exc:
         raise RuntimeSupervisorError("could not start the verified Isolation Runtime") from exc
+    finally:
+        os.close(runtime_fd)
 
     output = bytearray()
     try:
