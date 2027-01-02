@@ -174,7 +174,7 @@ class GuardianSessionRequestUnixServer:
                         self._active_peer = None
                         self._reply(connection, False, "peer_session_lost")
                         return
-                    snapshot = self.coordinator.revoke_consent()
+                    snapshot = self.coordinator.revoke_consent(request.get("resources"))
                 else:
                     self._reply(connection, False, "unsupported_operation")
                     return
@@ -246,9 +246,23 @@ class GuardianSessionRequestUnixServer:
         if not isinstance(payload, dict) or payload.get("protocol") != cls.PROTOCOL:
             return None
         operation = payload.get("operation")
-        if operation in {"bind", "revalidate", "revoke_consent"}:
+        if operation in {"bind", "revalidate"}:
             if set(payload) != {"protocol", "operation"}:
                 return None
+        elif operation == "revoke_consent":
+            if set(payload) not in (
+                {"protocol", "operation"},
+                {"protocol", "operation", "resources"},
+            ):
+                return None
+            if "resources" in payload:
+                resources = payload.get("resources")
+                if (not isinstance(resources, list) or not resources
+                        or len(resources) > 2
+                        or any(not isinstance(item, str) for item in resources)
+                        or len(set(resources)) != len(resources)
+                        or not set(resources).issubset({"microphone", "speaker"})):
+                    return None
         elif operation == "grant_consent":
             if set(payload) != {"protocol", "operation", "resources"}:
                 return None
