@@ -13,6 +13,79 @@ const BUILD_ADMISSION_DOMAIN: &[u8] =
     b"JAZBELX-ALPHA-BUILD-EXECUTION-ADMISSION-V1\0";
 const MAX_BUILD_ADMISSION_VALIDITY_SECONDS: u64 = 300;
 
+/// Independently measured build state. Values must come from the live request,
+/// policy, runtime, toolchain and workspace—not from the signed envelope.
+#[derive(Clone, Debug)]
+pub(crate) struct BuildExecutionBindings {
+    pub request_sha256: String,
+    pub policy_revision: String,
+    pub runtime_binary_sha256: String,
+    pub runtime_protocol_version: u64,
+    pub isolation_profile_id: String,
+    pub runtime_evidence_sha256: String,
+    pub toolchain_name: String,
+    pub toolchain_version: String,
+    pub target_triple: String,
+    pub executable_sha256: String,
+    pub sysroot_sha256: String,
+    pub archive_sha256: String,
+    pub cpu_quota_micros: u64,
+    pub memory_max_bytes: u64,
+    pub pids_max: u64,
+    pub wall_time_seconds: u64,
+    pub workspace_max_bytes: u64,
+    pub workspace_id: String,
+    pub source_sha256: String,
+    pub output_policy_id: String,
+    pub network_enabled: bool,
+    pub egress_profile: String,
+    pub capabilities: Vec<String>,
+    pub max_artifact_bytes: u64,
+    pub max_files: u64,
+    pub allowed_relative_paths: Vec<String>,
+}
+
+impl BuildExecutionBindings {
+    fn matches(&self, claims: &Value) -> bool {
+        let expected = serde_json::json!({
+            "request_sha256": self.request_sha256,
+            "policy_revision": self.policy_revision,
+            "runtime": {
+                "binary_sha256": self.runtime_binary_sha256,
+                "protocol_version": self.runtime_protocol_version,
+                "isolation_profile_id": self.isolation_profile_id,
+                "evidence_sha256": self.runtime_evidence_sha256
+            },
+            "toolchain": {
+                "name": self.toolchain_name, "version": self.toolchain_version,
+                "target_triple": self.target_triple,
+                "executable_sha256": self.executable_sha256,
+                "sysroot_sha256": self.sysroot_sha256,
+                "archive_sha256": self.archive_sha256
+            },
+            "resources": {
+                "cpu_quota_micros": self.cpu_quota_micros,
+                "memory_max_bytes": self.memory_max_bytes, "pids_max": self.pids_max,
+                "wall_time_seconds": self.wall_time_seconds,
+                "workspace_max_bytes": self.workspace_max_bytes
+            },
+            "workspace": {
+                "workspace_id": self.workspace_id, "source_sha256": self.source_sha256,
+                "output_policy_id": self.output_policy_id
+            },
+            "network": { "enabled": self.network_enabled, "egress_profile": self.egress_profile },
+            "capabilities": self.capabilities,
+            "artifact_policy": {
+                "max_artifact_bytes": self.max_artifact_bytes, "max_files": self.max_files,
+                "allowed_relative_paths": self.allowed_relative_paths
+            }
+        });
+        ["request_sha256", "policy_revision", "runtime", "toolchain", "resources",
+         "workspace", "network", "capabilities", "artifact_policy"]
+            .iter().all(|key| claims.get(*key) == expected.get(*key))
+    }
+}
+
 pub(crate) struct BuildExecutionAdmission {
     authority_id: String,
     key_id: String,
@@ -21,6 +94,7 @@ pub(crate) struct BuildExecutionAdmission {
     nonce: [u8; 32],
     signed_message: Vec<u8>,
     signature: [u8; 64],
+    claims: Value,
 }
 
 impl BuildExecutionAdmission {
@@ -158,7 +232,7 @@ impl BuildExecutionAdmission {
         let nonce = decode_nonce(nonce_text)?;
         Ok(Self {
             authority_id, key_id, issued_at_unix, expires_at_unix,
-            nonce, signed_message, signature,
+            nonce, signed_message, signature, claims: value,
         })
     }
 }
@@ -260,12 +334,16 @@ impl<S, C, N> VerifiedBuildExecutionAdmissionVerifier<S, C, N> {
     pub(crate) fn verify_and_consume(
         &mut self,
         admission: &BuildExecutionAdmission,
+        bindings: &BuildExecutionBindings,
     ) -> Result<(), OwnerApprovalError>
     where
         S: OwnerApprovalSignatureVerifier,
         C: OwnerApprovalClock,
         N: OwnerApprovalNonceLedger,
     {
+        if !bindings.matches(&admission.claims) {
+            return Err(OwnerApprovalError::WrongOperation);
+        }
         if admission.authority_id != self.expected_authority_id
             || admission.key_id != self.pinned_root.key_id()
         {
@@ -303,6 +381,24 @@ mod tests {
         out.push('=');
         out.push('=');
         out
+    }
+
+    fn test_bindings() -> BuildExecutionBindings {
+        BuildExecutionBindings {
+            request_sha256: "a".repeat(64), policy_revision: "guardian-policy-v1".into(),
+            runtime_binary_sha256: "b".repeat(64), runtime_protocol_version: 1,
+            isolation_profile_id: "linux-ns-v1".into(), runtime_evidence_sha256: "c".repeat(64),
+            toolchain_name: "rust".into(), toolchain_version: "1.77".into(),
+            target_triple: "x86_64-unknown-linux-gnu".into(),
+            executable_sha256: "d".repeat(64), sysroot_sha256: "e".repeat(64),
+            archive_sha256: "f".repeat(64), cpu_quota_micros: 100000,
+            memory_max_bytes: 268435456, pids_max: 32, wall_time_seconds: 600,
+            workspace_max_bytes: 10485760, workspace_id: "ws-001".into(),
+            source_sha256: "1".repeat(64), output_policy_id: "artifact-v1".into(),
+            network_enabled: false, egress_profile: "none".into(),
+            capabilities: vec!["component.build".into()], max_artifact_bytes: 10485760,
+            max_files: 128, allowed_relative_paths: vec!["target/release/component".into()],
+        }
     }
 
     fn root_pin() -> PlatformOwnerRootKey {
@@ -381,11 +477,23 @@ mod tests {
     }
 
     #[test]
+    fn rejects_any_live_binding_mismatch_before_signature_or_nonce() {
+        let signature_calls = Arc::new(AtomicUsize::new(0));
+        let ledger_calls = Arc::new(AtomicUsize::new(0));
+        let mut live = test_bindings();
+        live.memory_max_bytes += 1;
+        let mut verifier = verifier(true, 1050, false, signature_calls.clone(), ledger_calls.clone());
+        assert_eq!(verifier.verify_and_consume(&admission(), &live), Err(OwnerApprovalError::WrongOperation));
+        assert_eq!(signature_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(ledger_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
     fn verifies_signature_time_and_consumes_nonce_once() {
         let signature_calls = Arc::new(AtomicUsize::new(0));
         let ledger_calls = Arc::new(AtomicUsize::new(0));
         let mut verifier = verifier(true, 1050, false, signature_calls.clone(), ledger_calls.clone());
-        assert_eq!(verifier.verify_and_consume(&admission()), Ok(()));
+        assert_eq!(verifier.verify_and_consume(&admission(), &test_bindings()), Ok(()));
         assert_eq!(signature_calls.load(Ordering::SeqCst), 1);
         assert_eq!(ledger_calls.load(Ordering::SeqCst), 1);
     }
@@ -397,7 +505,7 @@ mod tests {
         let signature_calls = Arc::new(AtomicUsize::new(0));
         let ledger_calls = Arc::new(AtomicUsize::new(0));
         let mut verifier = verifier(true, 1050, false, signature_calls.clone(), ledger_calls.clone());
-        assert_eq!(verifier.verify_and_consume(&value), Err(OwnerApprovalError::WrongOperation));
+        assert_eq!(verifier.verify_and_consume(&value, &test_bindings()), Err(OwnerApprovalError::WrongOperation));
         assert_eq!(signature_calls.load(Ordering::SeqCst), 0);
         assert_eq!(ledger_calls.load(Ordering::SeqCst), 0);
     }
