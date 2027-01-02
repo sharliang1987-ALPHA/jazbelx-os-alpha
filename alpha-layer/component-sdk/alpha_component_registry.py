@@ -46,7 +46,7 @@ def _tree_digest(project: Path) -> tuple[str, int, int]:
         relative = item.relative_to(project).as_posix()
         if relative.startswith("../") or relative.startswith("/"):
             raise RegistryError("Component path escapes its project root.")
-        if item.suffix not in {".rs", ".toml"} and item.name not in {"Cargo.lock", "component-request.json", "alpha-generation-manifest.json"}:
+        if item.suffix not in {".rs", ".toml"} and item.name not in {"Cargo.lock", "component-request.json", "alpha-generation-manifest.json", "alpha_acceptance_test_plan.json"}:
             continue
         size = item.stat().st_size
         if size > 4 * 1024 * 1024:
