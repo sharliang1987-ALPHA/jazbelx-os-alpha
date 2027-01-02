@@ -122,7 +122,7 @@ class AlphaVoiceRuntime:
         with self._lock:
             if self._session_authority is None or not self._consent_granted:
                 return
-            self._session_authority.revoke_consent()
+            self._session_authority.revoke_consent(["speaker"])
             self._consent_granted = False
 
     def speak(self, response_text: str, *, speak_requested: bool):
