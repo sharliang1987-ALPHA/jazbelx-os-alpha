@@ -5,6 +5,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SDK_ROOT = Path(__file__).resolve().parents[1]
 if str(SDK_ROOT) not in sys.path:
@@ -14,6 +15,7 @@ from alpha_test_design_validator import validate_test_design
 from alpha_test_execution_contract import (
     TestExecutionContractError,
     prepare_test_execution_request,
+    prepare_registered_test_execution_request,
 )
 
 
@@ -110,6 +112,74 @@ class TestExecutionContractTests(unittest.TestCase):
             self._prepare(memory_limit_bytes=0)
         with self.assertRaises(TestExecutionContractError):
             self._prepare(output_limit_bytes=1 << 31)
+
+
+    def _prepare_registered_snapshot(self, tmp):
+        from alpha_component_registry import _tree_digest
+        components_root = Path(tmp) / "components"
+        component_dir = components_root / "org-jazbelx-example"
+        tests_dir = component_dir / "tests"
+        tests_dir.mkdir(parents=True)
+        plan_path = tests_dir / "alpha_acceptance_test_plan.json"
+        plan_path.write_text(json.dumps(self.plan, sort_keys=True), encoding="utf-8")
+        manifest = {
+            "manifest": "alpha-component-generation-provenance",
+            "component_id": self.component["component_id"],
+            "artifacts": [{
+                "artifact_id": "acceptance-test-plan",
+                "path": "tests/alpha_acceptance_test_plan.json",
+            }],
+        }
+        manifest_path = component_dir / "alpha-generation-manifest.json"
+        manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+        source_digest = _tree_digest(component_dir)[0]
+        record = {
+            "component_id": self.component["component_id"],
+            "version": self.component["version"],
+            "relative_path": "org-jazbelx-example",
+            "source_sha256": source_digest,
+        }
+        design_path = Path(tmp) / "validated-design.json"
+        design_path.write_text(json.dumps(self.design, sort_keys=True), encoding="utf-8")
+        return components_root, component_dir, design_path, record
+
+    def test_registered_entrypoint_binds_live_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                request = prepare_registered_test_execution_request(
+                    component_dir=str(component_dir),
+                    components_root=str(components_root),
+                    component_registry_path=str(Path(tmp) / "registry.json"),
+                    validated_design_path=str(design_path),
+                    runtime_profile_id="alpha-runtime-v1",
+                    test_runner_id="alpha-test-runner-v1",
+                    isolation_profile_id="alpha-isolation-v1",
+                    timeout_seconds=120,
+                    memory_limit_bytes=268435456,
+                    output_limit_bytes=1048576,
+                )
+            self.assertEqual(request["component"]["source_sha256"], record["source_sha256"])
+            self.assertFalse(request["policy"]["execution_authorized"])
+
+    def test_registered_entrypoint_rejects_modified_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
+            (component_dir / "tampered.txt").write_text("changed", encoding="utf-8")
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                with self.assertRaises(TestExecutionContractError):
+                    prepare_registered_test_execution_request(
+                        component_dir=str(component_dir),
+                        components_root=str(components_root),
+                        component_registry_path=str(Path(tmp) / "registry.json"),
+                        validated_design_path=str(design_path),
+                        runtime_profile_id="alpha-runtime-v1",
+                        test_runner_id="alpha-test-runner-v1",
+                        isolation_profile_id="alpha-isolation-v1",
+                        timeout_seconds=120,
+                        memory_limit_bytes=268435456,
+                        output_limit_bytes=1048576,
+                    )
 
     def test_rejects_invalid_component_digest(self):
         bad_component = {**self.component, "source_sha256": "not-a-digest"}
