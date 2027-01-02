@@ -575,3 +575,83 @@ def decoder_block(
     feed_forward = gelu(linear(normalized, ff1_weight, ff1_bias))
     feed_forward = linear(feed_forward, ff2_weight, ff2_bias)
     return add(residual, feed_forward)
+
+
+def token_embedding(token_ids: Sequence[Sequence[int]], table: GradTensor) -> GradTensor:
+    """Differentiable lookup from [vocabulary,width] into [batch,sequence,width].
+
+    Token IDs are discrete inputs; repeated IDs accumulate into the same table
+    row during backward, as required for embedding training.
+    """
+    if len(table.shape) != 2:
+        raise AutogradError("embedding table must be rank-2 [vocabulary,width]")
+    if not token_ids or any(not row for row in token_ids):
+        raise AutogradError("token_ids must contain non-empty batch rows")
+    sequence_length = len(token_ids[0])
+    if any(len(row) != sequence_length for row in token_ids):
+        raise AutogradError("token_ids rows must have equal sequence length")
+    vocabulary, width = table.shape
+    flattened: list[int] = []
+    values: list[float] = []
+    for row in token_ids:
+        for token_id in row:
+            if type(token_id) is not int or token_id < 0 or token_id >= vocabulary:
+                raise AutogradError("token id is outside embedding vocabulary")
+            flattened.append(token_id)
+            start = token_id * width
+            values.extend(table.data[start:start + width])
+    output = GradTensor((len(token_ids), sequence_length, width), tuple(values),
+                        table.requires_grad)
+    output._parents = (table,)
+
+    def backward(g: tuple[float, ...]):
+        gradient = [0.0] * len(table.data)
+        for token_position, token_id in enumerate(flattened):
+            source_start = token_position * width
+            target_start = token_id * width
+            for feature in range(width):
+                gradient[target_start + feature] += g[source_start + feature]
+        return (tuple(gradient),)
+
+    output._backward = backward
+    return output
+
+
+def sinusoidal_positions(sequence_length: int, width: int, *, offset: int = 0) -> GradTensor:
+    """Create fixed sinusoidal position values [1,sequence,width] for addition."""
+    if (type(sequence_length) is not int or sequence_length <= 0 or
+            type(width) is not int or width <= 0 or type(offset) is not int or offset < 0):
+        raise AutogradError("position dimensions must be positive and offset non-negative")
+    values: list[float] = []
+    for position in range(offset, offset + sequence_length):
+        for feature in range(width):
+            pair = feature // 2
+            angle = position / (10000.0 ** (2.0 * pair / width))
+            values.append(math.sin(angle) if feature % 2 == 0 else math.cos(angle))
+    return GradTensor((1, sequence_length, width), tuple(values), False)
+
+
+def add_position_embeddings(tokens: GradTensor, positions: GradTensor) -> GradTensor:
+    """Add [1,S,W] positions to [B,S,W] token embeddings with batch reduction."""
+    if len(tokens.shape) != 3 or len(positions.shape) != 3:
+        raise AutogradError("position addition requires rank-3 tensors")
+    batch, sequence, width = tokens.shape
+    if positions.shape != (1, sequence, width):
+        raise AutogradError("positions must have shape [1,sequence,width]")
+    row_size = sequence * width
+    values = tuple(
+        tokens.data[index] + positions.data[index % row_size]
+        for index in range(len(tokens.data))
+    )
+    output = GradTensor(tokens.shape, values,
+                        tokens.requires_grad or positions.requires_grad)
+    output._parents = (tokens, positions)
+
+    def backward(g: tuple[float, ...]):
+        grad_positions = [0.0] * row_size
+        for index, value in enumerate(g):
+            grad_positions[index % row_size] += value
+        return g, tuple(grad_positions)
+
+    output._backward = backward
+    return output
