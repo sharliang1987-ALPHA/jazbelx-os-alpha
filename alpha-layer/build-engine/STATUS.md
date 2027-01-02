@@ -89,7 +89,7 @@ y probadas sobre kernel Linux real.
 | Construcción del mensaje canónico con domain separation | Implementado |
 | Adaptador hacia Guardian trust provider | Interfaz definida; no conectado |
 | Verificación Ed25519 de producción | Pendiente |
-| Consumo durable y anti-replay del nonce | Pendiente |
+| Consumo durable y anti-replay del nonce | Implementado sobre el estado persistente de Runtime Trust; requiere CI y validación del proveedor de ancla real |
 | Permiso de ejecución | Bloqueado explícitamente |
 
 El módulo `alpha_build_engine.execution_admission` solo devuelve un objeto
@@ -99,3 +99,28 @@ para comprobar el contrato y los rechazos; no son evidencia de criptografía
 de producción. El resultado mantiene `nonce_consumed=false` y
 `execution_authorized=false`. No habilita el runner ni cambia el estado
 no-ejecutable del BUILD ENGINE.
+
+
+## Ledger de nonces de BUILD EXECUTION ADMISSION
+
+Se añadió consumo de nonces de un solo uso dentro del mismo estado persistente
+y autenticado del Runtime Trust. No se creó un segundo almacén ni una segunda
+raíz de confianza. El ledger usa la transacción de storage y la misma secuencia
+y digest protegidos por `MonotonicTrustAnchor` que el trust store de publishers.
+
+- El nonce queda asociado al identificador de la raíz propietaria.
+- La inserción y actualización del estado son atómicas a través del contrato
+  transaccional de storage y del compare-and-advance del ancla.
+- Una repetición devuelve denegación.
+- Un conflicto, fallo de persistencia, fallo del ancla o capacidad agotada
+  produce denegación; no hay fallback en memoria.
+- El test persistente comprueba repetición después de cerrar y reabrir el store.
+
+El límite actual es de 100 000 nonces; al alcanzarlo el sistema falla cerrado.
+No se purgan nonces automáticamente, porque hacerlo sin una política de
+retención autenticada podría reabrir una autorización antigua.
+
+Esto todavía no demuestra rollback resistance de producción: el proveedor
+hardware/firmware real de `MonotonicTrustAnchor` no está integrado. Las pruebas
+con ancla en memoria solo validan el contrato. La ejecución de compiladores
+permanece bloqueada.
