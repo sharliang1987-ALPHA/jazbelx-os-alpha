@@ -21,16 +21,27 @@ class GenerationManifestRegistryDigestTests(unittest.TestCase):
             manifest = root / "alpha-generation-manifest.json"
             manifest.write_text('{"manifest_sha256":"' + "a" * 64 + '"}\n', encoding="utf-8")
 
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            test_plan = tests_dir / "alpha_acceptance_test_plan.json"
+            test_plan.write_text('{"plan_sha256":"' + "c" * 64 + '"}\\n', encoding="utf-8")
+
             first_digest, first_count, first_bytes = _tree_digest(root)
-            self.assertEqual(first_count, 2)
+            self.assertEqual(first_count, 3)
             self.assertGreater(first_bytes, 0)
 
             manifest.write_text('{"manifest_sha256":"' + "b" * 64 + '"}\n', encoding="utf-8")
             second_digest, second_count, second_bytes = _tree_digest(root)
 
-            self.assertEqual(second_count, 2)
+            self.assertEqual(second_count, 3)
             self.assertEqual(second_bytes, first_bytes)
             self.assertNotEqual(second_digest, first_digest)
+
+            test_plan.write_text('{"plan_sha256":"' + "d" * 64 + '"}\\n', encoding="utf-8")
+            third_digest, third_count, third_bytes = _tree_digest(root)
+            self.assertEqual(third_count, 3)
+            self.assertEqual(third_bytes, second_bytes)
+            self.assertNotEqual(third_digest, second_digest)
 
 
 if __name__ == "__main__":
