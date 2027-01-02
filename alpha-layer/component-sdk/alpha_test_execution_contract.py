@@ -146,3 +146,97 @@ def prepare_test_execution_request(*, component: dict[str, Any],
     }
     request["request_sha256"] = _digest(request)
     return request
+
+
+def prepare_registered_test_execution_request(*, component_dir: str,
+                                               components_root: str,
+                                               component_registry_path: str,
+                                               validated_design_path: str,
+                                               runtime_profile_id: str,
+                                               test_runner_id: str,
+                                               isolation_profile_id: str,
+                                               timeout_seconds: int,
+                                               memory_limit_bytes: int,
+                                               output_limit_bytes: int) -> dict[str, Any]:
+    """Verify the live registered snapshot and manifest before preparing a blocked request."""
+    from pathlib import Path
+    from alpha_component_registry import _tree_digest, list_components
+
+    supplied = Path(component_dir).expanduser()
+    root_input = Path(components_root).expanduser()
+    if supplied.is_symlink() or root_input.is_symlink():
+        raise TestExecutionContractError("Component paths must not be symbolic links.")
+    root = supplied.resolve(strict=True)
+    components_base = root_input.resolve(strict=True)
+    if not root.is_dir() or not components_base.is_dir():
+        raise TestExecutionContractError("Component or components root is invalid.")
+
+    matches = []
+    for item in list_components(component_registry_path):
+        if not isinstance(item, dict) or not isinstance(item.get("relative_path"), str):
+            continue
+        candidate = (components_base / item["relative_path"]).resolve(strict=True)
+        if candidate == root:
+            matches.append(item)
+    if len(matches) != 1:
+        raise TestExecutionContractError("Component does not resolve to exactly one registered snapshot.")
+    registered = matches[0]
+    live_digest, _, _ = _tree_digest(root)
+    if live_digest != registered.get("source_sha256"):
+        raise TestExecutionContractError("Live component source differs from its registered snapshot.")
+
+    manifest_path = root / "alpha-generation-manifest.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise TestExecutionContractError("Generation manifest is missing or unsafe.")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise TestExecutionContractError("Generation manifest cannot be read as JSON.") from exc
+    if not isinstance(manifest, dict) or manifest.get("component_id") != registered.get("component_id"):
+        raise TestExecutionContractError("Generation manifest does not match the registered component.")
+    plan_entries = [
+        item for item in manifest.get("artifacts", [])
+        if isinstance(item, dict) and item.get("artifact_id") == "acceptance-test-plan"
+    ]
+    if len(plan_entries) != 1 or not isinstance(plan_entries[0].get("path"), str):
+        raise TestExecutionContractError("Manifest must identify exactly one acceptance test plan.")
+    relative = Path(plan_entries[0]["path"])
+    if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
+        raise TestExecutionContractError("Acceptance plan path is not normalized and relative.")
+    plan_path = root / relative
+    try:
+        resolved_plan = plan_path.resolve(strict=True)
+        resolved_plan.relative_to(root)
+    except (OSError, ValueError) as exc:
+        raise TestExecutionContractError("Acceptance plan path escapes the component root.") from exc
+    if plan_path.is_symlink() or not resolved_plan.is_file():
+        raise TestExecutionContractError("Acceptance plan file is missing or unsafe.")
+    try:
+        plan = json.loads(resolved_plan.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise TestExecutionContractError("Acceptance plan cannot be read as JSON.") from exc
+    if not isinstance(plan, dict):
+        raise TestExecutionContractError("Acceptance plan structure is invalid.")
+
+    design_path = Path(validated_design_path).expanduser()
+    if design_path.is_symlink() or not design_path.is_file():
+        raise TestExecutionContractError("Validated design file is missing or unsafe.")
+    try:
+        design = json.loads(design_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise TestExecutionContractError("Validated design cannot be read as JSON.") from exc
+    return prepare_test_execution_request(
+        component={
+            "component_id": registered.get("component_id"),
+            "version": registered.get("version"),
+            "source_sha256": live_digest,
+        },
+        acceptance_plan=plan,
+        validated_design=design,
+        runtime_profile_id=runtime_profile_id,
+        test_runner_id=test_runner_id,
+        isolation_profile_id=isolation_profile_id,
+        timeout_seconds=timeout_seconds,
+        memory_limit_bytes=memory_limit_bytes,
+        output_limit_bytes=output_limit_bytes,
+    )
