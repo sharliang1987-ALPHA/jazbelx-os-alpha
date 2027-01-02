@@ -41,31 +41,31 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Compile neural core and tests
         run: |
-          python -m py_compile \\
-            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/manifest.py \\
-            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tensor.py \\
-            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/attention.py \\
-            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/transformer.py \\
-            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tokenizer.py \\
-            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/dataset.py \\
-            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/autograd.py \\
-            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/optim.py \\
-            ci/test-alpha-neural-manifest.py \\
-            ci/test-alpha-neural-tensor.py \\
-            ci/test-alpha-neural-attention.py \\
-            ci/test-alpha-neural-transformer.py \\
-            ci/test-alpha-neural-tokenizer.py \\
-            ci/test-alpha-neural-dataset.py \\
-            ci/test-alpha-neural-autograd.py \\
-            ci/test-alpha-neural-loss.py \\
-            ci/test-alpha-neural-linear.py \\
-            ci/test-alpha-neural-layer-norm.py \\
-            ci/test-alpha-neural-gelu.py \\
-            ci/test-alpha-neural-attention-autograd.py \\
-            ci/test-alpha-neural-optim.py \\
-            ci/test-alpha-neural-linear-batched.py \\
-            ci/test-alpha-neural-decoder-autograd.py \\
-            ci/test-alpha-neural-embedding-autograd.py \\
+          python -m py_compile \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/manifest.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tensor.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/attention.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/transformer.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tokenizer.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/dataset.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/autograd.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/optim.py \
+            ci/test-alpha-neural-manifest.py \
+            ci/test-alpha-neural-tensor.py \
+            ci/test-alpha-neural-attention.py \
+            ci/test-alpha-neural-transformer.py \
+            ci/test-alpha-neural-tokenizer.py \
+            ci/test-alpha-neural-dataset.py \
+            ci/test-alpha-neural-autograd.py \
+            ci/test-alpha-neural-loss.py \
+            ci/test-alpha-neural-linear.py \
+            ci/test-alpha-neural-layer-norm.py \
+            ci/test-alpha-neural-gelu.py \
+            ci/test-alpha-neural-attention-autograd.py \
+            ci/test-alpha-neural-optim.py \
+            ci/test-alpha-neural-linear-batched.py \
+            ci/test-alpha-neural-decoder-autograd.py \
+            ci/test-alpha-neural-embedding-autograd.py \
             ci/test-alpha-neural-language-model.py
       - name: Run manifest integrity tests
         run: python ci/test-alpha-neural-manifest.py
