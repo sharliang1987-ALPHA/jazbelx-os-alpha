@@ -22,7 +22,7 @@ def response(request_id: str = "build-01", **overrides: object) -> bytes:
         "operation": "preflight",
         "status": "unknown",
         "execution_permitted": False,
-        "checks": [{"name": "kernel", "state": "available", "evidence": "Linux"}],
+        "checks": [{"name": "kernel", "state": "unknown", "evidence": "Linux"}],
     }
     value.update(overrides)
     return json.dumps(value, separators=(",", ":")).encode()
