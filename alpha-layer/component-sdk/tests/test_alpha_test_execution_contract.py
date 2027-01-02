@@ -244,6 +244,38 @@ class TestExecutionContractTests(unittest.TestCase):
                         timeout_seconds=120, memory_limit_bytes=268435456, output_limit_bytes=1048576,
                     )
 
+    def test_registered_entrypoint_rejects_registry_path_traversal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
+            escaped = {**record, "relative_path": "../org-jazbelx-example"}
+            with patch("alpha_component_registry.list_components", return_value=[escaped]):
+                with self.assertRaises(TestExecutionContractError):
+                    prepare_registered_test_execution_request(
+                        component_dir=str(component_dir), components_root=str(components_root),
+                        component_registry_path=str(Path(tmp) / "registry.json"),
+                        validated_design_path=str(design_path), runtime_profile_id="alpha-runtime-v1",
+                        test_runner_id="alpha-test-runner-v1", isolation_profile_id="alpha-isolation-v1",
+                        timeout_seconds=120, memory_limit_bytes=268435456, output_limit_bytes=1048576,
+                    )
+
+    def test_registered_entrypoint_rejects_symlinked_registry_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
+            outside = Path(tmp) / "outside"
+            outside.mkdir()
+            alias = components_root / "alias"
+            alias.symlink_to(outside, target_is_directory=True)
+            escaped = {**record, "relative_path": "alias"}
+            with patch("alpha_component_registry.list_components", return_value=[escaped]):
+                with self.assertRaises(TestExecutionContractError):
+                    prepare_registered_test_execution_request(
+                        component_dir=str(component_dir), components_root=str(components_root),
+                        component_registry_path=str(Path(tmp) / "registry.json"),
+                        validated_design_path=str(design_path), runtime_profile_id="alpha-runtime-v1",
+                        test_runner_id="alpha-test-runner-v1", isolation_profile_id="alpha-isolation-v1",
+                        timeout_seconds=120, memory_limit_bytes=268435456, output_limit_bytes=1048576,
+                    )
+
     def test_registered_entrypoint_rejects_modified_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
             components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
