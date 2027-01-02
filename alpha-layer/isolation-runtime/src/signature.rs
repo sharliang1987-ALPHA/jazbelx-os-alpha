@@ -1,6 +1,6 @@
 //! Publisher trust-store contract. Cryptographic verification is deliberately
 //! unavailable until a reviewed Ed25519 backend is integrated.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use serde::{Deserialize, Serialize};
 use alpha_native_storage::{StorageBackend, StorageError, StorageNamespace, StorageTransaction, MAX_VALUE_BYTES};
@@ -8,6 +8,7 @@ use alpha_native_storage::{StorageBackend, StorageError, StorageNamespace, Stora
 pub const ED25519_PUBLIC_KEY_BYTES: usize = 32;
 pub const ED25519_SIGNATURE_BYTES: usize = 64;
 const MAX_TRUSTED_KEYS: usize = 4096;
+const MAX_CONSUMED_OWNER_NONCES: usize = 100_000;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -36,6 +37,8 @@ impl TrustedPublisherKey {
 #[serde(deny_unknown_fields)]
 pub struct TrustedKeyStore {
     keys: BTreeMap<String, TrustedPublisherKey>,
+    #[serde(default)]
+    consumed_owner_nonces: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +47,7 @@ pub enum TrustStoreError {
     InvalidPublicKeyLength,
     DuplicateKey,
     KeyCapacityReached,
+    NonceCapacityReached,
     UnknownKey,
 }
 
@@ -90,6 +94,22 @@ impl TrustedKeyStore {
 
     pub fn len(&self) -> usize { self.keys.len() }
     pub fn is_empty(&self) -> bool { self.keys.is_empty() }
+
+    pub(crate) fn consume_owner_nonce(
+        &mut self, owner_key_id: &str, nonce: &[u8; 32],
+    ) -> Result<(), TrustStoreError> {
+        if !valid_key_id(owner_key_id) { return Err(TrustStoreError::InvalidKeyId); }
+        let mut value = String::with_capacity(owner_key_id.len() + 1 + 64);
+        value.push_str(owner_key_id);
+        value.push(':');
+        for byte in nonce { use std::fmt::Write as _; write!(&mut value, "{byte:02x}").expect("String write"); }
+        if self.consumed_owner_nonces.contains(&value) { return Err(TrustStoreError::DuplicateKey); }
+        if self.consumed_owner_nonces.len() >= MAX_CONSUMED_OWNER_NONCES {
+            return Err(TrustStoreError::NonceCapacityReached);
+        }
+        self.consumed_owner_nonces.insert(value);
+        Ok(())
+    }
 
     pub fn is_active(&self, key_id: &str) -> bool {
         self.keys.get(key_id).map_or(false, |key| key.status == KeyStatus::Active)
@@ -457,6 +477,12 @@ impl<B: StorageBackend, A: MonotonicTrustAnchor> PersistentTrustedKeyStore<B, A>
         self.update(|store| store.revoke(key_id))
     }
 
+    pub(crate) fn consume_owner_nonce(
+        &mut self, owner_key_id: &str, nonce: &[u8; 32],
+    ) -> Result<(), PersistentTrustStoreError> {
+        self.update(|store| store.consume_owner_nonce(owner_key_id, nonce))
+    }
+
     pub fn is_active(&mut self, key_id: &str) -> Result<bool, PersistentTrustStoreError> {
         Ok(self.load()?.is_active(key_id))
     }
@@ -475,7 +501,8 @@ fn persistent_storage_error(error: StorageError) -> PersistentTrustStoreError {
 }
 
 fn validate_trust_store(store: &TrustedKeyStore) -> Result<(), PersistentTrustStoreError> {
-    if store.keys.len() > MAX_TRUSTED_KEYS {
+    if store.keys.len() > MAX_TRUSTED_KEYS
+        || store.consumed_owner_nonces.len() > MAX_CONSUMED_OWNER_NONCES {
         return Err(PersistentTrustStoreError::CorruptState);
     }
     for (key_id, key) in &store.keys {
