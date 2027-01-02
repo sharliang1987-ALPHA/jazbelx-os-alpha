@@ -149,3 +149,13 @@ permanece bloqueada.
 - The static CI guard asserts that the trait, bootstrap type, and implementation remain test-only.
 - The production constructor for an authenticated owner-root pin remains private. The staged `crypto.rs` implementation is still not linked or trusted, and no root key has been provisioned.
 - This is an intentional closed state, not a completed production bootstrap. Production bootstrap remains unavailable until a reviewed verifier is linked to the actual image-pinned installation root and covered by real cryptographic tests.
+
+
+## Read-only toolchain inventory (2027-01-02)
+
+- `alpha_build_engine.toolchain_inventory.inspect_toolchains` reports only entries declared in the configured TOML registry.
+- Each declared compiler and sysroot is checked against the registered SHA-256 digests; no compiler is executed and no PATH search, download, installation, or registry mutation occurs.
+- A registry entry is classified as `integrity_verified` or `declared_but_unverified`. Hash consistency is not provenance authentication and does not authorize execution.
+- The current repository registry is intentionally empty, so the inventory must report zero toolchains.
+- CLI: `PYTHONPATH=alpha-layer/build-engine python3 -m alpha_build_engine inspect-toolchains`.
+- `compiler_execution_performed` and `build_execution_permitted` remain false in every report.
