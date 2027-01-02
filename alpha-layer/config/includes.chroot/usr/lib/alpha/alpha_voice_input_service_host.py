@@ -107,17 +107,26 @@ class AlphaVoiceInputServiceHost:
             return self._session_id, self._generation
 
     def bind(self):
+        """Standalone compatibility path: create a Guardian binding once."""
         with self._lock:
             if self._state is not AlphaVoiceInputHostState.NEW:
                 raise AlphaVoiceInputHostError("input host can only bind once")
-            result = self._authority.bind()
-            if (not isinstance(result.session_id, str) or not result.session_id
-                    or type(result.generation) is not int or result.generation < 1):
-                self._state = AlphaVoiceInputHostState.FAILED
-                raise AlphaVoiceInputHostError("Guardian did not return a bound session generation")
-            self._session_id, self._generation = result.session_id, result.generation
+        result = self._authority.bind()
+        self.bind_session(result.session_id, result.generation)
+        return result
+
+    def bind_session(self, session_id: str, generation: int):
+        """Adopt an already-bound desktop Guardian session without rebinding."""
+        if not isinstance(session_id, str) or not session_id:
+            raise AlphaVoiceInputHostError("Guardian session id is invalid")
+        if type(generation) is not int or generation < 1:
+            raise AlphaVoiceInputHostError("Guardian session generation is invalid")
+        with self._lock:
+            if self._state is not AlphaVoiceInputHostState.NEW:
+                raise AlphaVoiceInputHostError("input host can only bind once")
+            self._session_id, self._generation = session_id, generation
             self._state = AlphaVoiceInputHostState.BOUND
-            return result
+            return SimpleNamespace(session_id=session_id, generation=generation)
 
     def grant_listen_consent(self):
         with self._lock:
@@ -268,9 +277,11 @@ class AlphaVoiceInputServiceHost:
 
     def revoke_listen_consent(self):
         with self._lock:
+            had_consent = self._consent
             self._consent = False
         try:
-            self._authority.revoke_consent(["microphone"])
+            if had_consent:
+                self._authority.revoke_consent(["microphone"])
         finally:
             self.stop_listening()
 
