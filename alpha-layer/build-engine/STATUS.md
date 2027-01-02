@@ -46,6 +46,8 @@ isolation backend is not implemented. Seven adversarial tests are defined in
 | Contrato de admission v1 y JSON Schema | Definido; validación estructural añadida a CI, pendiente de ejecución CI |
 | Emisión firmada por Guardian | Pendiente |
 | Verificación Ed25519 de producción para admissions | Pendiente de integración con trust anchor |
+| Backend Ed25519 de runtime trust | No disponible: verifier actual falla cerrado con `CryptographicBackendUnavailable` |
+| Reutilización de aprobación de instalación | No válida: dominio/envelope distintos y nonce no consumido |
 | Nonce ledger durable y anti-replay | Pendiente |
 | Enforcement de perfil aislado en runtime | Pendiente |
 | Ejecución de compiladores con admission | Bloqueada |
