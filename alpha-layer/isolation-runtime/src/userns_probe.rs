@@ -543,15 +543,19 @@ fn run_child(expected_parent_pid: i32, expected_uid: u32, expected_gid: u32) -> 
         return 78;
     }
 
+    // Validate the child's namespace link locally. Comparing it with the
+    // parent from inside the child is not reliable: the child has capabilities
+    // only in its new user namespace and may be denied access to the ancestor's
+    // /proc/<pid>/ns entry. The parent independently verifies distinct inode
+    // identities through its own proc view before sending MAPPED.
     let own_namespace = match fs::read_link("/proc/self/ns/user") {
         Ok(value) => value,
         Err(_) => return 78,
     };
-    let parent_namespace = match fs::read_link(format!("/proc/{expected_parent_pid}/ns/user")) {
-        Ok(value) => value,
-        Err(_) => return 78,
-    };
-    if own_namespace == parent_namespace {
+    if crate::probe_identity::parse_namespace_identity(
+        &own_namespace.to_string_lossy(),
+        NamespaceKind::User,
+    ).is_err() {
         return 78;
     }
 
