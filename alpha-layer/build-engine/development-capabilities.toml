@@ -1,0 +1,112 @@
+# ALPHA BUILD ENGINE — declarative development capability catalog
+# Schema v1. Describes required tool roles, not installed or trusted software.
+# No entry in this file grants permission to execute a toolchain.
+schema_version = 1
+catalog_id = "alpha-development-capabilities"
+catalog_revision = 1
+execution_permitted = false
+
+[[capabilities]]
+id = "rust"
+label = "Rust development"
+status = "catalog_only"
+language = "rust"
+roles = ["compiler", "package_manager", "test_runner"]
+required_tools = ["rustc", "cargo"]
+optional_tools = ["rustfmt", "clippy"]
+targets = ["x86_64-unknown-linux-gnu"]
+requires = ["linker.native"]
+evidence_required = ["tool_version", "archive_sha256", "executable_sha256", "sysroot_sha256", "trusted_provenance"]
+
+[[capabilities]]
+id = "python"
+label = "Python development"
+status = "catalog_only"
+language = "python"
+roles = ["interpreter", "package_builder", "test_runner"]
+required_tools = ["python3"]
+optional_tools = ["pip", "venv", "pytest"]
+targets = ["host-linux"]
+requires = []
+evidence_required = ["tool_version", "archive_or_package_digest", "trusted_provenance"]
+
+[[capabilities]]
+id = "c"
+label = "C development"
+status = "catalog_only"
+language = "c"
+roles = ["compiler"]
+required_tools = ["c-compiler"]
+optional_tools = ["clang", "gcc"]
+targets = ["x86_64-unknown-linux-gnu"]
+requires = ["assembler.native", "linker.native"]
+evidence_required = ["tool_version", "archive_sha256", "executable_sha256", "sysroot_sha256", "trusted_provenance"]
+
+[[capabilities]]
+id = "cpp"
+label = "C++ development"
+status = "catalog_only"
+language = "cpp"
+roles = ["compiler"]
+required_tools = ["cxx-compiler"]
+optional_tools = ["clang++", "g++"]
+targets = ["x86_64-unknown-linux-gnu"]
+requires = ["assembler.native", "linker.native"]
+evidence_required = ["tool_version", "archive_sha256", "executable_sha256", "sysroot_sha256", "trusted_provenance"]
+
+[[capabilities]]
+id = "assembly"
+label = "Assembly development"
+status = "catalog_only"
+language = "assembly"
+roles = ["assembler"]
+required_tools = ["assembler"]
+optional_tools = ["nasm", "gas"]
+targets = ["x86_64-unknown-linux-gnu"]
+requires = []
+evidence_required = ["tool_version", "archive_sha256", "executable_sha256", "trusted_provenance"]
+
+[[capabilities]]
+id = "linker.native"
+label = "Native linking"
+status = "catalog_only"
+language = "native"
+roles = ["linker"]
+required_tools = ["linker"]
+optional_tools = ["lld", "ld"]
+targets = ["x86_64-unknown-linux-gnu"]
+requires = []
+evidence_required = ["tool_version", "archive_sha256", "executable_sha256", "sysroot_sha256", "trusted_provenance"]
+
+[[capabilities]]
+id = "packaging"
+label = "Artifact packaging"
+status = "catalog_only"
+language = "multi"
+roles = ["archiver", "package_builder", "image_builder"]
+required_tools = ["archive-tool"]
+optional_tools = ["tar", "zstd", "dpkg-deb", "xorriso"]
+targets = ["host-linux", "x86_64-unknown-linux-gnu"]
+requires = []
+evidence_required = ["tool_version", "archive_or_package_digest", "trusted_provenance"]
+
+[[capabilities]]
+id = "build-systems"
+label = "Build orchestration"
+status = "catalog_only"
+language = "multi"
+roles = ["build_orchestrator"]
+required_tools = ["build-system"]
+optional_tools = ["make", "cmake", "ninja"]
+targets = ["host-linux", "x86_64-unknown-linux-gnu"]
+requires = []
+evidence_required = ["tool_version", "archive_or_package_digest", "trusted_provenance"]
+
+[policy]
+host_path_discovery = false
+compiler_execution = false
+network_access = false
+automatic_installation = false
+registry_mutation = false
+integrity_is_authority = false
+provenance_required_before_trust = true
