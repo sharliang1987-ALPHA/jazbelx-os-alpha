@@ -276,6 +276,40 @@ class TestExecutionContractTests(unittest.TestCase):
                         timeout_seconds=120, memory_limit_bytes=268435456, output_limit_bytes=1048576,
                     )
 
+    def test_registered_entrypoint_rejects_oversized_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
+            manifest_path = component_dir / "alpha-generation-manifest.json"
+            manifest_path.write_bytes(b" " * (4 * 1024 * 1024 + 1))
+            from alpha_component_registry import _tree_digest
+            record = {**record, "source_sha256": _tree_digest(component_dir)[0]}
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                with self.assertRaises(TestExecutionContractError):
+                    prepare_registered_test_execution_request(
+                        component_dir=str(component_dir), components_root=str(components_root),
+                        component_registry_path=str(Path(tmp) / "registry.json"),
+                        validated_design_path=str(design_path), runtime_profile_id="alpha-runtime-v1",
+                        test_runner_id="alpha-test-runner-v1", isolation_profile_id="alpha-isolation-v1",
+                        timeout_seconds=120, memory_limit_bytes=268435456, output_limit_bytes=1048576,
+                    )
+
+    def test_registered_entrypoint_rejects_symlinked_design(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
+            target = Path(tmp) / "design-target.json"
+            target.write_text(json.dumps(self.design), encoding="utf-8")
+            design_path.unlink()
+            design_path.symlink_to(target)
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                with self.assertRaises(TestExecutionContractError):
+                    prepare_registered_test_execution_request(
+                        component_dir=str(component_dir), components_root=str(components_root),
+                        component_registry_path=str(Path(tmp) / "registry.json"),
+                        validated_design_path=str(design_path), runtime_profile_id="alpha-runtime-v1",
+                        test_runner_id="alpha-test-runner-v1", isolation_profile_id="alpha-isolation-v1",
+                        timeout_seconds=120, memory_limit_bytes=268435456, output_limit_bytes=1048576,
+                    )
+
     def test_registered_entrypoint_rejects_modified_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
             components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
