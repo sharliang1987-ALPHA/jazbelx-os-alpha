@@ -122,6 +122,7 @@ The `alpha_build_engine.runtime_protocol` module implements the BUILD ENGINE sid
 - Reuses the runtime's 4-byte big-endian length prefix and 64 KiB payload ceiling.
 - Emits exactly one strict `preflight` request and validates the response schema, duplicate fields, request correlation, protocol version, states, and bounded check evidence.
 - Accepts caller-supplied binary streams only. The caller is responsible for a monotonic I/O deadline and cancellation.
+- Recomputes aggregate status from individual checks and rejects contradictory status/permission summaries.
 - Does not open sockets, spawn the runtime, invoke a compiler, or treat `execution_permitted` as authorization to build.
 
 This is a tested protocol client boundary, **not live IPC integration**. The Rust runtime's `serve_one` adapter also accepts caller-provided streams; a supervised transport/process boundary and verified native isolation backend remain prerequisites. BUILD ENGINE continues to deny host execution.
