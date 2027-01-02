@@ -76,3 +76,26 @@ instalación como autorización de build.
 La validación estructural del schema no valida firmas, no consume nonces y no concede
 autoridad. El estado fail-closed se conserva hasta que todas las puertas estén implementadas
 y probadas sobre kernel Linux real.
+
+
+## BUILD EXECUTION ADMISSION verifier boundary
+
+| Capability | Estado |
+|---|---|
+| Parser estricto del envelope v1 | Implementado |
+| Rechazo de claves JSON duplicadas y campos desconocidos | Implementado |
+| Validación de tipos, límites, rutas y encoding de firma | Implementado |
+| Freshness máxima de cinco minutos y bindings en vivo | Implementado |
+| Construcción del mensaje canónico con domain separation | Implementado |
+| Adaptador hacia Guardian trust provider | Interfaz definida; no conectado |
+| Verificación Ed25519 de producción | Pendiente |
+| Consumo durable y anti-replay del nonce | Pendiente |
+| Permiso de ejecución | Bloqueado explícitamente |
+
+El módulo `alpha_build_engine.execution_admission` solo devuelve un objeto
+con firma verificada cuando un proveedor de confianza externo al módulo acepta
+la firma. No crea ni administra claves. Los tests usan un proveedor simulado
+para comprobar el contrato y los rechazos; no son evidencia de criptografía
+de producción. El resultado mantiene `nonce_consumed=false` y
+`execution_authorized=false`. No habilita el runner ni cambia el estado
+no-ejecutable del BUILD ENGINE.
