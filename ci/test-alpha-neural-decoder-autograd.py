@@ -1,6 +1,7 @@
 """End-to-end gradient checks for ALPHA's trainable causal decoder block."""
 from pathlib import Path
 import sys
+import math
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,7 +51,7 @@ class DifferentiableDecoderTests(unittest.TestCase):
         self.assertIsNotNone(source.grad)
         for parameter in parameters.values():
             self.assertIsNotNone(parameter.grad)
-            self.assertTrue(all(value == value for value in parameter.grad))
+            self.assertTrue(all(math.isfinite(value) for value in parameter.grad))
 
     def test_query_weight_gradient_matches_finite_difference(self):
         output, _, parameters = self.run_block(self.values, True)
