@@ -21,6 +21,8 @@ from alpha_component_operation_generator import generate_implementation, Operati
 from alpha_component_validate import validate_component, ComponentValidationError
 from alpha_component_registry import register_component, RegistryError
 from alpha_component_orchestrator import plan_component, OrchestrationError
+from alpha_development_specification import create_development_specification
+from alpha_generation_manifest import create_generation_manifest, GenerationManifestError
 
 
 class DevelopmentError(ValueError):
@@ -122,6 +124,15 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
         operation_interface = {"name": interface_spec["name"], "functions": interface_spec["functions"]}
         operations_result = generate_implementation(project, operation_interface, request["operations"]) if request["operations"] else None
         types_result = generate_types(project, request["types"]) if request["types"] else None
+        specification = create_development_specification(request)
+        generation_manifest = create_generation_manifest(
+            component_dir=project,
+            request=request,
+            specification=specification,
+            interface_result=interface,
+            types_result=types_result,
+            operations_result=operations_result,
+        )
         validation = validate_component(project)
         record = register_component(project, root, registry_path)
         registered = True
@@ -146,6 +157,9 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
                 "generated_types_file": types_result["generated_file"] if types_result else None,
                 "generated_operations": operations_result["operation_count"] if operations_result else 0,
                 "generated_implementation_file": operations_result["generated_file"] if operations_result else None,
+                "generation_manifest": str(project / "alpha-generation-manifest.json"),
+                "generation_manifest_sha256": generation_manifest["manifest_sha256"],
+                "generated_artifact_count": len(generation_manifest["artifacts"]),
             },
             "dossier": dossier,
             "actions_performed": [
@@ -155,6 +169,7 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
                 "INTERFACE_DECLARATIONS_GENERATED",
                 *(["TYPE_DECLARATIONS_GENERATED"] if types_result else []),
                 *(["PURE_OPERATIONS_GENERATED"] if operations_result else []),
+                "GENERATION_PROVENANCE_MANIFEST_CREATED",
                 "STATIC_VALIDATION_PASSED",
                 "SOURCE_SNAPSHOT_REGISTERED",
                 "STATIC_DEPENDENCY_AND_IMPACT_ANALYSIS",
@@ -170,7 +185,8 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
             ],
         }
     except (ComponentRequestError, ComponentCreationError,
-            InterfaceGenerationError, TypeGenerationError, OperationGenerationError, ComponentValidationError,
+            InterfaceGenerationError, TypeGenerationError, OperationGenerationError, GenerationManifestError,
+            ComponentValidationError,
             RegistryError, OrchestrationError, OSError, ValueError) as exc:
         if created and not registered and destination.exists() and not destination.is_symlink():
             shutil.rmtree(destination)
