@@ -140,3 +140,12 @@ permanece bloqueada.
 - A source file `alpha-layer/isolation-runtime/src/runtime_trust/crypto.rs` contains an Ed25519 implementation using `ed25519-dalek` and an RFC 8032 known-answer test, but it is not declared as a module in `runtime_trust.rs` and is not compiled by the current crate.
 - The current `Cargo.toml` does not declare `ed25519-dalek`; the source also references an installation-root public-key file under `isolation-runtime/config/owner-root/installation-root.pub`, which is not present in the repository tree.
 - Therefore this file is an unintegrated implementation draft, not a production provider and not covered by current CI. Production crypto remains unavailable until the dependency, provisioned root-key artifact, build feature/configuration, bootstrap path, and tests are integrated and validated without embedding a development key.
+
+
+### Owner-root bootstrap boundary hardening (2027-01-02)
+
+- The generic `InstallationManifestVerifier` trait and `PlatformOwnerRootBootstrap` constructor/path are now compiled only under `cfg(test)`.
+- This prevents production crate code from supplying an arbitrary verifier implementation to the generic bootstrap and deriving a `PlatformOwnerRootKey` before the real installation-root verifier is integrated.
+- The static CI guard asserts that the trait, bootstrap type, and implementation remain test-only.
+- The production constructor for an authenticated owner-root pin remains private. The staged `crypto.rs` implementation is still not linked or trusted, and no root key has been provisioned.
+- This is an intentional closed state, not a completed production bootstrap. Production bootstrap remains unavailable until a reviewed verifier is linked to the actual image-pinned installation root and covered by real cryptographic tests.
