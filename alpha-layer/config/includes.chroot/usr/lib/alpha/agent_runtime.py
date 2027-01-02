@@ -114,8 +114,6 @@ class AgentRuntime:
         env.update({
             "ALPHA_API_TOKEN": token, "ALPHA_PROVIDER": "local",
             "ALPHA_LOCAL_BASE_URL": self.model_base_url, "ALPHA_LOCAL_MODEL": model_id,
-            "ALPHA_CLOUD_ENABLED": "false", "ALPHA_CLOUD_API_KEY": "",
-            "ALPHA_CLOUD_BASE_URL": "", "ALPHA_CLOUD_MODEL": "",
             "ALPHA_DATABASE_PATH": str(self.data_dir / "conversations.sqlite3"),
             "ALPHA_TASK_DATABASE_PATH": str(self.data_dir / "tasks.sqlite3"),
             "ALPHA_APPROVAL_DATABASE_PATH": str(self.data_dir / "approvals.sqlite3"),
