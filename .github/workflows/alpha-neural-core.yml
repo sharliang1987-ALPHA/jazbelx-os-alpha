@@ -69,6 +69,8 @@ jobs:
             ci/test-alpha-neural-decoder-autograd.py \
             ci/test-alpha-neural-embedding-autograd.py \
             ci/test-alpha-neural-language-model.py
+      - name: Run autoregressive generation tests
+        run: python ci/test-alpha-neural-generation.py
       - name: Run manifest integrity tests
         run: python ci/test-alpha-neural-manifest.py
       - name: Run CPU tensor reference tests
