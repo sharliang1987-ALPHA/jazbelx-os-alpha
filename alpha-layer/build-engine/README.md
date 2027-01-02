@@ -144,3 +144,9 @@ The Isolation Runtime binary exposes `serve-stdio` as a single-request mode back
 **Security boundary:** the returned `execution_permitted` field remains diagnostic and is not a build authorization token. The supervisor does not launch compilers or components. The current isolation runtime still lacks verified namespaces, cgroups, seccomp, privilege dropping, durable recovery, and production admission evidence. BUILD ENGINE remains fail-closed.
 
 Tests: `PYTHONPATH=alpha-layer/build-engine python3 -m unittest discover -s alpha-layer/build-engine/tests -v`.
+
+## Execution Admission Contract v1 (contract only)
+
+`EXECUTION-ADMISSION-CONTRACT.md` and `execution-admission-v1.schema.json` define the future signed, one-use build admission boundary. The contract binds the exact build request, Guardian policy revision, runtime and isolation evidence digests, toolchain digests, resource limits, workspace, disabled network, capabilities, and artifact policy. The JSON Schema is structural validation only: it does not verify signatures, consume nonces, issue authority, enforce isolation, or enable builds. `ci/test-alpha-build-admission-contract.py` covers valid and fail-closed structural fixtures. The existing runtime trust-anchor infrastructure is the intended cryptographic integration point; no parallel trust store is introduced.
+
+**Execution remains disabled.** Guardian issuance, production Ed25519 verification, rollback-resistant nonce consumption, real isolation enforcement, kernel-negative tests, and recovery are still mandatory before any compiler can run.
