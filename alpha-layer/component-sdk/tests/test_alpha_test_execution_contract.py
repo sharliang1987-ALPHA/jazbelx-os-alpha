@@ -189,6 +189,8 @@ class TestExecutionContractTests(unittest.TestCase):
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             manifest["component_id"] = "org.jazbelx.tampered"
             manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+            from alpha_component_registry import _tree_digest
+            record = {**record, "source_sha256": _tree_digest(component_dir)[0]}
             with patch("alpha_component_registry.list_components", return_value=[record]):
                 with self.assertRaises(TestExecutionContractError):
                     prepare_registered_test_execution_request(
@@ -204,6 +206,8 @@ class TestExecutionContractTests(unittest.TestCase):
             components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
             plan_path = component_dir / "tests" / "alpha_acceptance_test_plan.json"
             plan_path.write_text(plan_path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+            from alpha_component_registry import _tree_digest
+            record = {**record, "source_sha256": _tree_digest(component_dir)[0]}
             with patch("alpha_component_registry.list_components", return_value=[record]):
                 with self.assertRaises(TestExecutionContractError):
                     prepare_registered_test_execution_request(
@@ -228,6 +232,8 @@ class TestExecutionContractTests(unittest.TestCase):
             manifest["artifacts"][0]["size_bytes"] = len(plan_bytes)
             manifest["manifest_sha256"] = digest({k: v for k, v in manifest.items() if k != "manifest_sha256"})
             manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+            from alpha_component_registry import _tree_digest
+            record = {**record, "source_sha256": _tree_digest(component_dir)[0]}
             with patch("alpha_component_registry.list_components", return_value=[record]):
                 with self.assertRaises(TestExecutionContractError):
                     prepare_registered_test_execution_request(
