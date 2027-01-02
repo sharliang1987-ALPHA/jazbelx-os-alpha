@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import math
 from pathlib import Path
@@ -56,7 +57,7 @@ def load_inference_weights(
         actual_digest = hashlib.sha256(_canonical_json(payload)).hexdigest()
     except (TypeError, ValueError) as exc:
         raise CheckpointLoadError("checkpoint contains non-canonical JSON values") from exc
-    if not isinstance(digest, str) or not hashlib.compare_digest(actual_digest, digest):
+    if not isinstance(digest, str) or not hmac.compare_digest(actual_digest, digest):
         raise CheckpointLoadError("checkpoint integrity hash mismatch")
     fingerprint = payload.get("corpus_fingerprint")
     if not isinstance(fingerprint, str) or not fingerprint:
