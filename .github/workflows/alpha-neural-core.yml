@@ -48,6 +48,8 @@ jobs:
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/transformer.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/generation.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/checkpoint.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/architecture.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/model.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tokenizer.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/dataset.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/autograd.py \
@@ -56,6 +58,8 @@ jobs:
             ci/test-alpha-neural-training.py \
             ci/test-alpha-neural-generation.py \
             ci/test-alpha-neural-checkpoint.py \
+            ci/test-alpha-neural-architecture.py \
+            ci/test-alpha-neural-model.py \
             ci/test-alpha-neural-manifest.py \
             ci/test-alpha-neural-tensor.py \
             ci/test-alpha-neural-attention.py \
