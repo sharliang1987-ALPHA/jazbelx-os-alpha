@@ -193,6 +193,7 @@ jobs:
           set -euo pipefail
           python3 -m compileall -q ci alpha-layer/component-sdk alpha-layer/config/includes.chroot/usr/lib/alpha
           python3 ci/test-alpha-build-admission-contract.py
+          PYTHONPATH=alpha-layer/build-engine python3 -m unittest alpha-layer/build-engine/tests/test_execution_admission.py -v
           for test in \
             ci/test-alpha-action-policy.py \
             ci/test-alpha-artifact-store.py \
