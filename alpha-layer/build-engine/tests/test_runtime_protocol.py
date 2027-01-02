@@ -75,6 +75,21 @@ class RuntimeProtocolClientTests(unittest.TestCase):
                 io.BytesIO(), "build-01",
             )
 
+    def test_rejects_inconsistent_aggregate_status_and_permission(self) -> None:
+        with self.assertRaises(ProtocolError):
+            request_preflight(
+                io.BytesIO(frame(response(status="available"))), io.BytesIO(), "build-01"
+            )
+        with self.assertRaises(ProtocolError):
+            request_preflight(
+                io.BytesIO(frame(response(
+                    status="unknown",
+                    checks=[{"name": "kernel", "state": "available", "evidence": "Linux"}],
+                    execution_permitted=True,
+                ))),
+                io.BytesIO(), "build-01",
+            )
+
     def test_rejects_invalid_request_ids(self) -> None:
         for request_id in ("", "../x", "has space", "é", "a" * 65):
             with self.subTest(request_id=request_id):
