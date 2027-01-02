@@ -58,6 +58,7 @@ jobs:
             ci/test-alpha-neural-dataset.py \\
             ci/test-alpha-neural-autograd.py \\
             ci/test-alpha-neural-loss.py \\
+            ci/test-alpha-neural-linear.py \\
             ci/test-alpha-neural-optim.py
       - name: Run manifest integrity tests
         run: python ci/test-alpha-neural-manifest.py
@@ -75,5 +76,5 @@ jobs:
         run: python ci/test-alpha-neural-autograd.py
       - name: Run differentiable language-model loss tests
         run: python ci/test-alpha-neural-loss.py
-      - name: Run CPU optimizer tests
+      - name: Run differentiable linear layer tests\n        run: python ci/test-alpha-neural-linear.py\n      - name: Run CPU optimizer tests
         run: python ci/test-alpha-neural-optim.py
