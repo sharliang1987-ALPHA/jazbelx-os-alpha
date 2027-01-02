@@ -205,9 +205,37 @@ def register_component_design_evidence(*, component_dir: str | Path,
     if not isinstance(design, dict):
         raise EvidenceRegistryError("Validated design structure is invalid.")
 
+    # Re-run the strict validator from the explicit raw design fields. The
+    # evidence helper must not trust an artifact label or self-hash alone.
+    from alpha_test_design_validator import validate_test_design, TestDesignValidationError
+    if design.get("artifact") != "alpha-validated-test-design" or not isinstance(design.get("cases"), list):
+        raise EvidenceRegistryError("Design is not a validated declarative design.")
+    raw_design = {
+        "schema_version": design.get("schema_version"),
+        "source_plan_sha256": design.get("source_plan_sha256"),
+        "cases": [
+            {
+                "test_case_id": case.get("test_case_id"),
+                "criterion_id": case.get("criterion_id"),
+                "preconditions": case.get("preconditions"),
+                "steps": case.get("steps"),
+                "expected_result": case.get("expected_result"),
+                "assertions": case.get("assertions"),
+            }
+            for case in design["cases"] if isinstance(case, dict)
+        ],
+    }
+    try:
+        independently_validated = validate_test_design(test_plan=plan, design=raw_design)
+    except TestDesignValidationError as exc:
+        raise EvidenceRegistryError("Explicit test design failed independent validation.") from exc
+    if independently_validated != design:
+        raise EvidenceRegistryError("Validated design receipt does not match independent validation.")
+
     registered = [
         item for item in list_components(component_registry_path)
         if item.get("component_id") == manifest.get("component_id")
+        and item.get("version") == manifest.get("component_version", item.get("version"))
     ]
     if len(registered) != 1:
         raise EvidenceRegistryError("Component registry does not contain one matching component.")
