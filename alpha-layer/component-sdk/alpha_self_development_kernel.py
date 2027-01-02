@@ -1,47 +1,51 @@
-"""Fail-closed coordinator joining the existing Component SDK and BUILD ENGINE.
-
-This is an orchestration layer, not a second factory, build engine, or isolation
-runtime. It creates and statically plans a component through the SDK, then
-submits that exact registered source tree to the existing build adapter.
-Execution remains blocked unless the existing BUILD ENGINE reports its required
-verified toolchain and isolation prerequisites.
-"""
+"""Fail-closed coordinator joining ALPHA capability planning, Component SDK and BUILD ENGINE."""
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
+BUILD_ENGINE = Path(__file__).resolve().parents[1] / "build-engine"
+if str(BUILD_ENGINE) not in sys.path:
+    sys.path.insert(0, str(BUILD_ENGINE))
+
 from alpha_component_development import develop_from_request, DevelopmentError
-from alpha_component_build import (
-    prepare_build,
-    ComponentBuildError,
-    EngineError,
-    BuildRegistryError,
-)
+from alpha_component_request import load_request
+from alpha_component_build import prepare_build, ComponentBuildError, EngineError, BuildRegistryError
 from alpha_component_validate import ComponentValidationError
 from alpha_component_registry import RegistryError as ComponentRegistryError
+from alpha_build_engine.capability_catalog import load_capability_catalog
+from alpha_build_engine.development_planner import create_development_plan
+from alpha_build_engine.toolchain_inventory import inspect_toolchains
 
 
 class SelfDevelopmentError(RuntimeError):
     """The coordinated development cycle could not be completed safely."""
 
 
-def run_development_cycle(
-    *,
-    request_path: str | Path,
-    components_root: str | Path,
-    registry_path: str | Path,
-    workspace_root: str | Path,
-    toolchain_registry: str | Path,
-) -> dict[str, Any]:
-    """Create, validate, register, plan, and request a build for one component.
+def prepare_development_plan(*, request_path: str | Path,
+                             toolchain_registry: str | Path,
+                             capability_catalog: str | Path | None = None) -> dict[str, Any]:
+    """Validate and plan before any component filesystem mutation."""
+    request = load_request(request_path)
+    catalog_path = Path(capability_catalog) if capability_catalog is not None else BUILD_ENGINE / "development-capabilities.toml"
+    catalog = load_capability_catalog(catalog_path)
+    inventory = inspect_toolchains(toolchain_registry)
+    return create_development_plan(request, catalog, inventory)
 
-    The SDK owns component creation and static planning. BUILD ENGINE owns build
-    admission and execution policy. This coordinator never invokes a compiler,
-    grants permissions, installs, activates, or loads component code.
-    """
+
+def run_development_cycle(*, request_path: str | Path, components_root: str | Path,
+                          registry_path: str | Path, workspace_root: str | Path,
+                          toolchain_registry: str | Path,
+                          capability_catalog: str | Path | None = None) -> dict[str, Any]:
+    """Plan first, then create/register the component and request a fail-closed build."""
+    development_plan = prepare_development_plan(
+        request_path=request_path,
+        toolchain_registry=toolchain_registry,
+        capability_catalog=capability_catalog,
+    )
     development = develop_from_request(
         request_path=request_path,
         components_root=components_root,
@@ -53,36 +57,22 @@ def run_development_cycle(
     component_dir = component.get("directory")
     if not isinstance(component_dir, str) or not component_dir:
         raise SelfDevelopmentError("Component SDK returned no component directory.")
-
-    # Do not continue if the SDK did not produce its documented static-plan state.
     if development.get("status") != "COMPONENT_CREATED_STATIC_PLAN_READY":
         raise SelfDevelopmentError("Component SDK did not reach STATIC_PLAN_READY.")
 
     try:
         build = prepare_build(
-            component_dir=component_dir,
-            components_root=components_root,
-            registry_path=registry_path,
-            workspace_root=workspace_root,
+            component_dir=component_dir, components_root=components_root,
+            registry_path=registry_path, workspace_root=workspace_root,
             toolchain_registry=toolchain_registry,
         )
-    except (ComponentBuildError, EngineError, BuildRegistryError, ComponentValidationError, ComponentRegistryError, OSError, ValueError) as exc:
-        build = {
-            "status": "BLOCKED",
-            "reason_code": "BUILD_ADAPTER_REJECTED",
-            "detail": str(exc),
-            "build_executed": False,
-            "host_fallback": False,
-        }
+    except (ComponentBuildError, EngineError, BuildRegistryError, ComponentValidationError,
+            ComponentRegistryError, OSError, ValueError) as exc:
+        build = {"status": "BLOCKED", "reason_code": "BUILD_ADAPTER_REJECTED",
+                 "detail": str(exc), "build_executed": False, "host_fallback": False}
 
-    build_status = build.get("status")
-    if build_status == "BLOCKED":
-        status = "COMPONENT_CREATED_BUILD_BLOCKED"
-    else:
-        # The current adapter has no successful build path. Never infer success
-        # from an unknown future response without a verified artifact contract.
-        status = "BUILD_RESULT_REQUIRES_VERIFICATION"
-
+    status = ("COMPONENT_CREATED_BUILD_BLOCKED" if build.get("status") == "BLOCKED"
+              else "BUILD_RESULT_REQUIRES_VERIFICATION")
     return {
         "schema_version": 1,
         "kernel": "alpha-self-development",
@@ -93,6 +83,7 @@ def run_development_cycle(
             "directory": component_dir,
             "source_sha256": component.get("source_sha256"),
         },
+        "development_plan": development_plan,
         "development": {
             "status": development.get("status"),
             "request_sha256": development.get("request_sha256"),
@@ -114,40 +105,27 @@ def run_development_cycle(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Coordinate the existing ALPHA Component SDK and BUILD ENGINE."
-    )
+    parser = argparse.ArgumentParser(description="Coordinate ALPHA capability planning, Component SDK and BUILD ENGINE.")
     parser.add_argument("request_path")
     parser.add_argument("--components-root", required=True)
     parser.add_argument("--registry", required=True)
     parser.add_argument("--workspace-root", required=True)
-    parser.add_argument(
-        "--toolchain-registry",
-        default=str(Path(__file__).resolve().parents[1] / "build-engine" / "toolchains.toml"),
-    )
+    parser.add_argument("--toolchain-registry", default=str(BUILD_ENGINE / "toolchains.toml"))
+    parser.add_argument("--capability-catalog", default=str(BUILD_ENGINE / "development-capabilities.toml"))
     args = parser.parse_args()
     try:
         result = run_development_cycle(
-            request_path=args.request_path,
-            components_root=args.components_root,
-            registry_path=args.registry,
-            workspace_root=args.workspace_root,
-            toolchain_registry=args.toolchain_registry,
+            request_path=args.request_path, components_root=args.components_root,
+            registry_path=args.registry, workspace_root=args.workspace_root,
+            toolchain_registry=args.toolchain_registry, capability_catalog=args.capability_catalog,
         )
     except (DevelopmentError, SelfDevelopmentError, OSError, ValueError) as exc:
         result = {
-            "schema_version": 1,
-            "kernel": "alpha-self-development",
-            "status": "REJECTED",
+            "schema_version": 1, "kernel": "alpha-self-development", "status": "REJECTED",
             "reason": str(exc),
-            "safety": {
-                "build_executed": False,
-                "host_fallback": False,
-                "component_installed": False,
-                "component_activated": False,
-                "permissions_granted": False,
-                "component_code_loaded": False,
-            },
+            "safety": {"build_executed": False, "host_fallback": False,
+                       "component_installed": False, "component_activated": False,
+                       "permissions_granted": False, "component_code_loaded": False},
         }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result["status"] == "COMPONENT_CREATED_BUILD_BLOCKED" else 2
