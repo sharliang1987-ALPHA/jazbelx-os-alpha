@@ -86,7 +86,9 @@ class GuardianCaptureProcessVerifier:
             session_id=identity.session_id,
             expected_executable=identity.executable,
         )
-        return current == identity
+        if current != identity:
+            raise GuardianCaptureProcessError("capture process identity changed or PID was reused")
+        return True
 
     def _read_identity(self, pid: int):
         base = self._proc / str(pid)
