@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SDK_ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +17,7 @@ from alpha_evidence_registry import (
     create_design_evidence_record,
     list_design_evidence,
     register_design_evidence,
+    register_component_design_evidence,
 )
 
 
@@ -124,6 +126,69 @@ class EvidenceRegistryTests(unittest.TestCase):
             self.assertEqual(register_design_evidence(path, record), record)
             self.assertEqual(register_design_evidence(path, record), record)
             self.assertEqual(list_design_evidence(path), [record])
+
+    def _prepare_component_snapshot(self, tmp):
+        components_root = Path(tmp) / "components"
+        component_dir = components_root / "org-alpha-test"
+        component_dir.mkdir(parents=True)
+        (component_dir / "component.toml").write_text('schema_version = 1\n', encoding="utf-8")
+        plan = dict(self.plan)
+        plan_path = component_dir / "tests"
+        plan_path.mkdir()
+        (plan_path / "alpha_acceptance_test_plan.json").write_text(
+            json.dumps(plan, sort_keys=True), encoding="utf-8"
+        )
+        manifest = dict(self.manifest)
+        manifest["artifacts"] = [{
+            "artifact_id": "acceptance-test-plan",
+            "path": "tests/alpha_acceptance_test_plan.json",
+        }]
+        manifest["manifest_sha256"] = digest({k: v for k, v in manifest.items() if k != "manifest_sha256"})
+        (component_dir / "alpha-generation-manifest.json").write_text(
+            json.dumps(manifest, sort_keys=True), encoding="utf-8"
+        )
+        from alpha_component_registry import _tree_digest
+        live_digest = _tree_digest(component_dir)[0]
+        component_record = {
+            "component_id": self.component["component_id"],
+            "version": self.component["version"],
+            "relative_path": "org-alpha-test",
+            "source_sha256": live_digest,
+        }
+        design_path = Path(tmp) / "validated-design.json"
+        design_path.write_text(json.dumps(self.design, sort_keys=True), encoding="utf-8")
+        registry_path = Path(tmp) / "component-registry.json"
+        registry_path.write_text("{}", encoding="utf-8")
+        return components_root, component_dir, registry_path, design_path, component_record
+
+    def test_component_helper_verifies_live_snapshot_and_registers_design(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, component_registry, design_path, record = self._prepare_component_snapshot(tmp)
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                result = register_component_design_evidence(
+                    component_dir=component_dir,
+                    components_root=components_root,
+                    component_registry_path=component_registry,
+                    evidence_registry_path=Path(tmp) / "evidence.json",
+                    validated_design_path=design_path,
+                )
+            self.assertEqual(result["component_source_sha256"], record["source_sha256"])
+            self.assertFalse(result["test_execution_performed"])
+            self.assertEqual(result["approval_status"], "not_approved")
+
+    def test_component_helper_rejects_modified_registered_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, component_registry, design_path, record = self._prepare_component_snapshot(tmp)
+            (component_dir / "component.toml").write_text("tampered = true\n", encoding="utf-8")
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                with self.assertRaises(EvidenceRegistryError):
+                    register_component_design_evidence(
+                        component_dir=component_dir,
+                        components_root=components_root,
+                        component_registry_path=component_registry,
+                        evidence_registry_path=Path(tmp) / "evidence.json",
+                        validated_design_path=design_path,
+                    )
 
     def test_registry_rejects_execution_claims(self):
         with tempfile.TemporaryDirectory() as tmp:
