@@ -108,8 +108,9 @@ class ModelRegistryTests(unittest.TestCase):
         first = self.register(1.0)
         self.registry.promote(first)
         self.write_checkpoint(epoch=2, corpus="c" * 64)
+        second = self.register(0.5, epoch=2, parent=first)
         with self.assertRaises(ModelRegistryError):
-            self.register(0.5, epoch=2, parent=first)
+            self.registry.promote(second)
 
     def test_rejects_unknown_parent_and_threshold(self):
         with self.assertRaises(ModelRegistryError):
