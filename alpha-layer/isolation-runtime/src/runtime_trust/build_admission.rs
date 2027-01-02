@@ -439,7 +439,7 @@ mod tests {
         value["network"]["enabled"] = Value::Bool(true);
         let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
         message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
-        assert!(BuildExecutionAdmission::from_signed_message(message, [9u8; 64]).is_err());
+        assert!(BuildExecutionAdmission::from_signed_message(message, &encode_signature(&[9u8; 64])).is_err());
     }
 
     #[test]
