@@ -23,6 +23,7 @@ from alpha_component_registry import register_component, RegistryError
 from alpha_component_orchestrator import plan_component, OrchestrationError
 from alpha_development_specification import create_development_specification
 from alpha_generation_manifest import create_generation_manifest, GenerationManifestError
+from alpha_acceptance_test_generator import generate_acceptance_test_plan, AcceptanceTestPlanError
 
 
 class DevelopmentError(ValueError):
@@ -125,6 +126,11 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
         operations_result = generate_implementation(project, operation_interface, request["operations"]) if request["operations"] else None
         types_result = generate_types(project, request["types"]) if request["types"] else None
         specification = create_development_specification(request)
+        test_plan_result = generate_acceptance_test_plan(
+            component_dir=project,
+            request=request,
+            specification=specification,
+        )
         generation_manifest = create_generation_manifest(
             component_dir=project,
             request=request,
@@ -132,6 +138,7 @@ def develop_from_request(*, request_path: str | Path, components_root: str | Pat
             interface_result=interface,
             types_result=types_result,
             operations_result=operations_result,
+            test_plan_result=test_plan_result,
         )
         validation = validate_component(project)
         record = register_component(project, root, registry_path)
