@@ -45,7 +45,7 @@ class RuntimeSupervisorTests(unittest.TestCase):
     def test_rejects_group_or_world_writable_binary(self) -> None:
         self.runtime.chmod(0o522)
         with self.assertRaises(RuntimeSupervisorError):
-            verify_runtime_binary(RuntimeBinary(self.runtime, self.digest))
+            verify_runtime_binary(RuntimeBinary(self.runtime, self.digest, os.getuid()))
 
     def test_rejects_non_elf_and_non_executable(self) -> None:
         self.runtime.write_bytes(b"not-an-elf")
@@ -57,7 +57,7 @@ class RuntimeSupervisorTests(unittest.TestCase):
         self.runtime.chmod(0o400)
         digest = hashlib.sha256(self.runtime.read_bytes()).hexdigest()
         with self.assertRaises(RuntimeSupervisorError):
-            verify_runtime_binary(RuntimeBinary(self.runtime, digest))
+            verify_runtime_binary(RuntimeBinary(self.runtime, digest, os.getuid()))
 
     def test_request_frame_is_bounded_and_correlated(self) -> None:
         frame = _request_frame("alpha-preflight-01")
