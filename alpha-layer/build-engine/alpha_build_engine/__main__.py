@@ -17,14 +17,14 @@ def main() -> int:
     plan.add_argument("--target", required=True)
     args = parser.parse_args()
     try:
-        registry = load_registry(Path(args.registry))
-        if args.command == "validate-registry":
-            print(json.dumps({"valid": True, "toolchain_count": len(registry)}))
-            return 0
         if args.command == "inspect-toolchains":
             report = inspect_toolchains(Path(args.registry))
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0 if report["registry_status"] == "valid" else 2
+        registry = load_registry(Path(args.registry))
+        if args.command == "validate-registry":
+            print(json.dumps({"valid": True, "toolchain_count": len(registry)}))
+            return 0
         if "alpha-native" not in registry:
             raise EngineError("alpha-native toolchain is not registered; build planning is blocked")
         return 2
