@@ -21,6 +21,7 @@ from alpha_component_build import (
     BuildRegistryError,
 )
 from alpha_component_validate import ComponentValidationError
+from alpha_component_registry import RegistryError as ComponentRegistryError
 
 
 class SelfDevelopmentError(RuntimeError):
@@ -65,7 +66,7 @@ def run_development_cycle(
             workspace_root=workspace_root,
             toolchain_registry=toolchain_registry,
         )
-    except (ComponentBuildError, EngineError, BuildRegistryError, ComponentValidationError, OSError, ValueError) as exc:
+    except (ComponentBuildError, EngineError, BuildRegistryError, ComponentValidationError, ComponentRegistryError, OSError, ValueError) as exc:
         build = {
             "status": "BLOCKED",
             "reason_code": "BUILD_ADAPTER_REJECTED",
