@@ -1,4 +1,9 @@
 import unittest
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "alpha-layer/config/includes.chroot/usr/lib/alpha/agent"))
 
 from alpha.neural_core.architecture import (
     ArchitectureError, build_decoder_parameters, expected_parameter_shapes,
