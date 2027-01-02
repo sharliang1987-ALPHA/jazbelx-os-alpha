@@ -84,7 +84,7 @@ jobs:
           python3 -m py_compile ci/validate-alpha-preflight.py ci/validate-efi-pe.py ci/test-efi-pe.py
           python3 ci/test-efi-pe.py
           python3 ci/test-alpha-update-policy.py
-          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tensor.py ci/test-alpha-neural-tensor.py
+          python3 -m py_compile alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tensor.py alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/attention.py ci/test-alpha-neural-tensor.py ci/test-alpha-neural-attention.py
           python3 ci/test-alpha-neural-tensor.py
           python3 ci/test-alpha-neural-attention.py
           python3 ci/test-alpha-neural-manifest.py
