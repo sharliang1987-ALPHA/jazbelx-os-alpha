@@ -39,7 +39,7 @@ while time.time() < deadline:
         time.sleep(0.2)
         try: s.recv(4096)
         except (socket.timeout, BlockingIOError): pass
-        s.sendall(("screendump " + output + "\\n").encode())
+        s.sendall(("screendump " + output + "\n").encode())
         time.sleep(0.5)
         try: response = s.recv(4096).decode(errors="replace")
         except (socket.timeout, BlockingIOError): response = ""
@@ -47,7 +47,7 @@ while time.time() < deadline:
         if os.path.isfile(output) and os.path.getsize(output) > 1000:
             data = open(output, "rb").read()
             import re
-            match = re.match(rb"P6\\s+(?:#.*\\s+)*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s", data)
+            match = re.match(rb"P6\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", data)
             if not match:
                 print("[FAIL] Captura no es un PPM P6 válido: " + output)
                 sys.exit(1)
@@ -58,8 +58,9 @@ while time.time() < deadline:
                 if not reported_black:
                     print("[WARN] Captura todavía negra; esperando a que el escritorio termine de dibujarse: " + output)
                     reported_black = True
-                if not wait_visible:
-                    sys.exit(1)
+                # Early firmware frames can be black while TCG initializes the display.
+                # Keep polling for both the initial boot menu and the post-login desktop;
+                # fail only when the full capture deadline expires.
                 time.sleep(2)
                 continue
             print("[PASS] Captura gráfica no negra: " + output)

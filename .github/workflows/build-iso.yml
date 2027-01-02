@@ -2,9 +2,15 @@ name: Build JAZBELX OS Alpha ISO
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publicar ISO validada como una release nueva (no sobrescribe releases existentes)'
+        required: true
+        type: boolean
+        default: false
   # Controlled one-shot build trigger: only changes to this marker start an ISO build.
   push:
-    branches: [main, feature/alpha-assistant-system-control]
+    branches: [main, feature/alpha-assistant-system-control, feat/alpha-desktop-guardian-orchestrated-v0.2]
     paths:
       - 'ci/iso-build-trigger'
 
@@ -73,13 +79,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Update only the official Ubuntu 24.04 repositories; third-party runner feeds
-          # (Microsoft/Azure) are irrelevant to this build and can stall the job.
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
             -o Dir::Etc::sourcelist='sources.list.d/ubuntu.sources' -o Dir::Etc::sourceparts='-' update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file mtools isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-efi-amd64-bin cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
-          # live-build is a shell/Perl tool. Install the Debian Trixie .deb directly
-          # after satisfying its small dependency set; do not let apt replace Ubuntu GRUB.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y debootstrap xorriso squashfs-tools file mtools isolinux syslinux-common syslinux-utils qemu-system-x86 ovmf xvfb grub-common grub-efi-amd64-bin fonts-dejavu-core cpio librsvg2-bin wget debian-archive-keyring python3-tk python3-yaml
           wget -q https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb -O /tmp/live-build-trixie.deb
           echo "58e09779881cbcc631c49ceb703413e0247a87db01823e597b2a1c40a2afd8f4  /tmp/live-build-trixie.deb" | sha256sum -c -
           sudo dpkg -i /tmp/live-build-trixie.deb
@@ -108,6 +110,17 @@ jobs:
         working-directory: jazbelx-os-alpha
         run: |
           set -euo pipefail
+          # The inherited GRUB configuration loads this exact font path. The previous ISO
+          # omitted it, causing OVMF to stop with: /boot/grub/fonts/unicode.pf2 not found.
+          font_source=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+          font_target=build/config/includes.binary/boot/grub/fonts/unicode.pf2
+          command -v grub-mkfont >/dev/null 2>&1 || { echo "[FAIL] grub-mkfont no está disponible" >&2; exit 1; }
+          test -s "$font_source" || { echo "[FAIL] Falta la fuente DejaVu: $font_source" >&2; exit 1; }
+          install -d "$(dirname "$font_target")"
+          grub-mkfont --size=16 --output="$font_target" "$font_source"
+          test -s "$font_target" || { echo "[FAIL] No se generó unicode.pf2" >&2; exit 1; }
+          file "$font_target"
+          echo "[PASS] Fuente GRUB incluida en el árbol binario: $font_target"
           python3 - <<'PY'
           from pathlib import Path
           p = Path("build/auto/config")
@@ -119,14 +132,11 @@ jobs:
                   continue
               kept.append(line)
           p.write_text("\n".join(kept) + "\n", encoding="utf-8")
-          # Override Ubuntu runner defaults: this image must bootstrap Debian Trixie.
           text = p.read_text(encoding="utf-8")
-          # Ubuntu 24.04 live-build 3.0~a57 accepts false for disabled installer.
           text = text.replace("--debian-installer none", "--debian-installer false")
           marker = "lb config noauto \\\n"
           if marker not in text:
               raise SystemExit("No se encontró la invocación lb config noauto")
-          # Include Debian 13 non-free-firmware so the hardware profile can install device firmware.
           archive_areas = '  --archive-areas "main contrib non-free non-free-firmware" \\\n'
           failsafe = '  --bootappend-live-failsafe "boot=live components nomodeset loglevel=7 ignore_loglevel systemd.log_level=debug systemd.log_target=console systemd.show_status=1 rd.systemd.show_status=1 plymouth.enable=0 udev.log_level=info console=tty0 console=ttyS0,115200n8" \\\n'
           if "--bootappend-live-failsafe" not in text:
@@ -145,9 +155,6 @@ jobs:
           )
           if "--mirror-bootstrap" not in text:
               text = text.replace(marker, marker + mirrors, 1)
-          # live-build 3.0~a57 emits the obsolete trixie/updates suite when
-          # --security is enabled. Disable that generated entry and provide
-          # the current Debian 13 security suite explicitly for chroot + live image.
           text = text.replace("--security true", "--security false")
           p.write_text(text, encoding="utf-8")
           archives = Path("build/config/archives")
@@ -155,11 +162,6 @@ jobs:
           security = "deb http://security.debian.org/debian-security trixie-security main contrib non-free" + chr(10)
           (archives / "jazbelx-security.list.chroot").write_text(security, encoding="utf-8")
           (archives / "jazbelx-security.list.binary").write_text(security, encoding="utf-8")
-          # Keep live-build's kernel binary stage enabled. Setting
-          # --linux-packages none suppresses copying chroot/boot/vmlinuz-* and
-          # initrd.img-* into binary/live, which leaves Syslinux without a kernel.
-          # The official linux-image-amd64 package is installed by base.list.chroot;
-          # live-build must still run its binary kernel-copy stage.
           text = text.replace("--security false", "--security false --linux-packages linux-image")
           if "--initsystem" not in text:
               text = text.replace(
@@ -169,8 +171,6 @@ jobs:
               )
           if "--initsystem systemd" not in text:
               raise SystemExit("No se pudo establecer --initsystem systemd")
-          # Pass both firmware bootloaders through the supported live-build CLI.
-          # iso-hybrid is required so the generated image carries BIOS + EFI entries.
           p.write_text(text, encoding="utf-8")
           auto_config = Path("build/auto/config")
           config_text = auto_config.read_text(encoding="utf-8")
@@ -184,8 +184,6 @@ jobs:
               raise SystemExit("No se pudo configurar BIOS+UEFI mediante live-build")
           if '--uefi-secure-boot disable' not in config_text:
               raise SystemExit("No se pudo desactivar Secure Boot automático para validar UEFI estándar")
-          # Ubuntu live-build 3.0~a57 has absolute Syslinux links. Override
-          # them with real files in a local theme copied into the target chroot.
           import shutil
           import subprocess
           source_theme = Path("/usr/share/live/build/bootloaders/isolinux")
@@ -194,7 +192,7 @@ jobs:
               raise SystemExit(f"No existe el tema Syslinux del host: {source_theme}")
           target_theme.parent.mkdir(parents=True, exist_ok=True)
           shutil.copytree(source_theme, target_theme, symlinks=True, dirs_exist_ok=True)
-          print('Tema ISOLINUX copiado preservando enlaces; los binarios BIOS se reemplazan desde sus paquetes.')
+          print("Tema ISOLINUX copiado preservando enlaces; los binarios BIOS se reemplazan desde sus paquetes.")
           def package_file(package, suffix):
               paths = subprocess.check_output(["dpkg", "-L", package], text=True).splitlines()
               for item in paths:
@@ -212,11 +210,9 @@ jobs:
               shutil.copy2(source, destination)
               if not destination.is_file() or destination.stat().st_size == 0:
                   raise SystemExit(f"Archivo BIOS inválido: {destination}")
-          # Resolve theme symlinks before archiving: cpio must carry the actual
-          # .fnt/.hlp/.jpg/.pcx/.tr/langlist resources, not symlink entries.
           resolved_links = []
           dangling_links = []
-          for link in list(target_theme.rglob('*')):
+          for link in list(target_theme.rglob("*")):
               if not link.is_symlink():
                   continue
               try:
@@ -234,10 +230,8 @@ jobs:
               link.write_bytes(data)
               shutil.copystat(resolved, link)
               resolved_links.append(str(link.relative_to(target_theme)))
-          print('Enlaces Syslinux convertidos a archivos:', len(resolved_links))
-          print('Enlaces Syslinux sin destino retirados:', ', '.join(dangling_links) if dangling_links else 'ninguno')
-          # Debian mode does not generate bootlogo. lb_binary_syslinux extracts this CPIO
-          # archive into binary/isolinux and then copies the theme assets by extension.
+          print("Enlaces Syslinux convertidos a archivos:", len(resolved_links))
+          print("Enlaces Syslinux sin destino retirados:", ", ".join(dangling_links) if dangling_links else "ninguno")
           bootlogo = target_theme / "bootlogo"
           archive = subprocess.run(
               ["bash", "-lc", "find . -type f ! -name bootlogo -print0 | cpio --null -o -H newc"],
@@ -252,8 +246,6 @@ jobs:
           package_lists = Path("build/config/package-lists")
           if not package_lists.exists():
               raise SystemExit("No existe el directorio de listas de paquetes")
-          # Trixie uses systemd-sysv. Remove legacy SysV init packages from
-          # every chroot package list, not just base.list.chroot.
           for package_file in package_lists.glob("*.list.chroot"):
               packages = package_file.read_text(encoding="utf-8")
               packages = chr(10).join(
@@ -275,26 +267,24 @@ jobs:
                  for line in package_file.read_text(encoding="utf-8").splitlines()):
               raise SystemExit("Persisten paquetes SysV incompatibles con systemd-sysv")
           PY
-          # No legacy rsvg shim is needed: lb_binary_syslinux now calls rsvg-convert directly.
-          # Debian live-build may leave the generated ISO under a different basename or
-          # a nested output directory. Normalize the one real ISO before project validation.
+          # Normalize the actual live-build ISO basename before checksum/boot validation.
           python3 - <<'PY'
           from pathlib import Path
           script = Path("scripts/build-iso.sh")
           source = script.read_text(encoding="utf-8")
           old = 'mapfile -t isos < <(find . -maxdepth 1 -type f -name \'live-image-*.hybrid.iso\' -print)\n[[ "${#isos[@]}" -eq 1 ]] || { echo "Se esperaba exactamente una ISO; encontradas: ${#isos[@]}" >&2; exit 1; }'
-          new = '''mapfile -t isos < <(find . -maxdepth 1 -type f \\( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \\) -print)
+          new = """mapfile -t isos < <(find . -maxdepth 1 -type f \\( -name 'live-image-*.hybrid.iso' -o -name 'binary.hybrid.iso' \\) -print)
           if [[ "${#isos[@]}" -ne 1 ]]; then
             echo "Se esperaba exactamente una ISO principal; encontradas: ${#isos[@]}" >&2
             printf 'ISO detectada: %s\\n' "${isos[@]}"
             find . -maxdepth 2 -type f -name '*.iso' -printf '%p (%s bytes)\\n' | sort
             exit 1
           fi
-          echo "ISO principal detectada: ${isos[0]}";''' 
+          echo "ISO principal detectada: ${isos[0]}";"""
           if source.count(old) != 1:
               raise SystemExit("No coincide exactamente el bloque original de detección de ISO; no se modifica.")
           script.write_text(source.replace(old, new, 1), encoding="utf-8")
-          print("Detección de ISO corregida sin renombrar el archivo que usa el cálculo SHA-256.")
+          print("Detección de ISO normalizada.")
           PY
           bash "$GITHUB_WORKSPACE/ci/prepare-serial-console.sh" "$GITHUB_WORKSPACE/jazbelx-os-alpha"
           lb config --help | grep -E -- '--mode|--mirror-bootstrap|--mirror-chroot-security|--mirror-binary-security'
@@ -370,13 +360,22 @@ jobs:
           test "${#isos[@]}" -eq 1
           bash "$GITHUB_WORKSPACE/ci/test-iso-qemu.sh" "${isos[0]}"
 
-      # Publish the ISO as a release asset, not an Actions artifact:
-      # release assets are independent of the exhausted Actions artifact quota.
-      - name: Publish validated ISO and checksum as a GitHub release
-        if: success()
+      - name: Upload QEMU boot diagnostics (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpha-iso-qemu-diagnostics-${{ github.run_number }}
+          path: jazbelx-os-alpha/build/qemu-logs/
+          if-no-files-found: warn
+          retention-days: 7
+
+      # Publish explicitly on workflow_dispatch, and automatically after a fully validated push to the Guardian feature branch.
+      # Never publish other push branches or overwrite an existing release/assets.
+      - name: Publish validated ISO and checksum as a new GitHub release
+        if: success() && (inputs.publish_release || (github.event_name == 'push' && github.ref == 'refs/heads/feat/alpha-desktop-guardian-orchestrated-v0.2'))
         env:
           GH_TOKEN: ${{ github.token }}
-          ISO_RELEASE_TAG: alpha-os-0.2.0-rc.228
+          ISO_RELEASE_TAG: alpha-os-0.2.0-rc.228-${{ github.run_number }}
         shell: bash
         run: |
           set -euo pipefail
@@ -386,11 +385,11 @@ jobs:
           test -s "$iso"
           checksum="$iso.sha256"
           test -s "$checksum"
-          if ! gh release view "$ISO_RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$ISO_RELEASE_TAG" "$iso" "$checksum" \
-              --title "ALPHA OS 0.2.0 RC.228" \
-              --notes "Build reproducible desde main. Incluye las correcciones de escritorio y Guardian. SHA-256 incluido. BIOS/UEFI QEMU y validación visual deben pasar en este flujo."
-          else
-            gh release upload "$ISO_RELEASE_TAG" "$iso" "$checksum" --clobber
+          if gh release view "$ISO_RELEASE_TAG" >/dev/null 2>&1; then
+            echo "La release $ISO_RELEASE_TAG ya existe; se cancela para evitar sobrescritura." >&2
+            exit 1
           fi
+          gh release create "$ISO_RELEASE_TAG" "$iso" "$checksum" \
+            --title "ALPHA OS 0.2.0 RC.228 - Build ${{ github.run_number }}" \
+            --notes "Build de la rama ${{ github.ref_name }}. Commit ${{ github.sha }}. ISO validada por checksum y pruebas BIOS/UEFI QEMU en este flujo."
           gh release view "$ISO_RELEASE_TAG" --json url,assets
