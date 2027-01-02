@@ -515,7 +515,7 @@ mod tests {
         let signature_calls = Arc::new(AtomicUsize::new(0));
         let ledger_calls = Arc::new(AtomicUsize::new(0));
         let mut verifier = verifier(false, 1050, false, signature_calls.clone(), ledger_calls.clone());
-        assert_eq!(verifier.verify_and_consume(&admission()), Err(OwnerApprovalError::InvalidSignature));
+        assert_eq!(verifier.verify_and_consume(&admission(), &test_bindings()), Err(OwnerApprovalError::InvalidSignature));
         assert_eq!(signature_calls.load(Ordering::SeqCst), 1);
         assert_eq!(ledger_calls.load(Ordering::SeqCst), 0);
     }
@@ -526,7 +526,7 @@ mod tests {
             let signature_calls = Arc::new(AtomicUsize::new(0));
             let ledger_calls = Arc::new(AtomicUsize::new(0));
             let mut verifier = verifier(true, now, false, signature_calls, ledger_calls.clone());
-            assert_eq!(verifier.verify_and_consume(&admission()), Err(OwnerApprovalError::Expired));
+            assert_eq!(verifier.verify_and_consume(&admission(), &test_bindings()), Err(OwnerApprovalError::Expired));
             assert_eq!(ledger_calls.load(Ordering::SeqCst), 0);
         }
     }
@@ -536,7 +536,7 @@ mod tests {
         let signature_calls = Arc::new(AtomicUsize::new(0));
         let ledger_calls = Arc::new(AtomicUsize::new(0));
         let mut verifier = verifier(true, 1050, true, signature_calls, ledger_calls.clone());
-        assert_eq!(verifier.verify_and_consume(&admission()), Err(OwnerApprovalError::Replay));
+        assert_eq!(verifier.verify_and_consume(&admission(), &test_bindings()), Err(OwnerApprovalError::Replay));
         assert_eq!(ledger_calls.load(Ordering::SeqCst), 1);
     }
 
