@@ -760,7 +760,7 @@ mod tests {
     }
 }
 
-unsafe impl<B: StorageBackend, A: MonotonicTrustAnchor> OwnerApprovalNonceLedger
+unsafe impl<B: StorageBackend + Send, A: MonotonicTrustAnchor> OwnerApprovalNonceLedger
     for RuntimeTrustAuthority<B, A>
 {
     fn consume_once(
