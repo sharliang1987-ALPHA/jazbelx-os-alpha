@@ -47,3 +47,8 @@ Do not assume that the XDG Screencast portal is a general microphone-permission 
 - No automatic listening; explicit consent remains mandatory.
 
 This note records the architectural blocker so future work does not weaken the sandbox or confuse ASR-worker isolation with microphone-capture isolation.
+## Capture child identity verifier
+
+A read-only GuardianCaptureProcessVerifier primitive now verifies the pw-cat child against context that must come from Guardian: the authenticated desktop peer PID/UID and the already-resolved logind session ID. It checks direct parentage, effective UID, the resolved executable, the raw-record command shape, session cgroup membership, and stable /proc start time. Revalidation rejects a changed process identity or PID reuse.
+
+This verifier is not yet connected to the session IPC protocol, the capture lifecycle, the snapshot publisher, or the WirePlumber policy hook; it is not installed in the runtime image and does not authorize capture by itself. The next integration must pass only the kernel-authenticated peer credentials and Guardian-resolved session, persist the returned process identity against the active generation, and invalidate it on stop/revocation/session loss. Until then, production microphone access remains disabled.
