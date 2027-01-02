@@ -48,6 +48,37 @@ class GuardianPipeWireClientPolicyTests(unittest.TestCase):
                  "application.name": "ALPHA Voice"},
                 VoiceAction.LISTEN, self.snapshot)
 
+    def test_capture_policy_requires_exact_guardian_bound_pid(self):
+        props = {"pipewire.sec.uid": "1000", "pipewire.sec.gid": "1000",
+                 "pipewire.sec.pid": "4321", "application.name": "pw-cat"}
+        self.assertTrue(self.policy.authorize_capture(
+            props, VoiceAction.LISTEN, self.snapshot,
+            expected_uid=1000, expected_pid=4321))
+
+    def test_capture_policy_rejects_another_process_with_same_desktop_uid(self):
+        props = {"pipewire.sec.uid": "1000", "pipewire.sec.gid": "1000",
+                 "pipewire.sec.pid": "9876", "application.name": "ALPHA Voice"}
+        with self.assertRaises(PipeWireClientPolicyError):
+            self.policy.authorize_capture(
+                props, VoiceAction.LISTEN, self.snapshot,
+                expected_uid=1000, expected_pid=4321)
+
+    def test_capture_policy_fails_closed_without_trusted_pipewire_pid(self):
+        props = {"pipewire.sec.uid": "1000", "pipewire.sec.gid": "1000"}
+        with self.assertRaises(PipeWireClientPolicyError):
+            self.policy.authorize_capture(
+                props, VoiceAction.LISTEN, self.snapshot,
+                expected_uid=1000, expected_pid=4321)
+
+    def test_capture_policy_rejects_stale_guardian_snapshot(self):
+        self.now = 7000
+        props = {"pipewire.sec.uid": "1000", "pipewire.sec.gid": "1000",
+                 "pipewire.sec.pid": "4321"}
+        with self.assertRaises(PipeWireClientPolicyError):
+            self.policy.authorize_capture(
+                props, VoiceAction.LISTEN, self.snapshot,
+                expected_uid=1000, expected_pid=4321)
+
     def test_authorizes_isolated_voice_worker_with_fresh_guardian_consent(self):
         self.assertTrue(self.policy.authorize(
             {"pipewire.sec.uid": "986", "pipewire.sec.gid": "986"},
