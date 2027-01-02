@@ -120,6 +120,27 @@ class AlphaSystemdASRLauncherTests(unittest.TestCase):
         self.assertEqual(command[2], unit_arg.split("=", 1)[1])
         self.assertTrue(self.popen.return_value.terminated)
 
+    def test_rejects_nonpositive_or_nondecimal_identity_and_generation_values(self):
+        for flag, value in (("--broker-uid", "0"),
+                            ("--desktop-uid", "-1"),
+                            ("--transport-gid", "abc"),
+                            ("--generation", "0")):
+            with self.subTest(flag=flag, value=value):
+                bad = list(self.argv)
+                bad[bad.index(flag) + 1] = value
+                with self.assertRaises(AlphaSystemdASRLauncherError):
+                    self.launcher(bad, Mock())
+        self.popen.assert_not_called()
+
+    def test_rejects_oversized_or_nul_guardian_session_id(self):
+        for session_id in ("x" * 129, "session\\x00invalid"):
+            with self.subTest(session_id=session_id):
+                bad = list(self.argv)
+                bad[bad.index("--session-id") + 1] = session_id
+                with self.assertRaises(AlphaSystemdASRLauncherError):
+                    self.launcher(bad, Mock())
+        self.popen.assert_not_called()
+
     def test_systemd_request_failure_is_reported_without_fallback(self):
         self.popen.side_effect = OSError("polkit denied")
         with self.assertRaisesRegex(AlphaSystemdASRLauncherError, "isolated systemd ASR"):
