@@ -115,3 +115,15 @@ Runtime verification now rechecks both the compiler executable hash and the comp
 hash before a build plan can proceed. The runner still refuses all execution because the native
 isolation backend is not implemented. Seven adversarial tests are defined in
 `tests/test_toolchain_provision.py`; existing core tests were extended. They have not been run.
+
+## Isolation Runtime protocol v1 client
+
+The `alpha_build_engine.runtime_protocol` module implements the BUILD ENGINE side of the existing Isolation Runtime v1 **read-only preflight** stream contract:
+- Reuses the runtime's 4-byte big-endian length prefix and 64 KiB payload ceiling.
+- Emits exactly one strict `preflight` request and validates the response schema, duplicate fields, request correlation, protocol version, states, and bounded check evidence.
+- Accepts caller-supplied binary streams only. The caller is responsible for a monotonic I/O deadline and cancellation.
+- Does not open sockets, spawn the runtime, invoke a compiler, or treat `execution_permitted` as authorization to build.
+
+This is a tested protocol client boundary, **not live IPC integration**. The Rust runtime's `serve_one` adapter also accepts caller-provided streams; a supervised transport/process boundary and verified native isolation backend remain prerequisites. BUILD ENGINE continues to deny host execution.
+
+Tests: `PYTHONPATH=alpha-layer/build-engine python3 -m unittest alpha-layer/build-engine/tests/test_runtime_protocol.py -v`.
