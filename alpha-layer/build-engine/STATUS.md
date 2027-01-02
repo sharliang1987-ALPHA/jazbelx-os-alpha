@@ -38,3 +38,16 @@ Runtime verification now rechecks both the compiler executable hash and the comp
 hash before a build plan can proceed. The runner still refuses all execution because the native
 isolation backend is not implemented. Seven adversarial tests are defined in
 `tests/test_toolchain_provision.py`; existing core tests were extended. They have not been run.
+
+## Execution admission
+
+| Capability | Estado |
+|---|---|
+| Contrato de admission v1 y JSON Schema | Definido; validación estructural añadida a CI, pendiente de ejecución CI |
+| Emisión firmada por Guardian | Pendiente |
+| Verificación Ed25519 de producción para admissions | Pendiente de integración con trust anchor |
+| Nonce ledger durable y anti-replay | Pendiente |
+| Enforcement de perfil aislado en runtime | Pendiente |
+| Ejecución de compiladores con admission | Bloqueada |
+
+El contrato no es una autorización operativa. El estado fail-closed se conserva hasta que todas las puertas de seguridad estén implementadas y probadas sobre kernel Linux real.
