@@ -655,3 +655,51 @@ def add_position_embeddings(tokens: GradTensor, positions: GradTensor) -> GradTe
 
     output._backward = backward
     return output
+
+
+def reshape(tensor: GradTensor, shape: Sequence[int]) -> GradTensor:
+    """Reshape without changing element order; backward restores the input shape."""
+    target_shape = tuple(shape)
+    if _count(target_shape) != len(tensor.data):
+        raise AutogradError("reshape must preserve the number of elements")
+    output = GradTensor(target_shape, tensor.data, tensor.requires_grad)
+    output._parents = (tensor,)
+    output._backward = lambda g: (g,)
+    return output
+
+
+def decoder_language_model(
+    token_ids: Sequence[Sequence[int]], embedding_table: GradTensor,
+    blocks: Sequence[dict[str, object]], output_weight: GradTensor,
+    output_bias: GradTensor | None = None, *, position_offset: int = 0,
+) -> GradTensor:
+    """Run an embedding + positional + stacked causal decoder + vocabulary head.
+
+    Returns logits shaped [batch, sequence, vocabulary]. Each block dictionary
+    contains the keyword parameters accepted by decoder_block, including heads.
+    The vocabulary projection is independent; weight tying is not implicit.
+    """
+    hidden = token_embedding(token_ids, embedding_table)
+    _, sequence, width = hidden.shape
+    positions = sinusoidal_positions(sequence, width, offset=position_offset)
+    hidden = add_position_embeddings(hidden, positions)
+    for index, parameters in enumerate(blocks):
+        if not isinstance(parameters, dict):
+            raise AutogradError(f"decoder block {index} parameters must be a dictionary")
+        hidden = decoder_block(hidden, **parameters)
+    return linear(hidden, output_weight, output_bias)
+
+
+def next_token_loss(
+    logits: GradTensor, targets: Sequence[Sequence[int]], *,
+    ignore_index: int | None = None,
+) -> GradTensor:
+    """Mean next-token cross-entropy for [B,S,V] logits and [B,S] targets."""
+    if len(logits.shape) != 3:
+        raise AutogradError("language-model logits must have shape [batch,sequence,vocabulary]")
+    batch, sequence, vocabulary = logits.shape
+    if len(targets) != batch or any(len(row) != sequence for row in targets):
+        raise AutogradError("targets must match logits batch and sequence dimensions")
+    flattened_targets = tuple(target for row in targets for target in row)
+    flat_logits = reshape(logits, (batch * sequence, vocabulary))
+    return cross_entropy(flat_logits, flattened_targets, ignore_index=ignore_index)
