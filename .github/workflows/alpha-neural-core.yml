@@ -46,10 +46,12 @@ jobs:
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tensor.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/attention.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/transformer.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tokenizer.py \
             ci/test-alpha-neural-manifest.py \
             ci/test-alpha-neural-tensor.py \
             ci/test-alpha-neural-attention.py \
-            ci/test-alpha-neural-transformer.py
+            ci/test-alpha-neural-transformer.py \
+            ci/test-alpha-neural-tokenizer.py
       - name: Run manifest integrity tests
         run: python ci/test-alpha-neural-manifest.py
       - name: Run CPU tensor reference tests
@@ -58,3 +60,5 @@ jobs:
         run: python ci/test-alpha-neural-attention.py
       - name: Run decoder-only Transformer tests
         run: python ci/test-alpha-neural-transformer.py
+      - name: Run tokenizer contract tests
+        run: python ci/test-alpha-neural-tokenizer.py
