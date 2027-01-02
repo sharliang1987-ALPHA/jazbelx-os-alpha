@@ -153,6 +153,20 @@ def create_generation_manifest(*, component_dir: str | Path,
                 }
                 for item in specification["requirements"]["acceptance"]
             ],
+            "test_obligations": [
+                {
+                    "obligation_id": f"TEST-OBL-{index:03d}",
+                    "criterion_id": item["criterion_id"],
+                    "criterion_statement": item["statement"],
+                    "required_test_kind": "acceptance",
+                    "implementation_status": "not_created",
+                    "test_file": None,
+                    "test_case_id": None,
+                    "test_execution_performed": False,
+                    "coverage_established": False,
+                }
+                for index, item in enumerate(specification["requirements"]["acceptance"], start=1)
+            ],
             "semantic_coverage_claimed": False,
         },
         "validation": {
