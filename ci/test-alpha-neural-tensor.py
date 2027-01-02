@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import math
+import sys
 import unittest
 from pathlib import Path
 
@@ -11,6 +12,7 @@ SOURCE = (Path(__file__).resolve().parents[1] /
           "alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/tensor.py")
 SPEC = importlib.util.spec_from_file_location("alpha_neural_tensor", SOURCE)
 MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
 
 class TensorReferenceTests(unittest.TestCase):
