@@ -61,6 +61,7 @@ jobs:
             ci/test-alpha-neural-linear.py \\
             ci/test-alpha-neural-layer-norm.py \\
             ci/test-alpha-neural-gelu.py \\
+            ci/test-alpha-neural-attention-autograd.py \\
             ci/test-alpha-neural-optim.py
       - name: Run manifest integrity tests
         run: python ci/test-alpha-neural-manifest.py
@@ -84,5 +85,7 @@ jobs:
         run: python ci/test-alpha-neural-layer-norm.py
       - name: Run differentiable GELU activation tests
         run: python ci/test-alpha-neural-gelu.py
+      - name: Run differentiable attention tests
+        run: python ci/test-alpha-neural-attention-autograd.py
       - name: Run CPU optimizer tests
         run: python ci/test-alpha-neural-optim.py
