@@ -145,7 +145,7 @@ class AlphaSystemdASRWorkerLauncher:
             if not value.isascii() or not value.isdecimal() or int(value) < 1:
                 raise AlphaSystemdASRLauncherError(flag + " must be a positive decimal integer")
         session_id = values["--session-id"]
-        if (not session_id or len(session_id) > 128 or "\\x00" in session_id):
+        if (not session_id or len(session_id) > 128 or "\x00" in session_id):
             raise AlphaSystemdASRLauncherError("Guardian session binding is invalid")
         for flag in ("--pcm-socket", "--snapshot-socket", "--model-dir", "--profile"):
             if not Path(values[flag]).is_absolute():
