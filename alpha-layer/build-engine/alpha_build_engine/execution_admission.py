@@ -168,6 +168,21 @@ def _validate_shape(value: object) -> dict[str, object]:
     return top
 
 
+REQUIRED_BINDINGS = frozenset({
+    "request_sha256", "policy_revision",
+    "runtime.binary_sha256", "runtime.protocol_version",
+    "runtime.isolation_profile_id", "runtime.evidence_sha256",
+    "toolchain.name", "toolchain.version", "toolchain.target_triple",
+    "toolchain.executable_sha256", "toolchain.sysroot_sha256", "toolchain.archive_sha256",
+    "resources.cpu_quota_micros", "resources.memory_max_bytes", "resources.pids_max",
+    "resources.wall_time_seconds", "resources.workspace_max_bytes",
+    "workspace.workspace_id", "workspace.source_sha256", "workspace.output_policy_id",
+    "network.enabled", "network.egress_profile", "capabilities",
+    "artifact_policy.max_artifact_bytes", "artifact_policy.max_files",
+    "artifact_policy.allowed_relative_paths",
+})
+
+
 def _path_value(envelope: Mapping[str, object], dotted_path: str) -> object:
     current: object = envelope
     for part in dotted_path.split("."):
@@ -203,6 +218,8 @@ def verify_admission_envelope(
         raise AdmissionError("admission is not currently valid")
     if expires - issued > MAX_VALIDITY_SECONDS:
         raise AdmissionError("admission validity exceeds five minutes")
+    if set(expected_bindings) != REQUIRED_BINDINGS:
+        raise AdmissionError("complete independent admission bindings are required")
     for path, expected in expected_bindings.items():
         if _path_value(envelope, path) != expected:
             raise AdmissionError("admission binding mismatch: " + path)
