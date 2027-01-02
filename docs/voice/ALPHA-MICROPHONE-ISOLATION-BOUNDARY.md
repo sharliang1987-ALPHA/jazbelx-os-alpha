@@ -16,7 +16,9 @@ This separation protects the ASR worker, but it does not isolate the microphone 
 
 `GuardianPipeWireClientPolicy` currently recognizes a configured worker UID from the trusted `pipewire.sec.uid` / `pipewire.sec.gid` properties. That policy cannot authorize the existing desktop-owned `pw-cat` capture process: it has a different UID. Replacing the worker UID with the desktop UID would authorize every PipeWire client sharing that UID and is therefore not an acceptable fix.
 
-PipeWire also exposes protocol-supplied, read-only client identity properties including `pipewire.sec.pid`. A future policy may use this identity, but only when the PID is bound to the active Guardian session by a trusted launcher/authority path. Application labels such as `application.name` and `application.process.binary` are not security identities.
+PipeWire also exposes protocol-supplied, read-only client identity properties including `pipewire.sec.pid`. The policy layer now has an exact-process capture authorization primitive: it requires both the expected desktop UID and the exact PID from a trusted Guardian/launcher binding, then applies the fresh LISTEN gate. A different process under the same desktop UID is rejected. Application labels such as `application.name` and `application.process.binary` are not security identities.
+
+This is only a policy primitive. The expected PID is not yet delivered through a production Guardian binding, and no WirePlumber hook currently calls it. PID reuse and process replacement must be handled by the live session/generation binding before this can be enabled.
 
 ## Required integration contract
 
