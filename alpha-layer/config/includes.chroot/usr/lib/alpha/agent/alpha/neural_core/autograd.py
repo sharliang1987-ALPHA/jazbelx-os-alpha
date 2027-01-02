@@ -283,3 +283,69 @@ def linear(tensor: GradTensor, weight: GradTensor,
 
     output._backward = backward
     return output
+
+
+def layer_norm(tensor: GradTensor, weight: GradTensor | None = None,
+               bias: GradTensor | None = None, *, epsilon: float = 1e-5) -> GradTensor:
+    """Normalize each final-dimension row with differentiable affine parameters."""
+    if len(tensor.shape) < 2:
+        raise AutogradError("layer_norm input must have at least two dimensions")
+    width = tensor.shape[-1]
+    rows = len(tensor.data) // width
+    if weight is not None and weight.shape != (width,):
+        raise AutogradError("layer_norm weight must match final dimension")
+    if bias is not None and bias.shape != (width,):
+        raise AutogradError("layer_norm bias must match final dimension")
+    if not math.isfinite(epsilon) or epsilon <= 0.0:
+        raise AutogradError("layer_norm epsilon must be finite and positive")
+
+    normalized_rows: list[tuple[float, ...]] = []
+    inverse_stds: list[float] = []
+    output_values: list[float] = []
+    for row in range(rows):
+        values = tensor.data[row * width:(row + 1) * width]
+        average = sum(values) / width
+        variance = sum((value - average) ** 2 for value in values) / width
+        inverse = 1.0 / math.sqrt(variance + epsilon)
+        normalized = tuple((value - average) * inverse for value in values)
+        normalized_rows.append(normalized)
+        inverse_stds.append(inverse)
+        output_values.extend(
+            normalized[column] * (weight.data[column] if weight is not None else 1.0)
+            + (bias.data[column] if bias is not None else 0.0)
+            for column in range(width)
+        )
+
+    parents = (tensor,) + ((weight,) if weight is not None else ()) + ((bias,) if bias is not None else ())
+    output = GradTensor(tensor.shape, tuple(output_values),
+                        any(parent.requires_grad for parent in parents))
+    output._parents = parents
+
+    def backward(g: tuple[float, ...]):
+        grad_input = [0.0] * len(tensor.data)
+        grad_weight = [0.0] * width
+        grad_bias = [0.0] * width
+        for row in range(rows):
+            start = row * width
+            upstream = g[start:start + width]
+            normalized = normalized_rows[row]
+            scaled = tuple(upstream[column] * (weight.data[column] if weight is not None else 1.0)
+                           for column in range(width))
+            sum_scaled = sum(scaled)
+            sum_projected = sum(scaled[column] * normalized[column] for column in range(width))
+            inverse = inverse_stds[row]
+            for column in range(width):
+                grad_input[start + column] = inverse / width * (
+                    width * scaled[column] - sum_scaled - normalized[column] * sum_projected
+                )
+                grad_weight[column] += upstream[column] * normalized[column]
+                grad_bias[column] += upstream[column]
+        result: list[tuple[float, ...]] = [tuple(grad_input)]
+        if weight is not None:
+            result.append(tuple(grad_weight))
+        if bias is not None:
+            result.append(tuple(grad_bias))
+        return tuple(result)
+
+    output._backward = backward
+    return output
