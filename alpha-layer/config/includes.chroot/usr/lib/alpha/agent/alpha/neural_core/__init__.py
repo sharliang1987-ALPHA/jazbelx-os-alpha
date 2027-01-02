@@ -8,7 +8,7 @@ from .tensor import (
 from .transformer import decoder_block, sinusoidal_positions, token_embedding
 from .tokenizer import ByteTokenizer
 from .dataset import CorpusSplit, DatasetError, TokenExample, prepare_corpus
-from .autograd import AutogradError, GradTensor, add as grad_add, cross_entropy as grad_cross_entropy, matmul as grad_matmul, mean as grad_mean, multiply as grad_multiply, relu as grad_relu, sum_all as grad_sum
+from .autograd import AutogradError, GradTensor, add as grad_add, cross_entropy as grad_cross_entropy, linear as grad_linear, matmul as grad_matmul, mean as grad_mean, multiply as grad_multiply, relu as grad_relu, sum_all as grad_sum
 from .optim import AdamW, OptimizerError, SGD
 
 __all__ = [
@@ -19,5 +19,5 @@ __all__ = [
     "decoder_block", "sinusoidal_positions", "token_embedding", "ByteTokenizer",
     "CorpusSplit", "DatasetError", "TokenExample", "prepare_corpus",
     "AutogradError", "GradTensor", "grad_add", "grad_matmul", "grad_mean",
-    "grad_multiply", "grad_relu", "grad_sum", "grad_cross_entropy", "AdamW", "OptimizerError", "SGD",
+    "grad_multiply", "grad_relu", "grad_sum", "grad_cross_entropy", "grad_linear", "AdamW", "OptimizerError", "SGD",
 ]
