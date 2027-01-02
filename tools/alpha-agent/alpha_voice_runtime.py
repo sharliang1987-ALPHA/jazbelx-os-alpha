@@ -20,7 +20,7 @@ class AlphaVoiceRuntime:
                  output_pump_factory: Callable[[], AudioOutputPump],
                  provider_id: str, profile_id: str = "alpha-warm-mx-v1",
                  max_response_chars: int = 4000, session_authority=None,
-                 input_host=None):
+                 input_host=None, conversation_coordinator=None):
         if not isinstance(host, AlphaVoiceServiceHost):
             raise TypeError("host must be an AlphaVoiceServiceHost")
         if not isinstance(coordinator, VoiceSessionCoordinator):
@@ -45,6 +45,15 @@ class AlphaVoiceRuntime:
                 raise AlphaVoiceRuntimeError("input host and runtime must share the exact Guardian session authority")
             if not callable(getattr(input_host, "bind_session", None)):
                 raise TypeError("input_host must support bind_session")
+        if conversation_coordinator is not None:
+            if not all(callable(getattr(conversation_coordinator, name, None))
+                       for name in ("activate", "deactivate")):
+                raise TypeError("conversation_coordinator must support activate and deactivate")
+            if input_host is None:
+                raise AlphaVoiceRuntimeError("conversation coordinator requires an attached input host")
+            input_host.set_transcript_handler(conversation_coordinator.on_transcript)
+        self._conversation_coordinator = conversation_coordinator
+        self._session_binding = None
         self._session_authority = session_authority
         self._input_host = input_host
         self._consent_granted = False
@@ -83,9 +92,15 @@ class AlphaVoiceRuntime:
             try:
                 if self._session_authority is not None:
                     binding = self._session_authority.bind()
+                    self._session_binding = (binding.session_id, binding.generation)
                     if self._input_host is not None:
                         self._input_host.bind_session(binding.session_id, binding.generation)
+                    if self._conversation_coordinator is not None:
+                        self._conversation_coordinator.activate(binding.session_id, binding.generation)
             except Exception as exc:
+                if self._conversation_coordinator is not None and self._session_binding is not None:
+                    self._conversation_coordinator.deactivate(*self._session_binding)
+                self._session_binding = None
                 if self._input_host is not None:
                     try:
                         self._input_host.close()
@@ -194,6 +209,9 @@ class AlphaVoiceRuntime:
         except Exception:
             pass
         self._bridge.close()
+        if self._conversation_coordinator is not None and self._session_binding is not None:
+            self._conversation_coordinator.deactivate(*self._session_binding)
+        self._session_binding = None
         if self._input_host is not None:
             try:
                 self._input_host.close()
