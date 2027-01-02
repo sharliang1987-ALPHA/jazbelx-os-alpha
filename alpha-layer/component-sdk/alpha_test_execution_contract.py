@@ -192,14 +192,39 @@ def prepare_registered_test_execution_request(*, component_dir: str,
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise TestExecutionContractError("Generation manifest cannot be read as JSON.") from exc
-    if not isinstance(manifest, dict) or manifest.get("component_id") != registered.get("component_id"):
-        raise TestExecutionContractError("Generation manifest does not match the registered component.")
+    if not isinstance(manifest, dict):
+        raise TestExecutionContractError("Generation manifest structure is invalid.")
+    manifest_digest = manifest.get("manifest_sha256")
+    manifest_payload = dict(manifest)
+    manifest_payload.pop("manifest_sha256", None)
+    if not isinstance(manifest_digest, str) or not _DIGEST.fullmatch(manifest_digest):
+        raise TestExecutionContractError("Generation manifest digest is invalid.")
+    if _digest(manifest_payload) != manifest_digest:
+        raise TestExecutionContractError("Generation manifest digest does not match its content.")
+    if (manifest.get("schema_version") != 1
+            or manifest.get("manifest") != "alpha-component-generation-provenance"
+            or manifest.get("component_id") != registered.get("component_id")):
+        raise TestExecutionContractError("Generation manifest identity or schema does not match the registered component.")
+    request_digest = manifest.get("source_request_sha256")
+    if not isinstance(request_digest, str) or not _DIGEST.fullmatch(request_digest):
+        raise TestExecutionContractError("Manifest source request digest is invalid.")
+    artifacts = manifest.get("artifacts")
+    if not isinstance(artifacts, list):
+        raise TestExecutionContractError("Manifest artifact list is invalid.")
     plan_entries = [
-        item for item in manifest.get("artifacts", [])
+        item for item in artifacts
         if isinstance(item, dict) and item.get("artifact_id") == "acceptance-test-plan"
     ]
     if len(plan_entries) != 1 or not isinstance(plan_entries[0].get("path"), str):
         raise TestExecutionContractError("Manifest must identify exactly one acceptance test plan.")
+    plan_entry = plan_entries[0]
+    if (not isinstance(plan_entry.get("sha256"), str)
+            or not _DIGEST.fullmatch(plan_entry["sha256"])
+            or type(plan_entry.get("size_bytes")) is not int
+            or plan_entry["size_bytes"] < 0
+            or plan_entry.get("input_reference") != "request.requirements.acceptance_criteria"
+            or plan_entry.get("execution_status") != "generated_not_executed"):
+        raise TestExecutionContractError("Acceptance test plan artifact metadata is invalid.")
     relative = Path(plan_entries[0]["path"])
     if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
         raise TestExecutionContractError("Acceptance plan path is not normalized and relative.")
@@ -212,11 +237,26 @@ def prepare_registered_test_execution_request(*, component_dir: str,
     if plan_path.is_symlink() or not resolved_plan.is_file():
         raise TestExecutionContractError("Acceptance plan file is missing or unsafe.")
     try:
-        plan = json.loads(resolved_plan.read_text(encoding="utf-8"))
+        plan_bytes = resolved_plan.read_bytes()
+        plan = json.loads(plan_bytes.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise TestExecutionContractError("Acceptance plan cannot be read as JSON.") from exc
+    if hashlib.sha256(plan_bytes).hexdigest() != plan_entry["sha256"]:
+        raise TestExecutionContractError("Acceptance plan file digest differs from the generation manifest.")
+    if len(plan_bytes) != plan_entry["size_bytes"]:
+        raise TestExecutionContractError("Acceptance plan file size differs from the generation manifest.")
     if not isinstance(plan, dict):
         raise TestExecutionContractError("Acceptance plan structure is invalid.")
+    plan_digest = plan.get("plan_sha256")
+    plan_payload = dict(plan)
+    plan_payload.pop("plan_sha256", None)
+    if not isinstance(plan_digest, str) or not _DIGEST.fullmatch(plan_digest):
+        raise TestExecutionContractError("Acceptance plan digest is invalid.")
+    if _digest(plan_payload) != plan_digest:
+        raise TestExecutionContractError("Acceptance plan digest does not match its content.")
+    if (plan.get("component_id") != registered.get("component_id")
+            or plan.get("source_request_sha256") != request_digest):
+        raise TestExecutionContractError("Acceptance plan identity does not match its generation manifest.")
 
     design_path = Path(validated_design_path).expanduser()
     if design_path.is_symlink() or not design_path.is_file():
