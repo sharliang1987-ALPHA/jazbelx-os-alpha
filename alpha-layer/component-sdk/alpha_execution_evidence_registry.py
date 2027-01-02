@@ -29,6 +29,11 @@ _TOP_KEYS = {
     "artifact_sha256",
 }
 _CASE_KEYS = {"test_case_id", "status", "duration_ms", "diagnostic_sha256"}
+_RECORD_KEYS = _TOP_KEYS | {
+    "evidence_status", "execution_claimed", "runner_identity_verified",
+    "runtime_attestation_verified", "isolation_attested", "guardian_admission_verified",
+    "results_verified", "coverage_established", "approval_status", "evidence_id",
+}
 
 
 class ExecutionEvidenceError(ValueError):
@@ -85,7 +90,7 @@ def create_unverified_execution_claim(receipt: dict[str, Any]) -> dict[str, Any]
         if not isinstance(case_id, str) or not case_id or case_id in seen:
             raise ExecutionEvidenceError("Test case identity is invalid or duplicated.")
         seen.add(case_id)
-        if case["status"] not in {"passed", "failed", "skipped", "error"}:
+        if not isinstance(case["status"], str) or case["status"] not in {"passed", "failed", "skipped", "error"}:
             raise ExecutionEvidenceError("Unsupported test case status.")
         if type(case["duration_ms"]) is not int or not 0 <= case["duration_ms"] <= receipt["duration_ms"]:
             raise ExecutionEvidenceError("Test case duration is invalid.")
@@ -94,6 +99,8 @@ def create_unverified_execution_claim(receipt: dict[str, Any]) -> dict[str, Any]
     artifacts = receipt["artifact_sha256"]
     if not isinstance(artifacts, list) or len(artifacts) > 1024:
         raise ExecutionEvidenceError("Artifact digest list is invalid.")
+    if any(not isinstance(value, str) for value in artifacts):
+        raise ExecutionEvidenceError("Artifact digest list must contain strings.")
     if len(set(artifacts)) != len(artifacts):
         raise ExecutionEvidenceError("Artifact digest list contains duplicates.")
     for value in artifacts:
@@ -137,8 +144,10 @@ def _load(path: Path) -> dict[str, Any]:
         raise ExecutionEvidenceError("Execution evidence record list is invalid.")
     seen = set()
     for record in records:
-        if not isinstance(record, dict) or record.get("evidence_status") != "unverified_execution_claim":
-            raise ExecutionEvidenceError("Registry contains a non-claim record.")
+        if (not isinstance(record, dict) or set(record) != _RECORD_KEYS
+                or record.get("evidence_status") != "unverified_execution_claim"
+                or record.get("execution_claimed") is not True):
+            raise ExecutionEvidenceError("Registry contains a malformed or non-claim record.")
         evidence_id = record.get("evidence_id")
         payload = dict(record)
         payload.pop("evidence_id", None)
