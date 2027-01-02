@@ -162,10 +162,16 @@ paths, non-canonical signature encoding, stale/future/overlong envelopes, and
 live binding mismatches. The signed message uses the contract's domain prefix
 and sorted compact UTF-8 JSON without the signature field.
 
-This is intentionally not a complete execution admission. No trust provider is
-currently wired to the authenticated runtime root, no durable nonce is consumed,
-and the returned object explicitly has `nonce_consumed=false` and
-`execution_authorized=false`. The module creates no key store and contains no
+This is intentionally not a complete execution admission. No production trust provider is currently wired to the authenticated runtime root. The Rust Runtime Trust layer now has a one-use nonce ledger in the existing anchored trust state, but the production monotonic-anchor provider and Ed25519 backend are not available. The Python boundary still returns `nonce_consumed=false` and `execution_authorized=false`. The module creates no key store and contains no
 cryptographic fallback. BUILD ENGINE remains non-executing. Unit tests use a
 test double only to exercise the interface and negative validation; they do not
 claim production Ed25519 verification.
+
+
+The Runtime Trust integration now stores consumed build-admission nonces inside
+the existing publisher trust-state document, protected by the same storage
+transaction, sequence, digest, and monotonic-anchor contract. It does not create
+a parallel trust store. Replays are rejected, and persistence/anchor errors fail
+closed. The current tests use a memory anchor and are contract tests only; they
+do not establish hardware-backed rollback resistance. The ledger has a fixed
+capacity and refuses further admissions when full rather than deleting history.
