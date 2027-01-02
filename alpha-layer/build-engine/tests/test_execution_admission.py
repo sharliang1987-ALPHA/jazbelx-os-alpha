@@ -48,11 +48,32 @@ def encode(value):
 
 
 class ExecutionAdmissionTests(unittest.TestCase):
+    def bindings(self, value):
+        paths = (
+            "request_sha256", "policy_revision",
+            "runtime.binary_sha256", "runtime.protocol_version",
+            "runtime.isolation_profile_id", "runtime.evidence_sha256",
+            "toolchain.name", "toolchain.version", "toolchain.target_triple",
+            "toolchain.executable_sha256", "toolchain.sysroot_sha256", "toolchain.archive_sha256",
+            "resources.cpu_quota_micros", "resources.memory_max_bytes", "resources.pids_max",
+            "resources.wall_time_seconds", "resources.workspace_max_bytes",
+            "workspace.workspace_id", "workspace.source_sha256", "workspace.output_policy_id",
+            "network.enabled", "network.egress_profile", "capabilities",
+            "artifact_policy.max_artifact_bytes", "artifact_policy.max_files",
+            "artifact_policy.allowed_relative_paths",
+        )
+        result = {}
+        for path in paths:
+            current = value
+            for part in path.split("."):
+                current = current[part]
+            result[path] = current
+        return result
+
     def verify(self, value=None, provider=None, expected=None, now=1050):
+        value = fixture() if value is None else value
         return verify_admission_envelope(
-            encode(fixture() if value is None else value),
-            expected_bindings=expected or {"request_sha256": "a" * 64,
-                                           "runtime.binary_sha256": "c" * 64},
+            encode(value), expected_bindings=self.bindings(value) if expected is None else expected,
             now_unix=now, trust_provider=provider,
         )
 
@@ -104,9 +125,11 @@ class ExecutionAdmissionTests(unittest.TestCase):
                     self.verify(value, AcceptingGuardian(), now=now)
 
     def test_rejects_mismatched_live_bindings(self):
+        value = fixture()
+        expected = self.bindings(value)
+        expected["request_sha256"] = "9" * 64
         with self.assertRaises(AdmissionError):
-            self.verify(provider=AcceptingGuardian(),
-                        expected={"request_sha256": "9" * 64})
+            self.verify(provider=AcceptingGuardian(), expected=expected)
 
     def test_rejects_network_enablement_and_unsafe_artifact_paths(self):
         value = fixture()
