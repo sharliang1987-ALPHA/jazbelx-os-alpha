@@ -34,7 +34,7 @@ class GenerationManifestTests(unittest.TestCase):
             "source_request_sha256": "a" * 64,
             "requirements": {
                 "functional": [{"requirement_id": "FR-001"}],
-                "acceptance": [{"criterion_id": "AC-001"}],
+                "acceptance": [{"criterion_id": "AC-001", "statement": "The component satisfies the declared acceptance criterion."}],
             },
         }
         self.interface_result = {
