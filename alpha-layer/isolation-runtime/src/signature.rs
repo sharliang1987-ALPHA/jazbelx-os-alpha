@@ -640,6 +640,37 @@ mod persistent_tests {
         let _ = fs::remove_dir_all(root);
     }
 
+
+    #[test]
+    fn owner_nonce_is_durable_and_replay_is_rejected_after_reopen() {
+        let root = temp_root("owner-nonce-replay");
+        let namespace = StorageNamespace::new("org.jazbelx.platform-trust").unwrap();
+        let anchor = TestAnchor::default();
+        let nonce = [0x5au8; 32];
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            let mut store = PersistentTrustedKeyStore::open(
+                backend, namespace.clone(), anchor.clone(),
+            ).unwrap();
+            store.consume_owner_nonce("platform-root-1", &nonce).unwrap();
+            assert_eq!(
+                store.consume_owner_nonce("platform-root-1", &nonce),
+                Err(PersistentTrustStoreError::Trust(TrustStoreError::DuplicateKey)),
+            );
+        }
+        {
+            let backend = JournalStorageBackend::open(&root).unwrap();
+            let mut store = PersistentTrustedKeyStore::open(
+                backend, namespace, anchor,
+            ).unwrap();
+            assert_eq!(
+                store.consume_owner_nonce("platform-root-1", &nonce),
+                Err(PersistentTrustStoreError::Trust(TrustStoreError::DuplicateKey)),
+            );
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn persistent_trust_store_rejects_unknown_schema() {
         let root = temp_root("schema");
