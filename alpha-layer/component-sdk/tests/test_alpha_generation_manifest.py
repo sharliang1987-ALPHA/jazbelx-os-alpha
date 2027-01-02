@@ -42,6 +42,19 @@ class GenerationManifestTests(unittest.TestCase):
             "generated_file": str(self.interface_path),
             "source_sha256": hashlib.sha256(self.interface_path.read_bytes()).hexdigest(),
         }
+        tests_dir = self.root / "tests"
+        tests_dir.mkdir()
+        self.test_plan_path = tests_dir / "alpha_acceptance_test_plan.json"
+        self.test_plan_path.write_text('{"cases":[{"test_case_id":"AT-001"}]}\\n', encoding="utf-8")
+        self.test_plan_result = {
+            "status": "GENERATED_ACCEPTANCE_TEST_PLAN",
+            "generated_file": str(self.test_plan_path),
+            "source_sha256": hashlib.sha256(self.test_plan_path.read_bytes()).hexdigest(),
+            "case_count": 1,
+            "executable_tests_generated": False,
+            "tests_executed": False,
+            "coverage_established": False,
+        }
 
     def tearDown(self):
         self.temp.cleanup()
