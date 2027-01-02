@@ -171,11 +171,31 @@ def prepare_registered_test_execution_request(*, component_dir: str,
     if not root.is_dir() or not components_base.is_dir():
         raise TestExecutionContractError("Component or components root is invalid.")
 
+    try:
+        root.relative_to(components_base)
+    except ValueError as exc:
+        raise TestExecutionContractError("Component directory escapes the approved components root.") from exc
+
     matches = []
     for item in list_components(component_registry_path):
         if not isinstance(item, dict) or not isinstance(item.get("relative_path"), str):
             continue
-        candidate = (components_base / item["relative_path"]).resolve(strict=True)
+        relative_component = Path(item["relative_path"])
+        if (relative_component.is_absolute()
+                or not relative_component.parts
+                or any(part in {"", ".", ".."} for part in relative_component.parts)):
+            raise TestExecutionContractError("Registered component path is not normalized and relative.")
+        candidate_input = components_base / relative_component
+        current = components_base
+        for part in relative_component.parts:
+            current = current / part
+            if current.is_symlink():
+                raise TestExecutionContractError("Registered component path contains a symbolic link.")
+        try:
+            candidate = candidate_input.resolve(strict=True)
+            candidate.relative_to(components_base)
+        except (OSError, ValueError) as exc:
+            raise TestExecutionContractError("Registered component path escapes the approved root.") from exc
         if candidate == root:
             matches.append(item)
     if len(matches) != 1:
