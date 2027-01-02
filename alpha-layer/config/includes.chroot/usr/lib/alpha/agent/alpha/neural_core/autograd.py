@@ -184,3 +184,53 @@ def relu(tensor: GradTensor) -> GradTensor:
         tuple(v if x > 0.0 else 0.0 for v, x in zip(g, tensor.data)),
     )
     return output
+
+
+def cross_entropy(logits: GradTensor, targets: Sequence[int], *,
+                  ignore_index: int | None = None) -> GradTensor:
+    """Mean next-token cross-entropy for rank-2 [tokens, vocabulary] logits.
+
+    Targets contain one integer class per row. The optional ignore_index is
+    excluded from both the loss and its gradient (useful for padded batches).
+    Computation uses a per-row log-sum-exp for numerical stability.
+    """
+    if len(logits.shape) != 2:
+        raise AutogradError("cross_entropy logits must be rank-2 [tokens, vocabulary]")
+    rows, vocabulary = logits.shape
+    if len(targets) != rows:
+        raise AutogradError("cross_entropy requires one target per logits row")
+    selected: list[tuple[int, int]] = []
+    for row, target in enumerate(targets):
+        if type(target) is not int:
+            raise AutogradError("cross_entropy targets must be integers")
+        if ignore_index is not None and target == ignore_index:
+            continue
+        if target < 0 or target >= vocabulary:
+            raise AutogradError("cross_entropy target is outside vocabulary")
+        selected.append((row, target))
+    if not selected:
+        raise AutogradError("cross_entropy requires at least one non-ignored target")
+
+    probabilities: list[tuple[float, ...]] = []
+    losses: list[float] = []
+    for row, target in selected:
+        values = logits.data[row * vocabulary:(row + 1) * vocabulary]
+        maximum = max(values)
+        exponents = tuple(math.exp(value - maximum) for value in values)
+        denominator = sum(exponents)
+        probabilities.append(tuple(value / denominator for value in exponents))
+        losses.append(math.log(denominator) + maximum - values[target])
+    count = float(len(selected))
+    output = GradTensor((1,), (sum(losses) / count,), logits.requires_grad)
+    output._parents = (logits,)
+
+    def backward(g: tuple[float, ...]):
+        gradient = [0.0] * len(logits.data)
+        for (row, target), probs in zip(selected, probabilities):
+            start = row * vocabulary
+            for column, probability in enumerate(probs):
+                gradient[start + column] = (probability - (1.0 if column == target else 0.0)) * g[0] / count
+        return (tuple(gradient),)
+
+    output._backward = backward
+    return output
