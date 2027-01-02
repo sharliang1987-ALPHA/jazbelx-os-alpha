@@ -19,7 +19,8 @@ class AlphaVoiceRuntime:
                  coordinator: VoiceSessionCoordinator,
                  output_pump_factory: Callable[[], AudioOutputPump],
                  provider_id: str, profile_id: str = "alpha-warm-mx-v1",
-                 max_response_chars: int = 4000, session_authority=None):
+                 max_response_chars: int = 4000, session_authority=None,
+                 input_host=None):
         if not isinstance(host, AlphaVoiceServiceHost):
             raise TypeError("host must be an AlphaVoiceServiceHost")
         if not isinstance(coordinator, VoiceSessionCoordinator):
@@ -37,7 +38,15 @@ class AlphaVoiceRuntime:
             for name in ("bind", "grant_consent", "revoke_consent")
         ):
             raise TypeError("session_authority must implement bind, grant_consent and revoke_consent")
+        if input_host is not None:
+            if session_authority is None:
+                raise AlphaVoiceRuntimeError("shared Guardian authority is required when an input host is attached")
+            if getattr(input_host, "_authority", None) is not session_authority:
+                raise AlphaVoiceRuntimeError("input host and runtime must share the exact Guardian session authority")
+            if not callable(getattr(input_host, "bind_session", None)):
+                raise TypeError("input_host must support bind_session")
         self._session_authority = session_authority
+        self._input_host = input_host
         self._consent_granted = False
         self._host, self._coordinator = host, coordinator
         self._pump_factory = output_pump_factory
@@ -73,10 +82,17 @@ class AlphaVoiceRuntime:
             self._host.start()
             try:
                 if self._session_authority is not None:
-                    self._session_authority.bind()
+                    binding = self._session_authority.bind()
+                    if self._input_host is not None:
+                        self._input_host.bind_session(binding.session_id, binding.generation)
             except Exception as exc:
+                if self._input_host is not None:
+                    try:
+                        self._input_host.close()
+                    except Exception:
+                        pass
                 self._host.close()
-                raise AlphaVoiceRuntimeError("Guardian could not bind this desktop session") from exc
+                raise AlphaVoiceRuntimeError("Guardian could not bind the shared desktop voice session") from exc
             self._started = True
 
     @property
@@ -178,6 +194,11 @@ class AlphaVoiceRuntime:
         except Exception:
             pass
         self._bridge.close()
+        if self._input_host is not None:
+            try:
+                self._input_host.close()
+            except Exception:
+                pass
         self._host.close()
         for session in sessions:
             session.close()
