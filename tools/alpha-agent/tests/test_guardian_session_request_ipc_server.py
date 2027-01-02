@@ -232,6 +232,29 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
                 self.assertFalse(response["ok"])
                 self.assertEqual(response["code"], "invalid_request")
 
+    def test_partial_revocation_keeps_other_voice_direction_authorized(self):
+        self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "bind",
+        })
+        granted = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "grant_consent",
+            "resources": ["microphone", "speaker", "renderer"],
+        })
+        self.assertTrue(granted["ok"])
+        revoked = self.request({
+            "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
+            "operation": "revoke_consent",
+            "resources": ["microphone"],
+        })
+        self.assertTrue(revoked["ok"])
+        self.assertEqual(revoked["state"], "authorized")
+        self.assertEqual(
+            self.coordinator._lifecycle.snapshot().consent_resources,
+            ("renderer", "speaker"),
+        )
+
     def test_consent_revalidates_logind_and_rejects_lost_session(self):
         self.request({
             "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
