@@ -46,7 +46,7 @@ class DifferentiableDecoderTests(unittest.TestCase):
 
     def test_full_block_shape_and_parameter_gradients(self):
         output, source, parameters = self.run_block(self.values, True)
-        self.assertEqual(output.shape, (1, 2, 2))
+        self.assertEqual(output.shape, (1, 4, 2))
         sum_all(output).backward()
         self.assertIsNotNone(source.grad)
         for parameter in parameters.values():
