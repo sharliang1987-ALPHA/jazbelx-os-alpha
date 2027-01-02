@@ -65,8 +65,21 @@ class GuardianSessionRequestClient:
             raise ValueError("resources must be unique supported Guardian resource names")
         return self._request("grant_consent", resources=list(selected))
 
-    def revoke_consent(self) -> GuardianSessionRequestResult:
-        return self._request("revoke_consent")
+    def revoke_consent(self, resources: Iterable[str] | None = None) -> GuardianSessionRequestResult:
+        if resources is None:
+            return self._request("revoke_consent")
+        if isinstance(resources, (str, bytes)):
+            raise ValueError("resources must be a collection of voice resource names")
+        try:
+            selected = tuple(resources)
+        except TypeError as exc:
+            raise ValueError("resources must be iterable") from exc
+        if (not selected or len(selected) > 2
+                or any(not isinstance(item, str) for item in selected)
+                or len(set(selected)) != len(selected)
+                or not set(selected).issubset({"microphone", "speaker"})):
+            raise ValueError("revocation resources must be unique microphone/speaker names")
+        return self._request("revoke_consent", resources=list(selected))
 
     def _request(self, operation: str, **fields) -> GuardianSessionRequestResult:
         payload = {"protocol": self.PROTOCOL, "operation": operation, **fields}
