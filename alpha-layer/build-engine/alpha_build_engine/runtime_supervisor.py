@@ -30,6 +30,7 @@ class RuntimeSupervisorError(RuntimeError):
 class RuntimeBinary:
     path: Path
     sha256: str
+    owner_uid: int
 
 
 def _open_verified_runtime(binary: RuntimeBinary) -> tuple[int, Path]:
@@ -43,6 +44,8 @@ def _open_verified_runtime(binary: RuntimeBinary) -> tuple[int, Path]:
         or any(ch not in "0123456789abcdef" for ch in binary.sha256)
     ):
         raise RuntimeSupervisorError("runtime SHA-256 must be 64 lowercase hexadecimal characters")
+    if type(binary.owner_uid) is not int or binary.owner_uid < 0:
+        raise RuntimeSupervisorError("runtime owner UID must be a non-negative integer")
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(path, flags)
@@ -52,8 +55,10 @@ def _open_verified_runtime(binary: RuntimeBinary) -> tuple[int, Path]:
         metadata = os.fstat(fd)
         if not stat.S_ISREG(metadata.st_mode):
             raise RuntimeSupervisorError("runtime must be a regular file")
-        if metadata.st_mode & 0o022:
-            raise RuntimeSupervisorError("runtime must not be group- or world-writable")
+        if metadata.st_uid != binary.owner_uid:
+            raise RuntimeSupervisorError("runtime owner UID does not match trusted configuration")
+        if metadata.st_mode & 0o222:
+            raise RuntimeSupervisorError("runtime must be installed read-only")
         if metadata.st_mode & 0o111 == 0:
             raise RuntimeSupervisorError("runtime executable bit is missing")
         if os.read(fd, 4) != b"\x7fELF":
