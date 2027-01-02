@@ -20,7 +20,7 @@ class RuntimeSupervisorTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.runtime = self.root / "alpha-isolation-runtime"
         self.runtime.write_bytes(b"\x7fELF" + b"runtime-test-image")
-        self.runtime.chmod(0o700)
+        self.runtime.chmod(0o500)
         self.digest = hashlib.sha256(self.runtime.read_bytes()).hexdigest()
 
     def tearDown(self) -> None:
@@ -28,33 +28,33 @@ class RuntimeSupervisorTests(unittest.TestCase):
 
     def test_accepts_absolute_elf_with_matching_digest(self) -> None:
         self.assertEqual(
-            verify_runtime_binary(RuntimeBinary(self.runtime, self.digest)),
+            verify_runtime_binary(RuntimeBinary(self.runtime, self.digest, os.getuid())),
             self.runtime,
         )
 
     def test_rejects_digest_mismatch(self) -> None:
         with self.assertRaises(RuntimeSupervisorError):
-            verify_runtime_binary(RuntimeBinary(self.runtime, "0" * 64))
+            verify_runtime_binary(RuntimeBinary(self.runtime, "0" * 64, os.getuid()))
 
     def test_rejects_symlink(self) -> None:
         link = self.root / "runtime-link"
         link.symlink_to(self.runtime)
         with self.assertRaises(RuntimeSupervisorError):
-            verify_runtime_binary(RuntimeBinary(link, self.digest))
+            verify_runtime_binary(RuntimeBinary(link, self.digest, os.getuid()))
 
     def test_rejects_group_or_world_writable_binary(self) -> None:
-        self.runtime.chmod(0o722)
+        self.runtime.chmod(0o522)
         with self.assertRaises(RuntimeSupervisorError):
             verify_runtime_binary(RuntimeBinary(self.runtime, self.digest))
 
     def test_rejects_non_elf_and_non_executable(self) -> None:
         self.runtime.write_bytes(b"not-an-elf")
-        self.runtime.chmod(0o700)
+        self.runtime.chmod(0o500)
         digest = hashlib.sha256(self.runtime.read_bytes()).hexdigest()
         with self.assertRaises(RuntimeSupervisorError):
-            verify_runtime_binary(RuntimeBinary(self.runtime, digest))
+            verify_runtime_binary(RuntimeBinary(self.runtime, digest, os.getuid()))
         self.runtime.write_bytes(b"\x7fELF" + b"runtime-test-image")
-        self.runtime.chmod(0o600)
+        self.runtime.chmod(0o400)
         digest = hashlib.sha256(self.runtime.read_bytes()).hexdigest()
         with self.assertRaises(RuntimeSupervisorError):
             verify_runtime_binary(RuntimeBinary(self.runtime, digest))
