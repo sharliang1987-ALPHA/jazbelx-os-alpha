@@ -19,7 +19,7 @@ class RuntimeSupervisorTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.runtime = self.root / "alpha-isolation-runtime"
-        self.runtime.write_bytes(b"\\x7fELF" + b"runtime-test-image")
+        self.runtime.write_bytes(b"\x7fELF" + b"runtime-test-image")
         self.runtime.chmod(0o700)
         self.digest = hashlib.sha256(self.runtime.read_bytes()).hexdigest()
 
@@ -53,7 +53,7 @@ class RuntimeSupervisorTests(unittest.TestCase):
         digest = hashlib.sha256(self.runtime.read_bytes()).hexdigest()
         with self.assertRaises(RuntimeSupervisorError):
             verify_runtime_binary(RuntimeBinary(self.runtime, digest))
-        self.runtime.write_bytes(b"\\x7fELF" + b"runtime-test-image")
+        self.runtime.write_bytes(b"\x7fELF" + b"runtime-test-image")
         self.runtime.chmod(0o600)
         digest = hashlib.sha256(self.runtime.read_bytes()).hexdigest()
         with self.assertRaises(RuntimeSupervisorError):
