@@ -111,6 +111,33 @@ class AlphaVoiceRuntime:
             self._started = True
 
     @property
+    def input_listening(self) -> bool:
+        """Expose capture state without granting microphone permission."""
+        if self._input_host is None:
+            return False
+        return getattr(getattr(self._input_host, "state", None), "value", None) == "listening"
+
+    def grant_listen_consent(self) -> None:
+        with self._lock:
+            if self._closed or not self._started or self._input_host is None:
+                raise AlphaVoiceRuntimeError("Guardian microphone input is unavailable")
+            self._input_host.grant_listen_consent()
+
+    def start_listening(self) -> None:
+        """Start capture only after the caller explicitly grants microphone consent."""
+        with self._lock:
+            if self._closed or not self._started or self._input_host is None:
+                raise AlphaVoiceRuntimeError("Guardian microphone input is unavailable")
+            self._input_host.start_listening()
+
+    def stop_listening(self) -> None:
+        """Stop capture and revoke only microphone consent."""
+        with self._lock:
+            if self._input_host is None:
+                return
+            self._input_host.revoke_listen_consent()
+
+    @property
     def output_capable(self) -> bool:
         """True only when Guardian reports fresh speaker and renderer permission."""
         with self._lock:
