@@ -1,4 +1,4 @@
-"""Validated runtime configuration. Secrets are environment-only."""
+"""Validated local-only runtime configuration. Secrets are environment-only."""
 from functools import lru_cache
 from urllib.parse import urlparse
 from pydantic import Field
@@ -16,10 +16,6 @@ class Settings(BaseSettings):
     provider: str = "local"
     local_base_url: str = "http://127.0.0.1:11434/v1"
     local_model: str = "qwen2.5:3b"
-    cloud_enabled: bool = False
-    cloud_base_url: str = ""
-    cloud_api_key: str = ""
-    cloud_model: str = ""
     database_path: str = "./data/alpha.sqlite3"
     task_database_path: str = "./data/tasks.sqlite3"
     approval_database_path: str = "./data/approvals.sqlite3"
@@ -38,22 +34,16 @@ class Settings(BaseSettings):
     def validate_runtime(self) -> None:
         if len(self.api_token) < 32:
             raise RuntimeError("ALPHA_API_TOKEN must contain at least 32 characters.")
-        if self.provider not in {"local", "cloud"}:
-            raise RuntimeError("ALPHA_PROVIDER must be 'local' or 'cloud'.")
+        if self.provider != "local":
+            raise RuntimeError("ALPHA supports local inference only; external providers are disabled.")
 
         local_url = urlparse(self.local_base_url)
-        if local_url.scheme != "http" or local_url.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        if (local_url.scheme != "http"
+                or local_url.hostname not in {"localhost", "127.0.0.1", "::1"}
+                or local_url.username or local_url.password
+                or local_url.query or local_url.fragment):
             raise RuntimeError("Local model endpoint must use HTTP loopback only.")
-
-        if self.provider == "cloud":
-            if not self.cloud_enabled:
-                raise RuntimeError("Cloud provider is disabled. Set ALPHA_CLOUD_ENABLED=true explicitly.")
-            cloud_url = urlparse(self.cloud_base_url)
-            if cloud_url.scheme != "https" or not cloud_url.hostname:
-                raise RuntimeError("Cloud provider must use a valid HTTPS base URL.")
-            if not all((self.cloud_api_key, self.cloud_model)):
-                raise RuntimeError("Cloud provider requires an API key and model.")
-        if self.provider == "local" and not self.local_model:
+        if not self.local_model.strip():
             raise RuntimeError("ALPHA_LOCAL_MODEL cannot be empty.")
 
 
