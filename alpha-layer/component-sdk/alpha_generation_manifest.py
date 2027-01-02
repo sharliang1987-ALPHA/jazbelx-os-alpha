@@ -85,7 +85,8 @@ def create_generation_manifest(*, component_dir: str | Path,
                                specification: dict[str, Any],
                                interface_result: dict[str, Any],
                                types_result: dict[str, Any] | None = None,
-                               operations_result: dict[str, Any] | None = None,\n                               test_plan_result: dict[str, Any] | None = None) -> dict[str, Any]:
+                               operations_result: dict[str, Any] | None = None,
+                               test_plan_result: dict[str, Any] | None = None) -> dict[str, Any]:
     """Hash actual generator outputs and bind them to request/specification digests."""
     supplied = Path(component_dir).expanduser()
     if supplied.is_symlink():
