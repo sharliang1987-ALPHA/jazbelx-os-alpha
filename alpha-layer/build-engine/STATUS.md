@@ -7,18 +7,16 @@
 | Verificación SHA-256 del ejecutable | Implementado |
 | Validación de plan | Implementado parcialmente |
 | Fallback de ejecución en host | Bloqueado explícitamente |
-| Namespaces user/mount/PID/network | Pendiente |
-| cgroups v2 y límites efectivos | Pendiente |
-| seccomp, no_new_privs y capabilities | Pendiente |
-| Adquisición de toolchains offline | Pendiente |
-| Artefactos, provenance y hashes | Pendiente |
+| Namespaces user/mount/PID/network | Pendiente de enforcement integrado |
+| cgroups v2 y límites efectivos | Pendiente de enforcement integrado |
+| seccomp, no_new_privs y capabilities | Pendiente de enforcement integrado |
+| Adquisición de toolchains offline | Verificador de bundle implementado; toolchain confiable aún no provisionada |
+| Artefactos, provenance y hashes | Verificación parcial; recolección segura pendiente |
 | Recuperación tras interrupción | Pendiente |
 | Adaptador de ISO | Pendiente |
 | Integración de build ISO | Pendiente |
 
 No habilitar ejecución hasta superar aislamiento, recuperación y pruebas negativas sobre kernel Linux real.
-
-
 
 ## Offline Toolchain Bundle Verifier
 
@@ -34,22 +32,47 @@ trusted digest must be obtained independently. A self-authored manifest is not a
 ALPHA must compare its values with a trusted release or reproducible build record before
 accepting a toolchain. The registry remains empty until a real bundle is independently verified.
 
-Runtime verification now rechecks both the compiler executable hash and the complete sysroot
-hash before a build plan can proceed. The runner still refuses all execution because the native
-isolation backend is not implemented. Seven adversarial tests are defined in
-`tests/test_toolchain_provision.py`; existing core tests were extended. They have not been run.
+Runtime verification rechecks both the compiler executable hash and the complete sysroot hash
+before a build plan can proceed. The runner still refuses all execution because the native
+isolation backend is not implemented. The native build-engine test suite passed in GitHub
+Actions run 912; this verifies the implemented checks, not the presence of a trusted toolchain
+or permission to execute a compiler.
 
 ## Execution admission
 
-| Capability | Estado |
+| Capacidad | Estado |
 |---|---|
-| Contrato de admission v1 y JSON Schema | Definido; validación estructural añadida a CI, pendiente de ejecución CI |
+| Contrato de admission v1 y JSON Schema | Definido; validación estructural pasó en CI run 912 |
 | Emisión firmada por Guardian | Pendiente |
-| Verificación Ed25519 de producción para admissions | Pendiente de integración con trust anchor |
-| Backend Ed25519 de runtime trust | No disponible: verifier actual falla cerrado con `CryptographicBackendUnavailable` |
+| Verificación Ed25519 de producción para admissions | Pendiente |
+| Backend Ed25519 de runtime trust | No disponible en el binario actual; el verifier de firmas de publisher falla cerrado con `CryptographicBackendUnavailable` |
 | Reutilización de aprobación de instalación | No válida: dominio/envelope distintos y nonce no consumido |
-| Nonce ledger durable y anti-replay | Pendiente |
+| Nonce ledger durable y anti-replay para build admission | Pendiente |
 | Enforcement de perfil aislado en runtime | Pendiente |
 | Ejecución de compiladores con admission | Bloqueada |
 
-El contrato no es una autorización operativa. El estado fail-closed se conserva hasta que todas las puertas de seguridad estén implementadas y probadas sobre kernel Linux real.
+### Frontera con el runtime de confianza existente
+
+El runtime ya contiene `admission.rs`, que evalúa evidencia de admisión de componentes
+(identidad, firma de artefacto, perfil, capacidades y pruebas de kernel). Esa API no valida
+el envelope de BUILD EXECUTION ADMISSION v1 y no debe tratarse como sustituto del verificador
+de compilaciones.
+
+También existe código fuente preparado en `runtime_trust/crypto.rs` que usa
+`ed25519-dalek` y una clave raíz de instalación incluida en la imagen. No está conectado
+al crate compilado: `Cargo.toml` y `Cargo.lock` actuales no declaran esa dependencia, y el
+archivo de clave de instalación requerido no está presente en el repositorio. Por tanto, no
+se debe habilitar ese módulo ni introducir una clave de prueba para hacer pasar CI. La
+integración requiere completar primero la ceremonia de provisionamiento de la raíz de
+instalación y añadir la dependencia/lockfile de forma revisada.
+
+El contrato de BUILD EXECUTION ADMISSION define otro dominio criptográfico y vincula la
+autorización al request, policy revision, runtime, toolchain, recursos, workspace y política
+de artefactos. La integración debe reutilizar la raíz autenticada y el almacén persistente de
+confianza existentes, pero implementar un verificador específico para ese envelope y su
+ledger anti-replay; no debe crear un trust store paralelo ni reutilizar la aprobación de
+instalación como autorización de build.
+
+La validación estructural del schema no valida firmas, no consume nonces y no concede
+autoridad. El estado fail-closed se conserva hasta que todas las puertas estén implementadas
+y probadas sobre kernel Linux real.
