@@ -173,7 +173,7 @@ fn bounded_u64(object: &serde_json::Map<String, Value>, key: &str, min: u64, max
 fn safe_relative_path(value: &str) -> bool {
     !value.is_empty() && value.len() <= 512 && !value.starts_with('/')
         && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-' || b == b'/')
-        && !value.split('/').any(|part| part == "..")
+        && !value.split('/').any(|part| part.is_empty() || part == "." || part == "..")
 }
 
 fn valid_identity(value: &str) -> bool {
@@ -440,6 +440,18 @@ mod tests {
         let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
         message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
         assert!(BuildExecutionAdmission::from_signed_message(message, &encode_signature(&[9u8; 64])).is_err());
+    }
+
+
+    #[test]
+    fn signature_base64_is_canonical_and_decodes_exactly() {
+        let parsed = admission();
+        assert_eq!(parsed.signature, [9u8; 64]);
+        let mut malformed = encode_signature(&[9u8; 64]);
+        malformed.replace_range(86..88, "A=");
+        assert!(decode_signature_base64(&malformed).is_err());
+        assert!(decode_signature_base64("!".repeat(88).as_str()).is_err());
+        assert!(decode_signature_base64("A".repeat(88).as_str()).is_err());
     }
 
     #[test]
