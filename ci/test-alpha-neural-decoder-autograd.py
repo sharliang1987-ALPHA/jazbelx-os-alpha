@@ -34,7 +34,7 @@ class DifferentiableDecoderTests(unittest.TestCase):
             name: GradTensor.from_values(shapes[name], data, requires_grad=requires_grad)
             for name, data in values.items()
         }
-        source = GradTensor.from_values((1, 2, 2), self.source, requires_grad=requires_grad)
+        source = GradTensor.from_values((1, 4, 2), self.source, requires_grad=requires_grad)
         output = decoder_block(
             source, heads=1,
             q_weight=parameters["q_weight"], k_weight=parameters["k_weight"],
