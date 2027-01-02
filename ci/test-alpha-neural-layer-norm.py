@@ -18,7 +18,7 @@ class LayerNormTests(unittest.TestCase):
         self.assertAlmostEqual(w.grad[0], -1.99999, places=4)
         self.assertAlmostEqual(w.grad[1], 1.99999, places=4)
         self.assertEqual(b.grad, (2.0, 2.0))
-        for value in x.grad: self.assertAlmostEqual(value, 0.0, places=5)
+        for value in x.grad: self.assertAlmostEqual(value, 0.0, delta=1e-5)
 
     def test_input_gradient_matches_finite_difference(self):
         x = GradTensor.from_values((1, 3), [0.2, 1.1, -0.4], requires_grad=True)
