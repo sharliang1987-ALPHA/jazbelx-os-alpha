@@ -185,11 +185,19 @@ def register_component_design_evidence(*, component_dir: str | Path,
     plan_relative = plan_artifacts[0].get("path")
     if not isinstance(plan_relative, str):
         raise EvidenceRegistryError("Acceptance plan path is invalid.")
-    plan_path = root / plan_relative
-    if plan_path.is_symlink() or not plan_path.is_file():
+    relative_plan = Path(plan_relative)
+    if relative_plan.is_absolute() or any(part in {"", ".", ".."} for part in relative_plan.parts):
+        raise EvidenceRegistryError("Acceptance plan path must be a normalized relative path.")
+    plan_path = root / relative_plan
+    try:
+        resolved_plan = plan_path.resolve(strict=True)
+        resolved_plan.relative_to(root)
+    except (OSError, ValueError) as exc:
+        raise EvidenceRegistryError("Acceptance plan path escapes the component root.") from exc
+    if plan_path.is_symlink() or not resolved_plan.is_file():
         raise EvidenceRegistryError("Acceptance plan file is missing or unsafe.")
     try:
-        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        plan = json.loads(resolved_plan.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise EvidenceRegistryError("Acceptance plan is not valid UTF-8 JSON.") from exc
     if not isinstance(plan, dict):
@@ -263,7 +271,7 @@ def register_component_design_evidence(*, component_dir: str | Path,
         acceptance_plan=plan,
         validated_design=design,
     )
-    return register_design_evidence(evidence_registry_path, record)
+    return _append_design_evidence(evidence_registry_path, record)
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -300,8 +308,8 @@ def _load(path: Path) -> dict[str, Any]:
     return document
 
 
-def register_design_evidence(registry_path: str | Path, record: dict[str, Any]) -> dict[str, Any]:
-    """Atomically append one immutable design-evidence record."""
+def _append_design_evidence(registry_path: str | Path, record: dict[str, Any]) -> dict[str, Any]:
+    """Private persistence primitive; callers must pass through full provenance validation."""
     if not isinstance(record, dict) or set(record) != _RECORD_KEYS:
         raise EvidenceRegistryError("Evidence record fields are incomplete or unknown.")
     if record.get("evidence_type") != "validated_test_design":
