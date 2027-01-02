@@ -779,4 +779,4 @@ unsafe impl<B: StorageBackend + Send, A: MonotonicTrustAnchor> OwnerApprovalNonc
 }
 
 mod build_admission;
-pub(crate) use build_admission::{BuildExecutionAdmission, VerifiedBuildExecutionAdmissionVerifier};
+pub(crate) use build_admission::{BuildExecutionAdmission, BuildExecutionBindings, VerifiedBuildExecutionAdmissionVerifier};
