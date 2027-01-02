@@ -316,7 +316,7 @@ mod tests {
     }
 
     fn admission() -> BuildExecutionAdmission {
-        let value = serde_json::json!({
+        let mut value = serde_json::json!({
             "schema_version": 1, "decision": "admit", "admission_id": "adm-001",
             "request_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "policy_revision": "guardian-policy-v1",
