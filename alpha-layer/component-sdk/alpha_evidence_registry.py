@@ -148,6 +148,7 @@ def create_design_evidence_record(*, component: dict[str, Any],
 
 
 def register_component_design_evidence(*, component_dir: str | Path,
+                                      components_root: str | Path,
                                       component_registry_path: str | Path,
                                       evidence_registry_path: str | Path,
                                       validated_design_path: str | Path) -> dict[str, Any]:
@@ -211,8 +212,11 @@ def register_component_design_evidence(*, component_dir: str | Path,
     if len(registered) != 1:
         raise EvidenceRegistryError("Component registry does not contain one matching component.")
     component_record = registered[0]
-    expected_directory = (Path(component_registry_path).expanduser().resolve(strict=False).parent /
-                          component_record["relative_path"]).resolve(strict=True)
+    supplied_components_root = Path(components_root).expanduser()
+    if supplied_components_root.is_symlink():
+        raise EvidenceRegistryError("Components root must not be a symbolic link.")
+    resolved_components_root = supplied_components_root.resolve(strict=True)
+    expected_directory = (resolved_components_root / component_record["relative_path"]).resolve(strict=True)
     if expected_directory != root:
         raise EvidenceRegistryError("Component directory does not match its registered location.")
     live_digest, _, _ = _tree_digest(root)
