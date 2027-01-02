@@ -9,7 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core"
-sys.path.insert(0, str(CORE.parent.parent.parent.parent.parent.parent.parent.parent))
 # Load as a package so relative imports resolve without installing ALPHA.
 PACKAGE_ROOT = ROOT / "alpha-layer/config/includes.chroot/usr/lib/alpha/agent"
 sys.path.insert(0, str(PACKAGE_ROOT))
