@@ -98,7 +98,14 @@ def decoder_language_model(
     hidden = token_embedding(token_ids, embedding_table)
     _, sequence, width = hidden.shape
     positions = sinusoidal_positions(sequence, width, offset=position_offset)
-    hidden = add(hidden, positions)
+    if hidden.shape[0] == 1:
+        hidden = add(hidden, positions)
+    else:
+        expanded_positions = Tensor(
+            hidden.shape,
+            positions.data * hidden.shape[0],
+        )
+        hidden = add(hidden, expanded_positions)
     for index, parameters in enumerate(blocks):
         if not isinstance(parameters, dict):
             raise TensorError(f"decoder block {index} parameters must be a dictionary")
