@@ -12,8 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-BUILD_ENGINE = ROOT / "build-engine"
+BUILD_ENGINE = Path(__file__).resolve().parents[1] / "build-engine"
 if str(BUILD_ENGINE) not in sys.path:
     sys.path.insert(0, str(BUILD_ENGINE))
 
