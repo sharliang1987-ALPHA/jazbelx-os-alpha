@@ -163,16 +163,44 @@ class GuardianAuthorityLifecycle:
                 consent_resources=combined,
             )
 
-    def revoke_consent(self, reason: str = "consent_revoked") -> GuardianLifecycleSnapshot:
+    def revoke_consent(
+        self, resources: Iterable[str] | None = None,
+        reason: str = "consent_revoked",
+    ) -> GuardianLifecycleSnapshot:
+        """Revoke selected voice resources, or all consent when resources is None.
+
+        Microphone and speaker grants are independently revocable. The shared
+        renderer grant is retained while either voice direction remains and
+        removed automatically when the final direction is revoked.
+        """
         with self._lock:
             if self._state is not GuardianLifecycleState.AUTHORIZED:
                 raise GuardianLifecycleError("consent revocation requires authorized state")
             if not isinstance(reason, str) or not reason.strip():
                 raise GuardianLifecycleError("revocation reason is required")
+            if resources is None:
+                remaining = frozenset()
+            else:
+                if isinstance(resources, (str, bytes)):
+                    raise GuardianLifecycleError("resources must be an iterable of voice resource names")
+                try:
+                    selected = frozenset(resources)
+                except TypeError as exc:
+                    raise GuardianLifecycleError("invalid revocation resource collection") from exc
+                if (not selected or not selected.issubset({"microphone", "speaker"})
+                        or any(not isinstance(item, str) for item in selected)):
+                    raise GuardianLifecycleError("revocation must name microphone and/or speaker")
+                remaining = self._consent_resources - selected
+                if remaining.intersection({"microphone", "speaker"}):
+                    remaining = remaining | {"renderer"}
+                else:
+                    remaining = frozenset()
+            if remaining == self._consent_resources:
+                return self.snapshot()
+            state = GuardianLifecycleState.AUTHORIZED if remaining else GuardianLifecycleState.SESSION_BOUND
             return self._move(
-                GuardianLifecycleState.SESSION_BOUND,
-                reason,
-                session_id=self._session_id,
+                state, reason, session_id=self._session_id,
+                consent_resources=remaining,
             )
 
     def end_session(self) -> GuardianLifecycleSnapshot:
