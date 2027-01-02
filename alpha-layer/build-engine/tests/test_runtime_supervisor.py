@@ -48,11 +48,13 @@ class RuntimeSupervisorTests(unittest.TestCase):
             verify_runtime_binary(RuntimeBinary(self.runtime, self.digest, os.getuid()))
 
     def test_rejects_non_elf_and_non_executable(self) -> None:
+        self.runtime.chmod(0o600)
         self.runtime.write_bytes(b"not-an-elf")
         self.runtime.chmod(0o500)
         digest = hashlib.sha256(self.runtime.read_bytes()).hexdigest()
         with self.assertRaises(RuntimeSupervisorError):
             verify_runtime_binary(RuntimeBinary(self.runtime, digest, os.getuid()))
+        self.runtime.chmod(0o600)
         self.runtime.write_bytes(b"\x7fELF" + b"runtime-test-image")
         self.runtime.chmod(0o400)
         digest = hashlib.sha256(self.runtime.read_bytes()).hexdigest()
