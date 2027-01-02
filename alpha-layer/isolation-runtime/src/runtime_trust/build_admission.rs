@@ -477,15 +477,45 @@ mod tests {
     }
 
     #[test]
-    fn rejects_any_live_binding_mismatch_before_signature_or_nonce() {
-        let signature_calls = Arc::new(AtomicUsize::new(0));
-        let ledger_calls = Arc::new(AtomicUsize::new(0));
-        let mut live = test_bindings();
-        live.memory_max_bytes += 1;
-        let mut verifier = verifier(true, 1050, false, signature_calls.clone(), ledger_calls.clone());
-        assert_eq!(verifier.verify_and_consume(&admission(), &live), Err(OwnerApprovalError::WrongOperation));
-        assert_eq!(signature_calls.load(Ordering::SeqCst), 0);
-        assert_eq!(ledger_calls.load(Ordering::SeqCst), 0);
+    fn rejects_each_live_binding_group_before_signature_or_nonce() {
+        let mutations: Vec<Box<dyn Fn(&mut BuildExecutionBindings)>> = vec![
+            Box::new(|v| v.request_sha256.push('0')),
+            Box::new(|v| v.policy_revision.push_str("-changed")),
+            Box::new(|v| v.runtime_binary_sha256.push('0')),
+            Box::new(|v| v.runtime_protocol_version += 1),
+            Box::new(|v| v.isolation_profile_id.push_str("-changed")),
+            Box::new(|v| v.runtime_evidence_sha256.push('0')),
+            Box::new(|v| v.toolchain_name.push_str("-changed")),
+            Box::new(|v| v.toolchain_version.push_str("-changed")),
+            Box::new(|v| v.target_triple.push_str("-changed")),
+            Box::new(|v| v.executable_sha256.push('0')),
+            Box::new(|v| v.sysroot_sha256.push('0')),
+            Box::new(|v| v.archive_sha256.push('0')),
+            Box::new(|v| v.cpu_quota_micros += 1),
+            Box::new(|v| v.memory_max_bytes += 1),
+            Box::new(|v| v.pids_max += 1),
+            Box::new(|v| v.wall_time_seconds += 1),
+            Box::new(|v| v.workspace_max_bytes += 1),
+            Box::new(|v| v.workspace_id.push_str("-changed")),
+            Box::new(|v| v.source_sha256.push('0')),
+            Box::new(|v| v.output_policy_id.push_str("-changed")),
+            Box::new(|v| v.network_enabled = true),
+            Box::new(|v| v.egress_profile.push_str("-changed")),
+            Box::new(|v| v.capabilities.push("unlisted".into())),
+            Box::new(|v| v.max_artifact_bytes += 1),
+            Box::new(|v| v.max_files += 1),
+            Box::new(|v| v.allowed_relative_paths.push("unexpected".into())),
+        ];
+        for mutate in mutations {
+            let signature_calls = Arc::new(AtomicUsize::new(0));
+            let ledger_calls = Arc::new(AtomicUsize::new(0));
+            let mut live = test_bindings();
+            mutate(&mut live);
+            let mut verifier = verifier(true, 1050, false, signature_calls.clone(), ledger_calls.clone());
+            assert_eq!(verifier.verify_and_consume(&admission(), &live), Err(OwnerApprovalError::WrongOperation));
+            assert_eq!(signature_calls.load(Ordering::SeqCst), 0);
+            assert_eq!(ledger_calls.load(Ordering::SeqCst), 0);
+        }
     }
 
     #[test]
