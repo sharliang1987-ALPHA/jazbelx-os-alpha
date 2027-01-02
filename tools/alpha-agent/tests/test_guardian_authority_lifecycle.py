@@ -100,6 +100,32 @@ class GuardianAuthorityLifecycleTests(unittest.TestCase):
         self.assertEqual(revoked.consent_resources, ())
         self.assertGreater(revoked.generation, granted.generation)
 
+    def test_microphone_revocation_preserves_speaker_and_shared_renderer(self):
+        self.bound()
+        self.lifecycle.grant_consent({"microphone", "speaker", "renderer"})
+        before = self.lifecycle.snapshot()
+        after = self.lifecycle.revoke_consent({"microphone"})
+        self.assertEqual(after.state, State.AUTHORIZED)
+        self.assertEqual(after.session_id, before.session_id)
+        self.assertEqual(after.consent_resources, ("renderer", "speaker"))
+        self.assertGreater(after.generation, before.generation)
+
+    def test_last_voice_direction_revocation_also_removes_renderer(self):
+        self.bound()
+        self.lifecycle.grant_consent({"microphone", "renderer"})
+        after = self.lifecycle.revoke_consent({"microphone"})
+        self.assertEqual(after.state, State.SESSION_BOUND)
+        self.assertEqual(after.consent_resources, ())
+
+    def test_partial_revocation_is_validated_and_idempotent(self):
+        self.bound()
+        self.lifecycle.grant_consent({"speaker", "renderer"})
+        before = self.lifecycle.snapshot()
+        for resources in (set(), {"renderer"}, {"camera"}, "speaker"):
+            with self.subTest(resources=resources), self.assertRaises(GuardianLifecycleError):
+                self.lifecycle.revoke_consent(resources)
+        self.assertEqual(self.lifecycle.snapshot(), before)
+
     def test_session_end_clears_binding_and_consent(self):
         self.authorized()
         ended = self.lifecycle.end_session()
