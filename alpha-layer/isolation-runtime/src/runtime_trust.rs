@@ -213,6 +213,7 @@ impl OwnerRootManifest {
 /// # Safety
 /// Implementors must perform real signature verification against that fixed
 /// installation key; they must not accept a key supplied by the manifest.
+#[cfg(test)]
 pub(crate) unsafe trait InstallationManifestVerifier: Send {
     fn verify_installation_signature(
         &mut self,
@@ -225,10 +226,12 @@ pub(crate) unsafe trait InstallationManifestVerifier: Send {
 /// an immutable image manifest first, then derive the pin from its exact bytes.
 /// No environment variable, component, trust-store entry, or runtime API may
 /// provide either the installation root or the resulting owner key.
+#[cfg(test)]
 pub(crate) struct PlatformOwnerRootBootstrap<V: InstallationManifestVerifier> {
     installation_verifier: V,
 }
 
+#[cfg(test)]
 impl<V: InstallationManifestVerifier> PlatformOwnerRootBootstrap<V> {
     pub(crate) fn new(installation_verifier: V) -> Self {
         Self { installation_verifier }
