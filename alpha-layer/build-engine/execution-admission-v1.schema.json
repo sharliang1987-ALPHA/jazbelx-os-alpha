@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jazbelx.local/alpha/build-engine/execution-admission-v1.schema.json",
+  "title": "ALPHA BUILD ENGINE Execution Admission v1",
+  "description": "A signed, short-lived authorization envelope. Structural validation alone never authorizes execution.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version","decision","admission_id","request_sha256","policy_revision","authority","issued_at","expires_at","nonce","runtime","toolchain","resources","workspace","network","capabilities","artifact_policy","signature_base64"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "decision": {"const": "admit"},
+    "admission_id": {"$ref": "#/$defs/id"},
+    "request_sha256": {"$ref": "#/$defs/sha256"},
+    "policy_revision": {"$ref": "#/$defs/id"},
+    "authority": {
+      "type": "object", "additionalProperties": false,
+      "required": ["authority_id","key_id","algorithm"],
+      "properties": {"authority_id":{"$ref":"#/$defs/id"},"key_id":{"$ref":"#/$defs/id"},"algorithm":{"const":"Ed25519"}}
+    },
+    "issued_at": {"type":"integer","minimum":1},
+    "expires_at": {"type":"integer","minimum":2},
+    "nonce": {"type":"string","pattern":"^[0-9a-f]{64}$"},
+    "runtime": {
+      "type":"object","additionalProperties":false,
+      "required":["binary_sha256","protocol_version","isolation_profile_id","evidence_sha256"],
+      "properties":{"binary_sha256":{"$ref":"#/$defs/sha256"},"protocol_version":{"const":1},"isolation_profile_id":{"$ref":"#/$defs/id"},"evidence_sha256":{"$ref":"#/$defs/sha256"}}
+    },
+    "toolchain": {
+      "type":"object","additionalProperties":false,
+      "required":["name","version","target_triple","executable_sha256","sysroot_sha256","archive_sha256"],
+      "properties":{"name":{"$ref":"#/$defs/id"},"version":{"$ref":"#/$defs/id"},"target_triple":{"type":"string","minLength":1,"maxLength":128},"executable_sha256":{"$ref":"#/$defs/sha256"},"sysroot_sha256":{"$ref":"#/$defs/sha256"},"archive_sha256":{"$ref":"#/$defs/sha256"}}
+    },
+    "resources": {
+      "type":"object","additionalProperties":false,
+      "required":["cpu_quota_micros","memory_max_bytes","pids_max","wall_time_seconds","workspace_max_bytes"],
+      "properties":{"cpu_quota_micros":{"type":"integer","minimum":1000,"maximum":100000000},"memory_max_bytes":{"type":"integer","minimum":16777216},"pids_max":{"type":"integer","minimum":1,"maximum":65536},"wall_time_seconds":{"type":"integer","minimum":1,"maximum":86400},"workspace_max_bytes":{"type":"integer","minimum":1048576}}
+    },
+    "workspace": {
+      "type":"object","additionalProperties":false,
+      "required":["workspace_id","source_sha256","output_policy_id"],
+      "properties":{"workspace_id":{"$ref":"#/$defs/id"},"source_sha256":{"$ref":"#/$defs/sha256"},"output_policy_id":{"$ref":"#/$defs/id"}}
+    },
+    "network": {
+      "type":"object","additionalProperties":false,
+      "required":["enabled","egress_profile"],
+      "properties":{"enabled":{"const":false},"egress_profile":{"const":"none"}}
+    },
+    "capabilities":{"type":"array","maxItems":64,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$","maxLength":128}},
+    "artifact_policy": {
+      "type":"object","additionalProperties":false,
+      "required":["max_artifact_bytes","max_files","allowed_relative_paths"],
+      "properties":{"max_artifact_bytes":{"type":"integer","minimum":1},"max_files":{"type":"integer","minimum":1,"maximum":4096},"allowed_relative_paths":{"type":"array","maxItems":256,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":512,"pattern":"^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+$"}}
+    },
+    "signature_base64":{"type":"string","minLength":88,"maxLength":88,"pattern":"^[A-Za-z0-9+/]{86}==$"}
+  },
+  "$defs":{"id":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"}}
+}
