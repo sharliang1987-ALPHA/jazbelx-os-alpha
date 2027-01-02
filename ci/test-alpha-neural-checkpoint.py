@@ -61,7 +61,7 @@ class InferenceCheckpointTests(unittest.TestCase):
         cases = [
             [{"name": "embedding", "shape": [4], "data": [1, 2, 3, 4]},
              {"name": "projection", "shape": [2, 2], "data": [1, 2, 3, 4]}],
-            [{"name": "embedding", "shape": [2, 2], "data": [1, 2, float("nan"), 4]},
+            [{"name": "embedding", "shape": [2, 2], "data": [1, 2, "NaN", 4]},
              {"name": "projection", "shape": [2, 2], "data": [1, 2, 3, 4]}],
             [{"name": "embedding", "shape": [2, 2], "data": [1, 2, 3, 4]},
              {"name": "embedding", "shape": [2, 2], "data": [1, 2, 3, 4]}],
