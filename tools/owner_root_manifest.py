@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import os
 import re
+import tempfile
 import struct
 import sys
 from pathlib import Path
@@ -60,24 +61,38 @@ def parse_manifest(data: bytes) -> tuple[str, bytes, bytes]:
 
 
 def write_new_file(path: str, data: bytes) -> None:
-    """Create a new output without following symlinks or overwriting existing files."""
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags, 0o600)
+    """Atomically publish a new private file without following or replacing a destination."""
+    destination = Path(path)
+    parent = destination.parent if str(destination.parent) else Path(".")
+    temporary_path = None
+    directory_fd = None
     try:
+        fd, temporary_path = tempfile.mkstemp(
+            prefix=f".{destination.name}.", suffix=".tmp", dir=str(parent)
+        )
         with os.fdopen(fd, "wb", closefd=True) as stream:
-            fd = -1
             stream.write(data)
             stream.flush()
+            os.fchmod(stream.fileno(), 0o600)
             os.fsync(stream.fileno())
+        # A hard link publishes the complete inode atomically and fails if any
+        # destination entry (including a symlink) already exists.
+        os.link(temporary_path, path, follow_symlinks=False)
+        os.unlink(temporary_path)
+        temporary_path = None
+        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        directory_fd = os.open(str(parent), directory_flags)
+        os.fsync(directory_fd)
     except BaseException:
-        if fd >= 0:
-            os.close(fd)
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+        if temporary_path is not None:
+            try:
+                os.unlink(temporary_path)
+            except OSError:
+                pass
         raise
-
+    finally:
+        if directory_fd is not None:
+            os.close(directory_fd)
 
 def command_prepare(args: argparse.Namespace) -> None:
     try:
