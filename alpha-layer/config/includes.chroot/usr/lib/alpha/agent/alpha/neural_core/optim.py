@@ -46,6 +46,40 @@ class SGD:
             if self.momentum:
                 self._velocity[id(parameter)] = velocity
 
+    def state_dict(self) -> dict:
+        return {
+            "schema": "alpha.optimizer.sgd.v1",
+            "learning_rate": self.learning_rate,
+            "momentum": self.momentum,
+            "velocity": {
+                str(index): list(self._velocity[id(parameter)])
+                for index, parameter in enumerate(self.parameters)
+                if id(parameter) in self._velocity
+            },
+        }
+
+    def load_state_dict(self, state: dict) -> None:
+        if not isinstance(state, dict) or state.get("schema") != "alpha.optimizer.sgd.v1":
+            raise OptimizerError("invalid SGD state schema")
+        if state.get("learning_rate") != self.learning_rate or state.get("momentum") != self.momentum:
+            raise OptimizerError("SGD state hyperparameters do not match optimizer")
+        velocity = state.get("velocity")
+        if not isinstance(velocity, dict):
+            raise OptimizerError("invalid SGD velocity state")
+        restored = {}
+        for key, values in velocity.items():
+            if not isinstance(key, str) or not key.isdigit():
+                raise OptimizerError("invalid SGD parameter index")
+            index = int(key)
+            if index >= len(self.parameters) or not isinstance(values, list):
+                raise OptimizerError("SGD state parameter index is out of range")
+            if len(values) != len(self.parameters[index].data):
+                raise OptimizerError("SGD velocity shape mismatch")
+            converted = tuple(float(value) for value in values)
+            _ensure_finite(converted, "SGD checkpoint state")
+            restored[id(self.parameters[index])] = converted
+        self._velocity = restored
+
     def zero_grad(self) -> None:
         for parameter in self.parameters:
             parameter.zero_grad()
@@ -101,6 +135,64 @@ class AdamW:
             parameter.data = data
             self._state[id(parameter)] = (first, second)
         self.step_count = next_step
+
+    def state_dict(self) -> dict:
+        return {
+            "schema": "alpha.optimizer.adamw.v1",
+            "learning_rate": self.learning_rate,
+            "beta1": self.beta1,
+            "beta2": self.beta2,
+            "epsilon": self.epsilon,
+            "weight_decay": self.weight_decay,
+            "step_count": self.step_count,
+            "state": {
+                str(index): {
+                    "first_moment": list(self._state[id(parameter)][0]),
+                    "second_moment": list(self._state[id(parameter)][1]),
+                }
+                for index, parameter in enumerate(self.parameters)
+                if id(parameter) in self._state
+            },
+        }
+
+    def load_state_dict(self, state: dict) -> None:
+        if not isinstance(state, dict) or state.get("schema") != "alpha.optimizer.adamw.v1":
+            raise OptimizerError("invalid AdamW state schema")
+        expected = {
+            "learning_rate": self.learning_rate, "beta1": self.beta1,
+            "beta2": self.beta2, "epsilon": self.epsilon,
+            "weight_decay": self.weight_decay,
+        }
+        if any(state.get(key) != value for key, value in expected.items()):
+            raise OptimizerError("AdamW checkpoint hyperparameters do not match optimizer")
+        step_count = state.get("step_count")
+        if type(step_count) is not int or step_count < 0:
+            raise OptimizerError("invalid AdamW step count")
+        entries = state.get("state")
+        if not isinstance(entries, dict):
+            raise OptimizerError("invalid AdamW moment state")
+        restored = {}
+        for key, item in entries.items():
+            if not isinstance(key, str) or not key.isdigit() or not isinstance(item, dict):
+                raise OptimizerError("invalid AdamW parameter state entry")
+            index = int(key)
+            if index >= len(self.parameters):
+                raise OptimizerError("AdamW state parameter index is out of range")
+            parameter = self.parameters[index]
+            first, second = item.get("first_moment"), item.get("second_moment")
+            if not isinstance(first, list) or not isinstance(second, list):
+                raise OptimizerError("invalid AdamW moment vectors")
+            if len(first) != len(parameter.data) or len(second) != len(parameter.data):
+                raise OptimizerError("AdamW moment shape mismatch")
+            first_values, second_values = tuple(map(float, first)), tuple(map(float, second))
+            _ensure_finite(first_values + second_values, "AdamW checkpoint state")
+            if any(value < 0 for value in second_values):
+                raise OptimizerError("AdamW second moments must be non-negative")
+            restored[id(parameter)] = (first_values, second_values)
+        if step_count and len(restored) != len(entries):
+            raise OptimizerError("AdamW state entry mismatch")
+        self._state = restored
+        self.step_count = step_count
 
     def zero_grad(self) -> None:
         for parameter in self.parameters:
