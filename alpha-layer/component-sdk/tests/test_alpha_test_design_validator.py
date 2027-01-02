@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -15,15 +17,17 @@ class TestDesignValidatorTests(unittest.TestCase):
     def setUp(self):
         self.plan = {
             "artifact": "alpha-acceptance-test-design-plan",
-            "plan_sha256": "a" * 64,
             "cases": [
                 {"test_case_id": "AT-001", "criterion_id": "AC-001"},
                 {"test_case_id": "AT-002", "criterion_id": "AC-002"},
             ],
         }
+        self.plan["plan_sha256"] = hashlib.sha256(
+            json.dumps(self.plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
         self.design = {
             "schema_version": 1,
-            "source_plan_sha256": "a" * 64,
+            "source_plan_sha256": self.plan["plan_sha256"],
             "cases": [
                 {
                     "test_case_id": "AT-001",
@@ -60,6 +64,56 @@ class TestDesignValidatorTests(unittest.TestCase):
         self.assertEqual(result["cases"][0]["design_status"], "validated_declarative_design")
         self.assertEqual(result["cases"][0]["execution_status"], "not_executed")
         self.assertEqual(result["cases"][0]["steps"], self.design["cases"][0]["steps"])
+
+    def test_rejects_plan_content_tampering_even_when_digest_field_is_unchanged(self):
+        tampered = {**self.plan, "cases": list(self.plan["cases"])}
+        tampered["cases"][0] = {**tampered["cases"][0], "criterion_id": "AC-999"}
+        with self.assertRaises(TestDesignValidationError):
+            validate_test_design(test_plan=tampered, design=self.design)
+
+    def test_requires_every_planned_case_even_when_criteria_are_shared(self):
+        shared_plan = {
+            "artifact": "alpha-acceptance-test-design-plan",
+            "cases": [
+                {"test_case_id": "AT-001", "criterion_id": "AC-001"},
+                {"test_case_id": "AT-002", "criterion_id": "AC-001"},
+            ],
+        }
+        shared_plan["plan_sha256"] = hashlib.sha256(
+            json.dumps(shared_plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        partial_design = {
+            "schema_version": 1,
+            "source_plan_sha256": shared_plan["plan_sha256"],
+            "cases": [{
+                "test_case_id": "AT-001",
+                "criterion_id": "AC-001",
+                "preconditions": [],
+                "steps": ["Perform the declared operation."],
+                "expected_result": "The declared result is returned.",
+                "assertions": [{
+                    "assertion_id": "AS-001", "subject": "result",
+                    "operator": "is_not_none", "expected": None
+                }],
+            }],
+        }
+        with self.assertRaises(TestDesignValidationError):
+            validate_test_design(test_plan=shared_plan, design=partial_design)
+
+    def test_rejects_boolean_schema_version(self):
+        bad = {**self.design, "schema_version": True}
+        with self.assertRaises(TestDesignValidationError):
+            validate_test_design(test_plan=self.plan, design=bad)
+
+    def test_rejects_non_string_assertion_operator(self):
+        bad = {**self.design, "cases": [
+            {**self.design["cases"][0], "assertions": [
+                {"assertion_id": "AS-001", "subject": "result", "operator": [], "expected": None}
+            ]},
+            self.design["cases"][1],
+        ]}
+        with self.assertRaises(TestDesignValidationError):
+            validate_test_design(test_plan=self.plan, design=bad)
 
     def test_rejects_design_bound_to_another_plan(self):
         bad = {**self.design, "source_plan_sha256": "b" * 64}
