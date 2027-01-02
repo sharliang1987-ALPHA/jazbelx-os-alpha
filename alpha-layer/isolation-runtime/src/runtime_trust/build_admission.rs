@@ -26,8 +26,10 @@ pub(crate) struct BuildExecutionAdmission {
 impl BuildExecutionAdmission {
     pub(crate) fn from_signed_message(
         signed_message: Vec<u8>,
-        signature: [u8; 64],
+        signature_base64: &str,
     ) -> Result<Self, OwnerApprovalError> {
+        if signed_message.len() > 65_536 { return Err(OwnerApprovalError::InvalidEnvelope); }
+        let signature = decode_signature_base64(signature_base64)?;
         let payload = signed_message.strip_prefix(BUILD_ADMISSION_DOMAIN)
             .ok_or(OwnerApprovalError::InvalidEnvelope)?;
         let value: Value = serde_json::from_slice(payload)
@@ -181,6 +183,33 @@ fn valid_identity(value: &str) -> bool {
             || byte == b'-' || byte == b'_' || byte == b'.')
 }
 
+fn decode_signature_base64(value: &str) -> Result<[u8; 64], OwnerApprovalError> {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if value.len() != 88 || !value.ends_with("==") { return Err(OwnerApprovalError::InvalidEnvelope); }
+    let bytes = value.as_bytes();
+    let mut output = [0u8; 64];
+    let mut written = 0usize;
+    for chunk in bytes[..84].chunks_exact(4) {
+        let mut v = [0u8; 4];
+        for (index, byte) in chunk.iter().enumerate() {
+            v[index] = TABLE.iter().position(|candidate| candidate == byte)
+                .ok_or(OwnerApprovalError::InvalidEnvelope)? as u8;
+        }
+        output[written] = (v[0] << 2) | (v[1] >> 4);
+        output[written + 1] = (v[1] << 4) | (v[2] >> 2);
+        output[written + 2] = (v[2] << 6) | v[3];
+        written += 3;
+    }
+    let tail = &bytes[84..86];
+    let a = TABLE.iter().position(|candidate| *candidate == tail[0])
+        .ok_or(OwnerApprovalError::InvalidEnvelope)? as u8;
+    let b = TABLE.iter().position(|candidate| *candidate == tail[1])
+        .ok_or(OwnerApprovalError::InvalidEnvelope)? as u8;
+    if b & 0x0f != 0 || written != 63 { return Err(OwnerApprovalError::InvalidEnvelope); }
+    output[written] = (a << 2) | (b >> 4);
+    Ok(output)
+}
+
 fn decode_nonce(value: &str) -> Result<[u8; 32], OwnerApprovalError> {
     if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_digit()
         || (b'a'..=b'f').contains(&byte))
@@ -250,6 +279,24 @@ mod tests {
     use super::*;
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 
+    fn encode_signature(signature: &[u8; 64]) -> String {
+        const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::with_capacity(88);
+        for chunk in signature.chunks_exact(3) {
+            let a = chunk[0]; let b = chunk[1]; let d = chunk[2];
+            out.push(TABLE[(a >> 2) as usize] as char);
+            out.push(TABLE[(((a & 3) << 4) | (b >> 4)) as usize] as char);
+            out.push(TABLE[(((b & 15) << 2) | (d >> 6)) as usize] as char);
+            out.push(TABLE[(d & 63) as usize] as char);
+        }
+        let last = signature[63];
+        out.push(TABLE[(last >> 2) as usize] as char);
+        out.push(TABLE[((last & 3) << 4) as usize] as char);
+        out.push('=');
+        out.push('=');
+        out
+    }
+
     fn root_pin() -> PlatformOwnerRootKey {
         let public_key = [7u8; 32];
         let digest_hex = crate::artifact_verifier::kernel_sha256_bytes(&public_key).unwrap();
@@ -278,7 +325,7 @@ mod tests {
         });
         let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
         message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
-        BuildExecutionAdmission::from_signed_message(message, [9u8; 64]).unwrap()
+        BuildExecutionAdmission::from_signed_message(message, &encode_signature(&[9u8; 64])).unwrap()
     }
 
     struct TestSignature { accepted: bool, calls: Arc<AtomicUsize> }
@@ -384,7 +431,7 @@ mod tests {
         value["runtime"]["unreviewed"] = Value::Bool(true);
         let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
         message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
-        assert!(BuildExecutionAdmission::from_signed_message(message, [9u8; 64]).is_err());
+        assert!(BuildExecutionAdmission::from_signed_message(message, &encode_signature(&[9u8; 64])).is_err());
 
         let mut value: Value = serde_json::from_slice(
             admission().signed_message.strip_prefix(BUILD_ADMISSION_DOMAIN).unwrap(),
@@ -399,10 +446,10 @@ mod tests {
     fn parser_rejects_duplicate_and_noncanonical_json() {
         let mut duplicate = BUILD_ADMISSION_DOMAIN.to_vec();
         duplicate.extend_from_slice(br#"{"schema_version":1,"schema_version":1}"#);
-        assert!(BuildExecutionAdmission::from_signed_message(duplicate, [9u8; 64]).is_err());
+        assert!(BuildExecutionAdmission::from_signed_message(duplicate, &encode_signature(&[9u8; 64])).is_err());
 
         let mut trailing_space = BUILD_ADMISSION_DOMAIN.to_vec();
         trailing_space.extend_from_slice(b"{\"schema_version\":1} ");
-        assert!(BuildExecutionAdmission::from_signed_message(trailing_space, [9u8; 64]).is_err());
+        assert!(BuildExecutionAdmission::from_signed_message(trailing_space, &encode_signature(&[9u8; 64])).is_err());
     }
 }
