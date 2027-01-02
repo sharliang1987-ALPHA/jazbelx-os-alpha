@@ -123,14 +123,33 @@ class TestExecutionContractTests(unittest.TestCase):
         tests_dir.mkdir(parents=True)
         plan_path = tests_dir / "alpha_acceptance_test_plan.json"
         plan_path.write_text(json.dumps(self.plan, sort_keys=True), encoding="utf-8")
+        plan_bytes = plan_path.read_bytes()
         manifest = {
+            "schema_version": 1,
             "manifest": "alpha-component-generation-provenance",
             "component_id": self.component["component_id"],
+            "source_request_sha256": self.plan["source_request_sha256"],
+            "technical_specification_sha256": "3" * 64,
             "artifacts": [{
                 "artifact_id": "acceptance-test-plan",
                 "path": "tests/alpha_acceptance_test_plan.json",
+                "sha256": hashlib.sha256(plan_bytes).hexdigest(),
+                "size_bytes": len(plan_bytes),
+                "generator": {"id": "acceptance-test-plan", "contract_version": "1"},
+                "input_reference": "request.requirements.acceptance_criteria",
+                "execution_status": "generated_not_executed",
             }],
+            "traceability": {},
+            "validation": {
+                "artifact_hashes_computed": True,
+                "generator_hashes_cross_checked": True,
+                "source_compiled": False,
+                "tests_executed": False,
+                "runtime_behavior_verified": False,
+                "build_execution_permitted": False,
+            },
         }
+        manifest["manifest_sha256"] = digest(manifest)
         manifest_path = component_dir / "alpha-generation-manifest.json"
         manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
         source_digest = _tree_digest(component_dir)[0]
@@ -162,6 +181,62 @@ class TestExecutionContractTests(unittest.TestCase):
                 )
             self.assertEqual(request["component"]["source_sha256"], record["source_sha256"])
             self.assertFalse(request["policy"]["execution_authorized"])
+
+    def test_registered_entrypoint_rejects_manifest_digest_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
+            manifest_path = component_dir / "alpha-generation-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["component_id"] = "org.jazbelx.tampered"
+            manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                with self.assertRaises(TestExecutionContractError):
+                    prepare_registered_test_execution_request(
+                        component_dir=str(component_dir), components_root=str(components_root),
+                        component_registry_path=str(Path(tmp) / "registry.json"),
+                        validated_design_path=str(design_path), runtime_profile_id="alpha-runtime-v1",
+                        test_runner_id="alpha-test-runner-v1", isolation_profile_id="alpha-isolation-v1",
+                        timeout_seconds=120, memory_limit_bytes=268435456, output_limit_bytes=1048576,
+                    )
+
+    def test_registered_entrypoint_rejects_plan_artifact_digest_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
+            plan_path = component_dir / "tests" / "alpha_acceptance_test_plan.json"
+            plan_path.write_text(plan_path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                with self.assertRaises(TestExecutionContractError):
+                    prepare_registered_test_execution_request(
+                        component_dir=str(component_dir), components_root=str(components_root),
+                        component_registry_path=str(Path(tmp) / "registry.json"),
+                        validated_design_path=str(design_path), runtime_profile_id="alpha-runtime-v1",
+                        test_runner_id="alpha-test-runner-v1", isolation_profile_id="alpha-isolation-v1",
+                        timeout_seconds=120, memory_limit_bytes=268435456, output_limit_bytes=1048576,
+                    )
+
+    def test_registered_entrypoint_rejects_plan_content_digest_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
+            plan_path = component_dir / "tests" / "alpha_acceptance_test_plan.json"
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["component_id"] = "org.jazbelx.tampered"
+            plan_path.write_text(json.dumps(plan, sort_keys=True), encoding="utf-8")
+            manifest_path = component_dir / "alpha-generation-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            plan_bytes = plan_path.read_bytes()
+            manifest["artifacts"][0]["sha256"] = hashlib.sha256(plan_bytes).hexdigest()
+            manifest["artifacts"][0]["size_bytes"] = len(plan_bytes)
+            manifest["manifest_sha256"] = digest({k: v for k, v in manifest.items() if k != "manifest_sha256"})
+            manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                with self.assertRaises(TestExecutionContractError):
+                    prepare_registered_test_execution_request(
+                        component_dir=str(component_dir), components_root=str(components_root),
+                        component_registry_path=str(Path(tmp) / "registry.json"),
+                        validated_design_path=str(design_path), runtime_profile_id="alpha-runtime-v1",
+                        test_runner_id="alpha-test-runner-v1", isolation_profile_id="alpha-isolation-v1",
+                        timeout_seconds=120, memory_limit_bytes=268435456, output_limit_bytes=1048576,
+                    )
 
     def test_registered_entrypoint_rejects_modified_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
