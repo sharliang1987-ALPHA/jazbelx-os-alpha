@@ -128,3 +128,19 @@ The `alpha_build_engine.runtime_protocol` module implements the BUILD ENGINE sid
 This is a tested protocol client boundary, **not live IPC integration**. The Rust runtime's `serve_one` adapter also accepts caller-provided streams; a supervised transport/process boundary and verified native isolation backend remain prerequisites. BUILD ENGINE continues to deny host execution.
 
 Tests: `PYTHONPATH=alpha-layer/build-engine python3 -m unittest alpha-layer/build-engine/tests/test_runtime_protocol.py -v`.
+
+
+## Supervised Isolation Runtime preflight (one-shot, read-only)
+
+The BUILD ENGINE now has a one-shot supervisor adapter in
+`alpha_build_engine.runtime_supervisor`. It:
+- Requires an absolute regular ELF executable, rejects symlinks and group/world-writable files, and verifies the exact SHA-256 supplied by trusted configuration.
+- Starts only the fixed `serve-stdio` operation; it does not accept caller-selected commands, arguments, profiles, environment variables, or working directories.
+- Uses a minimal environment, closed inherited descriptors, a fresh process group, bounded framed output, a monotonic deadline, and kill/reap cleanup on failure.
+- Validates the protocol version, request correlation, response schema, aggregate state, and frame boundaries before returning diagnostic preflight evidence.
+
+The Isolation Runtime binary exposes `serve-stdio` as a single-request mode backed by the existing strict transport adapter. It handles one read-only preflight request and exits. This is private parent/child pipe IPC, not a listening socket or a general runtime daemon.
+
+**Security boundary:** the returned `execution_permitted` field remains diagnostic and is not a build authorization token. The supervisor does not launch compilers or components. The current isolation runtime still lacks verified namespaces, cgroups, seccomp, privilege dropping, durable recovery, and production admission evidence. BUILD ENGINE remains fail-closed.
+
+Tests: `PYTHONPATH=alpha-layer/build-engine python3 -m unittest discover -s alpha-layer/build-engine/tests -v`.
