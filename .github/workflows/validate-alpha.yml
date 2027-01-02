@@ -123,6 +123,10 @@ jobs:
           test -s alpha-layer/isolation-runtime/Cargo.lock
           python3 ci/test-alpha-ed25519-provider-static.py
           cargo test --manifest-path alpha-layer/isolation-runtime/Cargo.toml --locked
+          cargo build --release --manifest-path alpha-layer/isolation-runtime/Cargo.toml --locked
+          chmod a-w alpha-layer/isolation-runtime/target/release/alpha-isolation-preflight
+          ALPHA_ISOLATION_RUNTIME_BIN="$GITHUB_WORKSPACE/alpha-layer/isolation-runtime/target/release/alpha-isolation-preflight" \
+            python3 ci/test-alpha-runtime-supervisor.py
 
       - name: Test component SDK, process supervisor, Project Manager and model engine
         shell: bash
