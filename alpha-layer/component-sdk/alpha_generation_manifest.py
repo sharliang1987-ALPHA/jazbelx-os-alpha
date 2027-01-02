@@ -85,7 +85,7 @@ def create_generation_manifest(*, component_dir: str | Path,
                                specification: dict[str, Any],
                                interface_result: dict[str, Any],
                                types_result: dict[str, Any] | None = None,
-                               operations_result: dict[str, Any] | None = None) -> dict[str, Any]:
+                               operations_result: dict[str, Any] | None = None,\n                               test_plan_result: dict[str, Any] | None = None) -> dict[str, Any]:
     """Hash actual generator outputs and bind them to request/specification digests."""
     supplied = Path(component_dir).expanduser()
     if supplied.is_symlink():
@@ -116,6 +116,10 @@ def create_generation_manifest(*, component_dir: str | Path,
         if not isinstance(operations_result, dict) or operations_result.get("status") != "GENERATED_PURE_IMPLEMENTATION":
             raise GenerationManifestError("Operation generator result is invalid.")
         artifact_specs.append(("implementation", operations_result, "request.operations"))
+    if test_plan_result is not None:
+        if not isinstance(test_plan_result, dict) or test_plan_result.get("status") != "GENERATED_ACCEPTANCE_TEST_PLAN":
+            raise GenerationManifestError("Acceptance test plan result is invalid.")
+        artifact_specs.append(("acceptance-test-plan", test_plan_result, "request.requirements.acceptance_criteria"))
 
     artifacts = []
     seen_paths = set()
@@ -159,9 +163,10 @@ def create_generation_manifest(*, component_dir: str | Path,
                     "criterion_id": item["criterion_id"],
                     "criterion_statement": item["statement"],
                     "required_test_kind": "acceptance",
-                    "implementation_status": "not_created",
-                    "test_file": None,
-                    "test_case_id": None,
+                    "implementation_status": "design_plan_created" if test_plan_result is not None else "not_created",
+                    "test_plan_file": test_plan_result.get("generated_file") if test_plan_result is not None else None,
+                    "test_case_id": f"AT-{index:03d}" if test_plan_result is not None else None,
+                    "executable_test_created": False,
                     "test_execution_performed": False,
                     "coverage_established": False,
                 }
