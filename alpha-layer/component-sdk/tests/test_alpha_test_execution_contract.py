@@ -166,7 +166,7 @@ class TestExecutionContractTests(unittest.TestCase):
     def test_registered_entrypoint_rejects_modified_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
             components_root, component_dir, design_path, record = self._prepare_registered_snapshot(tmp)
-            (component_dir / "tampered.txt").write_text("changed", encoding="utf-8")
+            (component_dir / "tampered.toml").write_text("changed = true\\n", encoding="utf-8")
             with patch("alpha_component_registry.list_components", return_value=[record]):
                 with self.assertRaises(TestExecutionContractError):
                     prepare_registered_test_execution_request(
