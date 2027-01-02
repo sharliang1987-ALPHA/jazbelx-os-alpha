@@ -118,7 +118,7 @@ class GuardianSessionRequestClient:
             "bind": {"session_bound", "authorized"},
             "revalidate": {"session_bound", "authorized"},
             "grant_consent": {"authorized"},
-            "revoke_consent": {"session_bound"},
+            "revoke_consent": {"session_bound", "authorized"},
         }
         if state not in expected[operation]:
             raise GuardianSessionClientError("Guardian returned an unexpected lifecycle state")
