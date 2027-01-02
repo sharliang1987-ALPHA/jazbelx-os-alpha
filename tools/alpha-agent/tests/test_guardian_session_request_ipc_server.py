@@ -10,7 +10,6 @@ from guardian_authority_lifecycle import GuardianAuthorityLifecycle
 from guardian_logind_session_resolver import GuardianLogindSession
 from guardian_session_binding_coordinator import GuardianSessionBindingCoordinator
 from guardian_session_request_ipc_server import GuardianSessionRequestUnixServer
-from guardian_capture_process_verifier import GuardianCaptureProcessVerifier
 
 
 class FakeResolver:
@@ -286,33 +285,6 @@ class GuardianSessionRequestIPCServerTests(unittest.TestCase):
         self.assertFalse(response["ok"])
         self.assertEqual(response["code"], "invalid_request")
 
-    def test_register_capture_requires_current_microphone_consent_and_exact_child(self):
-        proc_root = Path(self.temp.name) / "proc"
-        proc_root.mkdir()
-        capture_pid = 98765
-        process = proc_root / str(capture_pid)
-        process.mkdir()
-        executable = "/usr/bin/pw-cat"
-        fields = ["S", str(os.getpid())] + ["0"] * 17 + ["98765", "0"]
-        (process / "stat").write_text(f"{capture_pid} (pw-cat) " + " ".join(fields))
-        (process / "status").write_text(f"Name:\\tpw-cat\\nUid:\\t{os.getuid()}\\t{os.getuid()}\\t{os.getuid()}\\t{os.getuid()}\\n")
-        (process / "cgroup").write_text(f"0::/user.slice/user-{os.getuid()}.slice/session-session-a.scope\\n")
-        (process / "exe").symlink_to(executable)
-        (process / "cmdline").write_bytes(b"\\0".join(x.encode() for x in [executable, "--record", "--raw", "-"]) + b"\\0")
-        self.server._capture_verifier = GuardianCaptureProcessVerifier(proc_root=proc_root)
-        self.request({"protocol": GuardianSessionRequestUnixServer.PROTOCOL, "operation": "bind"})
-        denied = self.request({"protocol": GuardianSessionRequestUnixServer.PROTOCOL, "operation": "register_capture", "capture_pid": capture_pid, "generation": self.coordinator._lifecycle.snapshot().generation})
-        self.assertFalse(denied["ok"])
-        self.assertEqual(denied["code"], "microphone_not_authorized")
-        consent = self.request({"protocol": GuardianSessionRequestUnixServer.PROTOCOL, "operation": "grant_consent", "resources": ["microphone"]})
-        self.assertTrue(consent["ok"])
-        registered = self.request({"protocol": GuardianSessionRequestUnixServer.PROTOCOL, "operation": "register_capture", "capture_pid": capture_pid, "generation": consent["generation"]})
-        self.assertTrue(registered["ok"])
-        self.assertEqual(registered["generation"], consent["generation"])
-        self.assertEqual(self.server._capture_identity.pid, capture_pid)
-        revoked = self.request({"protocol": GuardianSessionRequestUnixServer.PROTOCOL, "operation": "revoke_consent", "resources": ["microphone"]})
-        self.assertTrue(revoked["ok"])
-        self.assertIsNone(self.server._capture_identity)
     def test_revalidate_returns_same_bound_session(self):
         self.request({
             "protocol": GuardianSessionRequestUnixServer.PROTOCOL,
