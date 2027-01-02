@@ -48,7 +48,8 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertIn('"--host", "127.0.0.1"', source)
         self.assertIn('"--workers", "1"', source)
         self.assertIn("shell=False", source)
-        self.assertIn('"ALPHA_CLOUD_ENABLED": "false"', source)
+        self.assertIn('"ALPHA_PROVIDER": "local"', source)
+        self.assertNotIn('"ALPHA_CLOUD_', source)
 
 if __name__ == "__main__":
     unittest.main()
