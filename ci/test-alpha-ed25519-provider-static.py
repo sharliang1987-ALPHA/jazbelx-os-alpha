@@ -23,6 +23,11 @@ crate_lock = next(p for p in LOCK["package"] if p["name"] == "alpha-isolation-ru
 assert "ed25519-dalek" not in crate_lock.get("dependencies", [])
 assert "owner-root-production" not in TRUST
 assert "mod crypto;" not in TRUST
+assert "pub(crate) fn from_platform_image(" not in TRUST
+assert "fn from_platform_image(" in TRUST
+assert "#[cfg(test)]\\n    pub(crate) fn test_only_from_parts(" in TRUST
+BUILD_ADMISSION = (CRATE / "src/runtime_trust/build_admission.rs").read_text(encoding="utf-8")
+assert "PlatformOwnerRootKey::from_platform_image(" not in BUILD_ADMISSION
 assert "runtime_trust/crypto.rs" in TRUST
 assert not PUBLIC_KEY_INPUT.exists(), "Do not commit an installation root key in source"
 
