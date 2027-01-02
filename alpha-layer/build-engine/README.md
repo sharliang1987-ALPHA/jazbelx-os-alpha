@@ -150,3 +150,22 @@ Tests: `PYTHONPATH=alpha-layer/build-engine python3 -m unittest discover -s alph
 `EXECUTION-ADMISSION-CONTRACT.md` and `execution-admission-v1.schema.json` define the future signed, one-use build admission boundary. The contract binds the exact build request, Guardian policy revision, runtime and isolation evidence digests, toolchain digests, resource limits, workspace, disabled network, capabilities, and artifact policy. The JSON Schema is structural validation only: it does not verify signatures, consume nonces, issue authority, enforce isolation, or enable builds. `ci/test-alpha-build-admission-contract.py` covers valid and fail-closed structural fixtures. The existing runtime trust-anchor infrastructure is the intended cryptographic integration point; no parallel trust store is introduced.
 
 **Execution remains disabled.** Guardian issuance, production Ed25519 verification, rollback-resistant nonce consumption, real isolation enforcement, kernel-negative tests, and recovery are still mandatory before any compiler can run.
+
+
+## BUILD EXECUTION ADMISSION verifier boundary
+
+The `alpha_build_engine.execution_admission` module now performs strict v1
+envelope parsing and delegates signature verification to an injected Guardian
+trust-provider interface. It rejects duplicate JSON keys, unknown/missing
+fields, invalid types and bounds, unsupported algorithms, unsafe artifact
+paths, non-canonical signature encoding, stale/future/overlong envelopes, and
+live binding mismatches. The signed message uses the contract's domain prefix
+and sorted compact UTF-8 JSON without the signature field.
+
+This is intentionally not a complete execution admission. No trust provider is
+currently wired to the authenticated runtime root, no durable nonce is consumed,
+and the returned object explicitly has `nonce_consumed=false` and
+`execution_authorized=false`. The module creates no key store and contains no
+cryptographic fallback. BUILD ENGINE remains non-executing. Unit tests use a
+test double only to exercise the interface and negative validation; they do not
+claim production Ed25519 verification.
