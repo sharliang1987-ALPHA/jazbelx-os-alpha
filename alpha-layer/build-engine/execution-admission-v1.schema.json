@@ -49,7 +49,7 @@
     "artifact_policy": {
       "type":"object","additionalProperties":false,
       "required":["max_artifact_bytes","max_files","allowed_relative_paths"],
-      "properties":{"max_artifact_bytes":{"type":"integer","minimum":1},"max_files":{"type":"integer","minimum":1,"maximum":4096},"allowed_relative_paths":{"type":"array","maxItems":256,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":512,"pattern":"^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+$"}}
+      "properties":{"max_artifact_bytes":{"type":"integer","minimum":1},"max_files":{"type":"integer","minimum":1,"maximum":4096},"allowed_relative_paths":{"type":"array","maxItems":256,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":512,"pattern":"^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+$"}}}
     },
     "signature_base64":{"type":"string","minLength":88,"maxLength":88,"pattern":"^[A-Za-z0-9+/]{86}==$"}
   },
