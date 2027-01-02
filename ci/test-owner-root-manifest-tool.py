@@ -58,5 +58,66 @@ class OwnerRootManifestToolTests(unittest.TestCase):
                 manifest_tool.command_assemble(args)
 
 
+    def test_prepare_refuses_to_overwrite_existing_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix_path = root / "prefix.bin"
+            message_path = root / "message.bin"
+            prefix_path.write_bytes(b"keep-prefix")
+            message_path.write_bytes(b"keep-message")
+            args = type("Args", (), {
+                "key_id": "root",
+                "public_key_hex": bytes(32).hex(),
+                "prefix_out": str(prefix_path),
+                "signing_message_out": str(message_path),
+            })()
+            with self.assertRaises(FileExistsError):
+                manifest_tool.command_prepare(args)
+            self.assertEqual(prefix_path.read_bytes(), b"keep-prefix")
+            self.assertEqual(message_path.read_bytes(), b"keep-message")
+
+    def test_prepare_rejects_same_output_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "same.bin"
+            args = type("Args", (), {
+                "key_id": "root",
+                "public_key_hex": bytes(32).hex(),
+                "prefix_out": str(output),
+                "signing_message_out": str(output),
+            })()
+            with self.assertRaises(manifest_tool.ManifestError):
+                manifest_tool.command_prepare(args)
+            self.assertFalse(output.exists())
+
+    def test_assemble_refuses_to_overwrite_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix_path = root / "prefix.bin"
+            signature_path = root / "signature.bin"
+            output_path = root / "manifest.bin"
+            prefix_path.write_bytes(manifest_tool.build_prefix(b"root", bytes(32)))
+            signature_path.write_bytes(bytes(64))
+            output_path.write_bytes(b"preserve-existing")
+            args = type("Args", (), {
+                "prefix": str(prefix_path),
+                "signature": str(signature_path),
+                "output": str(output_path),
+            })()
+            with self.assertRaises(FileExistsError):
+                manifest_tool.command_assemble(args)
+            self.assertEqual(output_path.read_bytes(), b"preserve-existing")
+
+    def test_output_creation_does_not_follow_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.bin"
+            link = root / "output.bin"
+            target.write_bytes(b"unchanged")
+            link.symlink_to(target)
+            with self.assertRaises(FileExistsError):
+                manifest_tool.write_new_file(str(link), b"overwrite")
+            self.assertEqual(target.read_bytes(), b"unchanged")
+
+
 if __name__ == "__main__":
     unittest.main()
