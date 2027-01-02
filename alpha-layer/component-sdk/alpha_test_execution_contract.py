@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import stat
 from typing import Any
 
 from alpha_test_design_validator import validate_test_design, TestDesignValidationError
@@ -28,6 +30,33 @@ class TestExecutionContractError(ValueError):
 def _digest(value: Any) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def _read_regular_file_no_follow(path: Any, *, label: str, max_bytes: int = 4 * 1024 * 1024) -> bytes:
+    """Read a bounded regular file through an O_NOFOLLOW descriptor."""
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(path, flags)
+    except OSError as exc:
+        raise TestExecutionContractError(f"{label} cannot be opened safely.") from exc
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
+            raise TestExecutionContractError(f"{label} is not a regular file or exceeds its size limit.")
+        chunks = []
+        remaining = max_bytes + 1
+        while remaining:
+            chunk = os.read(descriptor, min(1024 * 1024, remaining))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        data = b"".join(chunks)
+        if len(data) > max_bytes:
+            raise TestExecutionContractError(f"{label} exceeds its size limit.")
+        return data
+    finally:
+        os.close(descriptor)
 
 
 def prepare_test_execution_request(*, component: dict[str, Any],
@@ -209,8 +238,9 @@ def prepare_registered_test_execution_request(*, component_dir: str,
     if manifest_path.is_symlink() or not manifest_path.is_file():
         raise TestExecutionContractError("Generation manifest is missing or unsafe.")
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        manifest_bytes = _read_regular_file_no_follow(manifest_path, label="Generation manifest")
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise TestExecutionContractError("Generation manifest cannot be read as JSON.") from exc
     if not isinstance(manifest, dict):
         raise TestExecutionContractError("Generation manifest structure is invalid.")
@@ -257,9 +287,9 @@ def prepare_registered_test_execution_request(*, component_dir: str,
     if plan_path.is_symlink() or not resolved_plan.is_file():
         raise TestExecutionContractError("Acceptance plan file is missing or unsafe.")
     try:
-        plan_bytes = resolved_plan.read_bytes()
+        plan_bytes = _read_regular_file_no_follow(resolved_plan, label="Acceptance plan")
         plan = json.loads(plan_bytes.decode("utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise TestExecutionContractError("Acceptance plan cannot be read as JSON.") from exc
     if hashlib.sha256(plan_bytes).hexdigest() != plan_entry["sha256"]:
         raise TestExecutionContractError("Acceptance plan file digest differs from the generation manifest.")
@@ -282,8 +312,9 @@ def prepare_registered_test_execution_request(*, component_dir: str,
     if design_path.is_symlink() or not design_path.is_file():
         raise TestExecutionContractError("Validated design file is missing or unsafe.")
     try:
-        design = json.loads(design_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        design_bytes = _read_regular_file_no_follow(design_path, label="Validated design")
+        design = json.loads(design_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise TestExecutionContractError("Validated design cannot be read as JSON.") from exc
     return prepare_test_execution_request(
         component={
