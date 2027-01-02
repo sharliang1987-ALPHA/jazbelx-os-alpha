@@ -408,7 +408,7 @@ mod tests {
         for (index, byte) in digest.iter_mut().enumerate() {
             *byte = u8::from_str_radix(&digest_hex[index * 2..index * 2 + 2], 16).unwrap();
         }
-        PlatformOwnerRootKey::from_platform_image("owner-root-01".into(), public_key, digest).unwrap()
+        PlatformOwnerRootKey::test_only_from_parts("owner-root-01".into(), public_key, digest).unwrap()
     }
 
     fn admission() -> BuildExecutionAdmission {
