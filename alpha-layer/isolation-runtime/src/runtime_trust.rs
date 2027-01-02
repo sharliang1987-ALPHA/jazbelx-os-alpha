@@ -273,7 +273,7 @@ pub(crate) struct PlatformOwnerRootKey {
 }
 
 impl PlatformOwnerRootKey {
-    pub(crate) fn from_platform_image(
+    fn from_platform_image(
         key_id: String,
         public_key: [u8; 32],
         image_pinned_sha256: [u8; 32],
@@ -292,6 +292,15 @@ impl PlatformOwnerRootKey {
             return Err(OwnerApprovalError::ProviderUnavailable);
         }
         Ok(Self { key_id, public_key, sha256: image_pinned_sha256 })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_only_from_parts(
+        key_id: String,
+        public_key: [u8; 32],
+        image_pinned_sha256: [u8; 32],
+    ) -> Result<Self, OwnerApprovalError> {
+        Self::from_platform_image(key_id, public_key, image_pinned_sha256)
     }
 
     pub(crate) fn key_id(&self) -> &str { &self.key_id }
@@ -504,7 +513,7 @@ mod tests {
         for (index, byte) in digest.iter_mut().enumerate() {
             *byte = u8::from_str_radix(&digest_hex[index * 2..index * 2 + 2], 16).unwrap();
         }
-        PlatformOwnerRootKey::from_platform_image(
+        PlatformOwnerRootKey::test_only_from_parts(
             "platform-root-1".into(), public_key, digest,
         ).unwrap()
     }
@@ -596,11 +605,11 @@ mod tests {
             *byte = u8::from_str_radix(&digest_hex[index * 2..index * 2 + 2], 16).unwrap();
         }
         assert!(matches!(
-            PlatformOwnerRootKey::from_platform_image("Platform-Root".into(), public_key, digest),
+            PlatformOwnerRootKey::test_only_from_parts("Platform-Root".into(), public_key, digest),
             Err(OwnerApprovalError::ProviderUnavailable)
         ));
         assert!(matches!(
-            PlatformOwnerRootKey::from_platform_image("platform-root-1".into(), public_key, [0u8; 32]),
+            PlatformOwnerRootKey::test_only_from_parts("platform-root-1".into(), public_key, [0u8; 32]),
             Err(OwnerApprovalError::ProviderUnavailable)
         ));
     }
