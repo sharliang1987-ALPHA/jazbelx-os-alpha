@@ -45,11 +45,10 @@ class LanguageModelTests(unittest.TestCase):
         self.assertEqual(loss.shape, (1,))
         self.assertTrue(math.isfinite(loss.data[0]))
         loss.backward()
-        parameters = [embedding, output_weight, *block.values()]
+        parameters = [embedding, output_weight, *(value for value in block.values() if isinstance(value, GradTensor))]
         for parameter in parameters:
-            if isinstance(parameter, GradTensor):
-                self.assertIsNotNone(parameter.grad)
-                self.assertTrue(all(math.isfinite(value) for value in parameter.grad))
+            self.assertIsNotNone(parameter.grad)
+            self.assertTrue(all(math.isfinite(value) for value in parameter.grad))
         before = embedding.data
         optimizer = AdamW(parameters, learning_rate=1e-3, weight_decay=0.0)
         optimizer.step()
