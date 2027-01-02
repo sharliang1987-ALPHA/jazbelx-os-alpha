@@ -56,8 +56,10 @@ jobs:
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/optim.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/training.py \
             alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/initialization.py \
+            alpha-layer/config/includes.chroot/usr/lib/alpha/agent/alpha/neural_core/trainable.py \
             ci/test-alpha-neural-training.py \
             ci/test-alpha-neural-initialization.py \
+            ci/test-alpha-neural-trainable.py \
             ci/test-alpha-neural-generation.py \
             ci/test-alpha-neural-checkpoint.py \
             ci/test-alpha-neural-architecture.py \
@@ -125,3 +127,5 @@ jobs:
         run: python ci/test-alpha-neural-training.py
       - name: Run deterministic parameter initialization tests
         run: python ci/test-alpha-neural-initialization.py
+      - name: Run trainable decoder integration tests
+        run: python ci/test-alpha-neural-trainable.py
