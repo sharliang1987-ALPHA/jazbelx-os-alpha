@@ -25,6 +25,9 @@ assert "owner-root-production" not in TRUST
 assert "mod crypto;" not in TRUST
 assert "pub(crate) fn from_platform_image(" not in TRUST
 assert "fn from_platform_image(" in TRUST
+assert "#[cfg(test)]\npub(crate) unsafe trait InstallationManifestVerifier" in TRUST
+assert "#[cfg(test)]\npub(crate) struct PlatformOwnerRootBootstrap" in TRUST
+assert "#[cfg(test)]\nimpl<V: InstallationManifestVerifier> PlatformOwnerRootBootstrap<V>" in TRUST
 assert "#[cfg(test)]\n    pub(crate) fn test_only_from_parts(" in TRUST
 BUILD_ADMISSION = (CRATE / "src/runtime_trust/build_admission.rs").read_text(encoding="utf-8")
 assert "PlatformOwnerRootKey::from_platform_image(" not in BUILD_ADMISSION
