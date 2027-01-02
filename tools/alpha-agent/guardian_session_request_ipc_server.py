@@ -17,6 +17,11 @@ from pathlib import Path
 
 from guardian_authority_lifecycle import GuardianLifecycleSnapshot
 from guardian_session_binding_coordinator import GuardianSessionBindingCoordinator
+from guardian_capture_process_verifier import (
+    GuardianCaptureProcessError,
+    GuardianCaptureProcessIdentity,
+    GuardianCaptureProcessVerifier,
+)
 
 
 class GuardianSessionRequestIPCError(RuntimeError):
@@ -35,6 +40,7 @@ class GuardianSessionRequestUnixServer:
         *,
         expected_uid: int,
         allowed_gid: int | None = None,
+        capture_verifier: GuardianCaptureProcessVerifier | None = None,
     ) -> None:
         if not isinstance(coordinator, GuardianSessionBindingCoordinator):
             raise TypeError("coordinator must be a GuardianSessionBindingCoordinator")
@@ -48,6 +54,11 @@ class GuardianSessionRequestUnixServer:
         self.coordinator = coordinator
         self.expected_uid = expected_uid
         self.allowed_gid = allowed_gid
+        if capture_verifier is not None and not isinstance(capture_verifier, GuardianCaptureProcessVerifier):
+            raise TypeError("capture_verifier must be a GuardianCaptureProcessVerifier")
+        self._capture_verifier = capture_verifier or GuardianCaptureProcessVerifier()
+        self._capture_identity: GuardianCaptureProcessIdentity | None = None
+        self._capture_binding: tuple[tuple[int, int], str, int] | None = None
         self._server: socket.socket | None = None
         self._stop = threading.Event()
         self._socket_identity: tuple[int, int] | None = None
@@ -148,6 +159,8 @@ class GuardianSessionRequestUnixServer:
                         return
                     snapshot = self.coordinator.bind_peer(pid, uid)
                     self._active_peer = peer
+                    self._capture_identity = None
+                    self._capture_binding = None
                 elif operation == "revalidate":
                     if self._active_peer != peer:
                         self._reply(connection, False, "peer_not_bound")
@@ -155,13 +168,28 @@ class GuardianSessionRequestUnixServer:
                     snapshot = self.coordinator.revalidate_peer(pid, uid)
                     if snapshot.session_id is None:
                         self._active_peer = None
-                elif operation == "grant_consent":
+                        self._capture_identity = None
+                        self._capture_binding = None
+                elif operation == "register_capture":
+            if set(payload) != {"protocol", "operation", "capture_pid", "generation"}:
+                return None
+            if (type(payload.get("capture_pid")) is not int or payload["capture_pid"] <= 0
+                    or type(payload.get("generation")) is not int or payload["generation"] <= 0):
+                return None
+        elif operation == "unregister_capture":
+            if set(payload) != {"protocol", "operation", "capture_pid"}:
+                return None
+            if type(payload.get("capture_pid")) is not int or payload["capture_pid"] <= 0:
+                return None
+        elif operation == "grant_consent":
                     if self._active_peer != peer:
                         self._reply(connection, False, "peer_not_bound")
                         return
                     current = self.coordinator.revalidate_peer(pid, uid)
                     if current.session_id is None:
                         self._active_peer = None
+                        self._capture_identity = None
+                        self._capture_binding = None
                         self._reply(connection, False, "peer_session_lost")
                         return
                     snapshot = self.coordinator.grant_consent(request["resources"])
@@ -175,6 +203,42 @@ class GuardianSessionRequestUnixServer:
                         self._reply(connection, False, "peer_session_lost")
                         return
                     snapshot = self.coordinator.revoke_consent(resources=request.get("resources"))
+                    if "microphone" not in snapshot.consent_resources:
+                        self._capture_identity = None
+                        self._capture_binding = None
+                elif operation == "register_capture":
+                    if self._active_peer != peer:
+                        self._reply(connection, False, "peer_not_bound")
+                        return
+                    current = self.coordinator.revalidate_peer(pid, uid)
+                    if (current.session_id is None or current.state.value != "authorized"
+                            or "microphone" not in current.consent_resources):
+                        self._capture_identity = None
+                        self._capture_binding = None
+                        self._reply(connection, False, "microphone_not_authorized")
+                        return
+                    if request["generation"] != current.generation:
+                        self._reply(connection, False, "stale_generation")
+                        return
+                    identity = self._capture_verifier.verify(
+                        request["capture_pid"], peer_pid=pid, peer_uid=uid,
+                        session_id=current.session_id,
+                    )
+                    self._capture_identity = identity
+                    self._capture_binding = (peer, current.session_id, current.generation)
+                    snapshot = current
+                elif operation == "unregister_capture":
+                    if self._active_peer != peer:
+                        self._reply(connection, False, "peer_not_bound")
+                        return
+                    if (self._capture_identity is None or self._capture_binding is None
+                            or self._capture_identity.pid != request["capture_pid"]
+                            or self._capture_binding[0] != peer):
+                        self._reply(connection, False, "capture_not_registered")
+                        return
+                    self._capture_identity = None
+                    self._capture_binding = None
+                    snapshot = self.coordinator.revalidate_peer(pid, uid)
                 else:
                     self._reply(connection, False, "unsupported_operation")
                     return
