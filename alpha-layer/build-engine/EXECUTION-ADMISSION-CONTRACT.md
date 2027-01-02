@@ -25,6 +25,8 @@ JAZBELX-ALPHA-BUILD-EXECUTION-ADMISSION-V1\0
 
 The authority is pinned by Guardian's trusted root/key configuration. The algorithm is Ed25519 only. The verifier must reject duplicate JSON keys, unknown/missing fields, non-canonical encodings, invalid signatures, untrusted/revoked keys, and invalid key identity. Do not add a parallel trust store or cryptographic implementation: integrate with the existing ALPHA runtime trust-anchor and signature-verification infrastructure after its production verifier is explicitly activated and provisioned.
 
+**Current implementation boundary discovered in the repository:** `isolation-runtime/src/signature.rs` has a publisher trust store and monotonic-anchor persistence contract, but `verify_component_signature` explicitly returns `CryptographicBackendUnavailable`; it does not perform Ed25519 verification. `component-sdk/alpha_component_approval.py` performs a separate component-install approval check through the system OpenSSL executable, uses a different signed domain/envelope, and explicitly reports `nonce_consumed: false`. Neither implementation is currently a production BUILD admission verifier. The admission verifier must therefore be a deliberate extension of the existing trust architecture, not a direct call to either current verifier and not an implicit reuse of component-install approval.
+
 ## Mandatory bindings
 
 An admission binds all of the following:
