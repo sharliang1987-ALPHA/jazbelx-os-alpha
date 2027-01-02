@@ -782,3 +782,39 @@ filesystem visibility, syscalls, or privilege. The supervisor now exposes `launc
 This is still not a complete sandbox. The supervisor launches under the Runtime's current UID/GID. User/mount/PID/network namespace setup, seccomp, mount isolation, privilege dropping, capability bounding, and crash recovery remain outstanding. The cgroup integration has not been exercised against a real delegated cgroup v2 hierarchy; do not execute untrusted components until those boundaries are independently tested.
 
 Five Rust unit tests and thirty-seven static contract assertions are defined in the supervisor; the cgroup manager adds three Rust tests and sixteen static assertions. None have been compiled or executed. The supervisor is not yet wired into OS startup, component registry activation, or the Storage IPC server.
+
+## Self-development coordinator
+
+`alpha_self_development_kernel.py` is the orchestration entry point joining the
+existing Component SDK to the existing BUILD ENGINE adapter. It does not replace
+either subsystem and does not implement a second factory or isolation runtime.
+
+The coordinator:
+1. delegates request validation, component creation, interface generation,
+   source registration and static planning to `alpha_component_development`;
+2. requires the SDK's exact `COMPONENT_CREATED_STATIC_PLAN_READY` state;
+3. passes the exact registered component directory to `alpha_component_build.prepare_build`;
+4. reports the build adapter's fail-closed result without installing, activating,
+   granting permissions or loading component code.
+
+Run the coordinator from this directory:
+
+```sh
+python3 alpha_self_development_kernel.py REQUEST.json \
+  --components-root /absolute/path/to/components \
+  --registry /absolute/path/to/component-registry.json \
+  --workspace-root /absolute/path/to/build-workspaces \
+  --toolchain-registry ../build-engine/toolchains.toml
+```
+
+Run its contract tests:
+
+```sh
+PYTHONPATH=alpha-layer/component-sdk python3 -m unittest discover \
+  -s alpha-layer/component-sdk/tests -v
+```
+
+A `COMPONENT_CREATED_BUILD_BLOCKED` result is an expected safe outcome while
+the toolchain registry is empty or the shared isolation backend is unverified.
+It means the component was created and statically registered, not that it was
+compiled or made available for use.
