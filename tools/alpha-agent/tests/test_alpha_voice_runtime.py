@@ -172,6 +172,31 @@ class AlphaVoiceRuntimeTests(unittest.TestCase):
                 output_pump_factory=lambda: AudioOutputPump(FakeSink(), lambda _sid: True),
                 provider_id="piper-tts", conversation_coordinator=conversation)
 
+    def test_runtime_exposes_explicit_microphone_controls_without_auto_start(self):
+        authority = Mock()
+        authority.bind.return_value = type("Binding", (), {
+            "session_id": "microphone-session", "generation": 22
+        })()
+        input_host = Mock()
+        input_host._authority = authority
+        input_host.bind_session = Mock()
+        input_host.state = type("State", (), {"value": "bound"})()
+        runtime = AlphaVoiceRuntime(
+            host=self.host, coordinator=self.coordinator,
+            output_pump_factory=lambda: AudioOutputPump(FakeSink(), lambda _sid: True),
+            provider_id="piper-tts", session_authority=authority, input_host=input_host)
+        runtime.start()
+        input_host.grant_listen_consent.assert_not_called()
+        input_host.start_listening.assert_not_called()
+        self.assertFalse(runtime.input_listening)
+        runtime.grant_listen_consent()
+        runtime.start_listening()
+        input_host.grant_listen_consent.assert_called_once_with()
+        input_host.start_listening.assert_called_once_with()
+        runtime.stop_listening()
+        input_host.revoke_listen_consent.assert_called_once_with()
+        runtime.close()
+
     def test_startup_and_explicit_speech_end_to_end(self):
         self.runtime.start()
         self.assertTrue(self.runtime.started)
