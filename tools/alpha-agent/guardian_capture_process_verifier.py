@@ -128,10 +128,10 @@ class GuardianCaptureProcessVerifier:
             raw = (self._proc / str(pid) / "cmdline").read_bytes()
         except OSError as exc:
             raise GuardianCaptureProcessError("capture process command line is unavailable") from exc
-        if not raw or raw[-1:] != b"\\0":
+        if not raw or raw[-1:] != b"\0":
             raise GuardianCaptureProcessError("capture process command line is malformed")
         try:
-            return [part.decode("utf-8") for part in raw[:-1].split(b"\\0")]
+            return [part.decode("utf-8") for part in raw[:-1].split(b"\0")]
         except UnicodeError as exc:
             raise GuardianCaptureProcessError("capture process command line is not UTF-8") from exc
 
