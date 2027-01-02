@@ -116,6 +116,21 @@ def _parse_response(payload: bytes, expected_request_id: str) -> PreflightResult
         if not isinstance(item["evidence"], str) or len(item["evidence"]) > 4096:
             raise ProtocolError("invalid preflight evidence")
         checks.append(PreflightCheck(item["name"], item["state"], item["evidence"]))
+    # Enforce the same aggregate semantics as the Rust runtime. This is
+    # diagnostic consistency only; it never grants build-execution authority.
+    if not checks:
+        expected_status = "unknown"
+    elif any(check.state == "error" for check in checks):
+        expected_status = "error"
+    elif any(check.state == "unavailable" for check in checks):
+        expected_status = "unavailable"
+    elif any(check.state == "unknown" for check in checks):
+        expected_status = "unknown"
+    else:
+        expected_status = "available"
+    expected_permitted = bool(checks) and all(check.state == "available" for check in checks)
+    if raw["status"] != expected_status or raw["execution_permitted"] != expected_permitted:
+        raise ProtocolError("preflight aggregate fields contradict check results")
     return PreflightResult(
         request_id=raw["request_id"],
         status=raw["status"],
