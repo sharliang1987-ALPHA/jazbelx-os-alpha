@@ -1,4 +1,4 @@
-"""Fail-closed coordinator joining ALPHA capability planning, Component SDK and BUILD ENGINE."""
+""""Fail-closed coordinator joining ALPHA capability planning, Component SDK and BUILD ENGINE."""
 from __future__ import annotations
 
 import argparse
@@ -13,6 +13,7 @@ if str(BUILD_ENGINE) not in sys.path:
 
 from alpha_component_development import develop_from_request, DevelopmentError
 from alpha_component_request import load_request
+from alpha_development_specification import create_development_specification
 from alpha_component_build import prepare_build, ComponentBuildError, EngineError, BuildRegistryError
 from alpha_component_validate import ComponentValidationError
 from alpha_component_registry import RegistryError as ComponentRegistryError
@@ -28,19 +29,21 @@ class SelfDevelopmentError(RuntimeError):
 def prepare_development_plan(*, request_path: str | Path,
                              toolchain_registry: str | Path,
                              capability_catalog: str | Path | None = None) -> dict[str, Any]:
-    """Validate and plan before any component filesystem mutation."""
+    """Validate, specify and plan before any component filesystem mutation."""
     request = load_request(request_path)
     catalog_path = Path(capability_catalog) if capability_catalog is not None else BUILD_ENGINE / "development-capabilities.toml"
     catalog = load_capability_catalog(catalog_path)
     inventory = inspect_toolchains(toolchain_registry)
-    return create_development_plan(request, catalog, inventory)
+    plan = create_development_plan(request, catalog, inventory)
+    plan["technical_specification"] = create_development_specification(request)
+    return plan
 
 
 def run_development_cycle(*, request_path: str | Path, components_root: str | Path,
                           registry_path: str | Path, workspace_root: str | Path,
                           toolchain_registry: str | Path,
                           capability_catalog: str | Path | None = None) -> dict[str, Any]:
-    """Plan first, then create/register the component and request a fail-closed build."""
+    """Specify and plan first, then create/register the component and request a fail-closed build."""
     development_plan = prepare_development_plan(
         request_path=request_path,
         toolchain_registry=toolchain_registry,
@@ -105,7 +108,7 @@ def run_development_cycle(*, request_path: str | Path, components_root: str | Pa
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Coordinate ALPHA capability planning, Component SDK and BUILD ENGINE.")
+    parser = argparse.ArgumentParser(description="Coordinate ALPHA specification, capability planning, Component SDK and BUILD ENGINE.")
     parser.add_argument("request_path")
     parser.add_argument("--components-root", required=True)
     parser.add_argument("--registry", required=True)
