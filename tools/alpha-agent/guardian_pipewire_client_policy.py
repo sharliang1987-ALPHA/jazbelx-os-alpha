@@ -20,6 +20,7 @@ class PipeWireClientPolicyError(PermissionError):
 class PipeWireClientIdentity:
     uid: int
     gid: int
+    pid: int | None = None
 
     @classmethod
     def from_properties(cls, properties: Mapping[str, Any]) -> "PipeWireClientIdentity":
@@ -33,7 +34,12 @@ class PipeWireClientIdentity:
             gid = int(gid)
         if type(uid) is not int or uid < 0 or type(gid) is not int or gid < 0:
             raise PipeWireClientPolicyError("trusted PipeWire peer credentials are missing")
-        return cls(uid=uid, gid=gid)
+        pid = properties.get("pipewire.sec.pid")
+        if isinstance(pid, str) and pid.isascii() and pid.isdecimal():
+            pid = int(pid)
+        if pid is not None and (type(pid) is not int or pid < 1):
+            raise PipeWireClientPolicyError("trusted PipeWire peer PID is malformed")
+        return cls(uid=uid, gid=gid, pid=pid)
 
 
 class GuardianPipeWireClientPolicy:
@@ -50,6 +56,27 @@ class GuardianPipeWireClientPolicy:
     @property
     def voice_worker_uid(self) -> int:
         return self._voice_uid
+
+    def authorize_capture(self, properties: Mapping[str, Any], action: VoiceAction | str,
+                          snapshot: GuardianVoiceSnapshot, *, expected_uid: int,
+                          expected_pid: int) -> bool:
+        """Authorize one capture process, not every app sharing the desktop UID.
+
+        expected_pid must come from a trusted, live Guardian/launcher binding for
+        this session generation. Never derive it from application.* properties.
+        This is a policy primitive; WirePlumber enforcement is still required.
+        """
+        if type(expected_uid) is not int or expected_uid < 1:
+            raise PipeWireClientPolicyError("trusted capture UID is invalid")
+        if type(expected_pid) is not int or expected_pid < 1:
+            raise PipeWireClientPolicyError("trusted capture PID is invalid")
+        identity = PipeWireClientIdentity.from_properties(properties)
+        if identity.uid != expected_uid or identity.pid != expected_pid:
+            raise PipeWireClientPolicyError("PipeWire client is not the Guardian-bound capture process")
+        try:
+            return self._gate.authorize(action, snapshot)
+        except Exception as exc:
+            raise PipeWireClientPolicyError("Guardian denied PipeWire capture access") from exc
 
     def authorize(self, properties: Mapping[str, Any], action: VoiceAction | str,
                   snapshot: GuardianVoiceSnapshot) -> bool:
