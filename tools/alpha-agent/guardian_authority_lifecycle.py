@@ -164,8 +164,8 @@ class GuardianAuthorityLifecycle:
             )
 
     def revoke_consent(
-        self, resources: Iterable[str] | None = None,
-        reason: str = "consent_revoked",
+        self, reason: str = "consent_revoked",
+        resources: Iterable[str] | None = None,
     ) -> GuardianLifecycleSnapshot:
         """Revoke selected voice resources, or all consent when resources is None.
 
