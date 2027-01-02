@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
 import struct
 import sys
@@ -58,14 +59,43 @@ def parse_manifest(data: bytes) -> tuple[str, bytes, bytes]:
     return key_id_raw.decode("ascii"), public_key, signature
 
 
+def write_new_file(path: str, data: bytes) -> None:
+    """Create a new output without following symlinks or overwriting existing files."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb", closefd=True) as stream:
+            fd = -1
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        raise
+
+
 def command_prepare(args: argparse.Namespace) -> None:
     try:
         public_key = bytes.fromhex(args.public_key_hex)
     except ValueError as exc:
         raise ManifestError("public key must be hexadecimal") from exc
     prefix = build_prefix(args.key_id.encode("ascii"), public_key)
-    Path(args.prefix_out).write_bytes(prefix)
-    Path(args.signing_message_out).write_bytes(DOMAIN + prefix)
+    if Path(args.prefix_out).absolute() == Path(args.signing_message_out).absolute():
+        raise ManifestError("prefix and signing-message outputs must be different files")
+    write_new_file(args.prefix_out, prefix)
+    try:
+        write_new_file(args.signing_message_out, DOMAIN + prefix)
+    except BaseException:
+        try:
+            Path(args.prefix_out).unlink()
+        except OSError:
+            pass
+        raise
     print(f"Prepared ALPHAROT v1 signing request; public-key SHA256={hashlib.sha256(public_key).hexdigest()}")
     print("Sign the exact signing-message file offline with the installation authority; do not place its private key in Git or CI.")
 
@@ -85,7 +115,7 @@ def command_assemble(args: argparse.Namespace) -> None:
         raise ManifestError("signature must be exactly 64 raw bytes")
     manifest = prefix + signature
     parse_manifest(manifest)
-    Path(args.output).write_bytes(manifest)
+    write_new_file(args.output, manifest)
     print(f"Wrote canonical ALPHAROT v1 manifest ({len(manifest)} bytes).")
 
 
