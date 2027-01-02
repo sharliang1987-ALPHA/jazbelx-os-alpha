@@ -6,6 +6,17 @@ fn main() {
     if let Some(exit_code) = alpha_isolation_runtime::userns_probe::run_internal_child(&args) {
         std::process::exit(exit_code);
     }
+    if args.len() == 1 && args[0] == "serve-stdio" {
+        let stdin = io::stdin();
+        let stdout = io::stdout();
+        let mut reader = stdin.lock();
+        let mut writer = stdout.lock();
+        if alpha_isolation_runtime::transport::serve_one(&mut reader, &mut writer).is_err() {
+            std::process::exit(2);
+        }
+        let _ = writer.flush();
+        return;
+    }
     if args.len() == 1 && args[0] == "probe-userns" {
         let probe = alpha_isolation_runtime::userns_probe::probe_user_namespace();
         println!("{}", probe.to_json());
