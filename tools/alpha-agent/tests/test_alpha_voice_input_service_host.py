@@ -96,6 +96,22 @@ class AlphaVoiceInputServiceHostTests(unittest.TestCase):
         self.assertIsNone(self.argv)
         self.authority.grant_consent.assert_not_called()
 
+
+    def test_bind_session_adopts_existing_guardian_binding_without_rebinding(self):
+        self.host.bind_session("runtime-session", 12)
+        self.assertEqual(self.host.session, ("runtime-session", 12))
+        self.assertEqual(self.host.state, AlphaVoiceInputHostState.BOUND)
+        self.authority.bind.assert_not_called()
+
+    def test_bind_session_rejects_invalid_or_duplicate_binding(self):
+        with self.assertRaises(AlphaVoiceInputHostError):
+            self.host.bind_session("", 4)
+        with self.assertRaises(AlphaVoiceInputHostError):
+            self.host.bind_session("valid", True)
+        self.host.bind_session("valid", 4)
+        with self.assertRaises(AlphaVoiceInputHostError):
+            self.host.bind_session("second", 5)
+
     def test_listening_requires_explicit_consent(self):
         self.host.bind()
         with self.assertRaisesRegex(AlphaVoiceInputHostError, "consent"):
