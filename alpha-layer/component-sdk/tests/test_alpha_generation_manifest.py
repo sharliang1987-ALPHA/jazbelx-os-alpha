@@ -65,19 +65,24 @@ class GenerationManifestTests(unittest.TestCase):
             request=self.request,
             specification=self.specification,
             interface_result=self.interface_result,
+            test_plan_result=self.test_plan_result,
         )
         artifact = result["artifacts"][0]
         self.assertEqual(artifact["path"], "src/alpha_interface.rs")
         self.assertEqual(artifact["sha256"], self.interface_result["source_sha256"])
         self.assertEqual(artifact["input_reference"], "request.interface")
+        self.assertEqual(result["artifacts"][1]["path"], "tests/alpha_acceptance_test_plan.json")
+        self.assertEqual(result["artifacts"][1]["input_reference"], "request.requirements.acceptance_criteria")
         self.assertFalse(result["traceability"]["semantic_coverage_claimed"])
         self.assertFalse(result["traceability"]["acceptance_criteria"][0]["test_mapping_established"])
         obligations = result["traceability"]["test_obligations"]
         self.assertEqual(len(obligations), 1)
         self.assertEqual(obligations[0]["obligation_id"], "TEST-OBL-001")
         self.assertEqual(obligations[0]["criterion_id"], "AC-001")
-        self.assertEqual(obligations[0]["implementation_status"], "not_created")
-        self.assertIsNone(obligations[0]["test_file"])
+        self.assertEqual(obligations[0]["implementation_status"], "design_plan_created")
+        self.assertEqual(obligations[0]["test_plan_file"], "tests/alpha_acceptance_test_plan.json")
+        self.assertEqual(obligations[0]["test_case_id"], "AT-001")
+        self.assertFalse(obligations[0]["executable_test_created"])
         self.assertFalse(obligations[0]["test_execution_performed"])
         self.assertFalse(obligations[0]["coverage_established"])
         self.assertFalse(result["validation"]["source_compiled"])
