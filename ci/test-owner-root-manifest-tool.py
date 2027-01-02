@@ -117,6 +117,10 @@ class OwnerRootManifestToolTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 manifest_tool.write_new_file(str(link), b"overwrite")
             self.assertEqual(target.read_bytes(), b"unchanged")
+            self.assertEqual(
+                sorted(item.name for item in root.iterdir()),
+                ["output.bin", "target.bin"],
+            )
 
 
 if __name__ == "__main__":
