@@ -1,0 +1,247 @@
+"""Append-only metadata registry for validated ALPHA test-design evidence.
+
+This registry records design-time provenance only. It cannot accept execution
+claims, test outcomes, coverage claims, approvals, or Guardian authorizations.
+"""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import stat
+import tempfile
+from pathlib import Path
+from typing import Any
+
+
+MAX_REGISTRY_BYTES = 16 * 1024 * 1024
+MAX_RECORDS = 100_000
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+_RECORD_KEYS = {
+    "evidence_id",
+    "evidence_type",
+    "component_id",
+    "component_version",
+    "component_source_sha256",
+    "generation_manifest_sha256",
+    "acceptance_plan_sha256",
+    "validated_design_sha256",
+    "case_ids",
+    "criterion_ids",
+    "assertion_count",
+    "design_status",
+    "execution_status",
+    "test_execution_performed",
+    "runtime_behavior_verified",
+    "coverage_established",
+    "approval_status",
+}
+
+
+class EvidenceRegistryError(ValueError):
+    """Evidence metadata is invalid, conflicting, or unsafe to persist."""
+
+
+def _canonical(value: Any) -> bytes:
+    try:
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise EvidenceRegistryError("Evidence data is not canonical JSON.") from exc
+
+
+def _sha256(value: Any) -> str:
+    return hashlib.sha256(_canonical(value)).hexdigest()
+
+
+def _require_digest(value: Any, label: str) -> str:
+    if not isinstance(value, str) or not _DIGEST.fullmatch(value):
+        raise EvidenceRegistryError(f"{label} must be a lowercase SHA-256 digest.")
+    return value
+
+
+def _verify_self_digest(document: dict[str, Any], field: str, label: str) -> str:
+    supplied = _require_digest(document.get(field), label)
+    payload = dict(document)
+    payload.pop(field, None)
+    if _sha256(payload) != supplied:
+        raise EvidenceRegistryError(f"{label} does not match document content.")
+    return supplied
+
+
+def create_design_evidence_record(*, component: dict[str, Any],
+                                 generation_manifest: dict[str, Any],
+                                 acceptance_plan: dict[str, Any],
+                                 validated_design: dict[str, Any]) -> dict[str, Any]:
+    """Build a record linking a component, generated plan, and validated design."""
+    if not isinstance(component, dict):
+        raise EvidenceRegistryError("Component identity is required.")
+    component_id = component.get("component_id")
+    component_version = component.get("version")
+    if not isinstance(component_id, str) or not component_id.strip():
+        raise EvidenceRegistryError("Component ID is invalid.")
+    if not isinstance(component_version, str) or not component_version.strip():
+        raise EvidenceRegistryError("Component version is invalid.")
+    source_digest = _require_digest(component.get("source_sha256"), "Component source digest")
+
+    if not isinstance(generation_manifest, dict) or generation_manifest.get("manifest") != "alpha-component-generation-provenance":
+        raise EvidenceRegistryError("A valid generation provenance manifest is required.")
+    manifest_digest = _verify_self_digest(generation_manifest, "manifest_sha256", "Generation manifest digest")
+    if generation_manifest.get("component_id") != component_id:
+        raise EvidenceRegistryError("Generation manifest belongs to another component.")
+    if not isinstance(generation_manifest.get("validation"), dict):
+        raise EvidenceRegistryError("Generation manifest validation section is missing.")
+    if generation_manifest["validation"].get("build_execution_permitted") is not False:
+        raise EvidenceRegistryError("Generation manifest execution boundary is invalid.")
+
+    if not isinstance(acceptance_plan, dict) or acceptance_plan.get("artifact") != "alpha-acceptance-test-design-plan":
+        raise EvidenceRegistryError("A valid acceptance test plan is required.")
+    plan_digest = _verify_self_digest(acceptance_plan, "plan_sha256", "Acceptance plan digest")
+    if acceptance_plan.get("component_id") != component_id:
+        raise EvidenceRegistryError("Acceptance plan belongs to another component.")
+    if acceptance_plan.get("source_request_sha256") != generation_manifest.get("source_request_sha256"):
+        raise EvidenceRegistryError("Acceptance plan and generation manifest have different request provenance.")
+
+    if not isinstance(validated_design, dict) or validated_design.get("artifact") != "alpha-validated-test-design":
+        raise EvidenceRegistryError("A validated declarative test design is required.")
+    design_digest = _verify_self_digest(validated_design, "design_sha256", "Validated design digest")
+    if validated_design.get("source_plan_sha256") != plan_digest:
+        raise EvidenceRegistryError("Validated design is not bound to the acceptance plan.")
+    validation = validated_design.get("validation")
+    if not isinstance(validation, dict) or validation.get("tests_executed") is not False or validation.get("coverage_claimed") is not False:
+        raise EvidenceRegistryError("Validated design contains an invalid execution or coverage claim.")
+
+    plan_cases = acceptance_plan.get("cases")
+    design_cases = validated_design.get("cases")
+    if not isinstance(plan_cases, list) or not isinstance(design_cases, list) or not plan_cases or len(plan_cases) != len(design_cases):
+        raise EvidenceRegistryError("Acceptance plan and validated design case counts differ.")
+    plan_ids = [case.get("test_case_id") for case in plan_cases if isinstance(case, dict)]
+    design_ids = [case.get("test_case_id") for case in design_cases if isinstance(case, dict)]
+    if len(plan_ids) != len(plan_cases) or plan_ids != design_ids:
+        raise EvidenceRegistryError("Validated design case identities do not match the plan.")
+    criterion_ids = [case.get("criterion_id") for case in design_cases]
+    if any(not isinstance(value, str) or not value for value in criterion_ids):
+        raise EvidenceRegistryError("Criterion identity is invalid.")
+    assertion_count = sum(len(case.get("assertions", [])) for case in design_cases)
+
+    payload = {
+        "evidence_type": "validated_test_design",
+        "component_id": component_id,
+        "component_version": component_version,
+        "component_source_sha256": source_digest,
+        "generation_manifest_sha256": manifest_digest,
+        "acceptance_plan_sha256": plan_digest,
+        "validated_design_sha256": design_digest,
+        "case_ids": plan_ids,
+        "criterion_ids": criterion_ids,
+        "assertion_count": assertion_count,
+        "design_status": "validated_declarative_design",
+        "execution_status": "not_executed",
+        "test_execution_performed": False,
+        "runtime_behavior_verified": False,
+        "coverage_established": False,
+        "approval_status": "not_approved",
+    }
+    evidence_id = _sha256(payload)
+    return {"evidence_id": evidence_id, **payload}
+
+
+def _load(path: Path) -> dict[str, Any]:
+    if path.is_symlink():
+        raise EvidenceRegistryError("Evidence registry must not be a symbolic link.")
+    if not path.exists():
+        return {"schema_version": 1, "records": []}
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_REGISTRY_BYTES:
+        raise EvidenceRegistryError("Evidence registry is not a regular file or exceeds its size limit.")
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise EvidenceRegistryError("Evidence registry is not valid UTF-8 JSON.") from exc
+    if not isinstance(document, dict) or set(document) != {"schema_version", "records"}:
+        raise EvidenceRegistryError("Evidence registry structure is invalid.")
+    if type(document["schema_version"]) is not int or document["schema_version"] != 1:
+        raise EvidenceRegistryError("Unsupported evidence registry schema.")
+    if not isinstance(document["records"], list) or len(document["records"]) > MAX_RECORDS:
+        raise EvidenceRegistryError("Evidence registry record list is invalid.")
+    seen = set()
+    for record in document["records"]:
+        if not isinstance(record, dict) or set(record) != _RECORD_KEYS:
+            raise EvidenceRegistryError("Evidence registry contains an invalid record.")
+        if record["evidence_id"] in seen or record["evidence_id"] != _sha256({k: v for k, v in record.items() if k != "evidence_id"}):
+            raise EvidenceRegistryError("Evidence registry contains a duplicate or invalid evidence ID.")
+        seen.add(record["evidence_id"])
+        if record["evidence_type"] != "validated_test_design" or record["execution_status"] != "not_executed":
+            raise EvidenceRegistryError("Unsupported evidence type or execution state.")
+        if any(record[field] is not False for field in ("test_execution_performed", "runtime_behavior_verified", "coverage_established")):
+            raise EvidenceRegistryError("Design-only evidence cannot claim execution or coverage.")
+        if record["approval_status"] != "not_approved":
+            raise EvidenceRegistryError("Design-only evidence cannot claim approval.")
+    return document
+
+
+def register_design_evidence(registry_path: str | Path, record: dict[str, Any]) -> dict[str, Any]:
+    """Atomically append one immutable design-evidence record."""
+    if not isinstance(record, dict) or set(record) != _RECORD_KEYS:
+        raise EvidenceRegistryError("Evidence record fields are incomplete or unknown.")
+    if record.get("evidence_type") != "validated_test_design":
+        raise EvidenceRegistryError("Only validated design evidence can be registered at this stage.")
+    expected_id = _sha256({key: value for key, value in record.items() if key != "evidence_id"})
+    if record.get("evidence_id") != expected_id:
+        raise EvidenceRegistryError("Evidence ID does not match record content.")
+    for field in ("component_source_sha256", "generation_manifest_sha256", "acceptance_plan_sha256", "validated_design_sha256"):
+        _require_digest(record.get(field), field)
+    if record.get("execution_status") != "not_executed" or record.get("test_execution_performed") is not False:
+        raise EvidenceRegistryError("Execution evidence cannot be registered through the design-only API.")
+    if record.get("runtime_behavior_verified") is not False or record.get("coverage_established") is not False or record.get("approval_status") != "not_approved":
+        raise EvidenceRegistryError("Design-only record cannot claim runtime verification, coverage, or approval.")
+
+    path = Path(registry_path).expanduser()
+    if not path.is_absolute():
+        raise EvidenceRegistryError("Evidence registry path must be absolute.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.parent.is_symlink() or path.is_symlink():
+        raise EvidenceRegistryError("Evidence registry path must not traverse a symbolic link.")
+    lock_path = path.with_name(path.name + ".lock")
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        os.fchmod(lock_fd, 0o600)
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        document = _load(path)
+        for existing in document["records"]:
+            if existing["evidence_id"] == record["evidence_id"]:
+                if existing == record:
+                    return existing
+                raise EvidenceRegistryError("Evidence ID collision with different content.")
+        if len(document["records"]) >= MAX_RECORDS:
+            raise EvidenceRegistryError("Evidence registry record limit reached.")
+        document["records"].append(record)
+        document["records"].sort(key=lambda item: item["evidence_id"])
+        fd, temporary = tempfile.mkstemp(prefix=".alpha-evidence-", dir=str(path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                json.dump(document, stream, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+            directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        finally:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
+        return record
+    finally:
+        os.close(lock_fd)
+
+
+def list_design_evidence(registry_path: str | Path) -> list[dict[str, Any]]:
+    """Return validated design metadata; no execution state is inferred."""
+    return list(_load(Path(registry_path).expanduser())["records"])
