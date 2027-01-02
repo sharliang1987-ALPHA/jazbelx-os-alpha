@@ -134,7 +134,7 @@ Tests: `PYTHONPATH=alpha-layer/build-engine python3 -m unittest alpha-layer/buil
 
 The BUILD ENGINE now has a one-shot supervisor adapter in
 `alpha_build_engine.runtime_supervisor`. It:
-- Requires an absolute regular ELF executable, rejects symlinks and group/world-writable files, and verifies the exact SHA-256 supplied by trusted configuration.
+- Requires an absolute regular ELF executable, rejects symlinks, requires the configured owner UID and read-only mode, and verifies the exact SHA-256 supplied by trusted configuration. It executes through the same already-verified open file descriptor to close the path-replacement window.
 - Starts only the fixed `serve-stdio` operation; it does not accept caller-selected commands, arguments, profiles, environment variables, or working directories.
 - Uses a minimal environment, closed inherited descriptors, a fresh process group, bounded framed output, a monotonic deadline, and kill/reap cleanup on failure.
 - Validates the protocol version, request correlation, response schema, aggregate state, and frame boundaries before returning diagnostic preflight evidence.
