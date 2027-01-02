@@ -13,6 +13,7 @@ pub mod profile_registry;
 pub mod admission;
 pub mod artifact_verifier;
 pub mod signature;
+pub mod hardware_discovery;
 mod runtime_trust;
 pub mod component;
 pub mod probe_protocol;
