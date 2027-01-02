@@ -78,7 +78,11 @@ jobs:
         run: python ci/test-alpha-neural-autograd.py
       - name: Run differentiable language-model loss tests
         run: python ci/test-alpha-neural-loss.py
-      - name: Run differentiable linear layer tests\n        run: python ci/test-alpha-neural-linear.py\n      - name: Run differentiable layer normalization tests\n        run: python ci/test-alpha-neural-layer-norm.py\n      - name: Run differentiable GELU activation tests
+      - name: Run differentiable linear layer tests
+        run: python ci/test-alpha-neural-linear.py
+      - name: Run differentiable layer normalization tests
+        run: python ci/test-alpha-neural-layer-norm.py
+      - name: Run differentiable GELU activation tests
         run: python ci/test-alpha-neural-gelu.py
       - name: Run CPU optimizer tests
         run: python ci/test-alpha-neural-optim.py
