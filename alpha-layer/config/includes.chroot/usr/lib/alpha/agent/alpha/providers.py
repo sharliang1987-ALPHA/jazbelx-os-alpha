@@ -1,4 +1,8 @@
-"""Explicit local/cloud provider selection; never silently uploads prompts."""
+"""Local-only inference adapter for the ALPHA neural runtime.
+
+ALPHA never forwards prompts, memory, or tool context to cloud providers.
+The configured endpoint must be a local loopback inference service.
+"""
 import httpx
 from .config import Settings
 
@@ -8,35 +12,27 @@ class ProviderError(RuntimeError):
 
 
 async def complete(settings: Settings, messages: list[dict[str, str]]) -> tuple[str, str]:
-    if settings.provider == "local":
-        base_url = settings.local_base_url.rstrip("/")
-        model = settings.local_model
-        headers: dict[str, str] = {}
-        provider_name = "local"
-    elif settings.provider == "cloud":
-        if not settings.cloud_enabled:
-            raise ProviderError("Cloud provider is disabled.")
-        base_url = settings.cloud_base_url.rstrip("/")
-        model = settings.cloud_model
-        headers = {"Authorization": f"Bearer {settings.cloud_api_key}"}
-        provider_name = "cloud"
-    else:
-        raise ProviderError("Unsupported provider.")
+    if settings.provider != "local":
+        raise ProviderError("ALPHA supports local inference only; external providers are disabled.")
+
+    base_url = settings.local_base_url.rstrip("/")
+    model = settings.local_model
+    if not model:
+        raise ProviderError("A local model must be configured.")
 
     try:
         async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
             response = await client.post(
                 f"{base_url}/chat/completions",
-                headers=headers,
                 json={"model": model, "messages": messages, "temperature": 0.2},
             )
             response.raise_for_status()
             payload = response.json()
             answer = payload["choices"][0]["message"]["content"]
             if not isinstance(answer, str) or not answer.strip():
-                raise ProviderError("The model returned an empty response.")
-            return answer.strip(), provider_name
+                raise ProviderError("The local model returned an empty response.")
+            return answer.strip(), "local"
     except ProviderError:
         raise
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
-        raise ProviderError(f"{provider_name} model is unavailable or returned an invalid response.") from exc
+        raise ProviderError("The local inference engine is unavailable or returned an invalid response.") from exc
