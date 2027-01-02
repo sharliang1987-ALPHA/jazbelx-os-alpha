@@ -59,7 +59,10 @@ tint = tint_path.read_text(encoding="utf-8")
 assert "launcher_item_app = /usr/share/applications/alpha-menu.desktop" in tint, "Tint2 menu launcher is missing"
 launcher = launcher_path.read_text(encoding="utf-8")
 assert "Exec=rofi -show drun" in launcher, "ALPHA menu launcher does not execute Rofi"
-print("[PASS] Openbox root menu, right-click, Super+Space and Tint2 menu launcher are configured")
+assert "Icon=/usr/share/pixmaps/alpha-menu.svg" in launcher, "ALPHA menu launcher icon path is missing"
+icon_path = overlay / "usr/share/pixmaps/alpha-menu.svg"
+assert icon_path.is_file() and "<svg" in icon_path.read_text(encoding="utf-8"), "ALPHA menu SVG icon is missing or invalid"
+print("[PASS] Openbox root menu, right-click, Super+Space, Tint2 launcher and ALPHA icon are configured")
 PY
 # This is the integration boundary that previously was not exercised:
 # Openbox itself must discover and execute the installed autostart file.
