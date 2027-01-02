@@ -123,6 +123,70 @@ def create_unverified_execution_claim(receipt: dict[str, Any]) -> dict[str, Any]
     return payload
 
 
+def _verify_document_digest(document: Any, field: str, label: str) -> str:
+    if not isinstance(document, dict):
+        raise ExecutionEvidenceError(f"{label} must be an object.")
+    supplied = _require_digest(document.get(field), label)
+    payload = dict(document)
+    payload.pop(field, None)
+    if _digest(payload) != supplied:
+        raise ExecutionEvidenceError(f"{label} does not match document content.")
+    return supplied
+
+
+def validate_execution_claim_bindings(
+    receipt: dict[str, Any],
+    *,
+    execution_request: dict[str, Any],
+    generation_manifest: dict[str, Any],
+    acceptance_plan: dict[str, Any],
+    validated_design: dict[str, Any],
+) -> dict[str, Any]:
+    """Bind a claim to exact request/design artifacts without authenticating execution."""
+    claim = create_unverified_execution_claim(receipt)
+    request_digest = _verify_document_digest(execution_request, "request_sha256", "Execution request digest")
+    manifest_digest = _verify_document_digest(generation_manifest, "manifest_sha256", "Generation manifest digest")
+    plan_digest = _verify_document_digest(acceptance_plan, "plan_sha256", "Acceptance plan digest")
+    design_digest = _verify_document_digest(validated_design, "design_sha256", "Validated design digest")
+
+    component = execution_request.get("component")
+    if not isinstance(component, dict):
+        raise ExecutionEvidenceError("Execution request component binding is missing.")
+    expected = {
+        "execution_request_sha256": request_digest,
+        "component_id": component.get("component_id"),
+        "component_version": component.get("version"),
+        "component_source_sha256": component.get("source_sha256"),
+        "generation_manifest_sha256": manifest_digest,
+        "acceptance_plan_sha256": plan_digest,
+        "validated_design_sha256": design_digest,
+    }
+    for field, value in expected.items():
+        if claim.get(field) != value:
+            raise ExecutionEvidenceError(f"Execution claim does not match bound {field}.")
+
+    if generation_manifest.get("component_id") != component.get("component_id"):
+        raise ExecutionEvidenceError("Generation manifest belongs to another component.")
+    if acceptance_plan.get("component_id") != component.get("component_id"):
+        raise ExecutionEvidenceError("Acceptance plan belongs to another component.")
+    if acceptance_plan.get("source_request_sha256") != generation_manifest.get("source_request_sha256"):
+        raise ExecutionEvidenceError("Acceptance plan and generation manifest request provenance differ.")
+    if validated_design.get("source_plan_sha256") != plan_digest:
+        raise ExecutionEvidenceError("Validated design is not bound to the acceptance plan.")
+
+    request_case_ids = execution_request.get("test_case_ids")
+    design_cases = validated_design.get("cases")
+    if not isinstance(request_case_ids, list) or not isinstance(design_cases, list):
+        raise ExecutionEvidenceError("Execution request or validated design case list is invalid.")
+    design_case_ids = [case.get("test_case_id") for case in design_cases if isinstance(case, dict)]
+    claim_case_ids = [case["test_case_id"] for case in claim["case_results"]]
+    if len(design_case_ids) != len(design_cases) or request_case_ids != design_case_ids:
+        raise ExecutionEvidenceError("Execution request cases do not match the validated design.")
+    if claim_case_ids != request_case_ids:
+        raise ExecutionEvidenceError("Execution claim results do not match the requested test cases.")
+    return claim
+
+
 def _load(path: Path) -> dict[str, Any]:
     if path.is_symlink():
         raise ExecutionEvidenceError("Execution evidence registry must not be a symbolic link.")
