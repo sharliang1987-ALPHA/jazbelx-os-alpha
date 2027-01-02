@@ -61,8 +61,8 @@ def _artifact_record(component_root: Path, *, generator_id: str,
         relative = resolved.relative_to(component_root)
     except (OSError, ValueError) as exc:
         raise GenerationManifestError("Generated artifact must resolve inside the component root.") from exc
-    if not relative.parts or relative.parts[0] != "src":
-        raise GenerationManifestError("Generated source artifacts must be under src/.")
+    if not relative.parts or relative.parts[0] not in {"src", "tests"}:
+        raise GenerationManifestError("Generated artifacts must be under src/ or tests/.")
     digest, size = _sha256_file(resolved)
     if reported_sha256 is not None and reported_sha256 != digest:
         raise GenerationManifestError("Generator-reported digest does not match the generated file.")
