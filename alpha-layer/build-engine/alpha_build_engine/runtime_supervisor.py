@@ -56,7 +56,7 @@ def _open_verified_runtime(binary: RuntimeBinary) -> tuple[int, Path]:
             raise RuntimeSupervisorError("runtime must not be group- or world-writable")
         if metadata.st_mode & 0o111 == 0:
             raise RuntimeSupervisorError("runtime executable bit is missing")
-        if os.read(fd, 4) != b"\\x7fELF":
+        if os.read(fd, 4) != b"\x7fELF":
             raise RuntimeSupervisorError("runtime must be an ELF executable")
         os.lseek(fd, 0, os.SEEK_SET)
         digest = hashlib.sha256()
