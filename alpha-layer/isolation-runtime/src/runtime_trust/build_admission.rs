@@ -375,6 +375,26 @@ mod tests {
         assert_eq!(ledger_calls.load(Ordering::SeqCst), 1);
     }
 
+
+    #[test]
+    fn parser_rejects_unknown_nested_fields_and_enabled_network() {
+        let mut value: Value = serde_json::from_slice(
+            admission().signed_message.strip_prefix(BUILD_ADMISSION_DOMAIN).unwrap(),
+        ).unwrap();
+        value["runtime"]["unreviewed"] = Value::Bool(true);
+        let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
+        message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
+        assert!(BuildExecutionAdmission::from_signed_message(message, [9u8; 64]).is_err());
+
+        let mut value: Value = serde_json::from_slice(
+            admission().signed_message.strip_prefix(BUILD_ADMISSION_DOMAIN).unwrap(),
+        ).unwrap();
+        value["network"]["enabled"] = Value::Bool(true);
+        let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
+        message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
+        assert!(BuildExecutionAdmission::from_signed_message(message, [9u8; 64]).is_err());
+    }
+
     #[test]
     fn parser_rejects_duplicate_and_noncanonical_json() {
         let mut duplicate = BUILD_ADMISSION_DOMAIN.to_vec();
