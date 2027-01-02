@@ -349,3 +349,26 @@ def layer_norm(tensor: GradTensor, weight: GradTensor | None = None,
 
     output._backward = backward
     return output
+
+def gelu(tensor: GradTensor) -> GradTensor:
+    """Differentiable tanh-approximate GELU used by the ALPHA CPU reference."""
+    coefficient = math.sqrt(2.0 / math.pi)
+    cubic = 0.044715
+    values: list[float] = []
+    derivatives: list[float] = []
+    for value in tensor.data:
+        inner = coefficient * (value + cubic * value ** 3)
+        tangent = math.tanh(inner)
+        values.append(0.5 * value * (1.0 + tangent))
+        derivatives.append(
+            0.5 * (1.0 + tangent)
+            + 0.5 * value * (1.0 - tangent * tangent)
+            * coefficient * (1.0 + 3.0 * cubic * value * value)
+        )
+    output = GradTensor(tensor.shape, tuple(values), tensor.requires_grad)
+    output._parents = (tensor,)
+    output._backward = lambda gradient: (
+        tuple(upstream * derivative
+              for upstream, derivative in zip(gradient, derivatives)),
+    )
+    return output
