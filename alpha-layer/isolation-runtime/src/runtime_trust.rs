@@ -760,5 +760,23 @@ mod tests {
     }
 }
 
+impl<B: StorageBackend, A: MonotonicTrustAnchor> OwnerApprovalNonceLedger
+    for RuntimeTrustAuthority<B, A>
+{
+    fn consume_once(
+        &mut self,
+        owner_key_id: &str,
+        nonce: &[u8; OWNER_NONCE_BYTES],
+    ) -> Result<(), OwnerApprovalError> {
+        match self.store.consume_owner_nonce(owner_key_id, nonce) {
+            Ok(()) => Ok(()),
+            Err(PersistentTrustStoreError::Trust(crate::signature::TrustStoreError::DuplicateKey)) => {
+                Err(OwnerApprovalError::Replay)
+            }
+            Err(_) => Err(OwnerApprovalError::ProviderUnavailable),
+        }
+    }
+}
+
 mod build_admission;
 pub(crate) use build_admission::{BuildExecutionAdmission, VerifiedBuildExecutionAdmissionVerifier};
