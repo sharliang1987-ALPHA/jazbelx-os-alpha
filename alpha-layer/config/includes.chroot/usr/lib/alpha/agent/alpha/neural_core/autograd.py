@@ -538,3 +538,40 @@ def scaled_dot_product_attention(
 
     output._backward = backward
     return output
+
+
+def decoder_block(
+    tensor: GradTensor, *, heads: int,
+    q_weight: GradTensor, k_weight: GradTensor, v_weight: GradTensor,
+    o_weight: GradTensor, ff1_weight: GradTensor, ff2_weight: GradTensor,
+    q_bias: GradTensor | None = None, k_bias: GradTensor | None = None,
+    v_bias: GradTensor | None = None, o_bias: GradTensor | None = None,
+    ff1_bias: GradTensor | None = None, ff2_bias: GradTensor | None = None,
+    norm1_weight: GradTensor | None = None, norm1_bias: GradTensor | None = None,
+    norm2_weight: GradTensor | None = None, norm2_bias: GradTensor | None = None,
+) -> GradTensor:
+    """Trainable pre-norm causal decoder block on [batch, sequence, width].
+
+    All projection, normalization, attention and feed-forward parameters are
+    ordinary GradTensors, so gradients flow through the complete block.
+    """
+    if len(tensor.shape) != 3:
+        raise AutogradError("decoder block input must be [batch, sequence, width]")
+    width = tensor.shape[-1]
+    if type(heads) is not int or heads <= 0 or width % heads:
+        raise AutogradError("heads must be positive and divide embedding width")
+
+    normalized = layer_norm(tensor, norm1_weight, norm1_bias)
+    query = split_heads(linear(normalized, q_weight, q_bias), heads)
+    key = split_heads(linear(normalized, k_weight, k_bias), heads)
+    value = split_heads(linear(normalized, v_weight, v_bias), heads)
+    attended = combine_heads(
+        scaled_dot_product_attention(query, key, value, causal=True)
+    )
+    attention_output = linear(attended, o_weight, o_bias)
+    residual = add(tensor, attention_output)
+
+    normalized = layer_norm(residual, norm2_weight, norm2_bias)
+    feed_forward = gelu(linear(normalized, ff1_weight, ff1_bias))
+    feed_forward = linear(feed_forward, ff2_weight, ff2_bias)
+    return add(residual, feed_forward)
