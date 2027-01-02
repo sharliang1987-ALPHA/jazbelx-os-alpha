@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "alpha-layer/config/includes.chroot/usr/lib/alpha/agent"))
 
 from alpha.neural_core.tensor import Tensor, TensorError
-from alpha.neural_core.transformer import decoder_block, sinusoidal_positions, token_embedding
+from alpha.neural_core.transformer import decoder_block, decoder_language_model, sinusoidal_positions, token_embedding
 
 
 class TransformerTests(unittest.TestCase):
@@ -50,6 +50,22 @@ class TransformerTests(unittest.TestCase):
             ff1_weight=Tensor.zeros((hidden, width)),
             ff2_weight=Tensor.zeros((width, hidden)),
         )
+
+    def test_inference_language_model_logits_shape(self):
+        embedding = Tensor.from_values((4, 2), [0.1, 0.2, 0.3, 0.4,
+                                                0.5, 0.6, 0.7, 0.8])
+        output = Tensor.from_values((3, 2), [0.2, 0.1, 0.0, 0.3, 0.4, 0.5])
+        logits = decoder_language_model(((1, 2),), embedding, (), output)
+        self.assertEqual(logits.shape, (1, 2, 3))
+        self.assertTrue(all(math.isfinite(value) for value in logits.data))
+
+    def test_inference_language_model_supports_batch(self):
+        embedding = Tensor.from_values((4, 2), [0.1, 0.2, 0.3, 0.4,
+                                                0.5, 0.6, 0.7, 0.8])
+        output = Tensor.from_values((3, 2), [0.2, 0.1, 0.0, 0.3, 0.4, 0.5])
+        logits = decoder_language_model(((1, 2), (2, 3)), embedding, (), output)
+        self.assertEqual(logits.shape, (2, 2, 3))
+        self.assertNotEqual(logits.data[:6], logits.data[6:])
 
     def test_decoder_block_preserves_shape_and_residual(self):
         source = Tensor.from_values((1, 2, 4), [1, 2, 3, 4, 4, 3, 2, 1])
