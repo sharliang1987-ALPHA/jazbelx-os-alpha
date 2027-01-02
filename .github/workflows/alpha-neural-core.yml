@@ -133,3 +133,5 @@ jobs:
         run: python ci/test-alpha-neural-trainable.py
       - name: Run managed training session tests
         run: python ci/test-alpha-neural-session.py
+      - name: Run verified model registry tests
+        run: python ci/test-alpha-neural-registry.py
