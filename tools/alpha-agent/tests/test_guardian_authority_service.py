@@ -16,6 +16,10 @@ from guardian_authority_lifecycle import GuardianLifecycleState
 from guardian_logind_session_resolver import GuardianLogindSession
 from guardian_snapshot_ipc_server import GuardianSnapshotUnixIPCServer
 from guardian_voice_snapshot_provider import GuardianVoiceSnapshotStore
+from guardian_lifecycle_snapshot_adapter import GuardianOSPermissionEvidence
+from pipewire_capability_probe import (
+    PipeWireCapabilityProbe, PipeWireCapabilityState, PipeWireDeviceState,
+)
 
 
 class FakeResolver:
@@ -133,6 +137,57 @@ class GuardianAuthorityServiceTests(unittest.TestCase):
             service.close()
             snapshot_server.close()
             snapshot_thread.join(timeout=1)
+
+    def test_injected_trusted_platform_evidence_is_used_without_changing_fail_closed_defaults(self):
+        class AvailableProbe(PipeWireCapabilityProbe):
+            def inspect(self):
+                device = PipeWireDeviceState(True, 1)
+                return PipeWireCapabilityState(device, device)
+
+        snapshot_path = os.path.join(self.temp.name, "voice-snapshot-injected.sock")
+        sequence_path = os.path.join(self.temp.name, "snapshot-sequence-injected.json")
+        store = GuardianVoiceSnapshotStore(
+            expected_uid=os.getuid(),
+            clock_ms=lambda: time.monotonic_ns() // 1_000_000,
+            max_age_ms=1000,
+        )
+        snapshot_server = GuardianSnapshotUnixIPCServer(
+            snapshot_path, store, expected_uid=os.getuid()
+        )
+        snapshot_thread = threading.Thread(
+            target=snapshot_server.serve_forever, daemon=True
+        )
+        snapshot_thread.start()
+        service = self.make_service(
+            snapshot_socket_path=snapshot_path,
+            snapshot_sequence_state_path=sequence_path,
+            permission_provider=lambda _lifecycle: GuardianOSPermissionEvidence(
+                True, True, True
+            ),
+            device_probe=AvailableProbe(),
+        )
+        try:
+            service.start()
+            self.assertTrue(self.request("bind")["ok"])
+            self.assertTrue(self.request(
+                "grant_consent", ["microphone", "speaker", "renderer"]
+            )["ok"])
+            snapshot = store()
+            self.assertTrue(snapshot.microphone_permission)
+            self.assertTrue(snapshot.microphone_available)
+            self.assertTrue(snapshot.speaker_permission)
+            self.assertTrue(snapshot.speaker_available)
+            self.assertTrue(snapshot.renderer_permission)
+        finally:
+            service.close()
+            snapshot_server.close()
+            snapshot_thread.join(timeout=1)
+
+    def test_invalid_platform_adapter_is_rejected_before_start(self):
+        with self.assertRaises(TypeError):
+            self.make_service(permission_provider=object())
+        with self.assertRaises(TypeError):
+            self.make_service(device_probe=object())
 
     def test_existing_socket_path_fails_closed_and_lifecycle_is_failed(self):
         with open(self.socket_path, "w", encoding="utf-8") as stream:
