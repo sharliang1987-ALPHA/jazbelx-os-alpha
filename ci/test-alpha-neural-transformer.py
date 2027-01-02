@@ -1,4 +1,5 @@
 """Tests for ALPHA decoder-only Transformer reference building blocks."""
+import math
 from pathlib import Path
 import sys
 import unittest
