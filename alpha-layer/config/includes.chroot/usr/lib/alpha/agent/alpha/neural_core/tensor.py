@@ -85,6 +85,69 @@ def matmul(left: Tensor, right: Tensor) -> Tensor:
     return Tensor((rows, columns), tuple(output))
 
 
+def linear(tensor: Tensor, weight: Tensor, bias: Tensor | None = None) -> Tensor:
+    """Apply y = x @ weight.T + bias to every final-dimension feature row."""
+    if weight.ndim != 2 or tensor.ndim < 1:
+        raise TensorError("linear requires input rank >= 1 and rank-2 weight")
+    output_width, input_width = weight.shape
+    if tensor.shape[-1] != input_width:
+        raise TensorError("linear input and weight dimensions do not match")
+    if bias is not None and bias.shape != (output_width,):
+        raise TensorError("linear bias must match output width")
+    rows = tensor.size // input_width
+    output = []
+    for row in range(rows):
+        for out_index in range(output_width):
+            total = 0.0 if bias is None else bias.data[out_index]
+            for in_index in range(input_width):
+                total += (tensor.data[row * input_width + in_index] *
+                          weight.data[out_index * input_width + in_index])
+            output.append(total)
+    return Tensor(tensor.shape[:-1] + (output_width,), tuple(output))
+
+
+def layer_norm(
+    tensor: Tensor,
+    weight: Tensor | None = None,
+    bias: Tensor | None = None,
+    eps: float = 1e-5,
+) -> Tensor:
+    """Normalize each final-dimension row using population variance."""
+    eps = float(eps)
+    if not math.isfinite(eps) or eps <= 0.0:
+        raise TensorError("layer_norm eps must be finite and positive")
+    width = tensor.shape[-1]
+    if weight is not None and weight.shape != (width,):
+        raise TensorError("layer_norm weight must match final dimension")
+    if bias is not None and bias.shape != (width,):
+        raise TensorError("layer_norm bias must match final dimension")
+    output = []
+    for start in range(0, tensor.size, width):
+        values = tensor.data[start:start + width]
+        mean = sum(values) / width
+        variance = sum((value - mean) ** 2 for value in values) / width
+        inverse_std = 1.0 / math.sqrt(variance + eps)
+        for index, value in enumerate(values):
+            normalized = (value - mean) * inverse_std
+            if weight is not None:
+                normalized *= weight.data[index]
+            if bias is not None:
+                normalized += bias.data[index]
+            output.append(normalized)
+    return Tensor(tensor.shape, tuple(output))
+
+
+def gelu(tensor: Tensor) -> Tensor:
+    """GELU using the standard tanh approximation."""
+    coefficient = math.sqrt(2.0 / math.pi)
+    return Tensor(tensor.shape, tuple(
+        0.5 * value * (1.0 + math.tanh(
+            coefficient * (value + 0.044715 * value ** 3)
+        ))
+        for value in tensor.data
+    ))
+
+
 def transpose(tensor: Tensor) -> Tensor:
     if tensor.ndim != 2:
         raise TensorError("transpose currently supports rank-2 tensors only")
