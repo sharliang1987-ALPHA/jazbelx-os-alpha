@@ -128,7 +128,7 @@ class AlphaVoiceInputServiceHost:
             if (not isinstance(snapshot, GuardianVoiceSnapshot)
                     or snapshot.generation != self._generation
                     or not snapshot.user_consent):
-                self._authority.revoke_consent()
+                self._authority.revoke_consent(["microphone"])
                 raise AlphaVoiceInputHostError("Guardian did not confirm current microphone consent")
             self._consent = True
             return result
@@ -172,7 +172,7 @@ class AlphaVoiceInputServiceHost:
             result = self._authority.revalidate()
             if result.session_id != self._session_id or result.generation != self._generation:
                 self._consent = False
-                self._authority.revoke_consent()
+                self._authority.revoke_consent(["microphone"])
                 raise AlphaVoiceInputHostError("Guardian session changed; bind and consent again")
             snapshot = self._snapshot_provider()
             self._gate.authorize(VoiceAction.LISTEN, snapshot)
@@ -231,7 +231,7 @@ class AlphaVoiceInputServiceHost:
                     thread.join(timeout=2.0)
                 self._terminate_handle(worker)
                 try:
-                    self._authority.revoke_consent()
+                    self._authority.revoke_consent(["microphone"])
                 except Exception:
                     pass
                 raise AlphaVoiceInputHostError("could not start the Guardian-gated ASR session") from exc
@@ -261,7 +261,7 @@ class AlphaVoiceInputServiceHost:
                 except Exception:
                     pass
             try:
-                self._authority.revoke_consent()
+                self._authority.revoke_consent(["microphone"])
             except Exception:
                 pass
             self._terminate_worker()
