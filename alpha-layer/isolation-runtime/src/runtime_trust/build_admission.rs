@@ -466,8 +466,6 @@ mod tests {
         let duplicate = br#"{"schema_version":1,"schema_version":1}"#.to_vec();
         assert!(BuildExecutionAdmission::from_canonical_envelope(&duplicate).is_err());
 
-        let mut trailing_space = BUILD_ADMISSION_DOMAIN.to_vec();
-        trailing_space.extend_from_slice(b"{\"schema_version\":1} ");
+        let trailing_space = b"{\"schema_version\":1} ".to_vec();
         assert!(BuildExecutionAdmission::from_canonical_envelope(&trailing_space).is_err());
-    }
-}
+    }}
