@@ -30,8 +30,9 @@ class CapabilityCatalogTests(unittest.TestCase):
 
     def test_rejects_unknown_dependency(self):
         source = CATALOG.read_text(encoding="utf-8")
-        source = source.replace('requires = ["assembler.native", "linker.native"]',
-                                'requires = ["missing.capability"]', 1)
+        original = 'requires = ["assembly", "linker.native"]'
+        self.assertIn(original, source)
+        source = source.replace(original, 'requires = ["missing.capability"]', 1)
         self._assert_invalid(source)
 
     def test_rejects_duplicate_roles(self):
