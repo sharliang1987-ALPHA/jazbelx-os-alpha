@@ -759,3 +759,6 @@ mod tests {
             Err(OwnerApprovalError::InvalidSignature));
     }
 }
+
+mod build_admission;
+pub(crate) use build_admission::{BuildExecutionAdmission, VerifiedBuildExecutionAdmissionVerifier};
