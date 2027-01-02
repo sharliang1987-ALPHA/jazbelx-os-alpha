@@ -21,6 +21,9 @@ if command -v feh >/dev/null 2>&1 && [ -r /usr/share/backgrounds/alpha-os-wallpa
   feh --no-fehbg --bg-fill /usr/share/backgrounds/alpha-os-wallpaper.png >/tmp/alpha-feh.log 2>&1 &
 fi
 if command -v nm-applet >/dev/null 2>&1; then nm-applet >/tmp/alpha-nm-applet.log 2>&1 & fi
+# Pasystray uses PipeWire's PulseAudio-compatible endpoint for volume and
+# input/output device selection. It remains optional at session runtime.
+if command -v pasystray >/dev/null 2>&1; then pasystray >/tmp/alpha-pasystray.log 2>&1 & fi
 
 # Start the supervisor first. It starts and verifies PCManFM, Tint2 and
 # ALPHA ASSISTANT; do not launch those same components a second time here.
