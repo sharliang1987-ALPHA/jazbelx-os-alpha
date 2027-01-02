@@ -123,5 +123,46 @@ class AlphaVoiceConversationCoordinatorTests(unittest.TestCase):
         self.assertEqual(spoken, [])
 
 
+    def test_response_callback_uses_injected_dispatcher(self):
+        queued = []
+        queued_event = threading.Event()
+        delivered = []
+        coordinator = AlphaVoiceConversationCoordinator(
+            self.agent,
+            lambda: "local-es-model",
+            on_response=lambda answer, event: delivered.append(answer),
+            callback_dispatcher=lambda callback: (queued.append(callback), queued_event.set()),
+        )
+        try:
+            coordinator.activate("guardian-session", 3)
+            self.assertTrue(coordinator.on_transcript(transcript()))
+            self.assertTrue(queued_event.wait(1))
+            self.assertEqual(delivered, [])
+            queued.pop(0)()
+            self.assertEqual(delivered, ["Hola. Estoy aquí."])
+        finally:
+            coordinator.close()
+
+    def test_dispatched_response_is_suppressed_after_session_revocation(self):
+        queued = []
+        queued_event = threading.Event()
+        delivered = []
+        coordinator = AlphaVoiceConversationCoordinator(
+            self.agent,
+            lambda: "local-es-model",
+            on_response=lambda answer, event: delivered.append(answer),
+            callback_dispatcher=lambda callback: (queued.append(callback), queued_event.set()),
+        )
+        try:
+            coordinator.activate("guardian-session", 3)
+            self.assertTrue(coordinator.on_transcript(transcript()))
+            self.assertTrue(queued_event.wait(1))
+            coordinator.deactivate("guardian-session", 3)
+            queued.pop(0)()
+            self.assertEqual(delivered, [])
+        finally:
+            coordinator.close()
+
+
 if __name__ == "__main__":
     unittest.main()
