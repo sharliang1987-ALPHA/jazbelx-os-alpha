@@ -13,6 +13,8 @@ def token_embedding(token_ids: tuple[tuple[int, ...], ...], table: Tensor) -> Te
         raise TensorError("embedding table must be rank-2")
     if not token_ids or any(not row for row in token_ids):
         raise TensorError("token_ids must contain non-empty batch rows")
+    if any(len(row) != len(token_ids[0]) for row in token_ids):
+        raise TensorError("token_ids rows must have equal sequence length")
     vocabulary, width = table.shape
     output = []
     for row in token_ids:
