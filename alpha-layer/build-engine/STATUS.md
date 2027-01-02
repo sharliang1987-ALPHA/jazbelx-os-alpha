@@ -133,3 +133,10 @@ permanece bloqueada.
 - A mismatch fails closed with `WrongOperation`; signature verification and nonce ledger are not called.
 - A Rust regression test covers a quota mismatch and asserts both signature and nonce providers remain untouched.
 - Important: this is a verifier contract boundary, not proof that production composition currently obtains each binding from independently trusted live state. The caller wiring, production Ed25519 provider, trusted clock/root bootstrap, hardware-backed rollback resistance, and complete kernel isolation remain unvalidated. No build execution is authorized.
+
+
+### Production crypto integration clarification (2027-01-02)
+
+- A source file `alpha-layer/isolation-runtime/src/runtime_trust/crypto.rs` contains an Ed25519 implementation using `ed25519-dalek` and an RFC 8032 known-answer test, but it is not declared as a module in `runtime_trust.rs` and is not compiled by the current crate.
+- The current `Cargo.toml` does not declare `ed25519-dalek`; the source also references an installation-root public-key file under `isolation-runtime/config/owner-root/installation-root.pub`, which is not present in the repository tree.
+- Therefore this file is an unintegrated implementation draft, not a production provider and not covered by current CI. Production crypto remains unavailable until the dependency, provisioned root-key artifact, build feature/configuration, bootstrap path, and tests are integrated and validated without embedding a development key.
