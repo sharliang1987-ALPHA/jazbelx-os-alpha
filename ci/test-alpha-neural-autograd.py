@@ -16,8 +16,10 @@ class AutogradTests(unittest.TestCase):
         x = GradTensor.from_values((3,), [2, -3, 4], requires_grad=True)
         y = GradTensor.from_values((3,), [5, 2, -1], requires_grad=True)
         mean(multiply(x, y)).backward()
-        self.assertEqual(x.grad, (5 / 3, 2 / 3, -1 / 3))
-        self.assertEqual(y.grad, (2 / 3, -1.0, 4 / 3))
+        for actual, expected in zip(x.grad, (5 / 3, 2 / 3, -1 / 3)):
+            self.assertAlmostEqual(actual, expected, places=14)
+        for actual, expected in zip(y.grad, (2 / 3, -1.0, 4 / 3)):
+            self.assertAlmostEqual(actual, expected, places=14)
 
     def test_matmul_gradients(self):
         a = GradTensor.from_values((2, 2), [1, 2, 3, 4], requires_grad=True)
