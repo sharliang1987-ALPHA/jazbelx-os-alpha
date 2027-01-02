@@ -17,7 +17,7 @@ class BatchedLinearTests(unittest.TestCase):
         self.assertEqual(y.shape, (1, 2, 2))
         self.assertEqual(y.data, (4.5, 4.5, 10.5, 8.5))
         sum_all(y).backward()
-        self.assertEqual(x.grad, (1.0, 2.0, 1.0, 2.0))
+        self.assertEqual(x.grad, (1.0, 4.0, 1.0, 4.0))
         self.assertEqual(w.grad, (4.0, 6.0, 4.0, 6.0))
         self.assertEqual(b.grad, (2.0, 2.0))
 
