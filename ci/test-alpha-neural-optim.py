@@ -28,7 +28,7 @@ class OptimizerTests(unittest.TestCase):
         optimizer.step()
         parameter.grad = (2.0,)
         optimizer.step()
-        self.assertAlmostEqual(parameter.data[0], 0.55)
+        self.assertAlmostEqual(parameter.data[0], 0.5)
 
     def test_adamw_first_step_and_decoupled_decay(self):
         parameter = GradTensor.from_values((1,), [1.0], requires_grad=True)
