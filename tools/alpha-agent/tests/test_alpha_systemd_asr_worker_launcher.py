@@ -133,7 +133,7 @@ class AlphaSystemdASRLauncherTests(unittest.TestCase):
         self.popen.assert_not_called()
 
     def test_rejects_oversized_or_nul_guardian_session_id(self):
-        for session_id in ("x" * 129, "session\\x00invalid"):
+        for session_id in ("x" * 129, "session\x00invalid"):
             with self.subTest(session_id=session_id):
                 bad = list(self.argv)
                 bad[bad.index("--session-id") + 1] = session_id
