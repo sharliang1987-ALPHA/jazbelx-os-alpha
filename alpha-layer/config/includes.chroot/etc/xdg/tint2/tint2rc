@@ -24,6 +24,7 @@ launcher_padding = 5 3 5
 launcher_background_id = 0
 launcher_tooltip = 1
 startup_notifications = 1
+launcher_item_app = /usr/share/applications/alpha-menu.desktop
 launcher_item_app = /usr/share/applications/alpha-assistant.desktop
 launcher_item_app = /usr/share/applications/alpha-system-manager.desktop
 
