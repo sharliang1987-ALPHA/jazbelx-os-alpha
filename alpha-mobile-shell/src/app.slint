@@ -1,0 +1,63 @@
+import { Button, VerticalBox, HorizontalBox, Text, Rectangle } from "std-widgets.slint";
+
+export component AppWindow inherits Window {
+    in-out property <string> status_text: "Esperando...";
+    callback button_pressed();
+    callback sync_pressed();
+
+    preferred-width: 100%;
+    preferred-height: 100%;
+    background: #0a0a0a;
+
+    VerticalBox {
+        padding: 24px;
+        spacing: 24px;
+
+        Text {
+            text: "ALPHA SHELL";
+            font-size: 32px;
+            font-weight: 700;
+            color: #00ffcc;
+            horizontal-alignment: center;
+        }
+
+        Rectangle {
+            background: #141414;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #00ffcc33;
+            preferred-height: 120px;
+            VerticalBox {
+                padding: 16px;
+                Text { text: "ESTADO DEL SISTEMA"; font-size: 10px; color: #00ffcc; font-weight: 600; }
+                Text { text: root.status_text; color: #e0e0e0; font-size: 14px; wrap: word-wrap; }
+            }
+        }
+
+        HorizontalBox {
+            spacing: 12px;
+            preferred-height: 56px;
+            Button {
+                text: "⚡ DIAGNÓSTICO";
+                clicked => { root.button_pressed(); }
+                background: #00ffcc;
+                color: #000000;
+                font-weight: 700;
+            }
+            Button {
+                text: "🔄 SINCRONIZAR";
+                clicked => { root.sync_pressed(); }
+                background: #2d2d2d;
+                color: #ffffff;
+                font-weight: 600;
+            }
+        }
+        
+        Text {
+            text: "Rust + Slint • ARM64 • JAZBELX LABS";
+            font-size: 10px;
+            color: #444444;
+            horizontal-alignment: center;
+        }
+    }
+}
