@@ -17,6 +17,12 @@ fn main() {
         let _ = writer.flush();
         return;
     }
+    if args.len() == 1 && args[0] == "discover-tpm" {
+        let report = alpha_isolation_runtime::hardware_discovery::discover_tpm();
+        println!("{}", report.to_json());
+        // Discovery is inventory only; it never authorizes execution.
+        return;
+    }
     if args.len() == 1 && args[0] == "probe-userns" {
         let probe = alpha_isolation_runtime::userns_probe::probe_user_namespace();
         println!("{}", probe.to_json());
