@@ -71,6 +71,8 @@ jobs:
             ci/test-alpha-neural-language-model.py
       - name: Run autoregressive generation tests
         run: python ci/test-alpha-neural-generation.py
+      - name: Run inference checkpoint loading tests
+        run: python ci/test-alpha-neural-checkpoint.py
       - name: Run manifest integrity tests
         run: python ci/test-alpha-neural-manifest.py
       - name: Run CPU tensor reference tests
