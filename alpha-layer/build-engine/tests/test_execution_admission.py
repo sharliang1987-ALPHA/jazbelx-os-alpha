@@ -73,7 +73,7 @@ class ExecutionAdmissionTests(unittest.TestCase):
     def verify(self, value=None, provider=None, expected=None, now=1050):
         value = fixture() if value is None else value
         return verify_admission_envelope(
-            encode(value), expected_bindings=self.bindings(value) if expected is None else expected,
+            encode(value), expected_bindings=self.bindings(fixture()) if expected is None else expected,
             now_unix=now, trust_provider=provider,
         )
 
