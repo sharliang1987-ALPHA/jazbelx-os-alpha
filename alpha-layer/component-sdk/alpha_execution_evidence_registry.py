@@ -29,6 +29,22 @@ _TOP_KEYS = {
     "artifact_sha256",
 }
 _CASE_KEYS = {"test_case_id", "status", "duration_ms", "diagnostic_sha256"}
+_EXECUTION_REQUEST_KEYS = {
+    "schema_version", "artifact", "component", "acceptance_plan_sha256",
+    "validated_design_sha256", "test_case_ids", "runtime_profile_id",
+    "test_runner_id", "isolation_profile_id", "resource_limits", "policy",
+    "readiness", "request_sha256",
+}
+_REQUEST_POLICY_KEYS = {
+    "network_enabled", "host_fallback_allowed", "test_code_execution_permitted",
+    "process_spawn_permitted", "execution_authorized", "execution_performed",
+    "results_claimed", "coverage_claimed",
+}
+_REQUEST_READINESS_KEYS = {
+    "design_validated", "component_snapshot_bound", "runtime_profile_verified",
+    "test_runner_verified", "isolation_profile_verified", "guardian_admission_verified",
+    "execution_status",
+}
 _RECORD_KEYS = _TOP_KEYS | {
     "evidence_status", "execution_claimed", "runner_identity_verified",
     "runtime_attestation_verified", "isolation_attested", "guardian_admission_verified",
@@ -145,6 +161,24 @@ def validate_execution_claim_bindings(
     """Bind a claim to exact request/design artifacts without authenticating execution."""
     claim = create_unverified_execution_claim(receipt)
     request_digest = _verify_document_digest(execution_request, "request_sha256", "Execution request digest")
+    if (set(execution_request) != _EXECUTION_REQUEST_KEYS
+            or execution_request.get("schema_version") != 1
+            or execution_request.get("artifact") != "alpha-test-execution-request"):
+        raise ExecutionEvidenceError("Execution request schema or artifact identity is invalid.")
+    policy = execution_request.get("policy")
+    if (not isinstance(policy, dict) or set(policy) != _REQUEST_POLICY_KEYS
+            or any(value is not False for value in policy.values())):
+        raise ExecutionEvidenceError("Execution request must remain explicitly non-executable.")
+    readiness = execution_request.get("readiness")
+    if (not isinstance(readiness, dict) or set(readiness) != _REQUEST_READINESS_KEYS
+            or readiness.get("design_validated") is not True
+            or readiness.get("component_snapshot_bound") is not True
+            or any(readiness.get(key) is not False for key in (
+                "runtime_profile_verified", "test_runner_verified",
+                "isolation_profile_verified", "guardian_admission_verified",
+            ))
+            or readiness.get("execution_status") != "BLOCKED_PENDING_TRUSTED_RUNTIME_AND_GUARDIAN_ADMISSION"):
+        raise ExecutionEvidenceError("Execution request readiness state is invalid or overclaims trust.")
     manifest_digest = _verify_document_digest(generation_manifest, "manifest_sha256", "Generation manifest digest")
     plan_digest = _verify_document_digest(acceptance_plan, "plan_sha256", "Acceptance plan digest")
     design_digest = _verify_document_digest(validated_design, "design_sha256", "Validated design digest")
@@ -164,6 +198,16 @@ def validate_execution_claim_bindings(
     for field, value in expected.items():
         if claim.get(field) != value:
             raise ExecutionEvidenceError(f"Execution claim does not match bound {field}.")
+    if (claim["runner_id"] != execution_request.get("test_runner_id")
+            or claim["runtime_id"] != execution_request.get("runtime_profile_id")
+            or claim["isolation_profile_id"] != execution_request.get("isolation_profile_id")):
+        raise ExecutionEvidenceError("Execution claim runner/runtime profiles differ from the request.")
+    limits = execution_request.get("resource_limits")
+    if (not isinstance(limits, dict)
+            or set(limits) != {"timeout_seconds", "memory_limit_bytes", "output_limit_bytes"}
+            or type(limits.get("timeout_seconds")) is not int
+            or claim["duration_ms"] > limits["timeout_seconds"] * 1000):
+        raise ExecutionEvidenceError("Execution claim resource bounds differ from the request.")
 
     if generation_manifest.get("component_id") != component.get("component_id"):
         raise ExecutionEvidenceError("Generation manifest belongs to another component.")
