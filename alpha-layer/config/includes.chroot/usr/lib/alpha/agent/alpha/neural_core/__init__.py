@@ -5,10 +5,12 @@ from .tensor import (
     Tensor, TensorError, add, gelu, layer_norm, linear, matmul, relu, scale,
     softmax, transpose,
 )
+from .transformer import decoder_block, sinusoidal_positions, token_embedding
 
 __all__ = [
     "ModelManifestError", "validate_manifest", "verify_artifacts",
     "Tensor", "TensorError", "add", "gelu", "layer_norm", "linear",
     "matmul", "relu", "scale", "softmax", "transpose",
     "combine_heads", "scaled_dot_product_attention", "split_heads",
+    "decoder_block", "sinusoidal_positions", "token_embedding",
 ]
