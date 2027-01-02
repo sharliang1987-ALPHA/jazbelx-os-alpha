@@ -90,6 +90,15 @@ class AlphaVoiceInputServiceHostTests(unittest.TestCase):
             broker_service_factory=FakeBroker,
         )
 
+    def test_transcript_handler_can_only_be_replaced_before_binding(self):
+        handler = Mock()
+        self.host.set_transcript_handler(handler)
+        self.host._on_transcript({"type": "alpha.transcript"})
+        handler.assert_called_once()
+        self.host.bind()
+        with self.assertRaises(AlphaVoiceInputHostError):
+            self.host.set_transcript_handler(Mock())
+
     def test_bind_does_not_launch_worker_or_capture(self):
         self.host.bind()
         self.assertEqual(self.host.state, AlphaVoiceInputHostState.BOUND)
