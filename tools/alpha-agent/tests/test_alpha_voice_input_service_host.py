@@ -224,7 +224,7 @@ class AlphaVoiceInputServiceHostTests(unittest.TestCase):
         )
         self.host.grant_listen_consent()
         self.host.close()
-        self.authority.revoke_consent.assert_called_once_with()
+        self.authority.revoke_consent.assert_called_once_with(["microphone"])
         self.assertEqual(self.host.state, AlphaVoiceInputHostState.STOPPED)
 
 
