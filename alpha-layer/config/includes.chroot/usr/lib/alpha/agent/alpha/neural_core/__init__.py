@@ -18,6 +18,7 @@ from .trainable import TrainableDecoder, TrainableModelError
 from .session import TrainingHistory, TrainingSession, TrainingSessionError
 from .optim import AdamW, OptimizerError, SGD
 from .training import EpochMetrics, Trainer, TrainingError
+from .registry import ModelRegistry, ModelRegistryError
 
 __all__ = [
     "ModelManifestError", "validate_manifest", "verify_artifacts",
@@ -31,5 +32,5 @@ __all__ = [
     "CheckpointLoadError", "load_inference_weights", "ByteTokenizer",
     "CorpusSplit", "DatasetError", "TokenExample", "prepare_corpus",
     "AutogradError", "GradTensor", "grad_add", "grad_matmul", "grad_mean",
-    "grad_decoder_block", "grad_decoder_language_model", "grad_next_token_loss", "grad_reshape", "grad_token_embedding", "grad_sinusoidal_positions", "grad_add_position_embeddings", "grad_multiply", "grad_relu", "grad_sum", "grad_cross_entropy", "grad_linear", "grad_layer_norm", "grad_gelu", "grad_split_heads", "grad_combine_heads", "grad_scaled_dot_product_attention", "InitializationError", "initialize_parameters", "TrainableDecoder", "TrainableModelError", "TrainingHistory", "TrainingSession", "TrainingSessionError", "AdamW", "OptimizerError", "SGD", "EpochMetrics", "Trainer", "TrainingError",
+    "grad_decoder_block", "grad_decoder_language_model", "grad_next_token_loss", "grad_reshape", "grad_token_embedding", "grad_sinusoidal_positions", "grad_add_position_embeddings", "grad_multiply", "grad_relu", "grad_sum", "grad_cross_entropy", "grad_linear", "grad_layer_norm", "grad_gelu", "grad_split_heads", "grad_combine_heads", "grad_scaled_dot_product_attention", "InitializationError", "initialize_parameters", "TrainableDecoder", "TrainableModelError", "TrainingHistory", "TrainingSession", "TrainingSessionError", "AdamW", "OptimizerError", "SGD", "EpochMetrics", "Trainer", "TrainingError", "ModelRegistry", "ModelRegistryError",
 ]
