@@ -51,18 +51,6 @@ class GuardianSessionRequestClient:
     def revalidate(self) -> GuardianSessionRequestResult:
         return self._request("revalidate")
 
-    def register_capture(self, capture_pid: int, generation: int) -> GuardianSessionRequestResult:
-        if type(capture_pid) is not int or capture_pid <= 0:
-            raise ValueError("capture_pid must be a positive integer")
-        if type(generation) is not int or generation <= 0:
-            raise ValueError("generation must be a positive integer")
-        return self._request("register_capture", capture_pid=capture_pid, generation=generation)
-
-    def unregister_capture(self, capture_pid: int) -> GuardianSessionRequestResult:
-        if type(capture_pid) is not int or capture_pid <= 0:
-            raise ValueError("capture_pid must be a positive integer")
-        return self._request("unregister_capture", capture_pid=capture_pid)
-
     def grant_consent(self, resources: Iterable[str]) -> GuardianSessionRequestResult:
         if isinstance(resources, (str, bytes)):
             raise ValueError("resources must be a collection of resource names")
@@ -124,15 +112,13 @@ class GuardianSessionRequestClient:
                 or type(generation) is not int or generation < 0
                 or not isinstance(reason, str)):
             raise GuardianSessionClientError("Guardian response fields are malformed")
-        if operation in {"bind", "revalidate", "grant_consent", "revoke_consent", "register_capture", "unregister_capture"} and session_id is None:
+        if operation in {"bind", "revalidate", "grant_consent", "revoke_consent"} and session_id is None:
             raise GuardianSessionClientError("Guardian returned no active desktop session")
         expected = {
             "bind": {"session_bound", "authorized"},
             "revalidate": {"session_bound", "authorized"},
             "grant_consent": {"authorized"},
             "revoke_consent": {"session_bound", "authorized"},
-            "register_capture": {"authorized"},
-            "unregister_capture": {"session_bound", "authorized"},
         }
         if state not in expected[operation]:
             raise GuardianSessionClientError("Guardian returned an unexpected lifecycle state")
