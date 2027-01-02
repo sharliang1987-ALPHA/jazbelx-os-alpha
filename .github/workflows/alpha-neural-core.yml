@@ -77,6 +77,8 @@ jobs:
         run: python ci/test-alpha-neural-generation.py
       - name: Run inference checkpoint loading tests
         run: python ci/test-alpha-neural-checkpoint.py
+      - name: Run model architecture contract tests
+        run: python ci/test-alpha-neural-architecture.py
       - name: Run manifest integrity tests
         run: python ci/test-alpha-neural-manifest.py
       - name: Run CPU tensor reference tests
