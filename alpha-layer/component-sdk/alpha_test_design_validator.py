@@ -58,11 +58,15 @@ def validate_test_design(*, test_plan: dict[str, Any],
         raise TestDesignValidationError("A valid acceptance test plan is required.")
     if not isinstance(design, dict) or set(design) != _REQUIRED_TOP_LEVEL:
         raise TestDesignValidationError("Test design document has missing or unknown top-level fields.")
-    if design.get("schema_version") != 1:
+    if type(design.get("schema_version")) is not int or design.get("schema_version") != 1:
         raise TestDesignValidationError("Unsupported test design schema version.")
     plan_digest = test_plan.get("plan_sha256")
     if not isinstance(plan_digest, str) or len(plan_digest) != 64 or any(c not in "0123456789abcdef" for c in plan_digest):
         raise TestDesignValidationError("Test plan digest is invalid.")
+    plan_payload = dict(test_plan)
+    plan_payload.pop("plan_sha256", None)
+    if _digest(plan_payload) != plan_digest:
+        raise TestDesignValidationError("Test plan content does not match its canonical digest.")
     if design.get("source_plan_sha256") != plan_digest:
         raise TestDesignValidationError("Test design is not bound to the supplied test plan.")
 
@@ -79,7 +83,7 @@ def validate_test_design(*, test_plan: dict[str, Any],
             raise TestDesignValidationError("Test plan contains a malformed case.")
         case_id = item.get("test_case_id")
         criterion_id = item.get("criterion_id")
-        if not isinstance(case_id, str) or not isinstance(criterion_id, str) or case_id in planned:
+        if not isinstance(case_id, str) or not case_id.strip() or not isinstance(criterion_id, str) or not criterion_id.strip() or case_id in planned:
             raise TestDesignValidationError("Test plan contains invalid or duplicate identifiers.")
         planned[case_id] = criterion_id
 
@@ -120,7 +124,7 @@ def validate_test_design(*, test_plan: dict[str, Any],
             operator = assertion.get("operator")
             if assertion_id in assertion_ids:
                 raise TestDesignValidationError("Duplicate assertion_id within a test case.")
-            if operator not in _ALLOWED_OPERATORS:
+            if not isinstance(operator, str) or operator not in _ALLOWED_OPERATORS:
                 raise TestDesignValidationError("Assertion operator is not allowlisted.")
             expected = assertion.get("expected")
             if isinstance(expected, (dict, list)):
@@ -148,6 +152,9 @@ def validate_test_design(*, test_plan: dict[str, Any],
             "coverage_established": False,
         })
 
+    if seen_cases != set(planned):
+        missing_cases = sorted(set(planned) - seen_cases)
+        raise TestDesignValidationError("Every planned test case needs a design; missing: " + ", ".join(missing_cases))
     planned_criteria = set(planned.values())
     if covered_criteria != planned_criteria:
         missing = sorted(planned_criteria - covered_criteria)
