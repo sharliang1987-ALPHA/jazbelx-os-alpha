@@ -51,6 +51,12 @@ def _artifact_record(component_root: Path, *, generator_id: str,
     if not candidate.is_absolute():
         candidate = component_root / candidate
     try:
+        candidate_info = candidate.lstat()
+    except OSError as exc:
+        raise GenerationManifestError("Generated artifact is missing or inaccessible.") from exc
+    if not stat.S_ISREG(candidate_info.st_mode) or stat.S_ISLNK(candidate_info.st_mode):
+        raise GenerationManifestError("Generated artifact must be a regular non-symlink file.")
+    try:
         resolved = candidate.resolve(strict=True)
         relative = resolved.relative_to(component_root)
     except (OSError, ValueError) as exc:
