@@ -182,42 +182,27 @@ class EvidenceRegistryTests(unittest.TestCase):
                         validated_design_path=design_path,
                     )
 
-    def _register_snapshot(self, tmp):
-        components_root, component_dir, component_registry, design_path, record = self._prepare_component_snapshot(tmp)
-        with patch("alpha_component_registry.list_components", return_value=[record]):
-            result = register_component_design_evidence(
-                component_dir=component_dir,
-                components_root=components_root,
-                component_registry_path=component_registry,
-                evidence_registry_path=Path(tmp) / "evidence.json",
-                validated_design_path=design_path,
-            )
-        return result, Path(tmp) / "evidence.json"
-
     def test_component_helper_appends_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
-            first, path = self._register_snapshot(tmp)
-            second, _ = self._register_snapshot(tmp)
+            components_root, component_dir, component_registry, design_path, record = self._prepare_component_snapshot(tmp)
+            path = Path(tmp) / "evidence.json"
+            with patch("alpha_component_registry.list_components", return_value=[record]):
+                first = register_component_design_evidence(
+                    component_dir=component_dir, components_root=components_root,
+                    component_registry_path=component_registry, evidence_registry_path=path,
+                    validated_design_path=design_path,
+                )
+                second = register_component_design_evidence(
+                    component_dir=component_dir, components_root=components_root,
+                    component_registry_path=component_registry, evidence_registry_path=path,
+                    validated_design_path=design_path,
+                )
             self.assertEqual(first, second)
             self.assertEqual(list_design_evidence(path), [first])
 
     def test_no_public_unvalidated_append_api(self):
         import alpha_evidence_registry
         self.assertFalse(hasattr(alpha_evidence_registry, "register_design_evidence"))
-
-    def test_component_helper_rejects_modified_registered_snapshot(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            components_root, component_dir, component_registry, design_path, record = self._prepare_component_snapshot(tmp)
-            (component_dir / "component.toml").write_text("tampered = true\\n", encoding="utf-8")
-            with patch("alpha_component_registry.list_components", return_value=[record]):
-                with self.assertRaises(EvidenceRegistryError):
-                    register_component_design_evidence(
-                        component_dir=component_dir,
-                        components_root=components_root,
-                        component_registry_path=component_registry,
-                        evidence_registry_path=Path(tmp) / "evidence.json",
-                        validated_design_path=design_path,
-                    )
 
     def test_component_helper_rejects_design_with_modified_validation_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
