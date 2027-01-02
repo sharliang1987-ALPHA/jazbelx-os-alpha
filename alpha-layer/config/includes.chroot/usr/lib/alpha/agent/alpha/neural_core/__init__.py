@@ -1,6 +1,7 @@
 """ALPHA Neural Core contracts and CPU reference primitives."""
 from .manifest import ModelManifestError, validate_manifest, verify_artifacts
 from .architecture import ArchitectureError, build_decoder_parameters, expected_parameter_shapes, validate_architecture
+from .model import DecoderModel, ModelLoadError, load_decoder_model
 from .attention import combine_heads, scaled_dot_product_attention, split_heads
 from .tensor import (
     Tensor, TensorError, add, gelu, layer_norm, linear, matmul, relu, scale,
@@ -18,6 +19,7 @@ from .training import EpochMetrics, Trainer, TrainingError
 __all__ = [
     "ModelManifestError", "validate_manifest", "verify_artifacts",
     "ArchitectureError", "build_decoder_parameters", "expected_parameter_shapes", "validate_architecture",
+    "DecoderModel", "ModelLoadError", "load_decoder_model",
     "Tensor", "TensorError", "add", "gelu", "layer_norm", "linear",
     "matmul", "relu", "scale", "softmax", "transpose",
     "combine_heads", "scaled_dot_product_attention", "split_heads",
