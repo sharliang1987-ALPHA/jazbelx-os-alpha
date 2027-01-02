@@ -372,3 +372,163 @@ def gelu(tensor: GradTensor) -> GradTensor:
               for upstream, derivative in zip(gradient, derivatives)),
     )
     return output
+
+def split_heads(tensor: GradTensor, heads: int) -> GradTensor:
+    """Differentiably reshape [B,S,W] into [B,H,S,D] and permute heads."""
+    if len(tensor.shape) != 3 or type(heads) is not int or heads <= 0:
+        raise AutogradError("split_heads requires rank-3 input and positive heads")
+    batch, sequence, width = tensor.shape
+    if width % heads:
+        raise AutogradError("embedding width must be divisible by heads")
+    depth = width // heads
+    indices = tuple(
+        (batch_index * sequence + position) * width + head * depth + feature
+        for batch_index in range(batch) for head in range(heads)
+        for position in range(sequence) for feature in range(depth)
+    )
+    output = GradTensor((batch, heads, sequence, depth),
+                        tuple(tensor.data[index] for index in indices),
+                        tensor.requires_grad)
+    output._parents = (tensor,)
+    inverse = [0] * len(indices)
+    for destination, source in enumerate(indices):
+        inverse[source] = destination
+    output._backward = lambda g: (tuple(g[inverse[index]] for index in range(len(inverse))),)
+    return output
+
+
+def combine_heads(tensor: GradTensor) -> GradTensor:
+    """Differentiably reshape [B,H,S,D] into [B,S,H*D]."""
+    if len(tensor.shape) != 4:
+        raise AutogradError("combine_heads requires rank-4 input")
+    batch, heads, sequence, depth = tensor.shape
+    width = heads * depth
+    indices = tuple(
+        ((batch_index * heads + head) * sequence + position) * depth + feature
+        for batch_index in range(batch) for position in range(sequence)
+        for head in range(heads) for feature in range(depth)
+    )
+    output = GradTensor((batch, sequence, width),
+                        tuple(tensor.data[index] for index in indices),
+                        tensor.requires_grad)
+    output._parents = (tensor,)
+    inverse = [0] * len(indices)
+    for destination, source in enumerate(indices):
+        inverse[source] = destination
+    output._backward = lambda g: (tuple(g[inverse[index]] for index in range(len(inverse))),)
+    return output
+
+
+def scaled_dot_product_attention(
+    query: GradTensor, key: GradTensor, value: GradTensor, *,
+    causal: bool = False, mask: GradTensor | None = None,
+) -> GradTensor:
+    """Differentiable attention on [batch, heads, sequence, depth] tensors.
+
+    Masks use 1.0 for allowed and 0.0 for blocked pairs. Mask tensors are
+    constants (no mask gradient). Causal queries align to the suffix of keys,
+    supporting cached key/value sequences.
+    """
+    if any(len(item.shape) != 4 for item in (query, key, value)):
+        raise AutogradError("attention inputs must be rank-4 tensors")
+    batch, heads, query_length, depth = query.shape
+    kb, kh, key_length, key_depth = key.shape
+    vb, vh, value_length, value_depth = value.shape
+    if (batch, heads) != (kb, kh) or (batch, heads) != (vb, vh):
+        raise AutogradError("attention batch and head dimensions must match")
+    if depth != key_depth or key_length != value_length:
+        raise AutogradError("attention query/key depth or key/value length mismatch")
+    if causal and query_length > key_length:
+        raise AutogradError("causal query length cannot exceed key length")
+    if mask is not None:
+        if mask.shape not in ((query_length, key_length),
+                              (batch, heads, query_length, key_length)):
+            raise AutogradError("attention mask must be [Q,K] or [B,H,Q,K]")
+        if any(item not in (0.0, 1.0) for item in mask.data):
+            raise AutogradError("attention mask values must be 0.0 or 1.0")
+
+    factor = 1.0 / math.sqrt(depth)
+    probabilities: list[tuple[float, ...]] = []
+    output_values: list[float] = []
+    causal_offset = key_length - query_length
+    for batch_index in range(batch):
+        for head in range(heads):
+            qbase = (batch_index * heads + head) * query_length * depth
+            kbase = (batch_index * heads + head) * key_length * depth
+            vbase = (batch_index * heads + head) * value_length * value_depth
+            for qi in range(query_length):
+                scores: list[float] = []
+                allowed: list[bool] = []
+                for ki in range(key_length):
+                    ok = not causal or ki <= causal_offset + qi
+                    if mask is not None:
+                        mi = qi * key_length + ki if len(mask.shape) == 2 else (
+                            ((batch_index * heads + head) * query_length + qi)
+                            * key_length + ki
+                        )
+                        ok = ok and mask.data[mi] == 1.0
+                    dot = sum(query.data[qbase + qi * depth + d] *
+                              key.data[kbase + ki * depth + d] for d in range(depth))
+                    scores.append(dot * factor if ok else float("-inf"))
+                    allowed.append(ok)
+                if not any(allowed):
+                    raise AutogradError("attention mask blocks every key for a query")
+                peak = max(score for score in scores if math.isfinite(score))
+                exps = tuple(math.exp(score - peak) if ok else 0.0
+                             for score, ok in zip(scores, allowed))
+                denominator = sum(exps)
+                weights = tuple(item / denominator for item in exps)
+                probabilities.append(weights)
+                for feature in range(value_depth):
+                    output_values.append(sum(
+                        weights[ki] * value.data[vbase + ki * value_depth + feature]
+                        for ki in range(key_length)
+                    ))
+
+    parents = (query, key, value)
+    output = GradTensor((batch, heads, query_length, value_depth),
+                        tuple(output_values),
+                        any(parent.requires_grad for parent in parents))
+    output._parents = parents
+
+    def backward(g: tuple[float, ...]):
+        grad_query = [0.0] * len(query.data)
+        grad_key = [0.0] * len(key.data)
+        grad_value = [0.0] * len(value.data)
+        probability_index = 0
+        for bi in range(batch):
+            for hi in range(heads):
+                qb = (bi * heads + hi) * query_length * depth
+                kb0 = (bi * heads + hi) * key_length * depth
+                vb0 = (bi * heads + hi) * value_length * value_depth
+                for qi in range(query_length):
+                    weights = probabilities[probability_index]
+                    probability_index += 1
+                    out_start = ((bi * heads + hi) * query_length + qi) * value_depth
+                    grad_weights = [
+                        sum(g[out_start + f] * value.data[vb0 + ki * value_depth + f]
+                            for f in range(value_depth))
+                        for ki in range(key_length)
+                    ]
+                    weighted_mean = sum(weights[ki] * grad_weights[ki]
+                                        for ki in range(key_length))
+                    grad_scores = [
+                        weights[ki] * (grad_weights[ki] - weighted_mean)
+                        for ki in range(key_length)
+                    ]
+                    for ki in range(key_length):
+                        for d in range(depth):
+                            grad_query[qb + qi * depth + d] += (
+                                grad_scores[ki] * key.data[kb0 + ki * depth + d] * factor
+                            )
+                            grad_key[kb0 + ki * depth + d] += (
+                                grad_scores[ki] * query.data[qb + qi * depth + d] * factor
+                            )
+                        for f in range(value_depth):
+                            grad_value[vb0 + ki * value_depth + f] += (
+                                weights[ki] * g[out_start + f]
+                            )
+        return tuple(grad_query), tuple(grad_key), tuple(grad_value)
+
+    output._backward = backward
+    return output
