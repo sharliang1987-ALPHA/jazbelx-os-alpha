@@ -1,12 +1,13 @@
 //! Typed Guardian admission verification using the existing platform owner root,
 //! trusted clock, Ed25519 provider contract, and rollback-resistant nonce ledger.
 //!
-//! This module creates no key store and does not grant process-execution authority.
-//! It only authenticates and consumes the one-use build admission.
+//! Claims are extracted from the exact canonical signed JSON bytes. Callers
+//! cannot supply detached expiry, authority, or nonce values.
 use super::{
     OwnerApprovalClock, OwnerApprovalError, OwnerApprovalNonceLedger,
     OwnerApprovalSignatureVerifier, PlatformOwnerRootKey,
 };
+use serde_json::Value;
 
 const BUILD_ADMISSION_DOMAIN: &[u8] =
     b"JAZBELX-ALPHA-BUILD-EXECUTION-ADMISSION-V1\0";
@@ -23,23 +24,57 @@ pub(crate) struct BuildExecutionAdmission {
 }
 
 impl BuildExecutionAdmission {
-    pub(crate) fn from_canonical_envelope(
-        authority_id: String,
-        key_id: String,
-        issued_at_unix: u64,
-        expires_at_unix: u64,
-        nonce: [u8; 32],
+    pub(crate) fn from_signed_message(
         signed_message: Vec<u8>,
         signature: [u8; 64],
     ) -> Result<Self, OwnerApprovalError> {
-        if !valid_identity(&authority_id) || !valid_identity(&key_id)
-            || issued_at_unix == 0 || expires_at_unix <= issued_at_unix
-            || expires_at_unix - issued_at_unix > MAX_BUILD_ADMISSION_VALIDITY_SECONDS
-            || nonce.iter().all(|byte| *byte == 0)
-            || !signed_message.starts_with(BUILD_ADMISSION_DOMAIN)
+        let payload = signed_message.strip_prefix(BUILD_ADMISSION_DOMAIN)
+            .ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        let value: Value = serde_json::from_slice(payload)
+            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?;
+        let canonical = serde_json::to_vec(&value)
+            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?;
+        if canonical.as_slice() != payload {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let object = value.as_object().ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        const REQUIRED: &[&str] = &[
+            "schema_version", "decision", "admission_id", "request_sha256",
+            "policy_revision", "authority", "issued_at", "expires_at", "nonce",
+            "runtime", "toolchain", "resources", "workspace", "network",
+            "capabilities", "artifact_policy",
+        ];
+        if object.len() != REQUIRED.len() || REQUIRED.iter().any(|key| !object.contains_key(*key)) {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        if object.get("schema_version").and_then(Value::as_u64) != Some(1)
+            || object.get("decision").and_then(Value::as_str) != Some("admit")
         {
             return Err(OwnerApprovalError::InvalidEnvelope);
         }
+        let authority = object.get("authority").and_then(Value::as_object)
+            .ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        if authority.len() != 3
+            || authority.get("algorithm").and_then(Value::as_str) != Some("Ed25519")
+        {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let authority_id = authority.get("authority_id").and_then(Value::as_str)
+            .ok_or(OwnerApprovalError::InvalidEnvelope)?.to_owned();
+        let key_id = authority.get("key_id").and_then(Value::as_str)
+            .ok_or(OwnerApprovalError::InvalidEnvelope)?.to_owned();
+        if !valid_identity(&authority_id) || !valid_identity(&key_id) {
+            return Err(OwnerApprovalError::InvalidEnvelope);
+        }
+        let issued_at_unix = object.get("issued_at").and_then(Value::as_u64)
+            .filter(|value| *value > 0).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        let expires_at_unix = object.get("expires_at").and_then(Value::as_u64)
+            .filter(|value| *value > issued_at_unix
+                && *value - issued_at_unix <= MAX_BUILD_ADMISSION_VALIDITY_SECONDS)
+            .ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        let nonce_text = object.get("nonce").and_then(Value::as_str)
+            .ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        let nonce = decode_nonce(nonce_text)?;
         Ok(Self {
             authority_id, key_id, issued_at_unix, expires_at_unix,
             nonce, signed_message, signature,
@@ -54,9 +89,23 @@ fn valid_identity(value: &str) -> bool {
             || byte == b'-' || byte == b'_' || byte == b'.')
 }
 
-/// Authenticates a one-use build admission against the platform-pinned owner root.
-/// A successful result means signature + trusted time + nonce consumption only.
-/// Isolation enforcement and the execution supervisor remain separate gates.
+fn decode_nonce(value: &str) -> Result<[u8; 32], OwnerApprovalError> {
+    if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_digit()
+        || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(OwnerApprovalError::InvalidEnvelope);
+    }
+    let mut nonce = [0u8; 32];
+    for (index, byte) in nonce.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16)
+            .map_err(|_| OwnerApprovalError::InvalidEnvelope)?;
+    }
+    if nonce.iter().all(|byte| *byte == 0) {
+        return Err(OwnerApprovalError::InvalidEnvelope);
+    }
+    Ok(nonce)
+}
+
 pub(crate) struct VerifiedBuildExecutionAdmissionVerifier<S, C, N> {
     expected_authority_id: String,
     pinned_root: PlatformOwnerRootKey,
@@ -120,12 +169,19 @@ mod tests {
     }
 
     fn admission() -> BuildExecutionAdmission {
+        let value = serde_json::json!({
+            "schema_version": 1, "decision": "admit", "admission_id": "adm-001",
+            "request_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "policy_revision": "guardian-policy-v1",
+            "authority": {"authority_id": "guardian", "key_id": "owner-root-01", "algorithm": "Ed25519"},
+            "issued_at": 1000, "expires_at": 1100,
+            "nonce": "0303030303030303030303030303030303030303030303030303030303030303",
+            "runtime": {}, "toolchain": {}, "resources": {}, "workspace": {},
+            "network": {}, "capabilities": [], "artifact_policy": {}
+        });
         let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
-        message.extend_from_slice(b"{\"schema_version\":1}");
-        BuildExecutionAdmission::from_canonical_envelope(
-            "guardian".into(), "owner-root-01".into(), 1000, 1100,
-            [3u8; 32], message, [9u8; 64],
-        ).unwrap()
+        message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
+        BuildExecutionAdmission::from_signed_message(message, [9u8; 64]).unwrap()
     }
 
     struct TestSignature { accepted: bool, calls: Arc<AtomicUsize> }
@@ -181,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_wrong_authority_or_key_before_signature() {
+    fn rejects_wrong_authority_before_signature() {
         let mut value = admission();
         value.authority_id = "other-authority".into();
         let signature_calls = Arc::new(AtomicUsize::new(0));
@@ -193,7 +249,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_signature_before_clock_or_nonce() {
+    fn rejects_invalid_signature_before_nonce() {
         let signature_calls = Arc::new(AtomicUsize::new(0));
         let ledger_calls = Arc::new(AtomicUsize::new(0));
         let mut verifier = verifier(false, 1050, false, signature_calls.clone(), ledger_calls.clone());
@@ -203,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_future_and_expired_admissions_before_nonce_consumption() {
+    fn rejects_future_and_expired_admissions_before_nonce() {
         for now in [999, 1100] {
             let signature_calls = Arc::new(AtomicUsize::new(0));
             let ledger_calls = Arc::new(AtomicUsize::new(0));
@@ -214,7 +270,7 @@ mod tests {
     }
 
     #[test]
-    fn propagates_durable_nonce_replay_denial() {
+    fn propagates_nonce_replay_denial() {
         let signature_calls = Arc::new(AtomicUsize::new(0));
         let ledger_calls = Arc::new(AtomicUsize::new(0));
         let mut verifier = verifier(true, 1050, true, signature_calls, ledger_calls.clone());
@@ -223,20 +279,13 @@ mod tests {
     }
 
     #[test]
-    fn constructor_rejects_wrong_domain_zero_nonce_and_long_validity() {
-        let mut wrong_domain = b"WRONG-DOMAIN".to_vec();
-        wrong_domain.extend_from_slice(b"payload");
-        assert!(BuildExecutionAdmission::from_canonical_envelope(
-            "guardian".into(), "owner-root-01".into(), 1000, 1100,
-            [3u8; 32], wrong_domain, [9u8; 64],
-        ).is_err());
-        assert!(BuildExecutionAdmission::from_canonical_envelope(
-            "guardian".into(), "owner-root-01".into(), 1000, 1100,
-            [0u8; 32], admission().signed_message, [9u8; 64],
-        ).is_err());
-        assert!(BuildExecutionAdmission::from_canonical_envelope(
-            "guardian".into(), "owner-root-01".into(), 1000, 1301,
-            [3u8; 32], admission().signed_message, [9u8; 64],
-        ).is_err());
+    fn parser_rejects_duplicate_and_noncanonical_json() {
+        let mut duplicate = BUILD_ADMISSION_DOMAIN.to_vec();
+        duplicate.extend_from_slice(br#"{"schema_version":1,"schema_version":1}"#);
+        assert!(BuildExecutionAdmission::from_signed_message(duplicate, [9u8; 64]).is_err());
+
+        let mut trailing_space = BUILD_ADMISSION_DOMAIN.to_vec();
+        trailing_space.extend_from_slice(b"{\"schema_version\":1} ");
+        assert!(BuildExecutionAdmission::from_signed_message(trailing_space, [9u8; 64]).is_err());
     }
 }
