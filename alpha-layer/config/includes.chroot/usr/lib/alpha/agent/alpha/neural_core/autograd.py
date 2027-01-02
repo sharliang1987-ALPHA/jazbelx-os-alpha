@@ -234,3 +234,52 @@ def cross_entropy(logits: GradTensor, targets: Sequence[int], *,
 
     output._backward = backward
     return output
+
+
+def linear(tensor: GradTensor, weight: GradTensor,
+           bias: GradTensor | None = None) -> GradTensor:
+    """Differentiable affine projection: [N, I] @ [O, I].T + [O]."""
+    if len(tensor.shape) != 2 or len(weight.shape) != 2:
+        raise AutogradError("linear input and weight must be rank-2")
+    rows, input_width = tensor.shape
+    output_width, weight_input_width = weight.shape
+    if input_width != weight_input_width:
+        raise AutogradError("linear input and weight dimensions do not match")
+    if bias is not None and bias.shape != (output_width,):
+        raise AutogradError("linear bias must have shape [output_width]")
+
+    values = tuple(
+        sum(tensor.data[row * input_width + feature] *
+            weight.data[out_feature * input_width + feature]
+            for feature in range(input_width)) +
+        (bias.data[out_feature] if bias is not None else 0.0)
+        for row in range(rows) for out_feature in range(output_width)
+    )
+    parents = (tensor, weight) if bias is None else (tensor, weight, bias)
+    output = GradTensor((rows, output_width), values,
+                        any(parent.requires_grad for parent in parents))
+    output._parents = parents
+
+    def backward(g: tuple[float, ...]):
+        grad_input = tuple(
+            sum(g[row * output_width + out_feature] *
+                weight.data[out_feature * input_width + feature]
+                for out_feature in range(output_width))
+            for row in range(rows) for feature in range(input_width)
+        )
+        grad_weight = tuple(
+            sum(tensor.data[row * input_width + feature] *
+                g[row * output_width + out_feature]
+                for row in range(rows))
+            for out_feature in range(output_width) for feature in range(input_width)
+        )
+        if bias is None:
+            return grad_input, grad_weight
+        grad_bias = tuple(
+            sum(g[row * output_width + out_feature] for row in range(rows))
+            for out_feature in range(output_width)
+        )
+        return grad_input, grad_weight, grad_bias
+
+    output._backward = backward
+    return output
