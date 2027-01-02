@@ -439,19 +439,16 @@ mod tests {
             admission().signed_message.strip_prefix(BUILD_ADMISSION_DOMAIN).unwrap(),
         ).unwrap();
         value["runtime"]["unreviewed"] = Value::Bool(true);
-        let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
-        message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
-        assert!(BuildExecutionAdmission::from_canonical_envelope(&message).is_err());
+        value["signature_base64"] = Value::String(encode_signature(&[9u8; 64]));
+        assert!(BuildExecutionAdmission::from_canonical_envelope(&serde_json::to_vec(&value).unwrap()).is_err());
 
         let mut value: Value = serde_json::from_slice(
             admission().signed_message.strip_prefix(BUILD_ADMISSION_DOMAIN).unwrap(),
         ).unwrap();
         value["network"]["enabled"] = Value::Bool(true);
-        let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
-        message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
-        assert!(BuildExecutionAdmission::from_signed_message(message, &encode_signature(&[9u8; 64])).is_err());
+        value["signature_base64"] = Value::String(encode_signature(&[9u8; 64]));
+        assert!(BuildExecutionAdmission::from_canonical_envelope(&serde_json::to_vec(&value).unwrap()).is_err());
     }
-
 
     #[test]
     fn signature_base64_is_canonical_and_decodes_exactly() {
@@ -466,8 +463,7 @@ mod tests {
 
     #[test]
     fn parser_rejects_duplicate_and_noncanonical_json() {
-        let mut duplicate = BUILD_ADMISSION_DOMAIN.to_vec();
-        duplicate.extend_from_slice(br#"{"schema_version":1,"schema_version":1}"#);
+        let duplicate = br#"{"schema_version":1,"schema_version":1}"#.to_vec();
         assert!(BuildExecutionAdmission::from_canonical_envelope(&duplicate).is_err());
 
         let mut trailing_space = BUILD_ADMISSION_DOMAIN.to_vec();
