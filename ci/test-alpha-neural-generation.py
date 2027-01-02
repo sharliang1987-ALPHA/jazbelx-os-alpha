@@ -50,7 +50,7 @@ class GenerationTests(unittest.TestCase):
         with self.assertRaises(GenerationError):
             generate_tokens((0,), lambda _: Tensor((1, 1, 2), (0.0, 1.0)), top_p=0.0)
         with self.assertRaises(GenerationError):
-            generate_tokens((0,), lambda _: Tensor((1, 1, 2), (0.0, 1.0)), max_new_tokens=1)
+            generate_tokens((0,), lambda _: Tensor((1, 2, 2), (0.0, 1.0, 0.0, 1.0)), max_new_tokens=1)
 
 
 if __name__ == "__main__":
