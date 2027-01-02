@@ -52,6 +52,77 @@ impl BuildExecutionAdmission {
         {
             return Err(OwnerApprovalError::InvalidEnvelope);
         }
+
+        if !valid_id(object.get("admission_id").and_then(Value::as_str))
+            || !valid_sha(object.get("request_sha256").and_then(Value::as_str))
+            || !valid_id(object.get("policy_revision").and_then(Value::as_str))
+        { return Err(OwnerApprovalError::InvalidEnvelope); }
+
+        let runtime = object.get("runtime").and_then(Value::as_object).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        if !exact_keys(runtime, &["binary_sha256", "protocol_version", "isolation_profile_id", "evidence_sha256"])
+            || !valid_sha(runtime.get("binary_sha256").and_then(Value::as_str))
+            || runtime.get("protocol_version").and_then(Value::as_u64) != Some(1)
+            || !valid_id(runtime.get("isolation_profile_id").and_then(Value::as_str))
+            || !valid_sha(runtime.get("evidence_sha256").and_then(Value::as_str))
+        { return Err(OwnerApprovalError::InvalidEnvelope); }
+
+        let toolchain = object.get("toolchain").and_then(Value::as_object).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        if !exact_keys(toolchain, &["name", "version", "target_triple", "executable_sha256", "sysroot_sha256", "archive_sha256"])
+            || !valid_id(toolchain.get("name").and_then(Value::as_str))
+            || !valid_id(toolchain.get("version").and_then(Value::as_str))
+            || !toolchain.get("target_triple").and_then(Value::as_str).is_some_and(|v| !v.is_empty() && v.len() <= 128)
+            || !valid_sha(toolchain.get("executable_sha256").and_then(Value::as_str))
+            || !valid_sha(toolchain.get("sysroot_sha256").and_then(Value::as_str))
+            || !valid_sha(toolchain.get("archive_sha256").and_then(Value::as_str))
+        { return Err(OwnerApprovalError::InvalidEnvelope); }
+
+        let resources = object.get("resources").and_then(Value::as_object).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        if !exact_keys(resources, &["cpu_quota_micros", "memory_max_bytes", "pids_max", "wall_time_seconds", "workspace_max_bytes"])
+            || !bounded_u64(resources, "cpu_quota_micros", 1000, 100_000_000)
+            || !bounded_u64(resources, "memory_max_bytes", 16_777_216, u64::MAX)
+            || !bounded_u64(resources, "pids_max", 1, 65_536)
+            || !bounded_u64(resources, "wall_time_seconds", 1, 86_400)
+            || !bounded_u64(resources, "workspace_max_bytes", 1_048_576, u64::MAX)
+        { return Err(OwnerApprovalError::InvalidEnvelope); }
+
+        let workspace = object.get("workspace").and_then(Value::as_object).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        if !exact_keys(workspace, &["workspace_id", "source_sha256", "output_policy_id"])
+            || !valid_id(workspace.get("workspace_id").and_then(Value::as_str))
+            || !valid_sha(workspace.get("source_sha256").and_then(Value::as_str))
+            || !valid_id(workspace.get("output_policy_id").and_then(Value::as_str))
+        { return Err(OwnerApprovalError::InvalidEnvelope); }
+
+        let network = object.get("network").and_then(Value::as_object).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        if !exact_keys(network, &["enabled", "egress_profile"])
+            || network.get("enabled").and_then(Value::as_bool) != Some(false)
+            || network.get("egress_profile").and_then(Value::as_str) != Some("none")
+        { return Err(OwnerApprovalError::InvalidEnvelope); }
+
+        let capabilities = object.get("capabilities").and_then(Value::as_array).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        if capabilities.len() > 64 { return Err(OwnerApprovalError::InvalidEnvelope); }
+        let mut unique_capabilities = std::collections::BTreeSet::new();
+        for capability in capabilities {
+            let Some(value) = capability.as_str() else { return Err(OwnerApprovalError::InvalidEnvelope); };
+            if value.is_empty() || value.len() > 128 || !value.as_bytes()[0].is_ascii_lowercase()
+                || !value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_' || b == b'-')
+                || !unique_capabilities.insert(value)
+            { return Err(OwnerApprovalError::InvalidEnvelope); }
+        }
+
+        let artifact = object.get("artifact_policy").and_then(Value::as_object).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        if !exact_keys(artifact, &["max_artifact_bytes", "max_files", "allowed_relative_paths"])
+            || !bounded_u64(artifact, "max_artifact_bytes", 1, u64::MAX)
+            || !bounded_u64(artifact, "max_files", 1, 4096)
+        { return Err(OwnerApprovalError::InvalidEnvelope); }
+        let paths = artifact.get("allowed_relative_paths").and_then(Value::as_array).ok_or(OwnerApprovalError::InvalidEnvelope)?;
+        if paths.len() > 256 { return Err(OwnerApprovalError::InvalidEnvelope); }
+        let mut unique_paths = std::collections::BTreeSet::new();
+        for path in paths {
+            let Some(value) = path.as_str() else { return Err(OwnerApprovalError::InvalidEnvelope); };
+            if !safe_relative_path(value) || !unique_paths.insert(value) {
+                return Err(OwnerApprovalError::InvalidEnvelope);
+            }
+        }
         let authority = object.get("authority").and_then(Value::as_object)
             .ok_or(OwnerApprovalError::InvalidEnvelope)?;
         if authority.len() != 3
@@ -80,6 +151,27 @@ impl BuildExecutionAdmission {
             nonce, signed_message, signature,
         })
     }
+}
+
+
+fn exact_keys(object: &serde_json::Map<String, Value>, expected: &[&str]) -> bool {
+    object.len() == expected.len() && expected.iter().all(|key| object.contains_key(*key))
+}
+fn valid_id(value: Option<&str>) -> bool {
+    value.is_some_and(|v| !v.is_empty() && v.len() <= 64
+        && v.as_bytes()[0].is_ascii_alphanumeric()
+        && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-'))
+}
+fn valid_sha(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+fn bounded_u64(object: &serde_json::Map<String, Value>, key: &str, min: u64, max: u64) -> bool {
+    object.get(key).and_then(Value::as_u64).is_some_and(|v| v >= min && v <= max)
+}
+fn safe_relative_path(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 512 && !value.starts_with('/')
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-' || b == b'/')
+        && !value.split('/').any(|part| part == "..")
 }
 
 fn valid_identity(value: &str) -> bool {
@@ -176,8 +268,13 @@ mod tests {
             "authority": {"authority_id": "guardian", "key_id": "owner-root-01", "algorithm": "Ed25519"},
             "issued_at": 1000, "expires_at": 1100,
             "nonce": "0303030303030303030303030303030303030303030303030303030303030303",
-            "runtime": {}, "toolchain": {}, "resources": {}, "workspace": {},
-            "network": {}, "capabilities": [], "artifact_policy": {}
+            "runtime": {"binary_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","protocol_version":1,"isolation_profile_id":"linux-ns-v1","evidence_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+            "toolchain": {"name":"rust","version":"1.77","target_triple":"x86_64-unknown-linux-gnu","executable_sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","sysroot_sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","archive_sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},
+            "resources": {"cpu_quota_micros":100000,"memory_max_bytes":268435456,"pids_max":32,"wall_time_seconds":600,"workspace_max_bytes":10485760},
+            "workspace": {"workspace_id":"ws-001","source_sha256":"1111111111111111111111111111111111111111111111111111111111111111","output_policy_id":"artifact-v1"},
+            "network": {"enabled":false,"egress_profile":"none"},
+            "capabilities": ["component.build"],
+            "artifact_policy": {"max_artifact_bytes":10485760,"max_files":128,"allowed_relative_paths":["target/release/component"]}
         });
         let mut message = BUILD_ADMISSION_DOMAIN.to_vec();
         message.extend_from_slice(&serde_json::to_vec(&value).unwrap());
