@@ -12,6 +12,7 @@ SDK_ROOT = Path(__file__).resolve().parents[1]
 if str(SDK_ROOT) not in sys.path:
     sys.path.insert(0, str(SDK_ROOT))
 
+from alpha_test_design_validator import validate_test_design
 from alpha_evidence_registry import (
     EvidenceRegistryError,
     create_design_evidence_record,
@@ -53,21 +54,21 @@ class EvidenceRegistryTests(unittest.TestCase):
         }
         plan["plan_sha256"] = digest(plan)
         self.plan = plan
-        design = {
+        raw_design = {
             "schema_version": 1,
-            "artifact": "alpha-validated-test-design",
             "source_plan_sha256": self.plan["plan_sha256"],
             "cases": [{
                 "test_case_id": "AT-001",
                 "criterion_id": "AC-001",
+                "preconditions": ["Component is initialized."],
+                "steps": ["Invoke the declared operation."],
+                "expected_result": "The operation returns the expected value.",
                 "assertions": [
                     {"assertion_id": "AS-001", "operator": "equals", "expected": 2, "subject": "result"}
                 ],
             }],
-            "validation": {"tests_executed": False, "coverage_claimed": False},
         }
-        design["design_sha256"] = digest(design)
-        self.design = design
+        self.design = validate_test_design(test_plan=self.plan, design=raw_design)
 
     def _record(self):
         return create_design_evidence_record(
